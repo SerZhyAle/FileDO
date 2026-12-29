@@ -281,6 +281,7 @@ func TestIndexClient_SameAnswerAsWalk(t *testing.T) {
 	for _, extra := range [][]string{
 		nil, {"--depth", "1"}, {"--limit", "3"}, {"--sort", "size"}, {"--sort", "size", "--asc", "--limit", "2"},
 		{"--sort", "mtime"}, {"--sort", "name", "--desc"}, {"--name", "*.TXT"}, {"--name", "sub/*"},
+		{"--name", "**/*.txt"}, {"--glob", "sub/**/*.{txt,bin}"}, {"--glob", "**/deep/**/{d,e}.*"}, {"--type", "all", "--name", "{sub/**,B.log}"},
 		{"--min-size", "10", "--max-size", "1k"}, {"--newer", "2020-01-05"}, {"--older", "2020-01-05"},
 		{"--dirs"}, {"--type", "all"},
 	} {

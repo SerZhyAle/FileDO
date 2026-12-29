@@ -7,8 +7,9 @@ Imports System.Reflection
 Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.RegularExpressions
+Imports Sza.UiKit.Glyphs
 
-' Verifies SHA-256 hashes of every embedded glyph and data file against PROVENANCE.txt before serving bytes.
+' Verifies SHA-256 hashes of embedded overrides/data files and KitGlyphPack.Default glyphs against PROVENANCE.txt.
 ' Maintained by assets/sync-icon-glyphs.ps1 (sync-icon-glyphs.ps1 -Check).
 Public Module GlyphProvenance
 
@@ -16,9 +17,11 @@ Public Module GlyphProvenance
 
     Private Const MainPrefix As String = "FileDOWpf.glyphs."
     Private Const ProvenanceName As String = "PROVENANCE.txt"
+    Private ReadOnly Utf8NoBom As New UTF8Encoding(encoderShouldEmitUTF8Identifier:=False)
 
     Private loaded As Boolean = False
     Private ReadOnly sync As New Object()
+    Private ReadOnly recordedGlyphIds As New HashSet(Of String)(StringComparer.Ordinal)
     Private ReadOnly verifiedSvg As New Dictionary(Of String, Byte())(StringComparer.Ordinal)
     Private ReadOnly verifiedData As New Dictionary(Of String, Byte())(StringComparer.Ordinal)
     Private ReadOnly problemList As New List(Of String)()
@@ -64,6 +67,9 @@ Public Module GlyphProvenance
             If parts.Length = 2 AndAlso (parts(0).EndsWith(".svg", StringComparison.Ordinal) OrElse
                                          parts(0).EndsWith(".json", StringComparison.Ordinal)) Then
                 recorded(parts(0)) = parts(1).ToLowerInvariant()
+                If parts(0).EndsWith(".svg", StringComparison.Ordinal) Then
+                    recordedGlyphIds.Add(parts(0).Substring(0, parts(0).Length - ".svg".Length))
+                End If
             End If
         Next
         recordedFiles += recorded.Count
@@ -71,6 +77,15 @@ Public Module GlyphProvenance
         If major <> MappedIconSetMajor Then
             problemList.Add(prefix & ProvenanceName & " records ICON-SET " &
                             If(major < 0, "(none)", major.ToString() & ".x") &
+                            ", expected " & MappedIconSetMajor.ToString() & ".x")
+            Return
+        End If
+
+        Dim pack = KitGlyphPack.Default
+        Dim packMajor = ParseIconSetMajor(pack.IconSetVersion)
+        If packMajor <> MappedIconSetMajor Then
+            problemList.Add("KitGlyphPack.Default reports ICON-SET " &
+                            If(String.IsNullOrEmpty(pack.IconSetVersion), "(none)", pack.IconSetVersion) &
                             ", expected " & MappedIconSetMajor.ToString() & ".x")
             Return
         End If
@@ -85,23 +100,56 @@ Public Module GlyphProvenance
 
         For Each kv In recorded
             Dim bytes = ReadResource(asm, prefix & kv.Key)
-            If bytes Is Nothing Then
-                problemList.Add(prefix & kv.Key & " is in PROVENANCE.txt but not embedded")
-                Continue For
-            End If
-            Dim hash = Sha256Hex(bytes)
-            If hash <> kv.Value Then
-                problemList.Add(prefix & kv.Key & " SHA-256 mismatch (" & hash & ")")
-                Continue For
-            End If
-            If kv.Key.EndsWith(".svg", StringComparison.Ordinal) Then
+            If bytes IsNot Nothing Then
+                Dim hash = Sha256Hex(bytes)
+                If hash <> kv.Value Then
+                    problemList.Add(prefix & kv.Key & " SHA-256 mismatch (" & hash & ")")
+                    Continue For
+                End If
+                If kv.Key.EndsWith(".svg", StringComparison.Ordinal) Then
+                    Dim id = kv.Key.Substring(0, kv.Key.Length - ".svg".Length)
+                    verifiedSvg(id) = bytes
+                Else
+                    verifiedData(kv.Key) = bytes
+                End If
+            ElseIf kv.Key.EndsWith(".svg", StringComparison.Ordinal) Then
                 Dim id = kv.Key.Substring(0, kv.Key.Length - ".svg".Length)
-                verifiedSvg(id) = bytes
+                Dim packSvg As String = Nothing
+                Dim packSha As String = Nothing
+                If Not pack.TryGetSvg(id, packSvg) OrElse Not pack.TryGetSha256(id, packSha) Then
+                    problemList.Add(prefix & kv.Key & " is in PROVENANCE.txt but neither embedded nor in KitGlyphPack.Default")
+                    Continue For
+                End If
+                ' KitGlyphPack.Default strips the trailing LF from entry.Svg while keeping the raw catalog hash in entry.Sha256.
+                Dim svgBytes = Utf8NoBom.GetBytes(packSvg)
+                Dim contentHash = Sha256Hex(svgBytes)
+                Dim contentHashLf = Sha256HexWithLf(svgBytes)
+                If Not String.Equals(packSha, kv.Value, StringComparison.OrdinalIgnoreCase) OrElse
+                   (contentHash <> kv.Value AndAlso contentHashLf <> kv.Value) Then
+                    problemList.Add(prefix & kv.Key & " SHA-256 mismatch in KitGlyphPack.Default (" & packSha & ")")
+                    Continue For
+                End If
+                verifiedSvg(id) = svgBytes
             Else
-                verifiedData(kv.Key) = bytes
+                problemList.Add(prefix & kv.Key & " is in PROVENANCE.txt but not embedded")
             End If
         Next
     End Sub
+
+    Private Function ParseIconSetMajor(version As String) As Integer
+        If String.IsNullOrWhiteSpace(version) Then Return -1
+        Dim m = Regex.Match(version.Trim(), "^(\d+)\.")
+        If Not m.Success Then Return -1
+        Dim parsed As Integer
+        Return If(Integer.TryParse(m.Groups(1).Value, parsed), parsed, -1)
+    End Function
+
+    Private Function Sha256HexWithLf(bytes As Byte()) As String
+        Dim withLf(bytes.Length) As Byte
+        Buffer.BlockCopy(bytes, 0, withLf, 0, bytes.Length)
+        withLf(bytes.Length) = &HA
+        Return Sha256Hex(withLf)
+    End Function
 
     Private Function ReadResource(asm As Assembly, name As String) As Byte()
         Using s = asm.GetManifestResourceStream(name)
@@ -141,6 +189,11 @@ Public Module GlyphProvenance
     Public Function HasGlyph(id As String) As Boolean
         EnsureLoaded()
         Return Not String.IsNullOrEmpty(id) AndAlso verifiedSvg.ContainsKey(id)
+    End Function
+
+    Public Function IsRecordedGlyph(id As String) As Boolean
+        EnsureLoaded()
+        Return Not String.IsNullOrEmpty(id) AndAlso recordedGlyphIds.Contains(id)
     End Function
 
     Public Function VerifiedSvgText(id As String) As String

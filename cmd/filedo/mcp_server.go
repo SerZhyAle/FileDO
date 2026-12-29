@@ -77,7 +77,13 @@ const (
 		"compare and checksum instead of Get-FileHash or sha256sum; " +
 		"wait instead of a sleep loop; " +
 		"exists checks whether paths exist, file_info for the facts of one file, processes for running processes, past for what happened earlier. " +
-		"read_text reads text files and find_text searches inside them; read_archive reads files inside a zip without unpacking it."
+		"power shuts down, restarts, puts to sleep or wakes a computer, instead of shutdown, Restart-Computer or rundll32. " +
+		"read_text reads text files and find_text searches inside them; read_archive reads files inside a zip without unpacking it. " +
+		"list takes path globs in name (src/**/*.{ts,tsx}) and gitignore; find_text has the options of Grep: before/after, multiline, count, only-matching, offset, type and gitignore. " +
+		"For shorter read_text and find_text answers pass compact and max-line-chars, and filter lines with include-line or exclude-line. " +
+		"With host, single-host functions (reads, writes, delete, undo, compare, power) run on a configured remote computer over SSH (wait polls it back online) or on an Android device over adb (adb:<serial>, adb, or settings name; supports list, sizes, exists, file_info incl. device facts, read_text, checksum, processes, wait, copy, copy_batch, move, move_batch, delete, android_log, and android_packages; not compare). " +
+		"With from-host and to-host, copy, move, copy_batch, move_batch and compare run across configured Windows SSH computers and local. " +
+		"Pass background: true on copy, move, copy_batch, move_batch, delete, compare, checksum, sizes or find_text to run detached; use background_run to check, wait for, read result or cancel by id."
 )
 
 var (
@@ -131,6 +137,13 @@ type mcpServer struct {
 	idle       *time.Timer
 	idleGen    int
 	gc         *sessionGC
+
+	// Persistent SSH MCP client pool (FILEDO-1787), initialized lazily on first host call.
+	remotePool        *remoteMCPPool
+	remotePoolFactory func() *remoteMCPPool                  // test seam
+	remoteXferFactory func() *remoteXferClientFactory        // test seam
+	adbRunnerFactory  func(cfg remoteHostsConfig) *adbRunner // test seam
+	remoteDone        chan struct{}                          // closed once in shutdown to cancel remote calls
 
 	legacy bool // an `initialize` was answered; read and written by the reading loop only
 }
@@ -205,7 +218,7 @@ func mcpMain(noHistory bool) int {
 
 	s := &mcpServer{exe: exe, stopDir: stopDir, out: out, slots: make(chan struct{}, mcpParallel), running: map[*mcpCall]bool{},
 		spares: make(chan *mcpSpare, mcpSpares), restAfter: mcpRestAfter, emptyAfter: mcpEmptyAfter, noHistory: noHistory,
-		gc: startSessionGC(sessionGCIdleAfter)}
+		gc: startSessionGC(sessionGCIdleAfter), remoteDone: make(chan struct{})}
 	s.startSpares()
 	code := 0
 	in := bufio.NewReader(os.Stdin)
@@ -320,6 +333,15 @@ func (s *mcpServer) shutdown() {
 	for c := range s.running {
 		mcpCreateStopFile(c.stopFile)
 	}
+	pool := s.remotePool
+	s.remotePool = nil
+	if s.remoteDone != nil {
+		select {
+		case <-s.remoteDone:
+		default:
+			close(s.remoteDone)
+		}
+	}
 	s.mu.Unlock()
 
 	done := make(chan struct{})
@@ -330,6 +352,9 @@ func (s *mcpServer) shutdown() {
 	select {
 	case <-done:
 	case <-time.After(mcpStopGrace):
+	}
+	if pool != nil {
+		_ = pool.Close()
 	}
 	s.gc.stop()
 }
@@ -482,7 +507,7 @@ func (s *mcpServer) handle(line []byte) {
 			return
 		}
 		if m.Method == "tools/list" {
-			result := map[string]interface{}{"tools": mcpDescribeTools(tools)}
+			result := map[string]interface{}{"tools": mcpDescribeTools(mcpListedTools(tools))}
 			if current {
 				result["ttlMs"] = mcpListTTLMs
 				result["cacheScope"] = "public"
@@ -490,7 +515,7 @@ func (s *mcpServer) handle(line []byte) {
 			s.reply(m.ID, current, result)
 			return
 		}
-		for _, t := range tools {
+		for _, t := range mcpCallableTools(tools) {
 			if t.name != p.Name {
 				continue
 			}
@@ -505,9 +530,12 @@ func (s *mcpServer) handle(line []byte) {
 			go func(t mcpTool) {
 				defer s.calls.Done()
 				defer s.unregister(call)
-				result, err := s.call(call, t, arguments)
+				result, err := s.callWithAnswerOnce(call, t, arguments, once)
 				if err != nil {
 					s.sendFor(call, mcpErrorAnswer(m.ID, mcpInvalidParams, "Invalid params: "+err.Error(), nil), true)
+					return
+				}
+				if result == nil {
 					return
 				}
 				if once {
@@ -559,6 +587,49 @@ func mcpDescribeTools(tools []mcpTool) []map[string]interface{} {
 // call runs one function and builds its result. Exit 1 is a finding, not a failed call. The error is an argument
 // the table does not have, found below the top level. A cancelled call has no answer, so its result is not read.
 func (s *mcpServer) call(c *mcpCall, t mcpTool, arguments map[string]json.RawMessage) (map[string]interface{}, error) {
+	return s.callWithAnswerOnce(c, t, arguments, false)
+}
+
+func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[string]json.RawMessage, wantAnswerOnce bool) (map[string]interface{}, error) {
+	if t.name == mcpBackgroundRunToolName {
+		return s.callBackgroundRun(c, arguments, wantAnswerOnce)
+	}
+	if t.name == mcpScriptToolName {
+		return s.callRunScript(c, arguments)
+	}
+	bg, arguments, err := extractMCPBackground(arguments)
+	if err != nil {
+		return nil, err
+	}
+	if bg {
+		return s.startBackground(c, t, arguments)
+	}
+	fromHost, toHost, crossArgs, hasCross, err := extractMCPCrossHost(arguments)
+	if err != nil {
+		return nil, err
+	}
+	if hasCross {
+		fromLocal := strings.EqualFold(fromHost, crossHostLocalName)
+		toLocal := strings.EqualFold(toHost, crossHostLocalName)
+		switch {
+		case fromLocal && toLocal:
+			arguments = crossArgs
+		case !fromLocal && !toLocal && strings.EqualFold(fromHost, toHost):
+			return s.callRemote(c, t, fromHost, crossArgs, wantAnswerOnce)
+		default:
+			return s.callCrossHost(c, t, fromHost, toHost, crossArgs)
+		}
+	}
+	hostName, remoteArgs, hasHost, err := extractMCPHost(arguments)
+	if err != nil {
+		return nil, err
+	}
+	if hasHost {
+		return s.callRemote(c, t, hostName, remoteArgs, wantAnswerOnce)
+	}
+	if isAndroidOnlyMCPTool(t.name) {
+		return s.androidOnlyRefusal(t, ""), nil
+	}
 	started := time.Now()
 	line, cleanup, err := t.commandLine(arguments, s.stopDir)
 	if errors.Is(err, errMcpUnknownArgument) {
@@ -764,4 +835,950 @@ func mcpText(text string) []map[string]interface{} {
 
 func mcpFailedCall(message string) map[string]interface{} {
 	return map[string]interface{}{"content": mcpText(message), "isError": true}
+}
+
+func (s *mcpServer) getRemotePool() (*remoteMCPPool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping {
+		return nil, errors.New("the server is stopping")
+	}
+	if s.remotePool == nil {
+		if s.remotePoolFactory != nil {
+			s.remotePool = s.remotePoolFactory()
+		} else {
+			s.remotePool = newRemoteMCPPool(remoteMCPPoolOptions{})
+		}
+	}
+	return s.remotePool, nil
+}
+
+func (s *mcpServer) remoteContext(c *mcpCall) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if c.isCancelled() {
+		cancel()
+		return ctx, cancel
+	}
+	if s.remoteDone != nil {
+		select {
+		case <-s.remoteDone:
+			cancel()
+			return ctx, cancel
+		default:
+		}
+	}
+	go func() {
+		select {
+		case <-c.cancel:
+			cancel()
+		case <-s.remoteDone:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
+
+const androidMCPToolList = "list, sizes, exists, file_info, read_text, checksum, copy, copy_batch, move, move_batch, delete, processes, wait, android_log, android_packages"
+
+func isAndroidSupportedMCPTool(name string) bool {
+	switch name {
+	case "list", "sizes", "exists", "file_info", "read_text", "checksum",
+		"copy", "copy_batch", "move", "move_batch", "delete", "processes", "wait",
+		"android_log", "android_packages":
+		return true
+	}
+	return false
+}
+
+func isAndroidOnlyMCPTool(name string) bool {
+	return name == "android_log" || name == "android_packages"
+}
+
+func (s *mcpServer) androidOnlyRefusal(t mcpTool, hostName string) map[string]interface{} {
+	cmdName := strings.ReplaceAll(t.command, ".", " ")
+	if hostName == "" {
+		msg := fmt.Sprintf("tool %q requires host naming an Android device (adb, adb:<serial>, or configured Android host name). Nothing was run locally.", t.name)
+		return mcpAnswerResult(newADBMachineAnswer(cmdName, "", time.Now(), VerdictNotProven, 10, reasonBadArgument, msg, "", nil, map[string]interface{}{
+			"tool": t.name,
+		}, nil, 0))
+	}
+	msg := fmt.Sprintf("tool %q is supported only on Android devices over adb, not computer %q. Nothing was run remotely or locally.", t.name, hostName)
+	return mcpAnswerResult(newADBMachineAnswer(cmdName, hostName, time.Now(), VerdictNotProven, 10, reasonBadArgument, msg, "", nil, map[string]interface{}{
+		"host": hostName,
+		"tool": t.name,
+	}, nil, 0))
+}
+
+func (s *mcpServer) getADBRunner(cfg remoteHostsConfig) *adbRunner {
+	if s.adbRunnerFactory != nil {
+		return s.adbRunnerFactory(cfg)
+	}
+	return defaultADBRunnerFactory(cfg)
+}
+
+func (s *mcpServer) callAndroid(c *mcpCall, t mcpTool, cfg remoteHostsConfig, host remoteHost, arguments map[string]json.RawMessage) (map[string]interface{}, error) {
+	if !isAndroidSupportedMCPTool(t.name) {
+		msg := fmt.Sprintf("tool %q is not supported on Android device %q; supported Android functions: %s. Nothing was run locally.",
+			t.name, host.Name, androidMCPToolList)
+		return mcpAnswerResult(newADBMachineAnswer(t.command, host.Name, time.Now(), VerdictNotProven, 10, reasonBadArgument, msg, "", nil, map[string]interface{}{
+			"host":           host.Name,
+			"tool":           t.name,
+			"supportedTools": androidMCPToolList,
+		}, nil, 0)), nil
+	}
+	if err := t.validateRemoteArgsFor(arguments, true); err != nil {
+		if errors.Is(err, errMcpUnknownArgument) {
+			return nil, err
+		}
+		return mcpFailedCall(err.Error()), nil
+	}
+
+	select {
+	case s.slots <- struct{}{}:
+	case <-c.cancel:
+		return nil, nil
+	case <-s.remoteDone:
+		return mcpFailedCall("the server is stopping"), nil
+	}
+	defer func() { <-s.slots }()
+	if c.isCancelled() {
+		return nil, nil
+	}
+
+	ctx, cancel := s.remoteContext(c)
+	defer cancel()
+
+	runner := s.getADBRunner(cfg)
+	var (
+		ans     machineAnswer
+		handled bool
+	)
+	if ans, handled = dispatchADBReadTool(ctx, runner, host, t.name, arguments); !handled {
+		opt := adbWriteOptions{
+			NoHistory:   s.noHistory,
+			Origin:      "mcp",
+			FullCommand: "mcp " + t.name + " --host " + host.Name,
+			Command:     t.command,
+		}
+		ans, handled = dispatchADBWriteTool(ctx, runner, host, t.name, arguments, opt)
+	}
+	if !handled {
+		msg := fmt.Sprintf("tool %q is not supported on Android device %q; supported Android functions: %s. Nothing was run locally.",
+			t.name, host.Name, androidMCPToolList)
+		return mcpAnswerResult(newADBMachineAnswer(t.command, host.Name, time.Now(), VerdictNotProven, 10, reasonBadArgument, msg, "", nil, nil, nil, 0)), nil
+	}
+	if c.isCancelled() {
+		return nil, nil
+	}
+	return mcpAnswerResult(ans), nil
+}
+
+func (s *mcpServer) callCrossHost(c *mcpCall, t mcpTool, fromHost, toHost string, arguments map[string]json.RawMessage) (map[string]interface{}, error) {
+	if err := t.validateRemoteArgs(arguments); err != nil {
+		if errors.Is(err, errMcpUnknownArgument) {
+			return nil, err
+		}
+		return mcpFailedCall(err.Error()), nil
+	}
+
+	select {
+	case s.slots <- struct{}{}:
+	case <-c.cancel:
+		return nil, nil
+	case <-s.remoteDone:
+		return mcpFailedCall("the server is stopping"), nil
+	}
+	defer func() { <-s.slots }()
+	if c.isCancelled() {
+		return nil, nil
+	}
+
+	pool, err := s.getRemotePool()
+	if err != nil {
+		return mcpFailedCall(err.Error()), nil
+	}
+	ctx, cancel := s.remoteContext(c)
+	defer cancel()
+
+	if t.name == "compare" {
+		var src, dst string
+		_ = json.Unmarshal(arguments["source"], &src)
+		_ = json.Unmarshal(arguments["destination"], &dst)
+		ans, _ := runCrossHostCompare(ctx, pool, crossHostCompareRequest{
+			FromHost: fromHost,
+			ToHost:   toHost,
+			Source:   src,
+			Target:   dst,
+			ByHash:   mcpBoolOn(arguments["by-hash"]),
+			Strict:   mcpBoolOn(arguments["strict"]),
+		})
+		if c.isCancelled() {
+			return nil, nil
+		}
+		return mcpAnswerResult(ans), nil
+	}
+
+	req := crossHostTransferRequest{
+		Command:       t.name,
+		FromHost:      fromHost,
+		ToHost:        toHost,
+		Replace:       mcpBoolOn(arguments["replace"]),
+		CreateParents: mcpBoolOn(arguments["create-parents"]),
+		VerifySha256:  mcpBoolOn(arguments["verify-sha256"]),
+		Yes:           mcpBoolOn(arguments["yes"]),
+		DryRun:        mcpBoolOn(arguments["dry-run"]),
+		NoHistory:     s.noHistory,
+		Origin:        "mcp",
+		FullCommand:   fmt.Sprintf("mcp %s --from-host %s --to-host %s", t.name, fromHost, toHost),
+	}
+	if raw, ok := arguments["sources"]; ok {
+		_ = json.Unmarshal(raw, &req.Sources)
+	}
+	if raw, ok := arguments["destination"]; ok {
+		_ = json.Unmarshal(raw, &req.Destination)
+	}
+	if raw, ok := arguments["to"]; ok {
+		_ = json.Unmarshal(raw, &req.To)
+	}
+	if raw, ok := arguments["items"]; ok {
+		_ = json.Unmarshal(raw, &req.Items)
+	}
+
+	var xf *remoteXferClientFactory
+	if s.remoteXferFactory != nil {
+		xf = s.remoteXferFactory()
+		defer xf.Close()
+	}
+
+	var onProgress crossHostProgressFunc
+	if c.token != nil {
+		var progMu sync.Mutex
+		var last int64 = -1
+		onProgress = func(doneItems, totalItems, doneBytes, totalBytes int64, msg string) {
+			progMu.Lock()
+			defer progMu.Unlock()
+			s.emitProgressNotification(c, &last, doneItems, totalItems, doneBytes, totalBytes, msg)
+		}
+	}
+
+	ans, _ := runCrossHostTransfer(ctx, pool, xf, req, onProgress)
+	if c.isCancelled() {
+		return nil, nil
+	}
+	return mcpAnswerResult(ans), nil
+}
+
+func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments map[string]json.RawMessage, wantAnswerOnce bool) (map[string]interface{}, error) {
+	if s.remotePoolFactory == nil {
+		cfg, cfgErr := loadRemoteHosts()
+		if cfgErr != nil {
+			return mcpFailedCall(cfgErr.Error()), nil
+		}
+		resolved, herr := cfg.resolveHost(hostName)
+		if herr == nil && resolved.Kind == remoteHostKindAndroid {
+			return s.callAndroid(c, t, cfg, resolved, arguments)
+		}
+		if herr == nil && resolved.Kind != remoteHostKindAndroid && isAndroidOnlyMCPTool(t.name) {
+			return s.androidOnlyRefusal(t, resolved.Name), nil
+		}
+		if herr != nil && isADBHostSelector(hostName) {
+			return mcpFailedCall(herr.Error()), nil
+		}
+	}
+
+	var (
+		probeMode bool
+		absent    bool
+		timeout   time.Duration
+		poll      time.Duration
+		err       error
+	)
+	if t.name == "wait" {
+		probeMode, absent, timeout, poll, err = mcpParseRemoteWaitArgs(arguments)
+		if err == nil && !probeMode {
+			err = t.validateRemoteArgsFor(arguments, isADBHostSelector(hostName))
+		}
+	} else if err = t.validateRemoteArgs(arguments); err == nil {
+		err = mcpForwardNameGlobs(t.name, arguments)
+	}
+	if errors.Is(err, errMcpUnknownArgument) {
+		return nil, err
+	}
+	if err != nil {
+		return mcpFailedCall(err.Error()), nil
+	}
+
+	select {
+	case s.slots <- struct{}{}:
+	case <-c.cancel:
+		return nil, nil
+	case <-s.remoteDone:
+		return mcpFailedCall("the server is stopping"), nil
+	}
+	defer func() { <-s.slots }()
+	if c.isCancelled() {
+		return nil, nil
+	}
+
+	pool, err := s.getRemotePool()
+	if err != nil {
+		return mcpFailedCall(err.Error()), nil
+	}
+	host, err := pool.lookupHost(hostName)
+	if err != nil {
+		return mcpFailedCall(err.Error()), nil
+	}
+	if host.Kind == remoteHostKindAndroid {
+		cfg, cfgErr := loadRemoteHosts()
+		if cfgErr != nil {
+			return mcpFailedCall(cfgErr.Error()), nil
+		}
+		// Slot is already held by callRemote; call Android directly via shared dispatch.
+		if !isAndroidSupportedMCPTool(t.name) {
+			msg := fmt.Sprintf("tool %q is not supported on Android device %q; supported Android functions: %s. Nothing was run locally.",
+				t.name, host.Name, androidMCPToolList)
+			return mcpAnswerResult(newADBMachineAnswer(t.command, host.Name, time.Now(), VerdictNotProven, 10, reasonBadArgument, msg, "", nil, map[string]interface{}{
+				"host":           host.Name,
+				"tool":           t.name,
+				"supportedTools": androidMCPToolList,
+			}, nil, 0)), nil
+		}
+		if t.name == "wait" {
+			if verr := t.validateRemoteArgsFor(arguments, true); verr != nil {
+				if errors.Is(verr, errMcpUnknownArgument) {
+					return nil, verr
+				}
+				return mcpFailedCall(verr.Error()), nil
+			}
+		}
+		ctx, cancel := s.remoteContext(c)
+		defer cancel()
+		runner := s.getADBRunner(cfg)
+		ans, handled := dispatchADBReadTool(ctx, runner, host, t.name, arguments)
+		if !handled {
+			opt := adbWriteOptions{
+				NoHistory:   s.noHistory,
+				Origin:      "mcp",
+				FullCommand: "mcp " + t.name + " --host " + host.Name,
+				Command:     t.command,
+			}
+			ans, _ = dispatchADBWriteTool(ctx, runner, host, t.name, arguments, opt)
+		}
+		if c.isCancelled() {
+			return nil, nil
+		}
+		return mcpAnswerResult(ans), nil
+	}
+	if isAndroidOnlyMCPTool(t.name) {
+		return s.androidOnlyRefusal(t, host.Name), nil
+	}
+
+	ctx, cancel := s.remoteContext(c)
+	defer cancel()
+
+	if t.name == "wait" && probeMode {
+		return mcpRemoteWaitHost(ctx, c, pool, host.Name, absent, timeout, poll), nil
+	}
+
+	isMutating := mcpRemoteIsMutating(t.name, arguments)
+	started := time.Now()
+	var targetSummary string
+	var paramsSummary map[string]interface{}
+	if isMutating {
+		targetSummary = mcpRemoteWriteTargetSummary(t.name, arguments)
+		paramsSummary = mcpRemoteWriteParamsSummary(t.name, arguments)
+		if gerr := mcpRunRemoteReadOnlyGuard(ctx, host, pool, t.name, arguments); gerr != nil {
+			if c.isCancelled() || errors.Is(gerr, context.Canceled) {
+				return nil, nil
+			}
+			elapsedMs := max(time.Since(started).Milliseconds(), 0)
+			code := failureExitCode(gerr)
+			if code == 0 {
+				code = 2
+			}
+			reason := jsonRefusalReason(gerr)
+			_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
+				Host:        host.Name,
+				Command:     t.command,
+				Target:      targetSummary,
+				Operation:   t.name,
+				FullCommand: "mcp " + t.name + " --host " + host.Name,
+				Parameters:  paramsSummary,
+				ExitCode:    code,
+				Verdict:     string(VerdictNotProven),
+				Reason:      reason,
+				ErrorMsg:    gerr.Error(),
+				ElapsedMs:   elapsedMs,
+				NoHistory:   s.noHistory,
+			})
+			return mcpRemoteReadOnlyRefusalResult(host.Name, t.command, gerr, elapsedMs), nil
+		}
+	}
+
+	res, err := pool.callTool(ctx, host.Name, t.name, arguments, !isMutating)
+	elapsedMs := max(time.Since(started).Milliseconds(), 0)
+	if c.isCancelled() || errors.Is(err, context.Canceled) {
+		return nil, nil
+	}
+	if err != nil {
+		if isMutating {
+			var re *remoteMCPError
+			if errors.As(err, &re) && re.Kind == remoteErrTransportDrop {
+				dropAns := remoteUnknownDropMachineAnswer(t.command, host.Name, re)
+				dropAns.ElapsedMs = elapsedMs
+				_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
+					Host:        host.Name,
+					Command:     t.command,
+					Target:      targetSummary,
+					Operation:   t.name,
+					FullCommand: "mcp " + t.name + " --host " + host.Name,
+					Parameters:  paramsSummary,
+					Results: map[string]interface{}{
+						"remoteState": remoteStateUnknown,
+						"retried":     false,
+					},
+					Summary:   dropAns.Message,
+					ExitCode:  dropAns.ExitCode,
+					Verdict:   dropAns.Verdict,
+					Reason:    dropAns.Reason,
+					ErrorMsg:  dropAns.Message,
+					ElapsedMs: elapsedMs,
+					NoHistory: s.noHistory,
+				})
+				return mcpAnswerResult(dropAns), nil
+			}
+			cliErr := remoteMCPErrorToCLI(host.Name, err)
+			code := failureExitCode(cliErr)
+			if code == 0 {
+				code = 2
+			}
+			reason := jsonRefusalReason(cliErr)
+			_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
+				Host:        host.Name,
+				Command:     t.command,
+				Target:      targetSummary,
+				Operation:   t.name,
+				FullCommand: "mcp " + t.name + " --host " + host.Name,
+				Parameters:  paramsSummary,
+				ExitCode:    code,
+				Verdict:     string(VerdictNotProven),
+				Reason:      reason,
+				ErrorMsg:    err.Error(),
+				ElapsedMs:   elapsedMs,
+				NoHistory:   s.noHistory,
+			})
+		}
+		return mcpFailedCall(err.Error()), nil
+	}
+	if isMutating {
+		mcpRecordRemoteWriteOutcome(host.Name, t.command, t.name, targetSummary, paramsSummary, res, elapsedMs, s.noHistory)
+	}
+	return mcpFormatRemoteResult(res, wantAnswerOnce), nil
+}
+
+func mcpRemoteIsMutating(toolName string, args map[string]json.RawMessage) bool {
+	switch toolName {
+	case "replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete":
+		return true
+	case "undo":
+		_, hasRunID := args["run-id"]
+		return hasRunID
+	case "power":
+		return mcpPowerAction(args) != "status"
+	default:
+		return false
+	}
+}
+
+func mcpPowerAction(args map[string]json.RawMessage) string {
+	var action string
+	_ = json.Unmarshal(args["action"], &action)
+	return action
+}
+
+func mcpRemoteWriteTargetSummary(toolName string, args map[string]json.RawMessage) string {
+	switch toolName {
+	case "replace_text", "delete":
+		var paths []string
+		_ = json.Unmarshal(args["paths"], &paths)
+		return summarizeTargetList(paths)
+	case "write_text":
+		if raw, ok := args["writes"]; ok {
+			var rows []struct {
+				Path string `json:"path"`
+			}
+			if json.Unmarshal(raw, &rows) == nil && len(rows) > 0 {
+				paths := make([]string, 0, len(rows))
+				for _, r := range rows {
+					paths = append(paths, r.Path)
+				}
+				return summarizeTargetList(paths)
+			}
+		}
+		var path string
+		_ = json.Unmarshal(args["path"], &path)
+		return path
+	case "copy", "move":
+		var sources []string
+		var dest, to string
+		_ = json.Unmarshal(args["sources"], &sources)
+		_ = json.Unmarshal(args["destination"], &dest)
+		_ = json.Unmarshal(args["to"], &to)
+		return fmt.Sprintf("%s -> %s", summarizeTargetList(sources), firstNonEmpty(dest, to))
+	case "copy_batch", "move_batch":
+		var items []mapFromRow
+		if json.Unmarshal(args["items"], &items) == nil && len(items) > 0 {
+			head := fmt.Sprintf("%s -> %s", items[0].Src, items[0].Dst)
+			if len(items) > 1 {
+				return fmt.Sprintf("%s (+%d more)", head, len(items)-1)
+			}
+			return head
+		}
+	case "undo":
+		var runID int64
+		if json.Unmarshal(args["run-id"], &runID) == nil && runID > 0 {
+			return fmt.Sprintf("run %d", runID)
+		}
+		return "list"
+	case "power":
+		return mcpPowerAction(args)
+	}
+	return toolName
+}
+
+func mcpRemoteWriteParamsSummary(toolName string, args map[string]json.RawMessage) map[string]interface{} {
+	params := map[string]interface{}{}
+	addBool := func(argKey, outKey string) {
+		if mcpBoolOn(args[argKey]) {
+			params[outKey] = true
+		}
+	}
+	switch toolName {
+	case "replace_text":
+		var pairs []json.RawMessage
+		if json.Unmarshal(args["pairs"], &pairs) == nil && len(pairs) > 0 {
+			params["pairCount"] = len(pairs)
+		}
+		addBool("regex", "regex")
+		addBool("dry-run", "dryRun")
+	case "write_text":
+		if raw, ok := args["writes"]; ok {
+			var rows []json.RawMessage
+			if json.Unmarshal(raw, &rows) == nil && len(rows) > 0 {
+				params["fileCount"] = len(rows)
+			}
+		} else {
+			var mode string
+			if json.Unmarshal(args["mode"], &mode) == nil && mode != "" {
+				params["mode"] = mode
+			}
+		}
+		addBool("create-parents", "createParents")
+		addBool("if-changed", "ifChanged")
+	case "copy", "move":
+		var dest, to string
+		if json.Unmarshal(args["destination"], &dest) == nil && dest != "" {
+			params["destination"] = dest
+		} else if json.Unmarshal(args["to"], &to) == nil && to != "" {
+			params["to"] = to
+		}
+		addBool("replace", "replace")
+		addBool("yes", "yes")
+		addBool("dry-run", "dryRun")
+	case "copy_batch", "move_batch":
+		var items []json.RawMessage
+		if json.Unmarshal(args["items"], &items) == nil && len(items) > 0 {
+			params["pairCount"] = len(items)
+		}
+		addBool("create-parents", "createParents")
+		addBool("replace", "replace")
+		addBool("verify-sha256", "verifySha256")
+		addBool("yes", "yes")
+		addBool("dry-run", "dryRun")
+	case "delete":
+		addBool("yes", "yes")
+		addBool("dry-run", "dryRun")
+		addBool("allow-missing", "allowMissing")
+	case "undo":
+		var runID int64
+		if json.Unmarshal(args["run-id"], &runID) == nil && runID > 0 {
+			params["runId"] = runID
+		}
+		var limit int
+		if json.Unmarshal(args["limit"], &limit) == nil && limit > 0 {
+			params["limit"] = limit
+		}
+		addBool("all", "all")
+		addBool("dry-run", "dryRun")
+	case "power":
+		params["action"] = mcpPowerAction(args)
+		for argKey, outKey := range map[string]string{"delay": "delay", "wake-after": "wakeAfter", "mac": "mac"} {
+			var v string
+			if json.Unmarshal(args[argKey], &v) == nil && v != "" {
+				params[outKey] = v
+			}
+		}
+		addBool("reopen-apps", "reopenApps")
+		addBool("force", "force")
+		addBool("yes", "yes")
+	}
+	return params
+}
+
+func mcpRunRemoteReadOnlyGuard(ctx context.Context, host remoteHost, pool *remoteMCPPool, toolName string, args map[string]json.RawMessage) error {
+	if len(host.ReadOnly) == 0 {
+		return nil
+	}
+	switch toolName {
+	case "replace_text":
+		var paths []string
+		if err := json.Unmarshal(args["paths"], &paths); err != nil {
+			return remoteGuardFailClosed(host, "replace-text", err.Error(), err)
+		}
+		return guardRemoteWildcardTargets(ctx, host, pool, "replace-text", false, paths...)
+	case "write_text":
+		if raw, ok := args["writes"]; ok {
+			var rows []struct {
+				Path string `json:"path"`
+			}
+			if err := json.Unmarshal(raw, &rows); err != nil {
+				return remoteGuardFailClosed(host, "write-text", err.Error(), err)
+			}
+			paths := make([]string, 0, len(rows))
+			for _, r := range rows {
+				paths = append(paths, r.Path)
+			}
+			return guardRemoteWriteTargets(ctx, host, pool, "write-text", paths...)
+		}
+		var path string
+		if err := json.Unmarshal(args["path"], &path); err != nil {
+			return remoteGuardFailClosed(host, "write-text", err.Error(), err)
+		}
+		return guardRemoteWriteTargets(ctx, host, pool, "write-text", path)
+	case "copy", "move":
+		var sources []string
+		var dest, to string
+		if err := json.Unmarshal(args["sources"], &sources); err != nil {
+			return remoteGuardFailClosed(host, toolName, err.Error(), err)
+		}
+		if raw, ok := args["destination"]; ok {
+			if err := json.Unmarshal(raw, &dest); err != nil {
+				return remoteGuardFailClosed(host, toolName, err.Error(), err)
+			}
+		}
+		if raw, ok := args["to"]; ok {
+			if err := json.Unmarshal(raw, &to); err != nil {
+				return remoteGuardFailClosed(host, toolName, err.Error(), err)
+			}
+		}
+		// Pass destination=firstNonEmpty(dest, to) so an existing remote folder at `to`
+		// holding a read-only child matching basename(src) is caught before calling remote.
+		return guardRemoteCopyMove(ctx, host, pool, toolName, sources, firstNonEmpty(dest, to), "", toolName == "move")
+	case "copy_batch", "move_batch":
+		var rows []mapFromRow
+		if err := json.Unmarshal(args["items"], &rows); err != nil {
+			return remoteGuardFailClosed(host, toolName, err.Error(), err)
+		}
+		isMove := toolName == "move_batch"
+		op := "copy"
+		if isMove {
+			op = "move"
+		}
+		targets := make([]remoteReadOnlyTarget, 0, len(rows)*3)
+		for _, r := range rows {
+			if isMove {
+				targets = append(targets, remoteReadOnlyTarget{
+					Path: r.Src,
+					Mode: remoteCheckAtOrUnderAndParent,
+				})
+			}
+			targets = append(targets, remoteReadOnlyTarget{
+				Path: r.Dst,
+				Mode: remoteCheckAtOrUnder,
+			})
+			if strings.HasSuffix(r.Dst, `\`) || strings.HasSuffix(r.Dst, "/") {
+				if base := remoteWindowsBase(r.Src); base != "" {
+					targets = append(targets, remoteReadOnlyTarget{
+						Path: joinRemoteWindowsPath(r.Dst, base),
+						Mode: remoteCheckAtOrUnder,
+					})
+				}
+			}
+		}
+		return guardRemoteReadOnly(ctx, host, pool, remoteReadOnlyRequest{
+			Operation: op,
+			Targets:   targets,
+		})
+	case "delete":
+		var paths []string
+		if err := json.Unmarshal(args["paths"], &paths); err != nil {
+			return remoteGuardFailClosed(host, "delete", err.Error(), err)
+		}
+		return guardRemoteWildcardTargets(ctx, host, pool, "delete", true, paths...)
+	case "undo":
+		var runID int64
+		if err := json.Unmarshal(args["run-id"], &runID); err != nil {
+			return remoteGuardFailClosed(host, "undo", err.Error(), err)
+		}
+		return guardRemoteUndoRestore(ctx, host, pool, runID)
+	default:
+		return nil
+	}
+}
+
+func mcpRemoteReadOnlyRefusalResult(hostName, op string, err error, elapsedMs int64) map[string]interface{} {
+	var ro *remoteReadOnlyRefusalError
+	if errors.As(err, &ro) {
+		data := map[string]interface{}{
+			"host":           ro.Host,
+			"readOnlyFolder": ro.ReadOnlyFolder,
+			"target":         ro.Target,
+			"operation":      ro.Operation,
+			"parentContains": ro.ParentContains,
+			"wildcard":       ro.Wildcard,
+		}
+		if ro.ResolvedTarget != "" {
+			data["resolvedTarget"] = ro.ResolvedTarget
+		}
+		return mcpAnswerResult(machineAnswer{
+			SchemaVersion: SchemaVersion,
+			Command:       op,
+			Host:          ro.Host,
+			Status:        "refused",
+			Verdict:       string(VerdictNotProven),
+			ExitCode:      10,
+			Reason:        reasonRemoteReadOnly,
+			Message:       ro.Message,
+			ElapsedMs:     elapsedMs,
+			Next: &outcomeNext{
+				Retryable: false,
+				Hint:      fmt.Sprintf("Remove %q from readOnly for remote computer %q in cli-settings.json to allow this operation.", ro.ReadOnlyFolder, ro.Host),
+			},
+			Data: data,
+		})
+	}
+	code := failureExitCode(err)
+	if code == 0 {
+		code = 2
+	}
+	reason := jsonRefusalReason(err)
+	status, normReason := machineStatusAndReason(VerdictNotProven, code, reason, "", false)
+	return mcpAnswerResult(machineAnswer{
+		SchemaVersion: SchemaVersion,
+		Command:       op,
+		Host:          hostName,
+		Status:        status,
+		Verdict:       string(VerdictNotProven),
+		ExitCode:      code,
+		Reason:        normReason,
+		Message:       err.Error(),
+		ElapsedMs:     elapsedMs,
+		Next:          &outcomeNext{Retryable: false},
+		Data: map[string]interface{}{
+			"host":       hostName,
+			"operation":  op,
+			"failClosed": true,
+		},
+	})
+}
+
+func mcpRecordRemoteWriteOutcome(hostName, command, toolName, targetSummary string, paramsSummary map[string]interface{}, res remoteMCPResult, elapsedMs int64, noHistory bool) {
+	var meta remoteAnswerMeta
+	if len(res.StructuredContent) > 0 {
+		_ = json.Unmarshal(res.StructuredContent, &meta)
+	}
+	if meta.Command == "" {
+		meta.Command = command
+	}
+	if res.IsError && meta.ExitCode == 0 {
+		meta.ExitCode = 2
+	}
+	if meta.Verdict == "" {
+		if meta.ExitCode == 0 {
+			meta.Verdict = string(VerdictDone)
+		} else {
+			meta.Verdict = string(VerdictNotProven)
+		}
+	}
+	summary := meta.Message
+	if summary == "" && (meta.ExitCode != 0 || len(res.StructuredContent) == 0) {
+		summary = remoteContentText(res.Content)
+	}
+	errMsg := ""
+	if meta.ExitCode != 0 {
+		errMsg = summary
+	}
+	_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
+		Host:        hostName,
+		Command:     meta.Command,
+		Target:      targetSummary,
+		Operation:   toolName,
+		FullCommand: "mcp " + toolName + " --host " + hostName,
+		Parameters:  paramsSummary,
+		Results:     meta.Numbers,
+		Summary:     summary,
+		ExitCode:    meta.ExitCode,
+		Verdict:     meta.Verdict,
+		Reason:      meta.Reason,
+		ErrorMsg:    errMsg,
+		ElapsedMs:   elapsedMs,
+		NoHistory:   noHistory,
+	})
+}
+
+func mcpFormatRemoteResult(res remoteMCPResult, wantAnswerOnce bool) map[string]interface{} {
+	content := res.Content
+	if res.AnswerOnceUsed && !wantAnswerOnce && len(res.StructuredContent) > 0 && !res.IsError {
+		// pool.callTool asks capable remotes for answerOnce to save SSH bandwidth;
+		// restore content when the local caller did not request answerOnce.
+		content = mcpText(string(res.StructuredContent))
+	} else if len(content) == 0 {
+		if len(res.StructuredContent) > 0 {
+			content = mcpText(string(res.StructuredContent))
+		} else if res.IsError {
+			content = mcpText(fmt.Sprintf("remote computer %q returned an error", res.Host))
+		}
+	}
+	result := map[string]interface{}{
+		"content": content,
+		"isError": res.IsError,
+	}
+	if len(res.StructuredContent) > 0 {
+		result["structuredContent"] = res.StructuredContent
+	}
+	return result
+}
+
+func mcpRemoteWaitHost(ctx context.Context, c *mcpCall, pool *remoteMCPPool, hostName string, absent bool, timeout, poll time.Duration) map[string]interface{} {
+	cond := "host-online"
+	if absent {
+		cond = "host-absent"
+	}
+	start := waitNowFn()
+	deadline := start.Add(timeout)
+	attempts := 0
+	var lastVersion string
+	var lastErrMsg string
+
+	makeAnswer := func(exitCode int, verdict Verdict, reason, message string, satisfied bool, next *outcomeNext) map[string]interface{} {
+		now := waitNowFn()
+		elapsed := now.Sub(start)
+		if elapsed < 0 {
+			elapsed = 0
+		}
+		data := map[string]interface{}{
+			"host":      hostName,
+			"condition": cond,
+			"satisfied": satisfied,
+			"attempts":  attempts,
+			"elapsedMs": elapsed.Milliseconds(),
+		}
+		if lastVersion != "" {
+			data["remoteVersion"] = lastVersion
+		}
+		if lastErrMsg != "" && !satisfied {
+			data["lastError"] = lastErrMsg
+		} else if absent && satisfied && lastErrMsg != "" {
+			data["lastError"] = lastErrMsg
+		}
+		status, normReason := machineStatusAndReason(verdict, exitCode, reason, "", false)
+		if next == nil {
+			next = deriveDefaultNext(verdict, exitCode, normReason, "", nil)
+		}
+		return mcpAnswerResult(machineAnswer{
+			SchemaVersion: SchemaVersion,
+			Command:       "wait",
+			Host:          hostName,
+			Status:        status,
+			Verdict:       string(verdict),
+			ExitCode:      exitCode,
+			Reason:        normReason,
+			Message:       message,
+			ElapsedMs:     elapsed.Milliseconds(),
+			StartedAt:     start.UTC().Format(time.RFC3339Nano),
+			FinishedAt:    now.UTC().Format(time.RFC3339Nano),
+			Next:          next,
+			Numbers:       map[string]interface{}{"attempts": attempts},
+			Data:          data,
+		})
+	}
+
+	for {
+		if c.isCancelled() || ctx.Err() != nil {
+			return nil
+		}
+		now := waitNowFn()
+		remaining := deadline.Sub(now)
+		if attempts > 0 && remaining <= 0 {
+			break
+		}
+		attemptCtx := ctx
+		var cancel context.CancelFunc
+		if remaining > 0 {
+			attemptCtx, cancel = context.WithTimeout(ctx, remaining)
+		}
+		attempts++
+		probe, perr := pool.probe(attemptCtx, hostName)
+		if cancel != nil {
+			cancel()
+		}
+		if c.isCancelled() || ctx.Err() != nil {
+			return nil
+		}
+
+		if !absent {
+			if perr == nil {
+				lastVersion = probe.Version
+				lastErrMsg = ""
+				return makeAnswer(0, VerdictDone, "", "", true, nil)
+			}
+			var re *remoteMCPError
+			if errors.As(perr, &re) && (re.Kind == remoteErrUnknownHost || re.Kind == remoteErrNoFileDO || re.Kind == remoteErrNoMCP) {
+				return mcpFailedCall(re.Message)
+			}
+			lastErrMsg = perr.Error()
+		} else {
+			if perr != nil {
+				var re *remoteMCPError
+				if errors.As(perr, &re) && (re.Kind == remoteErrUnreachable || re.Kind == remoteErrTransportDrop) {
+					lastErrMsg = perr.Error()
+					return makeAnswer(0, VerdictDone, "", "", true, nil)
+				}
+				if errors.Is(perr, context.DeadlineExceeded) {
+					lastErrMsg = perr.Error()
+					break
+				}
+				return mcpFailedCall(perr.Error())
+			}
+			lastVersion = probe.Version
+			lastErrMsg = fmt.Sprintf("remote computer %q is still responding", hostName)
+		}
+
+		remaining = deadline.Sub(waitNowFn())
+		if remaining <= 0 {
+			break
+		}
+		sleepFor := poll
+		if sleepFor > remaining {
+			sleepFor = remaining
+		}
+		if !remoteWaitSleep(ctx, sleepFor) {
+			return nil
+		}
+	}
+
+	elapsed := waitNowFn().Sub(start)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	msg := fmt.Sprintf("timed out after %s waiting for remote computer %q (%s) after %d attempt(s)", formatWaitDuration(elapsed), hostName, cond, attempts)
+	if lastErrMsg != "" {
+		msg += ": " + lastErrMsg
+	}
+	return makeAnswer(2, VerdictNotProven, reasonTimeout, msg, false, &outcomeNext{
+		Retryable:   true,
+		AllowOption: "--timeout",
+		Hint:        "Increase timeout or check the remote computer's SSH reachability and power state.",
+	})
 }

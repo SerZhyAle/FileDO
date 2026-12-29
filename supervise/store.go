@@ -46,6 +46,13 @@ const (
 // ErrUnknownRun marks a run number the store has no record of.
 var ErrUnknownRun = errors.New("unknown run")
 
+// MCPMeta holds optional metadata for a detached run started by `filedo mcp`.
+type MCPMeta struct {
+	Tool       string   `json:"tool,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	InputFiles []string `json:"inputFiles,omitempty"`
+}
+
 // Record is the persisted state of one run.
 type Record struct {
 	ID     int    `json:"id"`
@@ -63,6 +70,7 @@ type Record struct {
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 	Result     *Result   `json:"result,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	MCP        *MCPMeta  `json:"mcp,omitempty"`
 }
 
 // RunsDir returns the store's folder, creating it on first use.
@@ -188,19 +196,26 @@ func writeRecord(dir string, rec Record) error {
 	return writeAtomic(runFile(dir, rec.ID, ".json"), data)
 }
 
-// newRecord allocates a number and fills in what does not depend on the supervisor. The lock is held.
-func newRecord(dir string, cfg Config) (Record, error) {
+func samePath(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	}
+	return strings.EqualFold(filepath.Clean(absA), filepath.Clean(absB))
+}
+
+func initRecord(dir string, id int, cfg Config) (Record, error) {
 	if _, err := compilePatterns(cfg.ErrorPatterns); err != nil {
 		return Record{}, err
 	}
-	id, err := nextID(dir)
-	if err != nil {
-		return Record{}, err
-	}
-	rec := Record{ID: id, Status: StatusRunning, ExternalLog: cfg.LogPath != "", CreatedAt: time.Now().UTC()}
+	var err error
+	defaultLog := runFile(dir, id, ".log")
+	external := cfg.LogPath != "" && !samePath(cfg.LogPath, defaultLog)
+	rec := Record{ID: id, Status: StatusRunning, ExternalLog: external, CreatedAt: time.Now().UTC()}
 	cfg.Env = nil
 	if cfg.LogPath == "" {
-		cfg.LogPath = runFile(dir, id, ".log")
+		cfg.LogPath = defaultLog
 	} else if cfg.LogPath, err = filepath.Abs(cfg.LogPath); err != nil {
 		return Record{}, err
 	}
@@ -209,11 +224,25 @@ func newRecord(dir string, cfg Config) (Record, error) {
 			return Record{}, err
 		}
 	}
+	if cfg.StopFilePath != "" {
+		if cfg.StopFilePath, err = filepath.Abs(cfg.StopFilePath); err != nil {
+			return Record{}, err
+		}
+	}
 	if cfg.Dir, err = filepath.Abs(cfg.Dir); err != nil { // "" is the current directory
 		return Record{}, err
 	}
 	rec.Config = cfg
 	return rec, nil
+}
+
+// newRecord allocates a number and fills in what does not depend on the supervisor. The lock is held.
+func newRecord(dir string, cfg Config) (Record, error) {
+	id, err := nextID(dir)
+	if err != nil {
+		return Record{}, err
+	}
+	return initRecord(dir, id, cfg)
 }
 
 // creationTime returns the creation time of a live process. ok is false when no live process has this pid, or it
@@ -286,6 +315,83 @@ func StartDetached(cfg Config) (Record, error) {
 		cmd, err := startSupervisor(exe, rec.ID)
 		if err != nil {
 			rec.Status, rec.Error, rec.FinishedAt = StatusDidNotStart, err.Error(), time.Now().UTC()
+			return errors.Join(notStarted(err), writeRecord(dir, rec))
+		}
+		rec.SupervisorPID = cmd.Process.Pid
+		rec.SupervisorCreatedAt, _ = creationTime(cmd.Process.Pid)
+		_ = cmd.Process.Release()
+		return writeRecord(dir, rec)
+	})
+	return rec, err
+}
+
+// StartDetachedMCP allocates a run id under the store lock, lets setup materialize run-owned input files in
+// runsDir (such as <id>.input.*) and build the command configuration, defaults LogPath (<id>.log), ErrLogPath
+// (<id>.err.log), and StopFilePath (<id>.child.stop), records optional MCP metadata, and starts the detached
+// supervisor. setup runs while the store lock is held and must not call back into store functions.
+func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, []string, error)) (Record, error) {
+	if setup == nil {
+		return Record{}, errors.New("supervise: setup function is required")
+	}
+	dir, err := RunsDir()
+	if err != nil {
+		return Record{}, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return Record{}, err
+	}
+	_ = PruneExpired(dir, Retention, time.Now()) // housekeeping never blocks a start
+
+	var rec Record
+	err = withLock(dir, func() error {
+		id, err := nextID(dir)
+		if err != nil {
+			return err
+		}
+		cfg, inputFiles, err := setup(id, dir)
+		if err != nil {
+			removeInsideDir(dir, inputFiles)
+			return err
+		}
+		rec, err = initRecord(dir, id, cfg)
+		if err != nil {
+			removeInsideDir(dir, inputFiles)
+			return err
+		}
+		if rec.Config.ErrLogPath == "" {
+			rec.Config.ErrLogPath = runFile(dir, id, ".err.log")
+		}
+		if rec.Config.StopFilePath == "" {
+			rec.Config.StopFilePath = runFile(dir, id, ".child.stop")
+		}
+		merged := append([]string(nil), meta.InputFiles...)
+		merged = append(merged, inputFiles...)
+		var absInputs []string
+		for _, p := range merged {
+			if p == "" {
+				continue
+			}
+			if abs, aerr := filepath.Abs(p); aerr == nil {
+				absInputs = append(absInputs, abs)
+			} else {
+				absInputs = append(absInputs, p)
+			}
+		}
+		m := meta
+		m.InputFiles = absInputs
+		if m.Command == "" {
+			m.Command = strings.Join(append([]string{rec.Config.Program}, rec.Config.Args...), " ")
+		}
+		rec.MCP = &m
+		if err := writeRecord(dir, rec); err != nil {
+			removeInsideDir(dir, m.InputFiles)
+			return err
+		}
+		cmd, err := startSupervisor(exe, rec.ID)
+		if err != nil {
+			rec.Status, rec.Error, rec.FinishedAt = StatusDidNotStart, err.Error(), time.Now().UTC()
+			removeInsideDir(dir, m.InputFiles)
 			return errors.Join(notStarted(err), writeRecord(dir, rec))
 		}
 		rec.SupervisorPID = cmd.Process.Pid

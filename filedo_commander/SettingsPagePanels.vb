@@ -21,6 +21,7 @@ Public NotInheritable Class SettingsPagePanels
     ' FILEDO-0457: the account rows; neither travels in a settings file.
     Public Const AccountRowId As String = "account-sign"
     Public Const MyDevicesRowId As String = "my-devices"
+    Public Const OfferedFoldersRowId As String = "offered-screen"
     Public Const PublishRowId As String = "account-publish"
 
     Public Shared Function BuildFoldersTabs(context As SettingsContext) As SettingsPage
@@ -217,11 +218,26 @@ Public NotInheritable Class SettingsPagePanels
                                End Function)
             }
         })
+        Dim offeredCaption = CommanderText.T("offered-screen")
+        rows.Add(New ActionSetting(OfferedFoldersRowId, offeredCaption) With {
+            .Keywords = keywords,
+            .HelpAnchor = AccountRowId,
+            .VisibleWhen = Function() ExchangeCommands.IsPersonalNow(),
+            .EnabledWhen = Function() True,
+            .Commands = {
+                New KitCommand(OfferedFoldersRowId, offeredCaption,
+                               Function(ctx)
+                                   context.Window.Invoke().OpenOfferedFolders()
+                                   Return Task.CompletedTask
+                               End Function)
+            }
+        })
         rows.Add(New CustomValueSetting(Of Boolean)(PublishRowId, CommanderText.T("row.account.publish")) With {
             .Description = CommanderText.T("row.account.publish.hint"),
             .Keywords = keywords,
             .HelpAnchor = PublishRowId,
             .Arrangement = CustomRowArrangement.Inline,
+            .VisibleWhen = Function() Not ExchangeCommands.IsPersonalNow(),
             .Read = Function() ExchangePublish.IsOn(),
             .Write = Sub(v) context.Window.Invoke().SetPublishing(v),
             .DefaultValue = Function() False,

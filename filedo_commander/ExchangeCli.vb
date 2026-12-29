@@ -10,6 +10,7 @@ Imports System.Text
 Imports System.Text.Encodings.Web
 Imports System.Text.Json
 Imports System.Threading
+Imports Sza.AtomicFile
 
 ' Headless local exchange CLI verbs of filedo_commander.exe (FILEDO-1590, FILEDO-1654, DEVICE-EXCHANGE 1.43
 ' sections 61 and 67, APP-COMMANDS rules 1, 5, 9, 11, 13, 18, 20, REMOTE-CONTROL 0.25 rules 7 and 29).
@@ -255,13 +256,19 @@ Public Module ExchangeCli
         Return args IsNot Nothing AndAlso args.Length >= 1 AndAlso String.Equals(args(0), "exchange", StringComparison.OrdinalIgnoreCase)
     End Function
 
+    ' Redirected output is UTF-8 without a BOM, as filedo.exe writes it; Console.Out of a window-subsystem program
+    ' takes the system code page, which turned non-Latin device names into replacement characters (FILEDO-1864).
+    Friend Function Utf8Writer(stream As Stream) As TextWriter
+        Return New StreamWriter(stream, New UTF8Encoding(False)) With {.AutoFlush = True}
+    End Function
+
     Friend Function Run(args As String(),
                         Optional ports As IExchangeCliPorts = Nothing,
                         Optional stdout As TextWriter = Nothing,
                         Optional stderr As TextWriter = Nothing,
                         Optional circlePorts As IExchangeCliCirclePorts = Nothing) As Integer
-        Dim outWriter = If(stdout, Console.Out)
-        Dim errWriter = If(stderr, Console.Error)
+        Dim outWriter = If(stdout, Utf8Writer(Console.OpenStandardOutput()))
+        Dim errWriter = If(stderr, Utf8Writer(Console.OpenStandardError()))
         Dim effectivePorts = If(ports, New DefaultExchangeCliPorts())
         Dim reqId = Guid.NewGuid().ToString("N")
 
@@ -1190,33 +1197,20 @@ Public Module ExchangeCli
 
     Private Function WriteResultFile(targetPath As String, data As Dictionary(Of String, Object), ByRef errorText As String) As Boolean
         errorText = Nothing
-        Dim tempPath As String = Nothing
         Try
             Dim full = Path.GetFullPath(targetPath)
             Dim dir = Path.GetDirectoryName(full)
             If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
             Dim payload = JsonSerializer.Serialize(If(data, New Dictionary(Of String, Object)()), FileJsonOptions)
             Dim bytes = New UTF8Encoding(False).GetBytes(payload)
-            tempPath = full & "." & Guid.NewGuid().ToString("N") & ".tmp"
-            File.WriteAllBytes(tempPath, bytes)
-            If File.Exists(full) Then
-                File.Replace(tempPath, full, Nothing, True)
-            Else
-                File.Move(tempPath, full)
-            End If
+            AtomicFile.WriteAllBytes(full, bytes)
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
                                    TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse
                                    TypeOf ex Is Security.SecurityException
+            CommanderAppData.LogSaveFailure("ExchangeCli", targetPath, ex)
             errorText = "--result file could not be written."
             Return False
-        Finally
-            If tempPath IsNot Nothing Then
-                Try
-                    If File.Exists(tempPath) Then File.Delete(tempPath)
-                Catch
-                End Try
-            End If
         End Try
     End Function
 

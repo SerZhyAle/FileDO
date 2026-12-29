@@ -32,6 +32,7 @@ const (
 
 	defaultFlushEvery = 10 * time.Second
 	defaultRetryEvery = time.Minute
+	expireEvery       = time.Hour
 	historyMaxAge     = 14 * 24 * time.Hour
 
 	stateRunning  = "running"
@@ -161,6 +162,28 @@ func openRecorder(dataDir string, logf func(format string, args ...any), volumes
 	}
 	r.store = store
 	return r, nil
+}
+
+// expireHistory keeps the age limit on the history kept from before recording
+// was switched off: at once and then every step, until ctx ends.
+func expireHistory(ctx context.Context, dataDir string, now func() time.Time, every time.Duration, logf func(format string, args ...any)) {
+	dir := filepath.Join(dataDir, historyFolder)
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		there, err := present(dir) // a link in place of the folder is refused
+		if err == nil && there {
+			err = histstore.Expire(dir, now, histstore.Options{MaxAge: historyMaxAge})
+		}
+		if err != nil {
+			logf("history: expire: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // run starts all collectors, flushes every flushEvery, and writes the last lines

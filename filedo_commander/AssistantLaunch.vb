@@ -5,8 +5,6 @@ Option Infer On
 Imports System.Diagnostics
 Imports System.IO
 Imports System.Runtime.InteropServices
-Imports System.Text
-Imports System.Threading
 
 ' Safe folder-handoff launch primitives for the installed assistants (FILEDO-0740,
 ' upgraded in FILEDO-0680 to SIBLING-INVOCATION 0.6 rule 8, section 7 items A, C, D,
@@ -97,146 +95,31 @@ Public NotInheritable Class ProductionProcessStarter
     End Sub
 End Class
 
-' The injectable clipboard seam. Production writes exactly the folder path as
-' CF_UNICODETEXT (UTF-16LE, NUL-terminated, no trailing newline) in one atomic
-' OpenClipboard -> EmptyClipboard -> SetClipboardData -> CloseClipboard pass with
-' bounded 12 x 15 ms OpenClipboard retry, a message-only owner window, no backup,
-' no restore and no privacy markers (SIBLING-INVOCATION 0.6 section 8 item A.2;
-' CLIPBOARD-GUARD section 7 item B and items E and Q).
+' The injectable clipboard seam. Production delegates to Sza.ClipboardGuard's
+' direct Win32 writer (CLIPBOARD-GUARD 0.12 section 7 item B and items E and Q;
+' SIBLING-INVOCATION 0.6 section 8 item A.2): single OpenClipboard ->
+' EmptyClipboard -> SetClipboardData(CF_UNICODETEXT) -> CloseClipboard pass with
+' bounded 12 x 15 ms retry, no backup, no restore and no privacy markers.
 Public Interface IClipboardWriter
     Sub WriteText(text As String)
 End Interface
 
-' Injectable Win32 clipboard sequence seam for deterministic retry/close self-tests.
-Friend NotInheritable Class AssistantClipboardOps
-    Public Property CreateOwner As Func(Of IntPtr)
-    Public Property DestroyOwner As Action(Of IntPtr)
-    Public Property Open As Func(Of IntPtr, Boolean)
-    Public Property Close As Action
-    Public Property Empty As Func(Of Boolean)
-    Public Property SetUnicodeText As Func(Of Byte(), Boolean)
-    Public Property Sleep As Action(Of Integer)
-End Class
-
 Public NotInheritable Class ProductionClipboardWriter
     Implements IClipboardWriter
 
-    Private Const CF_UNICODETEXT As UInteger = 13UI
-    Private Const GMEM_MOVEABLE As UInteger = &H2UI
-    Private Shared ReadOnly HWND_MESSAGE As New IntPtr(-3)
-
-    <DllImport("user32.dll", EntryPoint:="CreateWindowExW", CharSet:=CharSet.Unicode, SetLastError:=True)>
-    Private Shared Function CreateWindowExW(exStyle As UInteger, className As String, windowName As String,
-                                            style As UInteger, x As Integer, y As Integer, width As Integer, height As Integer,
-                                            parent As IntPtr, menu As IntPtr, instance As IntPtr, param As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function DestroyWindow(hwnd As IntPtr) As Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function OpenClipboard(hWndNewOwner As IntPtr) As Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function CloseClipboard() As Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function EmptyClipboard() As Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function SetClipboardData(uFormat As UInteger, hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalAlloc(uFlags As UInteger, dwBytes As UIntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalLock(hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalUnlock(hMem As IntPtr) As Boolean
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalFree(hMem As IntPtr) As IntPtr
-    End Function
-
     Public Sub WriteText(text As String) Implements IClipboardWriter.WriteText
-        Dim ops As New AssistantClipboardOps With {
-            .CreateOwner = Function() CreateWindowExW(0UI, "STATIC", Nothing, 0UI, 0, 0, 0, 0, HWND_MESSAGE, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero),
-            .DestroyOwner = Sub(hwnd)
-                                If hwnd <> IntPtr.Zero Then DestroyWindow(hwnd)
-                            End Sub,
-            .Open = Function(hwnd) OpenClipboard(hwnd),
-            .Close = Sub() CloseClipboard(),
-            .Empty = Function() EmptyClipboard(),
-            .SetUnicodeText = AddressOf SetUnicodeTextWin32,
-            .Sleep = Sub(ms) Thread.Sleep(ms)
-        }
-        WriteTextWithOps(text, ops)
-    End Sub
-
-    Friend Shared Sub WriteTextWithOps(text As String, ops As AssistantClipboardOps)
         If text Is Nothing Then Throw New ArgumentNullException(NameOf(text))
-        If ops Is Nothing Then Throw New ArgumentNullException(NameOf(ops))
-        Dim bytes = Encoding.Unicode.GetBytes(text & ControlChars.NullChar)
-        Dim hwnd = ops.CreateOwner.Invoke()
-        If hwnd = IntPtr.Zero Then Throw New InvalidOperationException("cannot create clipboard owner window")
-        Try
-            Dim opened = False
-            For attempt = 0 To AssistantLauncher.ClipboardOpenAttempts - 1
-                If ops.Open.Invoke(hwnd) Then
-                    opened = True
-                    Exit For
-                End If
-                If attempt + 1 < AssistantLauncher.ClipboardOpenAttempts AndAlso ops.Sleep IsNot Nothing Then
-                    ops.Sleep.Invoke(AssistantLauncher.ClipboardRetryDelayMs)
-                End If
-            Next
-            If Not opened Then Throw New InvalidOperationException("OpenClipboard failed")
-            Try
-                If Not ops.Empty.Invoke() Then Throw New InvalidOperationException("EmptyClipboard failed")
-                If Not ops.SetUnicodeText.Invoke(bytes) Then Throw New InvalidOperationException("SetClipboardData failed")
-            Finally
-                ops.Close.Invoke()
-            End Try
-        Finally
-            ops.DestroyOwner.Invoke(hwnd)
-        End Try
+        Dim result = Sza.ClipboardGuard.Win32Clipboard.WriteText(text, 0UI, Sza.ClipboardGuard.TransientMarks.None)
+        If result.ClipboardFailed Then
+            Throw New InvalidOperationException(result.FailureReason.ToString())
+        End If
     End Sub
-
-    Private Shared Function SetUnicodeTextWin32(bytes As Byte()) As Boolean
-        Dim mem = GlobalAlloc(GMEM_MOVEABLE, New UIntPtr(CUInt(bytes.Length)))
-        If mem = IntPtr.Zero Then Return False
-        Dim locked = False
-        Try
-            Dim ptr = GlobalLock(mem)
-            If ptr = IntPtr.Zero Then Return False
-            locked = True
-            Marshal.Copy(bytes, 0, ptr, bytes.Length)
-            GlobalUnlock(mem)
-            locked = False
-            Dim res = SetClipboardData(CF_UNICODETEXT, mem)
-            If res = IntPtr.Zero Then Return False
-            mem = IntPtr.Zero ' system now owns the global memory block
-            Return True
-        Finally
-            If locked Then GlobalUnlock(mem)
-            If mem <> IntPtr.Zero Then GlobalFree(mem)
-        End Try
-    End Function
 End Class
 
 Public NotInheritable Class AssistantLauncher
     Public Const AumidShellPrefix As String = "shell:AppsFolder\"
-    Public Const ClipboardOpenAttempts As Integer = 12
-    Public Const ClipboardRetryDelayMs As Integer = 15
+    Public Const ClipboardOpenAttempts As Integer = Sza.ClipboardGuard.Win32Clipboard.OpenRetryCount
+    Public Const ClipboardRetryDelayMs As Integer = Sza.ClipboardGuard.Win32Clipboard.OpenRetryDelayMs
 
     Private ReadOnly _starter As IProcessStarter
     Private ReadOnly _clipboard As IClipboardWriter

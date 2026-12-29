@@ -24,7 +24,7 @@
 #                    stamp reuses a verdict whose inputs did not change and prints the list
 #    3. commit     - write and commit packaging\release-binaries.sha256 - and nothing else - binding the tag to the gate (compiled binaries stay local-only in dist\bin\)
 #    4. push       - push main, then create + push tag v<version>  <-- triggers CI
-#    5. wait       - poll until the GitHub Release + all six assets exist
+#    5. wait       - poll until the GitHub Release + all eight assets exist
 #    6. winget     - sync winget/*.yaml (version, URL, SHA256, date), CHECK them, commit, push
 #    7. submit     - wingetcreate submit -> PR to microsoft/winget-pkgs
 #   7b. scoop      - bring bucket/filedo.json in the own Scoop bucket (SerZhyAle/scoop-bucket) to this
@@ -145,11 +145,13 @@ if ($Resume -and -not $Version) {
 $versionGiven = [bool]$Version
 if (-not $Version) { $Version = Get-Date -Format "yyMMddHHmm" }
 
-# The six assets release.yml publishes. The site and winget read them by these names.
+# The eight assets release.yml publishes. The site and winget read the first six by these names; the last two are
+# the separate service installer, which releases up to 2612260100 do not carry (-Resume of one must not wait for it).
 function Get-AssetNames([string]$v) {
-    @("FileDO-$v-setup.exe", "FileDO-$v-setup.exe.sha256",
-      "FileDO-$v-windows-x64.zip", "FileDO-$v-windows-x64.zip.sha256",
-      "FileDO-$v-windows-x64.msi", "FileDO-$v-windows-x64.msi.sha256")
+    "FileDO-$v-setup.exe", "FileDO-$v-setup.exe.sha256"
+    "FileDO-$v-windows-x64.zip", "FileDO-$v-windows-x64.zip.sha256"
+    "FileDO-$v-windows-x64.msi", "FileDO-$v-windows-x64.msi.sha256"
+    if ($v -gt '2612260100') { "FileDOServ-$v-x64.msi", "FileDOServ-$v-x64.msi.sha256" }
 }
 $assetNames = Get-AssetNames $Version
 
@@ -728,16 +730,23 @@ try {
         Fail "govulncheck is not on PATH (go install golang.org/x/vuln/cmd/govulncheck@v1.8.0); the workflow runs it after the tag, so it must pass here first." 2
     }
     $vulnExes = @('filedo.exe', 'filedo_fill.exe', 'filedo_check.exe', 'filedo_test.exe')
+    # filedoserv.exe ships in its own MSI and is not in dist\bin. It is built here with the release stamp: a
+    # reused gate, or a machine without WiX, leaves none or an older one in dist\filedoserv.
+    & "$root\scripts\build-filedoserv.ps1" -Version $Version
+    if ($LASTEXITCODE -ne 0) { Fail "scripts\build-filedoserv.ps1 did not build filedoserv.exe for govulncheck. Nothing tagged." $LASTEXITCODE }
+    $servExe = Join-Path $root 'dist\filedoserv\filedoserv.exe'
     $vulnExtra = [ordered]@{ step = 'govulncheck'; version = $Version; day = (Get-Date -Format 'yyyy-MM-dd'); tool = (Get-FileDoSha256 -Path $gvc.Source -Upper) }
     foreach ($e in (Get-ReleaseBinKeys $binsNow $vulnExes).GetEnumerator()) { $vulnExtra[$e.Key] = $e.Value }
+    $vulnExtra['bin:filedoserv.exe'] = Get-FileDoSha256 -Path $servExe
     $vulnFp = Get-StepFingerprint @('go.mod') @() $vulnExtra
     $vulnRec = Get-ReusedStep 'govulncheck' $vulnFp
     if ($vulnRec) {
         Show-ReusedStep 'govulncheck' $vulnRec
     } else {
-        foreach ($exe in $vulnExes) {
+        foreach ($exePath in @($vulnExes | ForEach-Object { Join-Path $binDir $_ }) + $servExe) {
+            $exe = Split-Path $exePath -Leaf
             Write-Host "govulncheck -mode=binary $exe ..." -NoNewline
-            $vulnOut = & $gvc.Source -mode=binary (Join-Path $binDir $exe) 2>&1 | Out-String
+            $vulnOut = & $gvc.Source -mode=binary $exePath 2>&1 | Out-String
             $vulnCode = $LASTEXITCODE
             if ($vulnCode -eq 3) {
                 Write-Host " VULNERABLE" -ForegroundColor Red
@@ -787,6 +796,14 @@ try {
         if ($speedCode -ne 2) { break }
     }
     if ($speedCode -ne 0) { Fail "the speed budget did not pass (a row over budget, or two inconclusive runs: the PC is busy). Nothing tagged." $speedCode }
+
+    # The engine other programs of the family call (tests\prove-engine-serve.ps1, FILEDO-1568): engineclient against the
+    # shipped filedo.exe - 1,000 small calls in one session, a cancelled copy, a busy file, undo, a killed child, and a
+    # person's history left alone. About ten seconds, so no verdict is reused.
+    Write-Host "engine session (tests\prove-engine-serve.ps1) ..."
+    & pwsh -NoProfile -File "$root\tests\prove-engine-serve.ps1" -Exe (Join-Path $binDir 'filedo.exe')
+    $engineCode = $LASTEXITCODE
+    if ($engineCode -ne 0) { Fail "the live engine session run did not pass (WINDOWS-FILE-ENGINE E7-E13): programs that call this filedo.exe would break. Nothing tagged." $engineCode }
 
     # FileDO Commander STAGING coverage guard (release tier: every RunKind, planner verb, action and scheme has a
     # test, and every past defect's detector is present and its static guard is clean).
@@ -1129,7 +1146,20 @@ try {
     # outside winget\. Updates packaging\release-manifest.json and the five landing
     # pages, verifies external-docs, commits, and pushes main (REL-03 on failure).
     Step "9/10 Sync site release manifest"
+    # What this version published joins the compatibility promise (FILEDO-1568): the baseline of
+    # cmd\filedo\engine_compat_test.go takes the new names, so a later build that loses one fails its test. The update
+    # only adds lines and goes into the commit below.
+    $compatFailure = $null
+    $savedCompat = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED; FILEDO_UPDATE_COMPAT = $env:FILEDO_UPDATE_COMPAT }
+    $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:FILEDO_UPDATE_COMPAT = '1'
+    try {
+        $compatCode = Invoke-Native { go test -count=1 -vet=off -run '^TestEngineCompatBaseline$' ./cmd/filedo }
+    } finally {
+        foreach ($k in @($savedCompat.Keys)) { [Environment]::SetEnvironmentVariable($k, $savedCompat[$k], 'Process') }
+    }
+    if ($compatCode -ne 0) { $compatFailure = "the compatibility baseline was not updated (go test exit $compatCode)" }
     $siteFiles = @(
+        'cmd/filedo/testdata/engine_compat_baseline.json',
         'packaging/release-manifest.json',
         'docs/index.html',
         'docs/de/index.html',
@@ -1182,6 +1212,7 @@ try {
         }
     }
     if ($siteFailure) { Write-Host "  site FAILED: $siteFailure" -ForegroundColor Red }
+    if ($compatFailure) { Write-Host "  compatibility baseline FAILED: $compatFailure" -ForegroundColor Red }
 
     # -----------------------------------------------------------------------
     # 10. Final checklist
@@ -1215,6 +1246,9 @@ try {
     if ($siteFailure) {
         Write-Host "  RECOVER site: .\packaging\set-release-manifest.ps1 -Tag $tag; .\packaging\render-site-release.ps1; .\packaging\check-external-docs.ps1" -ForegroundColor Yellow
     }
+    if ($compatFailure) {
+        Write-Host "  RECOVER compatibility baseline: `$env:FILEDO_UPDATE_COMPAT = '1'; go test -count=1 -vet=off -run '^TestEngineCompatBaseline`$' ./cmd/filedo; then commit cmd\filedo\testdata\engine_compat_baseline.json" -ForegroundColor Yellow
+    }
     if (-not $SkipStore -and -not $storeFailure) {
         Write-Host "  MANUAL (the upload and the submission are yours; nothing writes to the Store for you), in this order - msix\README.md sections 4-6:" -ForegroundColor Yellow
         Write-Host "    1. Partner Center > Create new submission > Packages: upload msix\out\FileDO_*.msix" -ForegroundColor Yellow
@@ -1230,6 +1264,7 @@ try {
     if ($ChocolateyPush -and $chocolateyFailure) { $failedChannels += 'Chocolatey' }
     if ($storeFailure)  { $failedChannels += 'Store MSIX' }
     if ($siteFailure)   { $failedChannels += 'site' }
+    if ($compatFailure) { $failedChannels += 'compatibility baseline' }
     if ($failedChannels.Count) {
         Write-Host "release ${Version}: FAIL (published to GitHub; not completed: $($failedChannels -join ', '))" -ForegroundColor Red
         exit 1

@@ -12,8 +12,9 @@ Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Windows
 Imports Microsoft.Win32
+Imports Sza.DiagnosticsKit
 
-' Pure .NET 10 WPF port of filedo_win_vb/LogReport.vb and filedo_win_vb/LogSender.vb (DIAGNOSTIC-REPORT 0.16).
+' Pure .NET 10 WPF diagnostic review/handoff and Sza.DiagnosticsKit report adapter (DIAGNOSTIC-REPORT 0.17).
 
 Public Enum LogArchiveEntryStatus
     Included
@@ -63,6 +64,8 @@ Public Module LogReport
     Private Const MaxFileBytes As Long = 16L * 1024L * 1024L
     Private Const MaxTotalBytes As Long = 20L * 1024L * 1024L
     Private Const ArchiveRetentionDays As Integer = 7
+    Private Const CompactedHeadBytes As Long = 1024L * 1024L
+    Private Const CompactedTailBytes As Long = 7L * 1024L * 1024L
 
     Private Const MapiLogonUi As Integer = &H1
     Private Const MapiDialog As Integer = &H8
@@ -98,7 +101,6 @@ Public Module LogReport
         Public Length As Long
         Public Modified As DateTime
         Public Skip As String = ""
-        Public EntryName As String = ""
     End Class
 
     Private NotInheritable Class SearchRoot
@@ -236,6 +238,7 @@ Public Module LogReport
         For Each c In Collect()
             If c.Skip = "" Then n += 1
         Next
+        If RootsForTest Is Nothing AndAlso File.Exists(FileDoDiagnostics.CurrentCrashLogPath()) Then n += 1
         Return n
     End Function
 
@@ -285,8 +288,9 @@ Public Module LogReport
 
     Public Function BuildArchivePackage(guiLang As String) As LogArchivePackage
         Dim items = Collect()
-        If items.Count = 0 Then Return Nothing
-        Return WriteArchivePackage(items, guiLang, Path.Combine(Path.GetTempPath(), "FileDO_Logs"))
+        Dim hasCrash = File.Exists(FileDoDiagnostics.CurrentCrashLogPath())
+        If items.Count = 0 AndAlso Not hasCrash Then Return Nothing
+        Return WriteArchivePackage(items, guiLang, Path.Combine(Path.GetTempPath(), "FileDO_Logs"), hasCrash)
     End Function
 
     Public Function ArchivePackageForTest(sources As IEnumerable(Of String), destination As String) As LogArchivePackage
@@ -300,110 +304,129 @@ Public Module LogReport
                 .Tag = "test"
             })
         Next
-        Return WriteArchivePackage(items, "en", destination)
+        Return WriteArchivePackage(items, "en", destination, includeCrashLog:=False)
     End Function
 
     Public Function EffectiveAttachmentCeiling() As Long
         Return If(AttachmentCeilingForTest > 0, AttachmentCeilingForTest, MailAttachmentCeilingBytes)
     End Function
 
-    Private Function WriteArchivePackage(items As List(Of Candidate), guiLang As String, dir As String) As LogArchivePackage
-        Dim stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
-        Directory.CreateDirectory(dir)
-        SweepOldArchives(dir)
-        Dim zipPath = Path.Combine(dir, "filedo-logs-" & stamp & ".zip")
+    Private Function UniqueArchivePath(dir As String) As String
+        Dim baseName = ReportArchive.FileName("filedo", Nothing, DateTimeOffset.UtcNow)
+        Dim zipPath = Path.Combine(dir, baseName)
+        Dim stem = Path.GetFileNameWithoutExtension(baseName)
         Dim n = 2
         While File.Exists(zipPath) AndAlso n < 100
-            zipPath = Path.Combine(dir, "filedo-logs-" & stamp & "-" & n.ToString(CultureInfo.InvariantCulture) & ".zip")
+            zipPath = Path.Combine(dir, stem & "-" & n.ToString(CultureInfo.InvariantCulture) & ".zip")
             n += 1
         End While
+        Return zipPath
+    End Function
 
+    Private Function WriteArchivePackage(items As List(Of Candidate), guiLang As String, dir As String,
+                                         includeCrashLog As Boolean) As LogArchivePackage
+        Directory.CreateDirectory(dir)
+        SweepOldArchives(dir)
+        Dim zipPath = UniqueArchivePath(dir)
+
+        Dim plannedLogs = items.FindAll(Function(c) c.Skip = "").Count
+        Dim env = EnvironmentSummaryObject(guiLang, plannedLogs)
+        Dim archive As New ReportArchive(env, FileDoDiagnostics.Redactor) With {
+            .MaxArchiveBytes = If(BudgetForTest > 0, BudgetForTest, MaxTotalBytes),
+            .LogLimits = New LogLimits() With {
+                .MaxFileBytes = MaxFileBytes,
+                .HeadBytes = CompactedHeadBytes,
+                .TailBytes = CompactedTailBytes,
+                .MaxSourceBytes = MaxFileBytes
+            }
+        }
+        archive.AddDocument("filedo-report.txt", BuildReport(guiLang, items))
+        If includeCrashLog Then
+            archive.AddCrashLog(FileDoDiagnostics.CurrentCrashLogPath())
+        End If
+        For Each c In items
+            If c.Skip = "" Then archive.AddLog(c.FullPath)
+        Next
+
+        Dim result = archive.Write(zipPath)
         Dim pkg As New LogArchivePackage()
-        Dim fileCount = 0
-        Dim unreadableIndices As New HashSet(Of Integer)()
-
-        Using fs As New FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-            Using zip As New ZipArchive(fs, ZipArchiveMode.Create)
-                Dim remaining = If(BudgetForTest > 0, BudgetForTest, MaxTotalBytes)
-                Dim sequence = 0
-                For idx = 0 To items.Count - 1
-                    Dim c = items(idx)
-                    If c.Skip <> "" Then Continue For
-                    Dim candidateName = "logs/log-" & (sequence + 1).ToString("D2", CultureInfo.InvariantCulture) & ".txt"
-                    Try
-                        Dim entryStatus = LogArchiveEntryStatus.Included
-                        Dim writtenBytes = AddFile(zip, c, candidateName, remaining, entryStatus)
-                        sequence += 1
-                        remaining -= writtenBytes
-                        If c.Skip = "" Then fileCount += 1
-                        pkg.Entries.Add(New LogArchiveEntryInfo With {
-                            .Name = c.EntryName,
-                            .UncompressedBytes = writtenBytes,
-                            .Status = entryStatus,
-                            .InZip = True,
-                            .Detail = c.Skip
-                        })
-                    Catch ex As Exception
-                        c.Skip = "left out: could not be read (" & ex.GetType().Name & ")"
-                        unreadableIndices.Add(idx)
-                        pkg.Entries.Add(New LogArchiveEntryInfo With {
-                            .Name = "(unreadable log)",
-                            .UncompressedBytes = c.Length,
-                            .Status = LogArchiveEntryStatus.Unreadable,
-                            .InZip = False,
-                            .Detail = c.Skip
-                        })
-                    End Try
-                Next
-
-                For idx = 0 To items.Count - 1
-                    Dim c = items(idx)
-                    If c.Skip = "" OrElse Not String.IsNullOrEmpty(c.EntryName) OrElse unreadableIndices.Contains(idx) Then Continue For
-                    pkg.Entries.Add(New LogArchiveEntryInfo With {
-                        .Name = "(omitted log)",
-                        .UncompressedBytes = c.Length,
-                        .Status = LogArchiveEntryStatus.Omitted,
-                        .InZip = False,
-                        .Detail = c.Skip
-                    })
-                Next
-
-                Dim utf8NoBom As New UTF8Encoding(False)
-                Dim reportContent = BuildReport(guiLang, items)
-                Dim repEntry = zip.CreateEntry("filedo-report.txt", CompressionLevel.Optimal)
-                Using sw As New StreamWriter(repEntry.Open(), utf8NoBom)
-                    sw.Write(reportContent)
-                End Using
-                pkg.Entries.Add(New LogArchiveEntryInfo With {
-                    .Name = "filedo-report.txt",
-                    .UncompressedBytes = utf8NoBom.GetByteCount(reportContent),
-                    .Status = LogArchiveEntryStatus.Included,
-                    .InZip = True
-                })
-
-                Dim envContent = EnvironmentSummary(guiLang, fileCount)
-                Dim envEntry = zip.CreateEntry("environment.txt", CompressionLevel.Optimal)
-                Using sw As New StreamWriter(envEntry.Open(), utf8NoBom)
-                    sw.Write(envContent)
-                End Using
-                pkg.Entries.Add(New LogArchiveEntryInfo With {
-                    .Name = "environment.txt",
-                    .UncompressedBytes = utf8NoBom.GetByteCount(envContent),
-                    .Status = LogArchiveEntryStatus.Included,
-                    .InZip = True
-                })
-            End Using
-        End Using
+        ReadArchiveInventory(result.OutputPath, pkg)
+        For Each c In items
+            If c.Skip = "" Then Continue For
+            pkg.Entries.Add(New LogArchiveEntryInfo With {
+                .Name = "(omitted log)",
+                .UncompressedBytes = c.Length,
+                .Status = LogArchiveEntryStatus.Omitted,
+                .InZip = False,
+                .Detail = c.Skip
+            })
+        Next
 
         Dim ceiling = EffectiveAttachmentCeiling()
-        Dim zipSize = New FileInfo(zipPath).Length
-        pkg.ArchivePath = zipPath
-        pkg.FileName = Path.GetFileName(zipPath)
-        pkg.ByteSize = zipSize
-        pkg.IncludedLogCount = fileCount
+        pkg.ArchivePath = result.OutputPath
+        pkg.FileName = Path.GetFileName(result.OutputPath)
+        pkg.ByteSize = result.ArchiveBytes
+        pkg.IncludedLogCount = result.IncludedLogFiles
         pkg.AttachmentCeilingBytes = ceiling
-        pkg.OverAttachmentCeiling = (zipSize > ceiling)
+        pkg.OverAttachmentCeiling = (result.ArchiveBytes > ceiling)
         Return pkg
+    End Function
+
+    Private Sub ReadArchiveInventory(archivePath As String, pkg As LogArchivePackage)
+        Using fs As New FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+            Using zip As New ZipArchive(fs, ZipArchiveMode.Read)
+                For Each entry In zip.Entries
+                    Dim detail = ""
+                    Dim status = ClassifyEntry(entry, detail)
+                    pkg.Entries.Add(New LogArchiveEntryInfo With {
+                        .Name = entry.FullName,
+                        .UncompressedBytes = entry.Length,
+                        .Status = status,
+                        .InZip = True,
+                        .Detail = detail
+                    })
+                Next
+            End Using
+        End Using
+    End Sub
+
+    Private Function ClassifyEntry(entry As ZipArchiveEntry, ByRef detail As String) As LogArchiveEntryStatus
+        detail = ""
+        If Not entry.FullName.StartsWith(ReportArchive.LogFolder, StringComparison.OrdinalIgnoreCase) Then
+            Return LogArchiveEntryStatus.Included
+        End If
+        Dim firstChunk = True
+        Dim truncated = False
+        Dim overlap = ""
+        Dim buf(65535) As Char
+        Using reader As New StreamReader(entry.Open(), Encoding.UTF8, True)
+            While True
+                Dim readCount = reader.Read(buf, 0, buf.Length)
+                If readCount = 0 Then Exit While
+                Dim chunk = overlap & New String(buf, 0, readCount)
+                If firstChunk Then
+                    firstChunk = False
+                    Dim unreadablePrefix = DiagnosticMarkers.Omitted & " | reason=" & DiagnosticMarkers.ReasonUnreadable
+                    If chunk.StartsWith(unreadablePrefix, StringComparison.Ordinal) Then
+                        detail = "left out: could not be read"
+                        Return LogArchiveEntryStatus.Unreadable
+                    End If
+                    If chunk.StartsWith(DiagnosticMarkers.Omitted, StringComparison.Ordinal) Then
+                        detail = "left out: omitted by marker"
+                        Return LogArchiveEntryStatus.Omitted
+                    End If
+                End If
+                If Not truncated AndAlso (
+                    chunk.IndexOf(DiagnosticMarkers.Compacted, StringComparison.Ordinal) >= 0 OrElse
+                    chunk.IndexOf(DiagnosticMarkers.Truncated, StringComparison.Ordinal) >= 0 OrElse
+                    chunk.IndexOf(DiagnosticMarkers.RedactionTimeout, StringComparison.Ordinal) >= 0 OrElse
+                    chunk.IndexOf("[Diag] LINE OMITTED", StringComparison.Ordinal) >= 0) Then
+                    truncated = True
+                End If
+                overlap = If(chunk.Length > 128, chunk.Substring(chunk.Length - 128), chunk)
+            End While
+        End Using
+        Return If(truncated, LogArchiveEntryStatus.Truncated, LogArchiveEntryStatus.Included)
     End Function
 
     Public Function SweepOldArchives(dir As String) As Integer
@@ -425,52 +448,6 @@ Public Module LogReport
         Return removed
     End Function
 
-    Private Function AddFile(zip As ZipArchive, c As Candidate, targetEntryName As String, remaining As Long,
-                             ByRef entryStatus As LogArchiveEntryStatus) As Long
-        Using src As New FileStream(c.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
-            c.EntryName = targetEntryName
-            Dim entry = zip.CreateEntry(c.EntryName, CompressionLevel.Optimal)
-            If c.Modified.Year >= 1980 Then entry.LastWriteTime = New DateTimeOffset(c.Modified)
-            Dim length = src.Length
-            If length > MaxFileBytes Then
-                entryStatus = LogArchiveEntryStatus.Omitted
-                Dim marker = "[Diag] LOG OMITTED | reason=oversized_untrusted | source_bytes=" &
-                    length.ToString(CultureInfo.InvariantCulture) & Environment.NewLine
-                Using dst As New StreamWriter(entry.Open(), New UTF8Encoding(False))
-                    dst.Write(marker)
-                End Using
-                Return Encoding.UTF8.GetByteCount(marker)
-            End If
-            Dim bytes(CInt(Math.Min(length, MaxFileBytes)) - 1) As Byte
-            Dim used = 0
-            While used < bytes.Length
-                Dim n = src.Read(bytes, used, bytes.Length - used)
-                If n = 0 Then Exit While
-                used += n
-            End While
-            Dim sanitized = DiagnosticText.Sanitize(Encoding.UTF8.GetString(bytes, 0, used))
-            Dim encoded = Encoding.UTF8.GetBytes(sanitized)
-            If encoded.LongLength > remaining Then
-                c.Skip = "left out: archive budget reached"
-                entryStatus = LogArchiveEntryStatus.Omitted
-                sanitized = "[Diag] LOG OMITTED | reason=archive_cap | source_bytes=" &
-                    used.ToString(CultureInfo.InvariantCulture) & Environment.NewLine
-                encoded = Encoding.UTF8.GetBytes(sanitized)
-            ElseIf sanitized.IndexOf("[Diag] LOG COMPACTED", StringComparison.Ordinal) >= 0 OrElse
-                   sanitized.IndexOf("[Diag] LOG TRUNCATED", StringComparison.Ordinal) >= 0 OrElse
-                   sanitized.IndexOf("[Diag] LINE OMITTED", StringComparison.Ordinal) >= 0 OrElse
-                   sanitized.IndexOf("[Diag] PATH REDACTION TIMEOUT", StringComparison.Ordinal) >= 0 Then
-                entryStatus = LogArchiveEntryStatus.Truncated
-            Else
-                entryStatus = LogArchiveEntryStatus.Included
-            End If
-            Using dst As New StreamWriter(entry.Open(), New UTF8Encoding(False))
-                dst.Write(sanitized)
-            End Using
-            Return encoded.LongLength
-        End Using
-    End Function
-
     Private Function BuildReport(guiLang As String, items As List(Of Candidate)) As String
         Dim b As New StringBuilder()
         b.AppendLine("FileDO log report")
@@ -490,15 +467,15 @@ Public Module LogReport
         b.AppendLine()
         b.AppendLine("Included files")
         b.AppendLine("--------------")
-        Dim any = False
+        Dim index = 0
         For Each c In items
             If c.Skip <> "" Then Continue For
-            any = True
-            b.AppendLine(c.EntryName)
+            index += 1
+            b.AppendLine("log-" & index.ToString("D2", CultureInfo.InvariantCulture))
             b.AppendLine("    " & c.Length.ToString(CultureInfo.InvariantCulture) & " bytes, modified " &
                          c.Modified.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
         Next
-        If Not any Then b.AppendLine("(none)")
+        If index = 0 Then b.AppendLine("(none)")
 
         Dim skipped = False
         For Each c In items
@@ -516,34 +493,38 @@ Public Module LogReport
         b.AppendLine()
         b.AppendLine("This archive was built by the user pressing 'Send logs' in the FileDO GUI.")
         b.AppendLine("It contains sanitized text logs and build facts; history and file lists are excluded.")
-        Return DiagnosticText.Sanitize(b.ToString())
+        Return b.ToString()
     End Function
 
-    Public Function EnvironmentSummary(guiLang As String, logCount As Integer) As String
+    Private Function EnvironmentSummaryObject(guiLang As String, logCount As Integer) As Sza.DiagnosticsKit.EnvironmentSummary
         Dim dpi As UInteger = 96UI
         Try
             dpi = Math.Max(96UI, GetDpiForSystem())
         Catch
             dpi = 96UI
         End Try
-        Dim b As New StringBuilder()
-        b.AppendLine("schema_version=1")
-        b.AppendLine("app_id=FileDO")
-        b.AppendLine("app_version=" & BuildStamp())
-        b.AppendLine("app_build=" & BuildStamp())
-        b.AppendLine("app_edition=" & If(PackagingInfo.IsPackaged(), "store", "desktop"))
-        b.AppendLine("dpi_scale=" & (dpi / 96.0).ToString("0.###", CultureInfo.InvariantCulture))
-        b.AppendLine("media_backend=none")
-        b.AppendLine("backend_stats=unavailable")
-        b.AppendLine("os=" & Environment.OSVersion.ToString())
-        b.AppendLine("os_arch=" & If(Environment.Is64BitOperatingSystem, "X64", "X86"))
-        b.AppendLine("locale=" & CultureInfo.CurrentUICulture.Name)
-        b.AppendLine("ui_language=" & guiLang)
-        b.AppendLine("generated_utc=" & DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture))
-        b.AppendLine("logs_total=" & logCount.ToString(CultureInfo.InvariantCulture))
-        b.AppendLine("volume_metrics_capability=unavailable")
-        b.AppendLine("catalog_refreshed_utc=")
-        Return DiagnosticText.Sanitize(b.ToString())
+        Dim env As New Sza.DiagnosticsKit.EnvironmentSummary(FileDoDiagnostics.Redactor)
+        env.Add("app_id", "FileDO")
+        env.Add("app_version", BuildStamp())
+        env.Add("app_build", BuildStamp())
+        env.Add("app_edition", If(PackagingInfo.IsPackaged(), "store", "desktop"))
+        env.Add("dpi_scale", (dpi / 96.0).ToString("0.###", CultureInfo.InvariantCulture))
+        env.Add("media_backend", "none")
+        env.AddUnavailable("backend_stats")
+        env.Add("os", Environment.OSVersion.ToString())
+        env.Add("os_arch", If(Environment.Is64BitOperatingSystem, "X64", "X86"))
+        env.Add("locale", CultureInfo.CurrentUICulture.Name)
+        env.Add("ui_language", guiLang)
+        env.AddUtc("generated_utc", DateTimeOffset.UtcNow)
+        env.Add("logs_total", CLng(logCount))
+        env.AddUnavailable("volume_metrics_capability")
+        env.Add("catalog_refreshed_utc", "")
+        If ShellLog.IsUnavailable Then env.AddSessionLogUnavailable()
+        Return env
+    End Function
+
+    Public Function EnvironmentSummary(guiLang As String, logCount As Integer) As String
+        Return EnvironmentSummaryObject(guiLang, logCount).ToText()
     End Function
 
     Public Function FormatByteSize(byteCount As Long) As String

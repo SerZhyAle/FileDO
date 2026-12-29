@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -303,11 +305,46 @@ func TestQueryServicesAndProgram(t *testing.T) {
 	found := false
 	for _, s := range data["services"].([]queryService) {
 		if strings.EqualFold(s.Name, "EventLog") {
-			found = s.PID != 0 && s.Startup == "automatic" && strings.HasSuffix(strings.ToLower(s.Executable), `\svchost.exe`)
+			found = s.PID != 0 && s.Startup == "automatic" && strings.HasSuffix(strings.ToLower(s.Executable), `\svchost.exe`) &&
+				s.Win32ExitCode == 0 && s.ServiceSpecificExitCode == nil
 		}
 	}
 	if !found {
 		t.Errorf("the EventLog service is missing or wrong: %+v", data["services"])
+	}
+	for _, tc := range []struct {
+		name     string
+		status   windows.SERVICE_STATUS_PROCESS
+		wantWin  uint32
+		wantSpec uint32
+		hasSpec  bool
+	}{
+		{"running", windows.SERVICE_STATUS_PROCESS{Win32ExitCode: 0}, 0, 0, false},
+		{"never-started-ignores-spec", windows.SERVICE_STATUS_PROCESS{Win32ExitCode: 1077, ServiceSpecificExitCode: 99}, 1077, 0, false},
+		{"service-specific-nonzero", windows.SERVICE_STATUS_PROCESS{Win32ExitCode: uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR), ServiceSpecificExitCode: 42}, 1066, 42, true},
+		{"service-specific-zero", windows.SERVICE_STATUS_PROCESS{Win32ExitCode: uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR), ServiceSpecificExitCode: 0}, 1066, 0, true},
+	} {
+		var s queryService
+		fillQueryServiceExitCodes(&s, tc.status)
+		raw, err := json.Marshal(s)
+		if err != nil {
+			t.Fatalf("%s: marshal: %v", tc.name, err)
+		}
+		var row map[string]any
+		if err := json.Unmarshal(raw, &row); err != nil {
+			t.Fatalf("%s: unmarshal: %v", tc.name, err)
+		}
+		if win, ok := row["win32ExitCode"].(float64); !ok || uint32(win) != tc.wantWin {
+			t.Errorf("%s: win32ExitCode = %v (present=%v), want %d", tc.name, row["win32ExitCode"], ok, tc.wantWin)
+		}
+		specVal, hasSpec := row["serviceSpecificExitCode"]
+		if hasSpec != tc.hasSpec {
+			t.Errorf("%s: serviceSpecificExitCode present=%v (%v), want %v", tc.name, hasSpec, specVal, tc.hasSpec)
+		} else if hasSpec {
+			if spec, ok := specVal.(float64); !ok || uint32(spec) != tc.wantSpec {
+				t.Errorf("%s: serviceSpecificExitCode = %v, want %d", tc.name, specVal, tc.wantSpec)
+			}
+		}
 	}
 	for line, want := range map[string]string{
 		`"C:\Program Files\A b\s.exe" --token x`: `C:\Program Files\A b\s.exe`,

@@ -132,7 +132,7 @@ func gatherSizesFromIndex(o *sizesOpts, absRoot string) *sizesResult {
 // tree with folders or files left out, of links only how many there are, and no
 // attributes, so it cannot tell a hidden entry.
 func indexCanList(o *listOpts) bool {
-	return !o.fullWalk && o.excludes == nil && !o.links && !o.noHidden && o.hashAlgo == "" && !o.fingerprint
+	return !o.fullWalk && o.excludes == nil && !o.links && !o.noHidden && !o.gitignore && o.hashAlgo == "" && !o.fingerprint
 }
 
 // listIndexRequest builds the service request for a list call; shared by the

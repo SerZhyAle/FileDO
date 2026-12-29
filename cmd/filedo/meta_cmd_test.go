@@ -154,6 +154,45 @@ func TestTouch_DateFromRecurseDryRunUndo(t *testing.T) {
 	}
 }
 
+func TestTouch_DateISO8601AndFractional(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	a, _, _, _ := metaTestTree(t, work)
+
+	wantUTC := time.Date(2026, 12, 1, 10, 11, 12, 345678900, time.UTC)
+	wantLocal := time.Date(2026, 12, 1, 10, 11, 12, 345000000, time.Local)
+	cases := []struct {
+		name  string
+		input string
+		want  time.Time
+	}{
+		{name: "iso-utc-100ns", input: "2026-12-01T10:11:12.3456789Z", want: wantUTC},
+		{name: "iso-offset-100ns", input: "2026-12-01T12:11:12.3456789+02:00", want: wantUTC},
+		{name: "local-millis", input: "2026-12-01 10:11:12.345", want: wantLocal},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseTouchDate(tc.input)
+			if err != nil {
+				t.Fatalf("parseTouchDate(%q): %v", tc.input, err)
+			}
+			if !metaSameInstant(got, tc.want) {
+				t.Fatalf("parseTouchDate(%q) = %v, want %v", tc.input, got, tc.want)
+			}
+			_, raw, code := runJSONDispatch(t, "touch", a, "--date", tc.input, "--modified", "--json")
+			if code != 0 {
+				t.Fatalf("touch --date %q: code=%d raw=%s", tc.input, code, raw)
+			}
+			st, err := readMetaState(a)
+			if err != nil {
+				t.Fatalf("readMetaState: %v", err)
+			}
+			if !metaSameInstant(st.times.modified, tc.want) {
+				t.Fatalf("touch --date %q set %v, want %v", tc.input, st.times.modified, tc.want)
+			}
+		})
+	}
+}
+
 func TestAttribTouch_RefuseDriveRootAndBadArgs(t *testing.T) {
 	setupUndoTestEnv(t)
 	for _, verb := range []string{"attrib", "touch"} {

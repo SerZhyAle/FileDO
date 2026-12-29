@@ -66,60 +66,220 @@ Public NotInheritable Class SettingsPageAdvanced
                 }
             }
         }
-        Return New SettingsPage With {.Groups = {admin, windows, DefenderGroup()}}
+        Dim defenderState As New DefenderPageState()
+        Return New SettingsPage With {
+            .Groups = {admin, windows, DefenderGroup(context, defenderState)},
+            .Subscribe = Function(redraw) New DefenderStatusWatch(context.Window.Invoke(), defenderState, redraw)
+        }
     End Function
 
-    ' FILEDO-1088: Microsoft Defender's exclusions. Commander never writes them itself: a program that changes
-    ' the antivirus settings is what malware looks like, and Defender blocked the FileDO build that did (2026-10).
-    ' It opens Windows' own page and gives the paths to paste there.
+    ' FILEDO-1871 (APP-COMMANDS section 22): Microsoft Defender exclusions. Commander reads the current
+    ' state and exact targets from `filedo antivirus status --json`, asks the person to confirm, then runs
+    ' `filedo antivirus add --yes --json` or `filedo antivirus remove --json` elevated (or directly when
+    ' already elevated). `Open Windows Security` stays available as the fallback.
     Friend Shared ReadOnly ExclusionsPage As String = "windowsdefender://threatsettings"
-    Friend Shared Property CopyPathForTest As Action(Of String)
+    Friend Shared Property ConfirmDefenderOverride As Func(Of Boolean, String, Boolean)
+    Friend Shared Property LastDefenderNoticeForTest As String
 
-    Private Shared Function DefenderGroup() As SettingGroup
-        Dim rows As New List(Of SettingBase) From {
-            New ActionSetting("defender-open", CommanderText.T("row.adv.defender")) With {
-                .Description = CommanderText.T("row.adv.defender.hint"),
-                .Keywords = SettingsTexts.Words("kw.defender"),
-                .HelpAnchor = "defender-open",
-                .Commands = {
-                    New KitCommand("defender-open-run", CommanderText.T("adv.defender.open"),
-                                   Function(ctx)
-                                       Try
-                                           Process.Start(New ProcessStartInfo(ExclusionsPage) With {.UseShellExecute = True})?.Dispose()
-                                       Catch
-                                           ' A Windows without its Security app: the paths below can still be copied.
-                                       End Try
-                                       Return Task.CompletedTask
-                                   End Function) With {.Glyph = "nav.open-external"}
+    Private Shared Function DefenderGroup(context As SettingsContext, state As DefenderPageState) As SettingGroup
+        Return New SettingGroup("startup-defender", CommanderText.T("grp.adv.defender")) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
+                New InfoSetting("defender-state", CommanderText.T("row.adv.defenderState")) With {
+                    .HelpAnchor = "defender-open",
+                    .Keywords = SettingsTexts.Words("kw.defender"),
+                    .Value = Function() state.DisplayText(),
+                    .Tone = Function() state.DisplayTone()
+                },
+                New ActionSetting("defender-open", CommanderText.T("row.adv.defender")) With {
+                    .Description = CommanderText.T("row.adv.defender.hint"),
+                    .Keywords = SettingsTexts.Words("kw.defender"),
+                    .HelpAnchor = "defender-open",
+                    .Commands = {
+                        New KitCommand("defender-add", CommanderText.T("adv.defender.add"),
+                                       Async Function(ctx)
+                                           Await RunDefenderActionAsync(context, ctx, state, True)
+                                       End Function) With {
+                            .Elevated = True,
+                            .CanRun = Function(ctx) Not state.Busy AndAlso Not state.IsInactive
+                        },
+                        New KitCommand("defender-remove", CommanderText.T("adv.defender.remove"),
+                                       Async Function(ctx)
+                                           Await RunDefenderActionAsync(context, ctx, state, False)
+                                       End Function) With {
+                            .Elevated = True,
+                            .CanRun = Function(ctx) Not state.Busy AndAlso Not state.IsInactive
+                        },
+                        New KitCommand("defender-open-run", CommanderText.T("adv.defender.open"),
+                                       Function(ctx)
+                                           OpenWindowsSecurity()
+                                           Return Task.CompletedTask
+                                       End Function) With {.Glyph = "nav.open-external"}
+                    }
+                },
+                New InfoSetting("defender-store-note", CommanderText.T("row.adv.defenderStore")) With {
+                    .HelpAnchor = "defender-open",
+                    .Keywords = SettingsTexts.Words("kw.defender"),
+                    .VisibleWhen = Function() CommanderPlace.IsStoreBuild(),
+                    .Tone = Function() Tone.Info,
+                    .Value = Function() CommanderText.T("adv.defender.storeNote")
                 }
             }
         }
-        For Each program In CommanderPlace.OwnPrograms()
-            Dim path = program
-            Dim id = "defender-path-" & IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
-            rows.Add(New ActionSetting(id, IO.Path.GetFileName(path)) With {
-                .Description = path,
-                .HelpAnchor = "defender-open",
-                .Commands = {
-                    New KitCommand(id & "-copy", CommanderText.T("adv.defender.copy"),
-                                   Function(ctx)
-                                       If CopyPathForTest IsNot Nothing Then
-                                           CopyPathForTest.Invoke(path)
-                                       Else
-                                           Try
-                                               Clipboard.SetText(path)
-                                           Catch
-                                               ' A clipboard held by another program leaves it as it was.
-                                           End Try
-                                       End If
-                                       Return Task.CompletedTask
-                                   End Function) With {.Glyph = "action.copy"}
-                }
-            })
-        Next
-        Return New SettingGroup("startup-defender", CommanderText.T("grp.adv.defender")) With {
-            .InitiallyOpen = True, .Flow = GroupFlow.OneColumn, .Rows = rows.ToArray()}
     End Function
+
+    Private Shared Sub OpenWindowsSecurity()
+        Try
+            Process.Start(New ProcessStartInfo(ExclusionsPage) With {.UseShellExecute = True})?.Dispose()
+        Catch
+            ' A Windows without its Security app: nothing further to open.
+        End Try
+    End Sub
+
+    Private Shared Async Function RunDefenderActionAsync(context As SettingsContext, ctx As CommandContext,
+                                                         state As DefenderPageState, add As Boolean) As Task
+        If Not state.TryBeginAction() Then Return
+        Try
+            Dim current = Await Task.Run(Function() CommanderAntivirus.QueryStatus())
+            state.ApplyStatus(current)
+            If current.DefenderInactive Then
+                NotifyDefender(ctx, CommanderText.T("adv.defender.err.inactive"), Tone.Warning)
+            ElseIf Not current.Available Then
+                Dim key = If(current.ErrorKind = "noCli", "adv.defender.err.noCli", "adv.defender.err.failed")
+                NotifyDefender(ctx, CommanderText.T(key), Tone.Warning)
+            ElseIf Not current.HasTargets Then
+                NotifyDefender(ctx, CommanderText.T("adv.defender.err.noTargets"), Tone.Warning)
+            Else
+                Dim question = CommanderAntivirus.BuildConfirmText(add, current, CommanderPlace.IsStoreBuild(), CommanderAntivirus.IsElevatedNow())
+                If ConfirmDefender(add, question) Then
+                    Dim res = Await Task.Run(Function() CommanderAntivirus.RunAction(add, current))
+                    If res.Outcome = AntivirusActionOutcome.Done Then
+                        state.ApplyStatus(New AntivirusStatus With {
+                            .Available = True,
+                            .State = res.State,
+                            .Paths = res.Paths,
+                            .Processes = res.Processes
+                        })
+                    ElseIf res.Outcome = AntivirusActionOutcome.DefenderInactive Then
+                        state.ApplyStatus(New AntivirusStatus With {
+                            .Available = True,
+                            .DefenderInactive = True,
+                            .State = CommanderAntivirus.StateUnknown,
+                            .ErrorKind = "inactive",
+                            .Paths = res.Paths,
+                            .Processes = res.Processes
+                        })
+                    ElseIf res.Outcome <> AntivirusActionOutcome.Cancelled Then
+                        Dim refreshed = Await Task.Run(Function() CommanderAntivirus.QueryStatus())
+                        state.ApplyStatus(refreshed)
+                    End If
+                    Dim noticeTone As Tone = Tone.Neutral
+                    Dim notice = CommanderAntivirus.ResultNotice(add, res, noticeTone)
+                    NotifyDefender(ctx, notice, noticeTone)
+                End If
+            End If
+        Finally
+            state.EndAction()
+        End Try
+        If ctx?.Session IsNot Nothing Then Await ctx.Session.RefreshAsync()
+    End Function
+
+    Private Shared Sub NotifyDefender(ctx As CommandContext, message As String, tone As Tone)
+        LastDefenderNoticeForTest = message
+        ctx?.Session?.Notify(message, tone)
+    End Sub
+
+    Private Shared Function ConfirmDefender(add As Boolean, question As String) As Boolean
+        If ConfirmDefenderOverride IsNot Nothing Then Return ConfirmDefenderOverride(add, question)
+        Dim id = If(add, "defender-add", "defender-remove")
+        Dim actionCaption = CommanderText.T(If(add, "adv.defender.add", "adv.defender.remove"))
+        Dim spec As New QuestionDialog(id, CommanderText.T("row.adv.defender"), question) With {
+            .Severity = If(add, Tone.Warning, Tone.Info),
+            .Answers = {
+                New DialogAnswer(id, actionCaption, AnswerRole.Affirmative),
+                New DialogAnswer("cancel", CommanderText.T("adv.cancel"), AnswerRole.Cancel) With {.IsDefault = True}
+            }
+        }
+        Dim owner = CommanderSettings.Current
+        Dim hwnd = If(owner Is Nothing, IntPtr.Zero, New WindowInteropHelper(owner).Handle)
+        Return KitDialogs.Show(hwnd, spec).IsAffirmative
+    End Function
+
+    Private NotInheritable Class DefenderPageState
+        Private _busy As Integer
+        Private _loading As Boolean
+        Private _status As AntivirusStatus
+
+        Public Sub New()
+            If CommanderPlace.InstallFolderForCapture IsNot Nothing Then
+                _status = CommanderAntivirus.QueryStatus()
+                _loading = False
+            Else
+                _loading = True
+            End If
+        End Sub
+
+        Public ReadOnly Property Busy As Boolean
+            Get
+                Return System.Threading.Volatile.Read(_busy) <> 0
+            End Get
+        End Property
+
+        Public ReadOnly Property IsInactive As Boolean
+            Get
+                Dim s = _status
+                Return s IsNot Nothing AndAlso s.DefenderInactive
+            End Get
+        End Property
+
+        Public Function TryBeginAction() As Boolean
+            Return System.Threading.Interlocked.CompareExchange(_busy, 1, 0) = 0
+        End Function
+
+        Public Sub EndAction()
+            System.Threading.Interlocked.Exchange(_busy, 0)
+        End Sub
+
+        Public Sub ApplyStatus(status As AntivirusStatus)
+            _status = status
+            _loading = False
+        End Sub
+
+        Public Function DisplayText() As String
+            Return CommanderAntivirus.StateText(_status, _loading)
+        End Function
+
+        Public Function DisplayTone() As Tone
+            Return CommanderAntivirus.StateTone(_status, _loading)
+        End Function
+    End Class
+
+    Private NotInheritable Class DefenderStatusWatch
+        Implements IDisposable
+
+        Private ReadOnly _cancel As New System.Threading.CancellationTokenSource()
+
+        Public Sub New(window As CommanderWindow, state As DefenderPageState, redraw As Action)
+            If CommanderPlace.InstallFolderForCapture IsNot Nothing Then Return
+            Dim token = _cancel.Token
+            Task.Run(Sub()
+                         Dim status = CommanderAntivirus.QueryStatus()
+                         If token.IsCancellationRequested Then Return
+                         state.ApplyStatus(status)
+                         If window IsNot Nothing Then
+                             window.Dispatcher.BeginInvoke(Sub()
+                                                               If Not token.IsCancellationRequested Then redraw?.Invoke()
+                                                           End Sub)
+                         End If
+                     End Sub)
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _cancel.Cancel()
+            _cancel.Dispose()
+        End Sub
+    End Class
 
     ' ---- Settings file ----
 

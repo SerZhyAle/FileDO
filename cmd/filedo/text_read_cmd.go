@@ -24,7 +24,10 @@ import (
 //	filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>]
 //	                 [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol]
 //	                 [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--json] [nohist]
-//	                 [--if-exists | --allow-missing] [--include-stat]
+//	                 [--if-exists | --allow-missing] [--include-stat] [--max-line-chars <N>]
+//	                 [--include-line <pattern>].. [--exclude-line <pattern>].. [--regex] [--ignore-case|-i]
+//	                 [--compact]
+//	filedo read-text <file> --ranges-stdin [--max-bytes <size>]   (text_read_ranges.go)
 //	filedo read-text --from-dir <dir>.. [--name <glob>] [--exclude-dir <glob>]
 //	                 [--exclude-file <glob>] [--exclude-hidden] [--depth <N>]
 //	                 [--max-file-bytes <size>] [--max-files <N>]   (text_read_from_dir.go)
@@ -70,11 +73,17 @@ type readTextOpts struct {
 	keepEOL  bool
 	only     string // "text" or "lines": the one copy the answer carries
 
+	rangesStdin bool // the windows are asked line by line on standard input
+
 	ifExists    bool // a missing file is an answer, not a failure
 	includeStat bool // data carries modTime and kind
 
 	dirs    readTextDirOpts // --from-dir and its filters
 	dirsCut int             // files --max-files left out
+
+	filter readTextFilter // line filters and the width cut (text_read_filter.go)
+
+	compact bool // --compact: the short answer form (compact_answer.go)
 }
 
 func parseReadTextLinesSpec(raw string) (from int, to int, err error) {
@@ -230,6 +239,61 @@ func parseReadTextArgsMode(args []string, allowTargets bool) (*readTextOpts, err
 				}
 				continue
 
+			case "--compact", "-compact":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.compact = true
+				continue
+
+			case "--max-line-chars", "-max-line-chars":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil || n < 1 {
+					return nil, exitClassf(10, "%s expects a positive integer >= 1, not %q", key, v)
+				}
+				o.filter.maxLineChars = n
+				continue
+
+			case "--include-line", "-include-line", "--exclude-line", "-exclude-line":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if v == "" {
+					return nil, exitClassf(10, "%s requires a non-empty pattern", key)
+				}
+				if strings.HasSuffix(key, "include-line") {
+					o.filter.include = append(o.filter.include, v)
+				} else {
+					o.filter.exclude = append(o.filter.exclude, v)
+				}
+				continue
+
+			case "--regex", "-regex", "--ignore-case", "-ignore-case", "-i":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				if strings.HasSuffix(key, "regex") {
+					o.filter.regex = true
+				} else {
+					o.filter.ignoreCase = true
+				}
+				continue
+
+			case "--ranges-stdin", "-ranges-stdin":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				if !allowTargets {
+					return nil, exitClassf(10, "select --then read-text does not support %s", key)
+				}
+				o.rangesStdin = true
+				continue
+
 			case "--if-exists", "-if-exists", "--allow-missing", "-allow-missing", "--include-stat", "-include-stat":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
@@ -293,6 +357,12 @@ func parseReadTextArgsMode(args []string, allowTargets bool) (*readTextOpts, err
 		targets = append(targets, readTextTarget{path: tok})
 	}
 
+	if o.rangesStdin && (len(targets) != 1 || len(o.dirs.roots) > 0 || o.dirs.filtered() || o.dirs.maxFiles > 0 ||
+		o.hasLines || o.head > 0 || o.tail > 0 || o.window || o.keepEOL || o.only != "" || o.encoding != "" ||
+		o.ifExists || o.includeStat || o.compact || o.filter.shaped() || o.filter.regex || o.filter.ignoreCase) {
+		return nil, exitClassf(10, "read-text: --ranges-stdin takes one file and only --max-bytes; each request line names its offset and length, and the bytes come as base64")
+	}
+
 	rangeFlags := 0
 	if o.hasLines {
 		rangeFlags++
@@ -315,6 +385,9 @@ func parseReadTextArgsMode(args []string, allowTargets bool) (*readTextOpts, err
 	if o.keepEOL && o.only == "lines" {
 		return nil, exitClassf(10, "read-text: --keep-eol is about data.text and cannot be combined with --only lines")
 	}
+	if err := o.filter.prepare(o.base64, o.keepEOL); err != nil {
+		return nil, err
+	}
 
 	if len(o.dirs.roots) > 0 {
 		if len(targets) > 0 {
@@ -334,7 +407,7 @@ func parseReadTextArgsMode(args []string, allowTargets bool) (*readTextOpts, err
 
 	if allowTargets {
 		if len(targets) == 0 {
-			return nil, exitClassf(10, "read-text requires a file path: filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>] [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol] [--only <text|lines>] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--json]")
+			return nil, exitClassf(10, "read-text requires a file path: filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>] [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol] [--only <text|lines>] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--max-line-chars <N>] [--include-line <pattern>] [--exclude-line <pattern>] [--regex] [--ignore-case] [--compact] [--json]")
 		}
 		for i := range targets {
 			if len(targets[i].ranges) == 0 {
@@ -883,6 +956,13 @@ type readTextPart struct {
 	size      int  // bytes of text or base64 it adds to the answer
 	exists    bool // the answer says exists: true (--if-exists)
 	stat      bool // the answer says modTime and kind (--include-stat)
+
+	filtering bool // a line filter ran: the answer says filteredLines
+	filtered  int  // lines the filters dropped
+	cut       int  // lines --max-line-chars shortened
+
+	compact bool // --compact
+	sliced  bool // --lines, --head or --tail
 }
 
 // readTextMissing says that err means there is no such file. A server that
@@ -999,7 +1079,7 @@ func loadReadTextWhole(o *readTextOpts, norm string, info os.FileInfo, wholeFile
 				norm, formatBytesInt64(info.Size()), formatBytesInt64(hardReadTextMaxBytes)),
 		}
 	}
-	if wholeFile && info.Size() > maxBytes {
+	if wholeFile && !o.filter.shaped() && info.Size() > maxBytes {
 		return nil, &jsonRefusalError{
 			code:        10,
 			reason:      reasonFileTooLarge,
@@ -1045,7 +1125,9 @@ func selectReadTextPart(f *readTextFile, o *readTextOpts, left int64) (readTextP
 	p.only = o.only
 	p.exists, p.stat = o.ifExists, o.includeStat
 	whole := !o.hasLines && o.head == 0 && o.tail == 0
-	if whole && o.only == "text" && jsonOutputMode && f.cr == 0 {
+	p.compact, p.sliced = o.compact, !whole
+	shaped := o.filter.shaped()
+	if whole && !shaped && o.only == "text" && jsonOutputMode && f.cr == 0 {
 		// Only the text is answered: the count gives selectedLines and no slices are built.
 		p.selected = f.lineCount
 		if f.lineCount > 0 {
@@ -1053,12 +1135,19 @@ func selectReadTextPart(f *readTextFile, o *readTextOpts, left int64) (readTextP
 		}
 	} else {
 		p.lines, p.startLine, p.endLine, p.truncated = selectReadTextLines(f.splitLines(), o)
+		if shaped {
+			var err error
+			if p.lines, p.filtered, p.cut, err = o.filter.apply(p.lines); err != nil {
+				return readTextPart{}, err
+			}
+			p.filtering = o.filter.filtering()
+		}
 		p.selected = len(p.lines)
 	}
 	switch {
 	case o.keepEOL:
 		p.text = exactLines(f.decoded, p.startLine, p.endLine)
-	case whole && f.cr == 0:
+	case whole && !shaped && f.cr == 0:
 		p.text, _ = f.wholeFileText()
 	default:
 		p.text = strings.Join(p.lines, "\n")
@@ -1122,6 +1211,9 @@ func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
 // element of data.parts.
 func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 	extras := func(d map[string]interface{}) map[string]interface{} {
+		if p.compact {
+			d = compactReadTextData(d, p)
+		}
 		if p.exists {
 			d["exists"] = true
 		}
@@ -1157,6 +1249,12 @@ func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 	if f.broken.Total() > 0 {
 		d["broken"] = f.broken
 	}
+	if p.filtering {
+		d["filteredLines"] = p.filtered
+	}
+	if p.cut > 0 {
+		d["linesTruncated"] = p.cut
+	}
 	if p.only == "text" {
 		delete(d, "lines")
 	} else if p.only == "lines" {
@@ -1173,6 +1271,9 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	if inspectStopped() {
 		fmt.Println("Stopped before starting.")
 		return nil
+	}
+	if o.rangesStdin {
+		return runReadTextRanges(o)
 	}
 	if len(o.dirs.roots) > 0 {
 		targets, cut, err := expandReadTextDirs(o)
@@ -1211,6 +1312,12 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	runNumber("crlfCount", f.crlf)
 	runNumber("lfCount", f.lf)
 	runNumber("crCount", f.cr)
+	if p.filtering {
+		runNumber("filteredLines", p.filtered)
+	}
+	if p.cut > 0 {
+		runNumber("linesTruncated", p.cut)
+	}
 
 	for key, value := range readTextPartData(f, p) {
 		runData(key, value)

@@ -26,16 +26,22 @@ import (
 // what was planned, and only then does it take the place of the old zip. A stop,
 // a failure or a crash leaves the old zip exactly as it was.
 
-// AppendItem is one file, folder, or entry from another zip to add to a zip.
+// AppendItem is one file, folder, entry from another zip, or byte stream to add to a zip.
 type AppendItem struct {
 	Name string // the entry name, as EntryName returned it
-	Path string // the file or folder on disk (empty when From is set)
+	Path string // the file or folder on disk (empty when From or Reader is set)
 	// Dir adds a folder entry, so an empty folder survives. A folder the zip
 	// already holds is merged into: no second entry is written for it.
 	Dir bool
 	// From copies an entry directly from another open zip without extracting
 	// to disk, keeping its stored data, compression method and modification time.
 	From *zip.File
+	// Reader streams a new file entry directly into the archive without a
+	// source file on disk (empty Path and nil From). It is read once by Append
+	// and never by PlanAppend.
+	Reader io.Reader
+	// ModTime sets the modification time of a Reader entry; zero uses time.Now().
+	ModTime time.Time
 }
 
 // AppendOptions tunes Append and PlanAppend.
@@ -153,8 +159,21 @@ func planAppend(files []*zip.File, items []AppendItem, replace bool) (*appendLay
 	newFile := map[string]string{} // folded name of a new file -> the name given
 	newDirs := map[string]bool{}
 	for i, it := range items {
-		if it.Name == "" || (it.Path == "" && it.From == nil) {
-			return nil, errors.New("an entry needs a name and a source")
+		sources := 0
+		if it.Path != "" {
+			sources++
+		}
+		if it.From != nil {
+			sources++
+		}
+		if it.Reader != nil {
+			sources++
+		}
+		if it.Name == "" || sources != 1 {
+			return nil, errors.New("an entry needs a name and exactly one source")
+		}
+		if it.Dir && it.Reader != nil {
+			return nil, errors.New("a folder entry cannot be read from a stream")
 		}
 		key := foldName(it.Name)
 		if it.Dir {
@@ -251,6 +270,9 @@ func PlanAppend(zipPath string, items []AppendItem, o AppendOptions) (AppendPlan
 		return AppendPlan{}, err
 	}
 	for _, it := range items {
+		if it.Reader != nil {
+			continue
+		}
 		if it.From != nil {
 			if !it.Dir {
 				lay.AddedBytes += int64(it.From.UncompressedSize64)
@@ -304,7 +326,7 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 		return AppendResult{}, fmt.Errorf("%s is not a regular file", zipPath)
 	}
 	for _, it := range items {
-		if it.From != nil {
+		if it.From != nil || it.Reader != nil {
 			continue
 		}
 		if same, serr := fsx.SameFile(zipPath, it.Path); serr == nil && same {
@@ -502,6 +524,22 @@ func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte
 		}
 		return outEntry{name: wantName, orig: it.From}, nil
 	}
+	if it.Reader != nil {
+		mod := it.ModTime
+		if mod.IsZero() {
+			mod = time.Now()
+		}
+		h := entryHeader(it.Name, method, mod, 0)
+		fw, err := zw.CreateHeader(h)
+		if err != nil {
+			return outEntry{}, err
+		}
+		crc, n, err := copyAppendedStream(fw, it.Reader, buf, stop, progress)
+		if err != nil {
+			return outEntry{}, err
+		}
+		return outEntry{name: it.Name, crc: crc, size: n}, nil
+	}
 	if it.Dir {
 		st, err := os.Stat(it.Path)
 		if err != nil {
@@ -531,16 +569,29 @@ func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte
 	if err != nil {
 		return outEntry{}, err
 	}
+	crc, n, err := copyAppendedStream(fw, f, buf, stop, progress)
+	if err != nil {
+		return outEntry{}, err
+	}
+	if n != st.Size() {
+		return outEntry{}, fmt.Errorf("%s changed while it was being read (%d bytes read, %d when it was opened)", it.Path, n, st.Size())
+	}
+	return outEntry{name: it.Name, crc: crc, size: n}, nil
+}
+
+// copyAppendedStream copies r into fw while computing its IEEE CRC-32 and byte
+// count, stopping cleanly when stop returns true.
+func copyAppendedStream(fw io.Writer, r io.Reader, buf []byte, stop func() bool, progress func(n int64)) (uint32, int64, error) {
 	crc := crc32.NewIEEE()
 	var n int64
 	for {
 		if stop != nil && stop() {
-			return outEntry{}, ErrStopped
+			return 0, 0, ErrStopped
 		}
-		k, rerr := f.Read(buf)
+		k, rerr := r.Read(buf)
 		if k > 0 {
 			if _, werr := fw.Write(buf[:k]); werr != nil {
-				return outEntry{}, werr
+				return 0, 0, werr
 			}
 			_, _ = crc.Write(buf[:k])
 			n += int64(k)
@@ -549,16 +600,12 @@ func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte
 			}
 		}
 		if rerr == io.EOF {
-			break
+			return crc.Sum32(), n, nil
 		}
 		if rerr != nil {
-			return outEntry{}, rerr
+			return 0, 0, rerr
 		}
 	}
-	if n != st.Size() {
-		return outEntry{}, fmt.Errorf("%s changed while it was being read (%d bytes read, %d when it was opened)", it.Path, n, st.Size())
-	}
-	return outEntry{name: it.Name, crc: crc.Sum32(), size: n}, nil
 }
 
 // verifyAppended reads the finished partial back. Its entries must be the planned

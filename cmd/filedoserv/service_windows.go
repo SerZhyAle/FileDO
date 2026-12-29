@@ -99,6 +99,11 @@ func (service) Execute(_ []string, requests <-chan svc.ChangeRequest, states cha
 			defer close(recorded)
 			rec.run(recCtx)
 		}()
+	} else if conf.NoHistory {
+		go func() {
+			defer close(recorded)
+			expireHistory(recCtx, dirs.data, time.Now, expireEvery, log.Printf)
+		}()
 	} else {
 		close(recorded)
 	}

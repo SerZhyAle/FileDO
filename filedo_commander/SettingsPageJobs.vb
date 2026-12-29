@@ -105,7 +105,8 @@ Public Module JobSettings
             SettingsStore.WriteAtomic(target, New UTF8Encoding(False).GetBytes(
                 root.ToJsonString(New JsonSerializerOptions With {.WriteIndented = True}) & vbLf))
             Return True
-        Catch
+        Catch ex As Exception
+            CommanderAppData.LogSaveFailure("SettingsPageJobs", HistoryFile(), ex)
             Return False
         End Try
     End Function

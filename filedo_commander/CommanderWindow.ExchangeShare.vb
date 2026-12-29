@@ -79,12 +79,15 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Private Async Sub SendClipboard()
-        If _clipboardBusy Then Return
+        If _clipboardBusy Then
+            ShowNote(ActiveHost, ExchangeTexts.T("exch.clip.underway", LanguageCode))
+            Return
+        End If
         _clipboardBusy = True
         Try
-            ' read here, on the window's thread; the sending runs off it
-            Dim value = ExchangeClipboard.ReadLocal()
             Dim lang = LanguageCode
+            ' read off the window's thread, bounded (CLIPBOARD-GUARD item N): a silent owner ends the send
+            Dim value = Await Task.Run(Function() ExchangeClipboard.ReadLocalBounded())
             Dim report = Await Task.Run(Function() ExchangeClipboard.SendAsync(value, lang))
             ShowNote(ActiveHost, report.Text)
         Finally

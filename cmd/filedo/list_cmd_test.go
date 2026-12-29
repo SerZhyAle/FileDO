@@ -6,9 +6,78 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 )
+
+// Path globs give the same files in every command that filters by name, under
+// both spellings of the option, and a malformed one is refused before any work.
+func TestPathGlobOptions(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	root := t.TempDir()
+	for _, rel := range []string{"a.ts", "b.go", "src/a.ts", "src/x/b.tsx", "src/x/y/c.ts", "src/x/n.md", "other/a.ts"} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("needle\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths := func(v interface{}) []string {
+		var out []string
+		rows, _ := v.([]interface{})
+		for _, r := range rows {
+			p, _ := r.(map[string]interface{})["path"].(string)
+			if rel, err := filepath.Rel(root, p); err == nil && filepath.IsAbs(p) {
+				p = rel
+			}
+			out = append(out, filepath.ToSlash(p))
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, c := range []struct{ pattern, want string }{
+		{"src/**/*.{ts,tsx}", "src/a.ts src/x/b.tsx src/x/y/c.ts"},
+		{`.\src\**\a.ts`, "src/a.ts"},
+		{"**/a.ts", "a.ts other/a.ts src/a.ts"},
+		{"*.{go,md}", "b.go src/x/n.md"},
+	} {
+		for _, flag := range []string{"--name", "-name", "--glob", "-glob"} {
+			ans, raw, code := runJSONDispatch(t, "list", root, flag, c.pattern, "--full-walk", "nohist", "--json")
+			if got := paths(ans.Data["files"]); code != 0 || strings.Join(got, " ") != c.want {
+				t.Errorf("list %s %s: code %d, %q, want %q (%s)", flag, c.pattern, code, got, c.want, raw)
+			}
+			ans, raw, code = runJSONDispatch(t, "find-text", root, "--pattern", "needle", "--files-only", flag, c.pattern, "nohist", "--json")
+			if got := ans.Numbers["matchedFiles"]; code != 0 || got != float64(len(strings.Fields(c.want))) {
+				t.Errorf("find-text %s %s: code %d, %v files, want %q (%s)", flag, c.pattern, code, got, c.want, raw)
+			}
+		}
+		// What goes to the service is made of patterns its older versions know.
+		o, err := parseListArgs([]string{root, "--glob", c.pattern}, inspectNow())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names := strings.Join(o.names, " "); strings.Contains(names, "**/") || strings.ContainsAny(names, `{}\`) {
+			t.Errorf("%s is sent to the service as %q", c.pattern, o.names)
+		}
+	}
+	for _, bad := range []string{"{a,b", "a}", "[", strings.Repeat("{a,b}", 7)} {
+		for _, args := range [][]string{
+			{"list", root, "--glob", bad},
+			{"find-text", root, "--pattern", "x", "--name", bad},
+			{"text-info", root, "--name", bad},
+			{"read-text", "--from-dir", root, "--name", bad},
+			{"select", root, "--name", bad, "--then", "hash"},
+		} {
+			if _, raw, code := runJSONDispatch(t, append(args, "--json")...); code != 10 {
+				t.Errorf("%v: code %d, want 10 (%s)", args, code, raw)
+			}
+		}
+	}
+}
 
 func TestList_RootUnreadableAndReasonCode(t *testing.T) {
 	t.Setenv("FILEDO_STATE_DIR", t.TempDir())

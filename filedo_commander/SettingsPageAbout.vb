@@ -5,11 +5,16 @@ Option Infer On
 Imports System.Reflection
 Imports System.Threading.Tasks
 Imports System.Windows.Interop
+Imports Sza.UiKit.About
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 
 ' The About page (FILEDO-0465, ABOUT-PAGE): name, FileDO version from the build, the author block,
-' product page, help, licence and privacy, and the related programs.
+' product page, help, licence and privacy, related programs, and Commander reset actions.
+' Uses KitAboutModel/KitAboutVersion as its structured metadata source while keeping the SettingsPage
+' wrapper because CommanderSettings.AllRows/FindRows and SelfTestSettings require SettingsPage rows
+' (about-reset-*, HelpAnchor, Keywords, ConfirmResetOverride). KitProductIdentity is skipped because
+' Sza.UiKit 26.1227.1748 ignores parts[] where Commander's assets/commander.ico app.about entry lives.
 Public NotInheritable Class SettingsPageAbout
 
     Public Const AuthorName As String = "Serhii Zhyhunenko"
@@ -26,13 +31,57 @@ Public NotInheritable Class SettingsPageAbout
     Friend Shared Property ConfirmResetOverride As Func(Of String, String, Boolean)
 
     ' The build stamp the program was built with (build.ps1 passes FileDO's version; "dev" by hand).
+    ' Normalizes any "+metadata" suffix through KitAboutVersion (ABOUT-PAGE 1.1).
     Public Shared Function BuildStamp() As String
         Dim asm = GetType(SettingsPageAbout).Assembly
         Dim stamp = asm.GetCustomAttributes(Of AssemblyMetadataAttribute)().FirstOrDefault(Function(a) a.Key = "BuildStamp")?.Value
-        Return If(String.IsNullOrWhiteSpace(stamp), "dev", stamp)
+        Return If(String.IsNullOrWhiteSpace(stamp), "dev", KitAboutVersion.Normalize(stamp))
+    End Function
+
+    Public Shared Function BuildModel(context As SettingsContext) As KitAboutModel
+        Return New KitAboutModel With {
+            .ProductName = CommanderText.T("title"),
+            .Description = CommanderText.T("about.description"),
+            .Version = BuildStamp(),
+            .Assembly = GetType(SettingsPageAbout).Assembly,
+            .AuthorLabel = CommanderText.T("about.author"),
+            .AuthorName = AuthorName,
+            .AuthorUrl = AuthorSite,
+            .WebsiteLink = New KitAboutLink(CommanderText.T("about.product"), CommanderPage, "about-product"),
+            .HelpLinks = {
+                New KitAboutLink(CommanderText.T("about.help"), Nothing, "about-help") With {
+                    .HelpAnchor = "about-help",
+                    .OpenAction = Sub() context.Host.OpenHelp(CommanderSettings.HelpSurface, "")
+                }
+            },
+            .Links = {
+                New KitAboutLink(CommanderText.T("about.source"), SourcePage, "about-source"),
+                New KitAboutLink(CommanderText.T("about.licenceText"), LicencePage, "about-licence-text"),
+                New KitAboutLink(CommanderText.T("about.privacy"), PrivacyPage, "about-privacy")
+            },
+            .Companions = {
+                New KitAboutLink(CommanderText.T("rel.filedo"), ProductPage, "about-related-filedo") With {
+                    .Description = CommanderText.T("rel.filedo.note")
+                },
+                New KitAboutLink(CommanderText.T("rel.fms"), FmsPage, "about-related-fms") With {
+                    .Description = CommanderText.T("rel.fms.note")
+                }
+            },
+            .Labels = New KitAboutLabels With {
+                .About = CommanderText.T("page.about"),
+                .Version = CommanderText.T("about.version"),
+                .Author = CommanderText.T("about.author"),
+                .Links = CommanderText.T("grp.about.links"),
+                .Companions = CommanderText.T("grp.about.related")
+            },
+            .OpenUrl = Sub(uri) CommanderKitHost.OpenAddress(uri.AbsoluteUri)
+        }
     End Function
 
     Public Shared Function Build(context As SettingsContext) As SettingsPage
+        Dim model = BuildModel(context)
+        Dim labels = model.EffectiveLabels()
+
         Dim overview As New SettingGroup("about-overview", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
@@ -40,57 +89,57 @@ Public NotInheritable Class SettingsPageAbout
             .Rows = {
                 New InfoSetting("about-name", "") With {
                     .HelpAnchor = "about-name",
-                    .Value = Function() CommanderText.T("title") & " - " & CommanderText.T("about.description")
+                    .Value = Function() model.ProductName & " - " & model.Description
                 },
-                New InfoSetting("about-version", CommanderText.T("about.version")) With {
+                New InfoSetting("about-version", labels.Version) With {
                     .HelpAnchor = "about-version",
                     .IsData = True,
                     .LtrValue = True,
-                    .Value = Function() BuildStamp()
+                    .Value = Function() model.EffectiveVersion()
                 },
-                New InfoSetting("about-author", CommanderText.T("about.author")) With {
+                New InfoSetting("about-author", model.AuthorLabel) With {
                     .HelpAnchor = "about-author",
                     .IsData = True,
-                    .Value = Function() AuthorName
+                    .Value = Function() model.AuthorName
                 },
                 New InfoSetting("about-licence", "") With {
                     .HelpAnchor = "about-licence",
                     .Value = Function() CommanderText.T("about.licence")
                 },
-                LinkRow("about-author-site", CommanderText.T("about.authorSite"), AuthorSite)
+                LinkRow("about-author-site", CommanderText.T("about.authorSite"), model.AuthorUrl)
             }
         }
 
-        Dim links As New SettingGroup("about-links", CommanderText.T("grp.about.links")) With {
+        Dim helpLink = model.HelpLinks(0)
+        Dim linkRows As New List(Of SettingBase) From {
+            New ActionSetting(helpLink.Id, helpLink.Label) With {
+                .HelpAnchor = helpLink.HelpAnchor,
+                .Commands = {
+                    New KitCommand("open-help", helpLink.Label,
+                                   Function(ctx)
+                                       helpLink.OpenAction.Invoke()
+                                       Return Task.CompletedTask
+                                   End Function) With {.Glyph = "app.help", .HideCaption = True}
+                }
+            },
+            LinkRow(model.WebsiteLink)
+        }
+        For Each link In model.Links
+            linkRows.Add(LinkRow(link))
+        Next
+
+        Dim links As New SettingGroup("about-links", labels.Links) With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
-            .Rows = {
-                New ActionSetting("about-help", CommanderText.T("about.help")) With {
-                    .HelpAnchor = "about-help",
-                    .Commands = {
-                        New KitCommand("open-help", CommanderText.T("about.help"),
-                                       Function(ctx)
-                                           context.Host.OpenHelp(CommanderSettings.HelpSurface, "")
-                                           Return Task.CompletedTask
-                                       End Function) With {.Glyph = "app.help", .HideCaption = True}
-                    }
-                },
-                LinkRow("about-product", CommanderText.T("about.product"), CommanderPage),
-                LinkRow("about-source", CommanderText.T("about.source"), SourcePage),
-                LinkRow("about-licence-text", CommanderText.T("about.licenceText"), LicencePage),
-                LinkRow("about-privacy", CommanderText.T("about.privacy"), PrivacyPage)
-            }
+            .Rows = linkRows.ToArray()
         }
 
-        Dim related As New SettingGroup("about-related", CommanderText.T("grp.about.related")) With {
+        Dim related As New SettingGroup("about-related", labels.Companions) With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
-            .Rows = {
-                LinkRow("about-related-filedo", CommanderText.T("rel.filedo"), ProductPage, CommanderText.T("rel.filedo.note")),
-                LinkRow("about-related-fms", CommanderText.T("rel.fms"), FmsPage, CommanderText.T("rel.fms.note"))
-            }
+            .Rows = model.Companions.Select(Function(c) DirectCast(LinkRow(c), SettingBase)).ToArray()
         }
 
         Dim reset As New SettingGroup("about-reset", CommanderText.T("grp.about.reset")) With {
@@ -165,6 +214,10 @@ Public NotInheritable Class SettingsPageAbout
             w.Dispatcher.BeginInvoke(apply)
         End If
     End Sub
+
+    Private Shared Function LinkRow(link As KitAboutLink) As ActionSetting
+        Return LinkRow(link.Id, link.Label, link.Address, link.Description)
+    End Function
 
     Private Shared Function LinkRow(id As String, caption As String, url As String, Optional note As String = Nothing) As ActionSetting
         Return New ActionSetting(id, caption) With {

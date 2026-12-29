@@ -60,7 +60,7 @@ Partial Public Class CommanderWindow
         "prog.cyrflip.screenshot", "prog.cyrflip.record", "prog.cyrflip.sheet",
         "prog.cyrflip.compare", "prog.cyrflip.shrink", "prog.cyrflip.crop",
         "prog.cyrflip.findText", "prog.cyrflip.sendFile", "prog.cyrflip.keepAwake",
-        "prog.cyrflip.history", "prog.cyrflip.notes", "prog.cyrflip.symbols",
+        "prog.cyrflip.history", "prog.cyrflip.notes", "prog.cyrflip.symbols", "prog.cyrflip.startup",
         "prog.sharemanager.open", "prog.sharemanager.send", "prog.sharemanager.shareFolder",
         "prog.sharemanager.nightlyBackup", "prog.sharemanager.broadcast",
         "prog.ipmanager.open",
@@ -156,6 +156,10 @@ Partial Public Class CommanderWindow
         ' FILEDO-0977: the availability lamp appears once CyrFlip is found.
         UpdateCornerMarks()
         LayoutCorners()
+        If Not CommanderSettings.HeadlessForTest Then
+            Dim shareInstalled = FoundPrograms.Any(Function(f) String.Equals(f.Program.Key, "sharemanager", StringComparison.OrdinalIgnoreCase) AndAlso f.Installed)
+            ExchangeOffered.SetShareManagerInstalledSoon(shareInstalled)
+        End If
         If cache IsNot Nothing Then
             Try
                 ProgramFinder.WriteCache(_store.PcPart, cache)
@@ -343,6 +347,8 @@ Partial Public Class CommanderWindow
                 CallCyrFlip(owner, "note show", New List(Of String) From {"note", "show"}, "quick-notes", "corner.notes.off")
             Case "prog.cyrflip.symbols"
                 CallCyrFlip(owner, "symbols show", New List(Of String) From {"symbols", "show"}, "symbols", "corner.symbols.off")
+            Case "prog.cyrflip.startup"
+                CallCyrFlip(owner, "startup show", New List(Of String) From {"startup", "show"}, "general", "corner.startup.off")
             Case "prog.sharemanager.send"
                 RunShareManagerSend(owner, c, presetChoice)
             Case "prog.sharemanager.shareFolder"

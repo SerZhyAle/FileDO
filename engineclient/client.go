@@ -138,10 +138,12 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) runTierAInternal(ctx context.Context, copy ResolvedCopy, req RunRequest) (*RunResult, error) {
-	if c.tierARunner != nil {
-		return c.tierARunner(ctx, c.cfg, copy, req)
+	run := c.tierARunner
+	if run == nil {
+		run = runTierAWindows
 	}
-	return runTierAWindows(ctx, c.cfg, copy, req)
+	res, err := run(ctx, c.cfg, copy, req)
+	return applyControlledFolderAccess(res, err, req.SourceSeen)
 }
 
 func (c *Client) getOrCreateTierBSession(copy ResolvedCopy, stateDir string) *TierBSession {

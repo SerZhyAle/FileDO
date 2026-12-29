@@ -7,6 +7,7 @@ Imports System.Text
 Imports System.Text.Encodings.Web
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
+Imports Sza.AtomicFile
 
 ' Chain buttons (FILEDO-0433): the saved chain definition FileDO's "chain --file" reads, as the editor
 ' holds it, and the three words Commander fills in at each run. FileDO's own placeholders ({items},
@@ -153,10 +154,14 @@ Public NotInheritable Class ChainFiles
     End Function
 
     Public Shared Sub Save(file As String, definition As ChainDefinition)
-        Directory.CreateDirectory(Path.GetDirectoryName(file))
-        Dim temp = file & ".tmp"
-        IO.File.WriteAllText(temp, definition.ToJson(), New UTF8Encoding(False))
-        IO.File.Move(temp, file, True)
+        Dim dir = Path.GetDirectoryName(file)
+        If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
+        Try
+            AtomicFile.WriteAllBytes(file, New UTF8Encoding(False).GetBytes(definition.ToJson()))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            CommanderAppData.LogSaveFailure("ChainFiles", file, ex)
+            Throw
+        End Try
     End Sub
 
     ' The starter chain: the selection into a verified zip in this folder, the zip to the other panel's folder.

@@ -549,3 +549,54 @@ func TestOrphanRotRecovery(t *testing.T) {
 		t.Errorf("unexpected recovered content: %q (err=%v)", sc.Text(), sc.Err())
 	}
 }
+
+func TestReasonWordRecordedAndSanitized(t *testing.T) {
+	t.Cleanup(func() { current.Store(nil) })
+	catalog := func(w string) bool {
+		return slices.Contains([]string{"read-text", "target-missing", "container-insufficient-space", "already_exists"}, w)
+	}
+	run := func(reason string, exit int) (Line, string) {
+		dir := t.TempDir()
+		t.Setenv(EnvSwitch, "1")
+		t.Setenv(EnvDir, dir)
+		current.Store(nil)
+		Begin("filedo", "test", []string{"read-text", `C:\private\secret.txt`}, catalog)
+		SetReason(reason)
+		Finish(exit)
+		files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+		if len(files) != 1 {
+			t.Fatalf("expected 1 jsonl file, got %v", files)
+		}
+		raw, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var l Line
+		if err := json.Unmarshal(raw, &l); err != nil {
+			t.Fatal(err)
+		}
+		return l, string(raw)
+	}
+
+	// Known catalog reason is written on non-zero exit.
+	for _, want := range []string{"target-missing", "container-insufficient-space", "already_exists"} {
+		l, raw := run(want, 11)
+		if l.Reason != want || !strings.Contains(raw, `"reason":"`+want+`"`) {
+			t.Errorf("reason=%q exit=11: got %+v raw=%s", want, l, raw)
+		}
+	}
+
+	// Omitted on exit 0 even when SetReason was called.
+	l, raw := run("target-missing", 0)
+	if l.Reason != "" || strings.Contains(raw, `"reason"`) {
+		t.Errorf("exit 0 must omit reason: got %+v raw=%s", l, raw)
+	}
+
+	// Unknown words, paths, and free text are rejected.
+	for _, bad := range []string{`C:\private\secret.txt`, "not-in-catalog", "has space", "UPPER", "a", ""} {
+		l, raw := run(bad, 11)
+		if l.Reason != "" || strings.Contains(raw, `"reason"`) || strings.Contains(raw, "secret") {
+			t.Errorf("bad reason %q must be ignored: got %+v raw=%s", bad, l, raw)
+		}
+	}
+}

@@ -44,6 +44,8 @@ Friend Module SelfTestExchange
         CheckReceiveWords(root)
         SelfTestExchangeShare.CheckStatic(root)
         SelfTestExchangePublish.CheckStatic(root)
+        SelfTestExchangeOffered.Run(root)
+        SelfTestOfferedFolders.Run(root)
         Dim fixture = Environment.GetEnvironmentVariable(FixtureVariable)
         If String.IsNullOrWhiteSpace(fixture) Then Return
         If Not File.Exists(fixture) Then

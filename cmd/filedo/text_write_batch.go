@@ -19,7 +19,7 @@ import (
 // The batch form of write-text (FILEDO-1488, FILEDO-1605):
 //
 //	filedo write-text --writes-from <manifest> [--replace] [--encoding <name>] [--bom]
-//	                  [--create-parents] [--if-changed]
+//	                  [--create-parents] [--if-changed] [--no-flush]
 //	                  [--max-bytes <size>] [--retry-locked <duration>] [--json]
 //
 // The manifest is UTF-8 JSON Lines, {"path": .., "text": ..} or
@@ -169,6 +169,7 @@ func parseWriteManifestLine(line []byte) (row writeManifestRow, err error) {
 func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]writeBatchItem, error) {
 	var items []writeBatchItem
 	var protection wipeProtection // shared across all rows of this batch
+	parents := newWriteParentCache()
 	seen := map[string]int{}
 	files := map[string]int{}    // upper-cased file targets
 	planned := map[string]bool{} // upper-cased folders that "dir" rows make
@@ -187,13 +188,10 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		rawPath := row.path
 		refuse := func(err error) error {
 			runItem("refused", rawPath, err.Error())
-			return fmt.Errorf("write-text: manifest line %d (%s): %w", number, rawPath, err)
+			return fmt.Errorf("write-text: item on line %d (%s): %w", number, rawPath, err)
 		}
 		once := func(abs string) error {
-			parent := filepath.Dir(abs)
-			if canon, rerr := resolvedPath(parent); rerr == nil {
-				parent = canon
-			}
+			parent := parents.canonicalParent(filepath.Dir(abs))
 			key := strings.ToUpper(filepath.Join(parent, filepath.Base(abs)))
 			if first, ok := seen[key]; ok {
 				return &jsonRefusalError{code: 10, reason: reasonConflict,
@@ -216,8 +214,8 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 				return nil, refuse(err)
 			}
 			if !o.createParents && len(missing) > 1 && !allPlanned(missing[:len(missing)-1], planned) {
-				return nil, refuse(preRunError(fmt.Errorf("write-text: parent folder %q does not exist (pass --create-parents): %w",
-					filepath.Dir(abs), os.ErrNotExist)))
+				return nil, refuse(withCreateParentsHint(preRunError(fmt.Errorf("write-text: parent folder %q does not exist: %w",
+					filepath.Dir(abs), os.ErrNotExist))))
 			}
 			for _, dir := range missing {
 				planned[strings.ToUpper(dir)] = true
@@ -273,9 +271,9 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		existed := false
 		if len(missing) == 0 {
 			// --if-changed may meet an identical file without replace.
-			existed, err = validateWriteTextTargetWith(&protection, rawPath, abs, itemOpts.replace || itemOpts.appendTo || o.ifChanged)
+			existed, err = validateWriteTextTargetWithCache(&protection, parents, rawPath, abs, itemOpts.replace || itemOpts.appendTo || o.ifChanged)
 			if err != nil {
-				return nil, refuse(err)
+				return nil, refuse(withCreateParentsHint(err))
 			}
 		}
 		if err := once(abs); err != nil {
@@ -383,7 +381,7 @@ func writeBatchOne(o *writeTextOpts, item writeBatchItem, made *[]string) (write
 		}
 		if same {
 			status, size = writeSkippedUnchanged, 0
-		} else if err := writeTextAtomic(item.abs, payload, item.opts.replace); err != nil {
+		} else if err := writeTextAtomicMode(item.abs, payload, item.opts.replace, item.opts.noFlush); err != nil {
 			return entry, err
 		}
 	}

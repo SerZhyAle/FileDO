@@ -306,6 +306,7 @@ Public Module MenuGlyphs
         {"prog.cyrflip.history", "feature.clipboard-history"},
         {"prog.cyrflip.notes", "content.note"},
         {"prog.cyrflip.symbols", "feature.symbols"},
+        {"prog.cyrflip.startup", "action.autostart"},
         {"prog.sharemanager.open", "action.share"},
         {"prog.sharemanager.send", "action.send-to"},
         {"prog.sharemanager.shareFolder", "source.network-folder"},

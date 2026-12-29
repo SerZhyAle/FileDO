@@ -183,9 +183,16 @@ func (s *mcpServer) progress(c *mcpCall, line []byte, last *int64) {
 	if json.Unmarshal(line, &ev) != nil || ev.Kind != EventKindProgress {
 		return
 	}
-	done, total := ev.Data.DoneItems, ev.Data.TotalItems
-	if ev.Data.TotalBytes > 0 {
-		done, total = ev.Data.DoneBytes, ev.Data.TotalBytes
+	s.emitProgressNotification(c, last, ev.Data.DoneItems, ev.Data.TotalItems, ev.Data.DoneBytes, ev.Data.TotalBytes, ev.Data.Message)
+}
+
+func (s *mcpServer) emitProgressNotification(c *mcpCall, last *int64, doneItems, totalItems, doneBytes, totalBytes int64, message string) {
+	if c == nil || c.token == nil {
+		return
+	}
+	done, total := doneItems, totalItems
+	if totalBytes > 0 {
+		done, total = doneBytes, totalBytes
 	}
 	if done <= *last {
 		return
@@ -195,8 +202,8 @@ func (s *mcpServer) progress(c *mcpCall, line []byte, last *int64) {
 	if total > 0 {
 		params["total"] = total
 	}
-	if ev.Data.Message != "" {
-		params["message"] = ev.Data.Message
+	if message != "" {
+		params["message"] = message
 	}
 	s.sendFor(c, map[string]interface{}{"jsonrpc": "2.0", "method": "notifications/progress", "params": params}, false)
 }

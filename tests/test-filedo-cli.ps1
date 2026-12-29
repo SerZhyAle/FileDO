@@ -14,7 +14,9 @@
 [CmdletBinding()]
 param(
     # Only the FileDO-against-native parity of every step, with both times. Split off to keep each run under 5 s.
-    [switch]$Parity
+    [switch]$Parity,
+    # Only the resident write session of Set-FileDoText: the same bytes, and the cost of 100 writes (FILEDO-1867).
+    [switch]$Write
 )
 
 Set-StrictMode -Version Latest
@@ -142,7 +144,7 @@ try {
     [IO.File]::WriteAllText($f1, "alpha-content`n", [Text.UTF8Encoding]::new($false))
     [IO.File]::WriteAllText($f2, "beta-content`n", [Text.UTF8Encoding]::new($false))
 
-    if (-not $Parity) {
+    if (-not $Parity -and -not $Write) {
     # 1. Capability probing
     $cli = Resolve-FileDoCli
     Check 'Resolve-FileDoCli finds filedo.exe' ($null -ne $cli -and (Test-Path -LiteralPath $cli.Exe -PathType Leaf))
@@ -634,6 +636,78 @@ while ($null -ne ($line = $reader.ReadLine())) {
         $env:FILEDO_CLI_STATS_LOG = $savedStatsFb
     }
     }
+    if ($Write) {
+    # 11. Resident write session for Set-FileDoText (FILEDO-1867)
+    $savedAfter = $env:FILEDO_CLI_ENGINE_AFTER
+    $savedServe = $env:FILEDO_CLI_ENGINE_SERVE
+    try {
+        $cases = @(
+            @{ Name = 'line'; Text = "two`nlines, `"quoted`" \ back"; Switches = @{}; Tail = [Environment]::NewLine; Head = '' }
+            @{ Name = 'exact'; Text = "$([char]0x0401)$([char]0x0436) `"q`" \"; Switches = @{ NoNewline = $true }; Tail = ''; Head = '' }
+            @{ Name = 'bom'; Text = 'marked'; Switches = @{ Bom = $true }; Tail = ''; Head = [string][char]0xFEFF }
+            @{ Name = 'dash'; Text = '-leading dash'; Switches = @{ NoNewline = $true }; Tail = ''; Head = '' }
+            @{ Name = 'word'; Text = 'nohist'; Switches = @{ NoNewline = $true }; Tail = ''; Head = '' }
+        )
+        $written = @{}
+        foreach ($route in 'engine', 'oneshot') {
+            $env:FILEDO_CLI_ENGINE_AFTER = '1'
+            $env:FILEDO_CLI_ENGINE_SERVE = if ($route -eq 'engine') { '1' } else { '0' }
+            Reset-FileDoCliCache
+            $dir = Join-Path $scratch "write-$route"
+            [void][IO.Directory]::CreateDirectory($dir)
+            $warned = @(foreach ($case in $cases) {
+                $switches = $case.Switches
+                $target = Join-Path $dir "$($case.Name).txt"
+                Set-FileDoText -Path $target -Text 'first' @switches 3>&1
+                Set-FileDoText -Path $target -Text $case.Text @switches 3>&1
+            })
+            $written[$route] = @(foreach ($case in $cases) { [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $dir "$($case.Name).txt"))) })
+            Check "Set-FileDoText writes without a warning ($route)" ($warned.Count -eq 0) ($warned -join ' | ')
+            if ($route -eq 'engine') {
+                $client = $global:FileDoCliEngineClient
+                $first = if ($null -ne $client) { $client.Process.Id } else { 0 }
+                Set-FileDoText -Path (Join-Path $dir 'again.txt') -Text 'again'
+                Check 'The write session starts once and is reused' ($first -gt 0 -and $global:FileDoCliEngineClient.Process.Id -eq $first)
+                $global:FileDoCliEngineClient.Process.Kill()
+                $null = $global:FileDoCliEngineClient.Process.WaitForExit(1000)
+                Set-FileDoText -Path (Join-Path $dir 'after.txt') -Text 'after' -NoNewline
+                Check 'A write after the session ended starts a new one' ([IO.File]::ReadAllText((Join-Path $dir 'after.txt')) -ceq 'after' -and $global:FileDoCliEngineClient.Process.Id -ne $first)
+                $last = $global:FileDoCliEngineClient.Process.Id
+                [IO.Directory]::Delete($dir, $true)
+                Check 'The write session holds no folder it wrote in' (-not [IO.Directory]::Exists($dir))
+                Reset-FileDoCliCache
+                Check 'Reset-FileDoCliCache ends the write session' ($null -eq $global:FileDoCliEngineClient -and $null -eq (Get-Process -Id $last -ErrorAction SilentlyContinue))
+            } else {
+                Check 'FILEDO_CLI_ENGINE_SERVE=0 keeps the write session off' ($null -eq $global:FileDoCliEngineClient)
+            }
+        }
+        $expected = @(foreach ($case in $cases) { [Convert]::ToBase64String([Text.UTF8Encoding]::new($false).GetBytes($case.Head + $case.Text + $case.Tail)) })
+        Check 'The write session writes the expected bytes' (($written.engine -join ',') -ceq ($expected -join ',')) ($written.engine -join ',')
+        Check 'The one-shot route writes the same bytes' (($written.oneshot -join ',') -ceq ($expected -join ',')) ($written.oneshot -join ',')
+    } finally {
+        if ($null -ne $savedAfter) { $env:FILEDO_CLI_ENGINE_AFTER = $savedAfter } else { Remove-Item Env:FILEDO_CLI_ENGINE_AFTER -ErrorAction SilentlyContinue }
+        if ($null -ne $savedServe) { $env:FILEDO_CLI_ENGINE_SERVE = $savedServe } else { Remove-Item Env:FILEDO_CLI_ENGINE_SERVE -ErrorAction SilentlyContinue }
+        Reset-FileDoCliCache
+    }
+
+        # 12. 100 small files one by one cost under 1 s more than native writes (FILEDO-1867)
+        $nativeDir = Join-Path $scratch 'cost-native'
+        $wrapDir = Join-Path $scratch 'cost-wrapper'
+        [void][IO.Directory]::CreateDirectory($nativeDir)
+        [void][IO.Directory]::CreateDirectory($wrapDir)
+        $text = 'x' * 200
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($i in 1..100) { [IO.File]::WriteAllText((Join-Path $nativeDir "f$i.txt"), $text) }
+        $native = $sw.Elapsed.TotalMilliseconds
+        $sw.Restart()
+        foreach ($i in 1..100) { Set-FileDoText -Path (Join-Path $wrapDir "f$i.txt") -Text $text -NoNewline }
+        $wrapper = $sw.Elapsed.TotalMilliseconds
+        Write-Host ('  100 writes: native {0:N0} ms, Set-FileDoText {1:N0} ms' -f $native, $wrapper)
+        $wrong = @(1..100 | Where-Object { [IO.File]::ReadAllText((Join-Path $wrapDir "f$_.txt")) -cne $text })
+        Check '100 writes have the expected content' ($wrong.Count -eq 0) "wrong=$($wrong.Count)"
+        Check '100 writes cost under 1 s more than native writes' (($wrapper - $native) -lt 1000) ('over={0:N0} ms' -f ($wrapper - $native))
+    }
+
     if ($Parity) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     # 10. The same answer through FileDO and natively, with both times (FILEDO-1137)
@@ -695,6 +769,27 @@ while ($null -ne ($line = $reader.ReadLine())) {
         'wait-exists'   = { [string](Wait-FileDoPath -Path $f1 -Condition exists -Timeout '1s') }
         'wait-delay'    = { $t = [Diagnostics.Stopwatch]::StartNew(); Wait-FileDoDelay -For '200ms'; [string]($t.ElapsedMilliseconds -ge 200) }
         'wait-timeout'  = { [string](Wait-FileDoPath -Path (Join-Path $scratch 'never') -Condition exists -Timeout '300ms') }
+        'run-pass'      = {
+            $rl = Join-Path $scratch "run-pass-$mode.log"
+            $c = Invoke-FileDoRun -Program 'cmd.exe' -Arguments @('/c', 'echo line-one& echo line-two') -LogPath $rl -NoEcho
+            "$c|" + ([IO.File]::ReadAllText($rl).Trim() -replace "`r?`n", ',')
+        }
+        'run-fail-code' = {
+            $rl = Join-Path $scratch "run-fail-$mode.log"
+            $c = Invoke-FileDoRun -Program 'cmd.exe' -Arguments @('/c', 'echo boom& exit /b 7') -LogPath $rl -NoEcho
+            "$c|" + ([IO.File]::ReadAllText($rl).Trim())
+        }
+        'run-append'    = {
+            $rl = Join-Path $scratch "run-append-$mode.log"
+            [IO.File]::WriteAllText($rl, "header`n")
+            $c = Invoke-FileDoRun -Program 'cmd.exe' -Arguments @('/c', 'echo body') -LogPath $rl -Append -NoEcho
+            "$c|" + ([IO.File]::ReadAllText($rl).Trim() -replace "`r?`n", ',')
+        }
+        'run-echo-pass' = {
+            $rl = Join-Path $scratch "run-echo-$mode.log"
+            $c = Invoke-FileDoRun -Program 'cmd.exe' -Arguments @('/c', 'echo live-ok') -LogPath $rl
+            "$c|" + ([IO.File]::ReadAllText($rl).Trim())
+        }
     }
     foreach ($name in $steps.Keys) {
         $answers = @{}

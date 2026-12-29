@@ -43,7 +43,7 @@ Public Module BarGlyphs
         {"prog.cyrflip.crop", "action.image-to-file"}, {"prog.cyrflip.findText", "action.search"},
         {"prog.cyrflip.sendFile", "action.share"}, {"prog.cyrflip.keepAwake", "content.time"},
         {"prog.cyrflip.history", "content.time"}, {"prog.cyrflip.notes", "action.save"},
-        {"prog.cyrflip.symbols", "action.convert-layout"},
+        {"prog.cyrflip.symbols", "action.convert-layout"}, {"prog.cyrflip.startup", "action.autostart"},
         {"prog.sharemanager.open", "action.share"}, {"prog.sharemanager.send", "action.share"},
         {"prog.sharemanager.shareFolder", "source.network-folder"}, {"prog.sharemanager.nightlyBackup", "app.schedule"},
         {"prog.sharemanager.broadcast", "action.run"}, {"prog.ipmanager.open", "system.ethernet"},

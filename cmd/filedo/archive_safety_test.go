@@ -5,10 +5,13 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"filedo/statedir"
 )
@@ -127,5 +130,95 @@ func TestArchiveSafetyParsingAndRules(t *testing.T) {
 	o, err := parseFdsecArgs([]string{"pe:VAR", "nohist"}, "verify")
 	if err != nil || o.credVal != "VAR" {
 		t.Errorf("verify pe:VAR nohist: %+v %v", o, err)
+	}
+}
+
+type fakeArchiveEntry struct {
+	name    string
+	dir     bool
+	size    uint64
+	hasSize bool
+	packed  uint64
+	hasPack bool
+	crc     uint32
+	hasCRC  bool
+	mod     time.Time
+	ext     uint32
+	winAttr uint32
+	link    bool
+	enc     bool
+	split   bool
+	data    string
+}
+
+func (f *fakeArchiveEntry) Name() string               { return f.name }
+func (f *fakeArchiveEntry) IsDir() bool                { return f.dir }
+func (f *fakeArchiveEntry) UncompressedSize() uint64   { return f.size }
+func (f *fakeArchiveEntry) HasUncompressedSize() bool  { return f.hasSize }
+func (f *fakeArchiveEntry) CompressedSize() uint64     { return f.packed }
+func (f *fakeArchiveEntry) HasCompressedSize() bool    { return f.hasPack }
+func (f *fakeArchiveEntry) CRC32() uint32              { return f.crc }
+func (f *fakeArchiveEntry) HasCRC32() bool             { return f.hasCRC }
+func (f *fakeArchiveEntry) Modified() time.Time        { return f.mod }
+func (f *fakeArchiveEntry) ExternalAttributes() uint32 { return f.ext }
+func (f *fakeArchiveEntry) WindowsAttrs() uint32       { return f.winAttr }
+func (f *fakeArchiveEntry) IsLink() bool               { return f.link }
+func (f *fakeArchiveEntry) Encrypted() bool            { return f.enc }
+func (f *fakeArchiveEntry) Split() bool                { return f.split }
+func (f *fakeArchiveEntry) Open() (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(f.data)), nil
+}
+
+type fakeArchiveReader struct {
+	entries    []archiveEntry
+	split      bool
+	totalBytes int64
+}
+
+func (r *fakeArchiveReader) Entries() []archiveEntry           { return r.entries }
+func (r *fakeArchiveReader) IsSplit() bool                     { return r.split }
+func (r *fakeArchiveReader) TotalArchiveBytes() (int64, error) { return r.totalBytes, nil }
+func (r *fakeArchiveReader) Close() error                      { return nil }
+
+func TestArchiveRatioBudgetAndUnknownSizeEntry(t *testing.T) {
+	// Exact integer overflow saturation.
+	if b := newArchiveRatioBudget(10, "big.7z", math.MaxInt64); b.maxBytes != math.MaxUint64 {
+		t.Fatalf("overflow maxBytes = %d, want MaxUint64", b.maxBytes)
+	}
+	if b := newArchiveRatioBudget(0, "any.7z", 10); b != nil {
+		t.Fatalf("limit 0 returned non-nil budget")
+	}
+
+	// Unknown-size entry passes preflight (cannot check ratio from headers),
+	// then streaming budget stops decompression before writing past limit*totalBytes.
+	e := &fakeArchiveEntry{name: "solid.bin", data: strings.Repeat("A", 120)}
+	ar := &fakeArchiveReader{entries: []archiveEntry{e}, totalBytes: 10}
+	o := &archiveEntryOpts{sub: "extract", maxRatio: 10}
+	budget, err := checkArchiveSafety(o, ar, "solid.7z", []archiveEntry{e})
+	if err != nil || budget == nil || budget.maxBytes != 100 {
+		t.Fatalf("checkArchiveSafety: budget=%+v err=%v", budget, err)
+	}
+	rc, _ := e.Open()
+	defer rc.Close()
+	run := &archiveExtractRun{ratioBudget: budget}
+	var out bytes.Buffer
+	_, rerr := copyArchiveEntry(&out, archiveReader{r: rc, run: run, entryName: e.Name()}, e)
+	if !isRatioExceededErr(rerr) || budget.refusedEntry != "solid.bin" {
+		t.Fatalf("expected ratio-exceeded refusal, got err=%v refused=%q", rerr, budget.refusedEntry)
+	}
+	if out.Len() > 100 {
+		t.Fatalf("wrote %d bytes past streaming budget 100", out.Len())
+	}
+
+	// Unknown-size link entry is still refused by --reject-links.
+	link := &fakeArchiveEntry{name: "lnk", link: true}
+	if _, lerr := checkArchiveSafety(&archiveEntryOpts{sub: "extract", rejectLinks: true}, ar, "solid.7z", []archiveEntry{link}); jsonRefusalReason(lerr) != reasonLinkEntry {
+		t.Fatalf("expected link-entry refusal, got %v", lerr)
+	}
+
+	// Unknown-size text read is still bounded by --max-bytes.
+	big := &fakeArchiveEntry{name: "huge.txt", data: strings.Repeat("x", 64)}
+	if _, _, _, _, terr := readArchiveTextEntry(big, "", 32, 32); jsonRefusalReason(terr) != reasonFileTooLarge {
+		t.Fatalf("expected file-too-large refusal for unknown-size text entry, got %v", terr)
 	}
 }

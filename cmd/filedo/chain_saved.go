@@ -327,6 +327,11 @@ func chainStepUndoGap(args []string) string {
 		return journaled()
 	case "write-text":
 		return noRecord("write-text")
+	case "power":
+		if chainHasWord(rest, "status") {
+			return ""
+		}
+		return noRecord("power")
 	case "eject":
 		return "a removed drive comes back only when it is plugged in again"
 	case "data":

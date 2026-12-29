@@ -97,6 +97,7 @@ Public NotInheritable Class LaunchHistory
             Directory.CreateDirectory(Path.GetDirectoryName(_file))
             SettingsStore.WriteAtomic(_file, JsonSerializer.SerializeToUtf8Bytes(list))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            CommanderAppData.LogSaveFailure("LaunchHistory", _file, ex)
         End Try
     End Sub
 

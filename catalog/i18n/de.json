@@ -89,6 +89,9 @@
     },
     "query": {
       "summary": "Aktuelle Windows-Systemdaten und lokale Git-Historie ohne Öffnen des FileDO-Fensters lesen."
+    },
+    "android": {
+      "summary": "Android-Logcat und Paketbefehle über den System-Client adb (android log, android packages). Erfordert --host mit einem Android-Gerät; beendet oder startet den gemeinsamen adb-Server nie neu."
     }
   },
   "sharedOptions": {
@@ -201,6 +204,21 @@
       "label": "Ereignisdatei (--events)",
       "tooltip": "Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.",
       "help": "Schreibt einen auf Wunsch aktivierten JSON-Lines-Strom der Ereignisse dieses Laufs in die Datei, damit ein Supervisor oder ein Skript ihn lesen kann. Ohne diesen Schalter ist er aus."
+    },
+    "host": {
+      "label": "Entfernter Host (--host)",
+      "tooltip": "Diesen Befehl per SSH auf einem Computer oder per adb auf einem Android-Gerät ausführen.",
+      "help": "Leitet diesen Befehl per SSH an einen in cli-settings.json eingetragenen Computer oder per adb an ein Android-Gerät weiter (adb:<serial>, adb oder ein Name aus den Einstellungen). Lehnt unbekannte Namen und nicht unterstützte Befehle ab, statt lokal auszuführen. Schreibbefehle und undo prüfen readOnly-Ordner ausnahmslos (kein Flag hebt die Ablehnung auf), protokollieren den Aufruf lokal und melden Verbindungsabbrüche während einer Änderung als unknown ohne Wiederholung. Auf SSH-Computern wartet wait ohne Bedingung auf Antwort (oder Nichterreichbarkeit mit --absent). Auf Android-Geräten werden nur Dateibefehle (list, sizes, exists, info, read-text, hash, copy, move, delete) und run-as-Lesezugriffe unterstützt; Änderungen bleiben im gemeinsamen Speicher."
+    },
+    "from-host": {
+      "label": "Quell-Host (--from-host)",
+      "tooltip": "Quellcomputer für copy, move oder compare (local oder ein SSH-Host).",
+      "help": "Nennt den Quellcomputer aus cli-settings.json (oder local) für copy, move oder compare zwischen Computern. Nicht mit --host kombinierbar. Lehnt unbekannte Namen und nicht unterstützte Befehle ab, statt lokal auszuführen. Bei move werden readOnly-Ordner auf dem Quellcomputer ausnahmslos abgelehnt."
+    },
+    "to-host": {
+      "label": "Ziel-Host (--to-host)",
+      "tooltip": "Zielcomputer für copy, move oder compare (local oder ein SSH-Host).",
+      "help": "Nennt den Zielcomputer aus cli-settings.json (oder local) für copy, move oder compare zwischen Computern. Nicht mit --host kombinierbar. Lehnt unbekannte Namen und nicht unterstützte Befehle ab, statt lokal auszuführen. Auf dem Zielcomputer werden readOnly-Ordner ausnahmslos abgelehnt."
     }
   },
   "commands": {
@@ -1034,11 +1052,11 @@
       }
     },
     "archive.list": {
-      "short": "Listet alle Einträge eines Zip-Archivs mit Größe und CRC-32-Prüfsumme auf, ohne das Archiv zu ändern.",
-      "summary": "Listet die Einträge eines Zip-Archivs (auch .apk, .apks, .aab, .jar, .msix, .appx) mit Größen und CRC-32 auf; das Archiv bleibt unverändert.",
-      "whatItDoes": "Liest ein Zip-Archiv - eine normale .zip-Datei oder eine Paketdatei wie .apk, .apks, .aab, .jar, .msix oder .appx - und gibt je Eintrag eine Zeile aus: Größe unkomprimiert, Größe komprimiert, CRC-32-Prüfsumme und Pfad. Mit --json enthält die Antwort entryCount und eine Liste entries mit Pfad, Ordnerkennzeichen, beiden Größen, Prüfsumme und Änderungszeit jedes Eintrags.",
-      "whenToUse": "Verwenden Sie den Befehl, um zu sehen, was ein Build-Ergebnis oder eine Sicherung enthält, und um den genauen Eintragsnamen für archive extract zu finden, ohne etwas zu entpacken.",
-      "whatItChanges": "Es liest das Archiv nur. Es wird nichts entpackt und nichts geschrieben. Ein versiegelter .fd-sec-Container ist keine Zip-Datei; der Befehl meldet dann, dass das Archiv nicht gelesen werden kann.",
+      "short": "Listet alle Einträge eines Zip-, 7z-, RAR-, CBR- oder tar.gz-Archivs mit Größe und Prüfsumme auf, ohne das Archiv zu ändern.",
+      "summary": "Listet die Einträge eines Zip- (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z-, .rar-, .cbr- oder .tar.gz-Archivs mit Größen und Prüfsumme auf; das Archiv bleibt unverändert.",
+      "whatItDoes": "Liest ein Zip-Archiv (.zip, .apk, .apks, .aab, .jar, .msix, .appx), ein .7z-Archiv (einschließlich mehrteiliger .7z.001-Sätze und SFX), ein .rar- oder .cbr-Archiv (RAR v1.5-v4, RAR5, solide, mehrteilig und SFX; Zip-basierte .cbr-Dateien werden als Zip gelesen) oder ein .tar.gz-Archiv und gibt je Eintrag eine Zeile aus: Größe unkomprimiert, Größe komprimiert, CRC-32-Prüfsumme und Pfad. Mit --json enthält die Antwort entryCount und eine Liste entries mit path, dir, uncompressedSize, compressedSize (0, wenn ein solider 7z-Datenstrom keine gepackte Größe je Eintrag besitzt), crc32 (leer für RAR-Einträge, deren Prüfsumme beim Lesen intern geprüft wird, oder für 7z-Einträge ohne gespeicherte CRC-32), modified, externalAttributes, isLink, encrypted und split.",
+      "whenToUse": "Verwenden Sie den Befehl, um zu sehen, was ein Build-Ergebnis, eine Sicherung oder ein Comic-Archiv enthält, und um den genauen Eintragsnamen für archive extract zu finden, ohne etwas zu entpacken.",
+      "whatItChanges": "Es liest das Archiv nur. Es wird nichts entpackt und nichts geschrieben. Ein versiegelter .fd-sec-Container ist kein lesbares Archiv; passwortgeschützte 7z-/RAR-Köpfe werden als nicht unterstützt abgelehnt (Code 2).",
       "params": {
         "hash": {
           "label": "Prüfsumme jedes Eintrags (--hash)",
@@ -1063,11 +1081,11 @@
       }
     },
     "archive.extract": {
-      "short": "Holt Einträge, eine Auswahl oder alles aus einem Zip-Archiv und prüft jede CRC-32.",
-      "summary": "Entpackt einen Eintrag, eine Auswahl oder ein ganzes Zip-Archiv (auch .apk, .apks, .aab, .jar, .msix, .appx) und prüft jede CRC-32.",
-      "whatItDoes": "Sucht im Zip-Archiv den mit --entry genannten Eintrag und schreibt ihn in die mit --out genannte Datei. Die Daten gehen zuerst in eine Teildatei und erhalten ihren Namen erst, wenn Größe und CRC-32 zum Archiv passen. Ein Ordnereintrag wird abgelehnt. Mit --dry-run sagt der Befehl, was er schreiben würde, und schreibt nichts. Mit to <dir> nimmt der Befehl viele Einträge (--entry wiederholt, --entries-from mit einem Eintragspfad je Zeile) oder das ganze Archiv in einem Lauf in einen Ordner: Unterordner werden angelegt, die Daten der Einträge bleiben erhalten, und ein Eintrag, dessen Pfad aus dem Ordner hinausführen würde, wird namentlich abgelehnt (Exit 12). Mit --text liest der Befehl einen oder mehrere Zip-Einträge (--entry wiederholt oder --entries-from) direkt als UTF-8-Text in data.files, ohne Dateien zu schreiben: jede CRC-32 wird geprüft, die Kodierung wie bei read-text erkannt (mit --encoding erzwingbar), die Gesamtgröße per --max-bytes begrenzt und fehlende, Ordner-, Binär- oder beschädigte Einträge samt Fehler gemeldet, während die übrigen geliefert werden.",
-      "whenToUse": "Verwenden Sie den Befehl, um eine einzelne Datei aus einem großen Archiv zu holen - etwa die base.apk aus einem .apks-Paket -, ohne den Rest zu entpacken, oder mit --text, um mehrere Texteinträge eines Zip-Archivs in einem Aufruf ohne temporäre Dateien zu lesen. Die Eintragsnamen zeigt archive list.",
-      "whatItChanges": "Es legt die mit --out genannte Datei an, bei Bedarf samt Ordner. Eine vorhandene Datei bleibt unberührt, und der Befehl lehnt ab (Code 10), solange --replace fehlt; mit --replace wird die alte Datei gelöscht, nicht in den Papierkorb verschoben. Das Archiv wird nur gelesen. Mit to <dir> wird ein belegter Name übersprungen, oder mit --replace geht die alte Datei in den Papierkorb; filedo undo entfernt, was der Lauf geschrieben hat. Mit --text wird nichts geschrieben und kein Rückgängig-Eintrag angelegt.",
+      "short": "Holt Einträge, eine Auswahl oder alles aus einem Zip-, 7z-, RAR-, CBR- oder tar.gz-Archiv und prüft jeden Eintrag.",
+      "summary": "Entpackt einen Eintrag, eine Auswahl oder ein ganzes Zip- (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z-, .rar-, .cbr- oder .tar.gz-Archiv und prüft jeden Eintrag.",
+      "whatItDoes": "Sucht im Zip-, .7z- (einschließlich mehrteiliger .7z.001-Sätze und SFX), .rar- oder .cbr-Archiv (RAR v1.5-v4, RAR5, solide, mehrteilig und SFX; Zip-basierte .cbr-Dateien werden als Zip gelesen) den mit --entry genannten Eintrag und schreibt ihn in die mit --out genannte Datei. Die Daten gehen zuerst in eine Teildatei und erhalten ihren Namen erst, wenn Größe und Prüfsumme (CRC-32, falls gespeichert, oder interne RAR-Prüfung) zum Archiv passen. Ein Ordnereintrag wird abgelehnt, und verschlüsselte Köpfe oder Einträge werden ohne Entschlüsselung als nicht unterstützt abgelehnt (Exit 2). Mit --dry-run sagt der Befehl, was er schreiben würde, und schreibt nichts. Mit to <dir> nimmt der Befehl viele Einträge (--entry wiederholt, --entries-from mit einem Eintragspfad je Zeile) oder das ganze Archiv (auch .tar.gz) in einem Lauf in einen Ordner: Unterordner werden angelegt, die Daten der Einträge bleiben erhalten, und ein Eintrag, dessen Pfad aus dem Ordner hinausführen würde, wird namentlich abgelehnt (Exit 12). --reject-links und --max-ratio laufen vor dem Schreiben und erzwingen bei soliden Einträgen oder Einträgen unbekannter Größe eine Obergrenze beim Entpacken. Mit --text oder --base64 liest der Befehl genannte Archiveinträge direkt in data.files, ohne Dateien zu schreiben: jede Prüfsumme wird geprüft, die Kodierung wie bei read-text erkannt (mit --encoding erzwingbar), die Gesamtgröße per --max-bytes begrenzt und fehlende, Ordner-, Binär-, verschlüsselte oder beschädigte Einträge samt Fehler gemeldet, während die übrigen geliefert werden.",
+      "whenToUse": "Verwenden Sie den Befehl, um eine einzelne Datei aus einem großen Archiv zu holen - etwa die base.apk aus einem .apks-Paket oder eine Datei aus einem .7z- oder .rar-Archiv -, ohne den Rest zu entpacken, oder mit --text / --base64, um Einträge in einem Aufruf ohne temporäre Dateien zu lesen. Die Eintragsnamen zeigt archive list.",
+      "whatItChanges": "Es legt die mit --out genannte Datei an, bei Bedarf samt Ordner. Eine vorhandene Datei bleibt unberührt, und der Befehl lehnt ab (Code 10), solange --replace fehlt; mit --replace wird die alte Datei gelöscht, nicht in den Papierkorb verschoben. Das Archiv wird nur gelesen. Mit to <dir> wird ein belegter Name übersprungen, oder mit --replace geht die alte Datei in den Papierkorb; filedo undo entfernt, was der Lauf geschrieben hat. Mit --text oder --base64 wird nichts geschrieben und kein Rückgängig-Eintrag angelegt.",
       "params": {
         "reject-links": {
           "label": "Verknüpfungseinträge ablehnen (--reject-links)",
@@ -1077,7 +1095,7 @@
         "max-ratio": {
           "label": "Grenze der Ausdehnung (--max-ratio)",
           "tooltip": "Grenze der Ausdehnung (--max-ratio).",
-          "help": "Schreibt nichts, wenn sich ein gewählter Eintrag oder alle zusammen mehr als so viele Male ausdehnen."
+          "help": "Schreibt nichts, wenn sich ein gewählter Eintrag, das gesamte Archiv über alle Volumes hinweg oder der entpackte Datenstrom mehr als so viele Male ausdehnt."
         },
         "ignore-case": {
           "label": "Groß-/Kleinschreibung ignorieren (--ignore-case)",
@@ -1087,7 +1105,7 @@
         "entry": {
           "label": "Eintragspfad im Archiv (--entry)",
           "tooltip": "Eintragspfad im Archiv (--entry).",
-          "help": "Nennt einen Eintrag zum Entpacken; mit to oder --text wiederholbar (mit to auch ein Ordner; Standard mit to: alle Einträge)."
+          "help": "Nennt einen Eintrag zum Entpacken; mit to, --text oder --base64 wiederholbar (mit to auch ein Ordner; Standard mit to: alle Einträge)."
         },
         "out": {
           "label": "Zieldatei (--out)",
@@ -1112,7 +1130,7 @@
         "text": {
           "label": "Einträge als Text lesen (--text)",
           "tooltip": "Dekodierten Text in data.files zurückgeben, ohne Dateien zu schreiben (--text).",
-          "help": "Liest die genannten Zip-Einträge als UTF-8-Text und liefert sie in data.files; nur lesend, lehnt to, --out, --replace, --no-undo und --dry-run ab."
+          "help": "Liest die genannten Archiveinträge als UTF-8-Text und liefert sie in data.files; nur lesend, lehnt to, --out, --replace, --no-undo und --dry-run ab."
         },
         "encoding": {
           "label": "Textkodierung (--encoding)",
@@ -1122,14 +1140,14 @@
         "base64": {
           "label": "Einträge als Base64 lesen (--base64)",
           "tooltip": "Rohbytes der Einträge als Base64 mit SHA-256 und CRC-32 in data.files zurückgeben, ohne Dateien zu schreiben (--base64).",
-          "help": "Liest die genannten Zip-Einträge (auch Binärdateien) in den Speicher, prüft Größe und CRC-32 und liefert base64, sha256 und crc32 in data.files; nur lesend."
+          "help": "Liest die genannten Archiveinträge (auch Binärdateien) in den Speicher, prüft Größe und Prüfsumme (CRC-32, falls gespeichert) und liefert base64, sha256 und crc32 in data.files; nur lesend."
         }
       }
     },
     "archive.test": {
-      "short": "Liest jeden Eintrag eines Zip-Archivs und prüft seine CRC-32.",
-      "summary": "Testet ein Zip-Archiv (auch .apk, .apks, .aab, .jar, .msix, .appx): liest jeden Eintrag und prüft seine CRC-32.",
-      "whatItDoes": "Liest jeden Eintrag bis zum Ende und vergleicht Größe und CRC-32 mit den Angaben im Archiv. Ein Urteil je Archiv: ein beschädigter Eintrag wird genannt, Exit 1; ein Archiv oder Eintrag, der nicht lesbar ist (verschlüsselt, unbekannte Kompression), gilt als „nicht prüfbar“.",
+      "short": "Liest jeden Eintrag eines Zip-, 7z-, RAR- oder CBR-Archivs und prüft seine Integrität.",
+      "summary": "Testet ein Zip- (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z-, .rar- oder .cbr-Archiv: liest jeden Eintrag und prüft Größe und Prüfsumme.",
+      "whatItDoes": "Liest jeden Eintrag bis zum Ende und vergleicht Größe und CRC-32 mit den Angaben im Archiv (bei RAR prüft der Leser CRC-32 oder HMAC intern beim Lesen). Ein Urteil je Archiv: ein beschädigter Eintrag wird genannt, Exit 1; ein Archiv oder Eintrag, der nicht lesbar ist (verschlüsselter Kopf oder Eintrag, unbekannte Kompression), gilt als „nicht prüfbar“ (Exit 2).",
       "whenToUse": "Nutzen Sie ihn, bevor Sie sich auf ein Archiv verlassen: nach einem Download, einer Kopie auf ein anderes Laufwerk oder langer Lagerung.",
       "whatItChanges": "Das Archiv wird nur gelesen. Nichts wird entpackt und nichts geschrieben.",
       "params": {}
@@ -1175,6 +1193,11 @@
           "label": "Liste der Quelleinträge (--entries-from)",
           "tooltip": "Pfade der zu kopierenden Einträge aus einer UTF-8-Datei lesen (--entries-from <Liste>).",
           "help": "Ein Eintragspfad je Zeile; erfordert --from."
+        },
+        "stdin": {
+          "label": "Eintragsdaten von der Standardeingabe (--stdin)",
+          "tooltip": "Einen Eintrag direkt von der Standardeingabe streamen (--stdin --name-in-archive <Pfad>).",
+          "help": "Liest Rohbytes von der Standardeingabe direkt in das Teilarchiv ohne temporäre Datei; erfordert --name-in-archive und lässt sich nicht mit Dateien, Ordnern, --names-from oder --from kombinieren."
         }
       }
     },
@@ -1500,8 +1523,8 @@
       "params": {
         "date": {
           "label": "Datum",
-          "tooltip": "Datum und Uhrzeit (JJJJ-MM-TT[ HH:MM[:SS]]); ohne --date und --from gilt jetzt.",
-          "help": "Datum und Uhrzeit (JJJJ-MM-TT[ HH:MM[:SS]]); ohne --date und --from gilt jetzt."
+          "tooltip": "Datum und Uhrzeit: lokal JJJJ-MM-TT[ HH:MM[:SS[.frac]]] oder JJJJ-MM-TTTHH:MM[:SS[.frac]], oder ISO 8601 JJJJ-MM-TTTHH:MM:SS[.frac](Z|+-HH:MM); ohne --date und --from gilt jetzt.",
+          "help": "Datum und Uhrzeit: lokal JJJJ-MM-TT[ HH:MM[:SS[.frac]]] oder JJJJ-MM-TTTHH:MM[:SS[.frac]], oder ISO 8601 JJJJ-MM-TTTHH:MM:SS[.frac](Z|+-HH:MM); ohne --date und --from gilt jetzt."
         },
         "from": {
           "label": "Daten aus Datei",
@@ -1678,8 +1701,8 @@
         },
         "name": {
           "label": "Namensmuster (--name)",
-          "tooltip": "Namensmuster (--name).",
-          "help": "Nur Namen nehmen, die zum Muster passen, ohne Groß-/Kleinschreibung; mit Schrägstrich gilt der relative Pfad; mehrfach angebbar."
+          "tooltip": "Glob für Name oder Pfad (--name).",
+          "help": "Nur Namen nehmen, die zum Muster passen, ohne Groß-/Kleinschreibung; mit Schrägstrich gilt der relative Pfad, wobei ** für beliebige Ordner steht und auch * über Ordner hinweg passt. {a,b} heißt eines von beiden: src/**/*.{ts,tsx}. Mehrfach angebbar. --glob ist dieselbe Option."
         },
         "newer": {
           "label": "Neuer als (--newer)",
@@ -1780,6 +1803,11 @@
           "label": "Versteckte auslassen (--exclude-hidden)",
           "tooltip": "Versteckte Dateien und Ordner auslassen (--exclude-hidden).",
           "help": "Elemente mit Attribut „Versteckt“ weder auflisten noch zählen; der Datenträger wird gelesen, nicht der Index (Standard: aus)."
+        },
+        "gitignore": {
+          "label": ".gitignore beachten (--gitignore)",
+          "tooltip": "Einträge überspringen, die .gitignore oder .git/info/exclude entsprechen (--gitignore).",
+          "help": "Wertet übergeordnete und verschachtelte .gitignore-Dateien sowie .git/info/exclude aus (Standard: aus); liest den Datenträger statt des Index und überspringt .git-Ordner."
         },
         "recursive": {
           "label": "Unterordner einschließen (--recursive)",
@@ -2384,7 +2412,7 @@
     "read-text": {
       "short": "Gibt eine Textdatei oder einen Zeilenbereich als UTF-8 samt Kodierung, BOM und Zeilenenden aus. Ändert nichts.",
       "summary": "Liest eine Textdatei oder einen Zeilenbereich als UTF-8, nennt Kodierung, BOM und Zeilenenden und lehnt Binärdateien oder zu große Dateien ab (nur lesend).",
-      "whatItDoes": "Liest eine einzelne Textdatei, erkennt oder verwendet ihre Kodierung (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R oder ISO-8859-1), nennt Kodierung, BOM und Zeilenenden und liefert den Text oder gewählten Zeilenbereich als UTF-8. Binärdateien und Dateien über dem Bytelimit werden abgelehnt.",
+      "whatItDoes": "Liest eine einzelne Textdatei, erkennt oder verwendet ihre Kodierung (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R oder ISO-8859-1), nennt Kodierung, BOM und Zeilenenden und liefert den Text oder gewählten Zeilenbereich als UTF-8. Binärdateien und Dateien über dem Bytelimit werden abgelehnt. Mit --ranges-stdin bleibt eine Datei geöffnet, und die zeilenweise über die Standardeingabe angefragten Bytebereiche (<offset> [<length>]) werden gelesen und je mit einer JSON-Zeile beantwortet; eine von einem anderen Programm belegte Datei wird mit dem Grund file-in-use gemeldet.",
       "whenToUse": "Nützlich für Skripte und Shell-Agenten, wenn kyrillische oder Nicht-UTF-8-Dateien sauber gelesen oder zeilenweise ausgeschnitten werden sollen.",
       "whatItChanges": "Es wird nur gelesen. Auf dem Datenträger wird nichts geändert.",
       "params": {
@@ -2478,6 +2506,36 @@
           "tooltip": "Größere Dateien ablehnen (--max-file-bytes <size>).",
           "help": "Eine größere Datei steht mit ihrem Fehler in data.parts, die anderen werden gelesen. Nur mit --from-dir."
         },
+        "compact": {
+          "label": "Kurze Antwort (--compact)",
+          "tooltip": "Wiederholte Angaben weglassen (--compact).",
+          "help": "Jeder Teil behält Pfad und Text; Kodierung, Größe und Zeilenenden entfallen, Zeilennummern bleiben nur bei einem Ausschnitt."
+        },
+        "max-line-chars": {
+          "label": "Zeilenbreite (--max-line-chars)",
+          "tooltip": "Jede Zeile auf höchstens N Zeichen kürzen (--max-line-chars <N>).",
+          "help": "Jede Zeile, die nach den Filtern bleibt, wird auf höchstens N Zeichen gekürzt; linesTruncated zählt die gekürzten."
+        },
+        "include-line": {
+          "label": "Zeilen behalten (--include-line)",
+          "tooltip": "Nur passende Zeilen behalten (--include-line <Muster>).",
+          "help": "Behält die Zeilen des Bereichs, die zu einem der Muster passen; wiederholbar. filteredLines zählt die verworfenen."
+        },
+        "exclude-line": {
+          "label": "Zeilen verwerfen (--exclude-line)",
+          "tooltip": "Passende Zeilen verwerfen (--exclude-line <Muster>).",
+          "help": "Verwirft die Zeilen, die zu einem der Muster passen, nach --include-line; wiederholbar."
+        },
+        "regex": {
+          "label": "Muster sind Regex (--regex)",
+          "tooltip": "Die Zeilenmuster als reguläre Ausdrücke von .NET lesen.",
+          "help": "Ohne diese Option ist ein Muster reiner Text. Nur mit --include-line oder --exclude-line."
+        },
+        "ignore-case": {
+          "label": "Groß-/Kleinschreibung ignorieren (--ignore-case)",
+          "tooltip": "Zeilenmuster ohne Beachtung der Schreibweise vergleichen.",
+          "help": "Auch als -i. Nur mit --include-line oder --exclude-line."
+        },
         "items-from": {
           "label": "Dateien aus einer Liste (--items-from)",
           "tooltip": "Die Dateinamen aus einer UTF-8-Datei lesen, einen pro Zeile.",
@@ -2547,6 +2605,21 @@
           "tooltip": "Eine Datei mit denselben Bytes nicht anrühren (--if-changed).",
           "help": "Eine Datei, die schon genau diese Bytes enthält, wird nicht geschrieben und behält ihre Zeit. Eine Datei mit anderem Inhalt braucht weiterhin --replace."
         },
+        "no-flush": {
+          "label": "Kein Flush pro Datei (--no-flush)",
+          "tooltip": "Das Zurückschreiben Windows überlassen statt jede Datei einzeln zu flushen (--no-flush).",
+          "help": "Überspringt FlushFileBuffers und Write-Through-Umbenennung pro Datei, damit das paketweise Schreiben vieler kleiner Dateien annähernd native Geschwindigkeit erreicht, bei atomarer Umbenennung und vollständiger Vorabprüfung."
+        },
+        "fill": {
+          "label": "Bis zu einer Größe wiederholen (--fill)",
+          "tooltip": "Die Eingabe bis zu einer Größe wiederholen (--fill <size>).",
+          "help": "Schreibt --text oder stdin immer wieder, bis die Datei genau so viele Bytes hat; ohne Eingabe Nullbytes. Der Inhalt wird gestreamt und ist nicht durch die Eingabegrenze beschränkt."
+        },
+        "set-length": {
+          "label": "Dateilänge festlegen (--set-length)",
+          "tooltip": "Der Datei diese Länge geben (--set-length <size>).",
+          "help": "Die Eingabe, falls vorhanden, ist der Anfang der Datei, der Rest wird als Nullen gelesen. Die Datei ist sparse, wenn das Volume es erlaubt."
+        },
         "writes-from": {
           "label": "Dateimanifest (--writes-from)",
           "tooltip": "Viele Dateien aus einem Manifest schreiben (--writes-from <Datei|->).",
@@ -2571,6 +2644,21 @@
           "tooltip": "Zeilen rund um jeden Treffer (--context <N>).",
           "help": "Liefert nummerierte Blöcke mit N Zeilen vor und nach jedem Treffer; überlappende Blöcke werden zusammengeführt, eine zu lange Antwort wird gekürzt und markiert."
         },
+        "before": {
+          "label": "Kontext davor (--before)",
+          "tooltip": "Zeilen vor jedem Treffer (--before <N>, -B).",
+          "help": "Liefert N Zeilen vor jedem Treffer; überschreibt den vorherigen Teil von --context. Eine Dauer oder ein Datum wählt weiterhin --older."
+        },
+        "after": {
+          "label": "Kontext danach (--after)",
+          "tooltip": "Zeilen nach jedem Treffer (--after <N>, -A).",
+          "help": "Liefert N Zeilen nach jedem Treffer; überschreibt den nachfolgenden Teil von --context."
+        },
+        "multiline": {
+          "label": "Mehrzeilige Suche (--multiline)",
+          "tooltip": "Treffer über Zeilenumbrüche hinweg erlauben (--multiline, -U).",
+          "help": "Mit --regex passt der Punkt auch auf Zeilenumbrüche, während ^ und $ weiter Zeilengrenzen treffen; literale Muster mit Zeilenumbruch suchen zeilenübergreifend (auch mit --ignore-case). Nicht mit --binary oder --in-archive."
+        },
         "regex": {
           "label": "Regulärer Ausdruck (--regex)",
           "tooltip": "--pattern als .NET-Regex behandeln (--regex).",
@@ -2583,8 +2671,8 @@
         },
         "name": {
           "label": "Dateinamen-Glob (--name)",
-          "tooltip": "Nur passende Dateien durchsuchen (--name <Glob>).",
-          "help": "Wiederholbarer Filter auf Dateinamen oder relative Pfade."
+          "tooltip": "Nur Dateien mit passendem Namen oder Pfad durchsuchen (--name <Glob>).",
+          "help": "Wiederholbarer Filter auf Dateinamen oder, mit Schrägstrich, relative Pfade, ohne Groß-/Kleinschreibung. ** steht für beliebige Ordner und auch * passt über Ordner hinweg; {a,b} heißt eines von beiden: src/**/*.{ts,tsx}. --glob ist dieselbe Option."
         },
         "exclude": {
           "label": "Ausschließen (--exclude)",
@@ -2641,6 +2729,21 @@
           "tooltip": "Nach N Treffern stoppen (--max-matches <N>, 0 = unbegrenzt).",
           "help": "Begrenzt die Gesamtzahl der Treffer (oder Dateien bei --files-only)."
         },
+        "compact": {
+          "label": "Kurze Antwort (--compact)",
+          "tooltip": "Wiederholte Angaben weglassen (--compact).",
+          "help": "Treffer kommen nach Dateien gruppiert, als Zeile:Spalte: Ausschnitt oder als Kontextblöcke, jeder Pfad nur einmal."
+        },
+        "max-line-chars": {
+          "label": "Zeilenbreite (--max-line-chars)",
+          "tooltip": "Jede zurückgegebene Zeile auf höchstens N Zeichen kürzen (--max-line-chars <N>).",
+          "help": "Ersetzt die Standardgrenze von 240 Zeichen für Treffer, Ausschnitte und Kontextzeilen."
+        },
+        "exclude-line": {
+          "label": "Zeilen verwerfen (--exclude-line)",
+          "tooltip": "Treffer in passenden Zeilen auslassen (--exclude-line <Muster>).",
+          "help": "Ein Treffer in einer Zeile, die zu einem der Muster passt, wird nicht gemeldet; Klartext oder --regex und --ignore-case wie bei --pattern; wiederholbar. Nicht mit --binary."
+        },
         "max-file-bytes": {
           "label": "Dateigrößenlimit (--max-file-bytes)",
           "tooltip": "Dateien über diesem Leselimit überspringen (--max-file-bytes <Größe>).",
@@ -2651,10 +2754,40 @@
           "tooltip": "Jede passende Datei nur einmal melden (--files-only).",
           "help": "Beendet das Lesen einer Datei nach dem ersten Treffer und liefert eindeutige Pfade."
         },
+        "count": {
+          "label": "Treffer je Datei (--count)",
+          "tooltip": "Treffer pro Datei zählen (--count, -c).",
+          "help": "Meldet Trefferzahlen pro Datei ohne einzelne Treffer oder Kontextblöcke. Nicht mit --files-only, --only-matching, --context, --before oder --after."
+        },
+        "only-matching": {
+          "label": "Nur Treffertext (--only-matching)",
+          "tooltip": "Nur den gefundenen Text ausgeben (--only-matching, -o).",
+          "help": "Gibt nur den übereinstimmenden Teiltext statt ganzer Zeilen aus und lässt snippet im JSON weg. Nicht mit --files-only, --count, --context, --before oder --after."
+        },
+        "offset": {
+          "label": "Einträge überspringen (--offset)",
+          "tooltip": "Erste N sortierte Einträge überspringen (--offset <N>).",
+          "help": "Wendet deterministisches Paging nach dem Sortieren auf Treffer, Kontextblöcke, Dateien (--files-only) oder Dateizähler (--count) an. Für die erste Seite 0 angeben: Ohne diese Option endet --max-matches bei den zuerst gefundenen Treffern, ohne feste Reihenfolge."
+        },
         "binary": {
           "label": "Binärdateien (--binary)",
           "tooltip": "Auch die Bytes von Binärdateien durchsuchen (--binary).",
           "help": "Durchsucht Binärdateien nach wörtlichem ASCII-Text, statt sie auszulassen, und meldet die Byte-Position. Nicht mit --regex, --context oder --encoding."
+        },
+        "in-archive": {
+          "label": "In Archiven (--in-archive)",
+          "tooltip": "Die Bytes jedes Eintrags von zip-, msix-, apk- und jar-Archiven durchsuchen (--in-archive).",
+          "help": "Nimmt Archivdateien der zip-Familie und sucht den Text in jedem Eintrag als UTF-8- und UTF-16LE-Bytes, ohne etwas auf die Festplatte zu entpacken. Die Dateifilter wählen Einträge aus. --ignore-case gilt nur für ASCII-Buchstaben. Nicht mit --regex, --context, --encoding, --include-git oder --skip-online-only."
+        },
+        "type": {
+          "label": "Dateityp (--type)",
+          "tooltip": "Nur Dateien eines eingebauten Typs durchsuchen (--type <name>, -t).",
+          "help": "Wiederholbare, zu ripgrep kompatible Vorgabe (go, py, js, ts, rust, cpp, cs, vb, md, json, yaml, xml, ps1, sh usw.). Mehrere Typen werden vereinigt; zusammen mit --name gilt die Schnittmenge. Gilt auch für --in-archive."
+        },
+        "gitignore": {
+          "label": ".gitignore beachten (--gitignore)",
+          "tooltip": "Einträge überspringen, die .gitignore oder .git/info/exclude entsprechen (--gitignore).",
+          "help": "Wertet übergeordnete und verschachtelte .gitignore-Dateien sowie .git/info/exclude aus (Standard: aus). Ignoriert nie den Zielstamm selbst. Nicht mit --in-archive."
         },
         "include-git": {
           "label": ".git einschließen (--include-git)",
@@ -2815,7 +2948,7 @@
     "run": {
       "short": "Führt einen langen Befehl überwacht aus: Protokoll, Zeitgrenzen und Hintergrundmodus.",
       "summary": "Ein beliebiges Programm mit Ausgabe in ein Protokoll starten, bei Zeit- oder Stillegrenze beenden oder im Hintergrund lassen und über die Laufnummer steuern.",
-      "whatItDoes": "Startet das Programm nach --, schreibt seine gesamte Ausgabe in eine Protokolldatei und meldet Status, Exitcode, Zeiten, Speicherspitze, letzte Zeilen und Fehlerzeilen. Eine Zeit- oder Stillegrenze beendet das Programm und alles, was es gestartet hat. Mit --detach kommt sofort eine Laufnummer für status, wait, cancel und list zurück. Mit --lock hält es eine Koordinations-Sperrdatei, solange das Programm läuft, sodass sich zwei solche Läufe nie überschneiden.",
+      "whatItDoes": "Startet das Programm nach --, schreibt seine gesamte Ausgabe in eine Protokolldatei und meldet Status, Exitcode, Zeiten, Speicherspitze, letzte Zeilen und Fehlerzeilen. Eine Zeit- oder Stillegrenze beendet das Programm und alles, was es gestartet hat. Mit --echo erscheint die Ausgabe live in der Konsole, während das Protokoll geschrieben wird (bei --json nach stderr), und Last lines entfällt in der Zusammenfassung. Mit --detach kommt sofort eine Laufnummer für status, wait, cancel und list zurück. Mit --lock hält es eine Koordinations-Sperrdatei, solange das Programm läuft, sodass sich zwei solche Läufe nie überschneiden.",
       "whenToUse": "Für Builds, Tests und andere lange Befehle, deren Ergebnis und Protokoll nicht verloren gehen dürfen.",
       "whatItChanges": "FileDO schreibt nur sein Protokoll und die Laufdaten (14 Tage). Das gestartete Programm ändert, was es selbst ändert.",
       "params": {
@@ -2868,6 +3001,11 @@
           "label": "Gestartete Prozesse behalten (--keep-descendants)",
           "tooltip": "Gestartete Prozesse behalten (--keep-descendants).",
           "help": "Nach normalem Ende weiterlaufen lassen, was das Programm gestartet hat. Ein Limit oder Abbruch beendet es trotzdem; spätere Ausgaben werden nicht gespeichert (--keep-descendants)."
+        },
+        "echo": {
+          "label": "Live-Ausgabe (--echo)",
+          "tooltip": "Ausgabe während des Protokollierens live anzeigen; mit --json nach stderr; nicht mit --detach.",
+          "help": "Leitet die Ausgabe des Programms während der Ausführung live an die Konsole weiter und schreibt gleichzeitig das vollständige Protokoll. Mit --err-log werden stdout und stderr getrennt ausgegeben. Mit --json geht die Live-Ausgabe nach stderr, damit stdout nur die eine JSON-Antwortzeile enthält. Überspringt die Wiederholung von Last lines in der Zusammenfassung. Nicht zusammen mit --detach oder Unterbefehlen nutzbar."
         },
         "detach": {
           "label": "Im Hintergrund ausführen (--detach)",
@@ -3151,6 +3289,25 @@
           "label": "Parallelität (--concurrency)",
           "tooltip": "Parallele Prüfarbeiter (1..32, Standard 16).",
           "help": "Begrenzt, wie viele TCP-Prüfungen gleichzeitig laufen."
+        }
+      }
+    },
+    "ping": {
+      "short": "Prüft, ob ein Host auf ICMP-Echo-Anfragen antwortet, und meldet die Antwortzeit.",
+      "summary": "Sendet ICMPv4- oder ICMPv6-Echo-Anfragen ohne Administratorrechte an einen Host und meldet Erreichbarkeit und Antwortzeit (nur lesend).",
+      "whatItDoes": "Sendet eine oder mehrere ICMP-Echo-Anfragen über die Windows IP Helper API nur an den genannten Hostnamen oder die IP-Adresse, benötigt keine Administratorrechte und gibt Erreichbarkeit sowie Antwortzeiten in Millisekunden aus.",
+      "whenToUse": "In Skripten und Prüfungen, um festzustellen, ob ein Computer oder Gerät im Netzwerk auf ICMP antwortet. Mit --json für strukturierte Ausgabe.",
+      "whatItChanges": "Sendet nur Echo-Anfragen an den genannten Host. Auf diesem Computer wird nichts erstellt oder verändert.",
+      "params": {
+        "count": {
+          "label": "Anzahl (--count)",
+          "tooltip": "Anzahl der ICMP-Echo-Anfragen (1..100, Standard 1).",
+          "help": "Legt fest, wie viele ICMP-Echo-Anfragen nacheinander an den Host gesendet werden."
+        },
+        "timeout": {
+          "label": "Zeitlimit je Anfrage (--timeout)",
+          "tooltip": "Wartezeit je Echo-Antwort (1ms..60s, Standard 3s).",
+          "help": "Begrenzt, wie lange pro ICMP-Anfrage bis zur Meldung timeout gewartet wird."
         }
       }
     },
@@ -4633,6 +4790,50 @@
         }
       }
     },
+    "power": {
+      "short": "Fährt einen Computer herunter, startet ihn neu, versetzt ihn in den Energiesparmodus oder weckt ihn.",
+      "summary": "Einen Computer herunterfahren, neu starten, in den Energiesparmodus oder Ruhezustand versetzen, wecken oder seinen Bildschirm ausschalten.",
+      "whatItDoes": "`power shutdown` und `power restart` übergeben die Arbeit an Windows, das die Wartezeit auf dem Bildschirm zeigt (15 Sekunden, wenn --delay nichts anderes sagt). `power sleep` und `power hibernate` antworten nach dem Aufwachen und nennen die Schlafdauer. `power screen-off` und `power screen-on` schalten den Bildschirm. `power wake` sendet einem anderen Computer ein Wake-on-LAN-Paket. `power cancel` stoppt ein Herunterfahren, einen Neustart oder einen Energiesparmodus, der noch wartet. `power status` sagt, was dieser Computer kann.",
+      "whenToUse": "Damit beenden Sie eine lange Arbeit mit dem Herunterfahren, starten einen Testcomputer aus einem Skript neu oder wecken einen Computer in Ihrem Netzwerk. Mit --host arbeitet der Befehl auf einem anderen Computer.",
+      "whatItChanges": "Er ändert den Zustand des Computers, nicht Ihre Dateien. Ohne --force kann ein Programm mit nicht gespeicherter Arbeit das Herunterfahren stoppen; mit --force geht nicht gespeicherte Arbeit verloren. Ein anderes Programm darf den Befehl nur nutzen, solange in den Einstellungen erlaubt ist, dass andere Programme FileDO um Arbeit bitten.",
+      "params": {
+        "action": {
+          "label": "Aktion",
+          "tooltip": "Was mit dem Computer geschehen soll.",
+          "help": "status, shutdown, restart, sleep, hibernate, screen-off, screen-on, wake oder cancel."
+        },
+        "delay": {
+          "label": "Wartezeit (--delay)",
+          "tooltip": "Wartezeit vor dem Herunterfahren, Neustart, Energiesparmodus oder Ruhezustand.",
+          "help": "Zum Beispiel 30s oder 5m (eine einfache Zahl bedeutet Sekunden). 15 Sekunden bei shutdown und restart, keine bei sleep und hibernate. In dieser Zeit wirkt `power cancel`."
+        },
+        "wake-after": {
+          "label": "Wecken nach (--wake-after)",
+          "tooltip": "Den Computer nach dieser Zeit aus dem Energiesparmodus oder Ruhezustand wecken.",
+          "help": "Mindestens 30s. Der Befehl wird abgelehnt, wenn der Energiesparplan keine Zeitgeber zur Aktivierung erlaubt. Windows kann bald wieder einschlafen, wenn niemand den Computer nutzt."
+        },
+        "mac": {
+          "label": "Adapteradresse (--mac)",
+          "tooltip": "Adresse des Netzwerkadapters des Computers, den `power wake` weckt.",
+          "help": "Zum Beispiel 00-11-22-AA-BB-CC. `filedo query adapters` zeigt sie auf jenem Computer. Der Computer muss Wake-on-LAN erlauben und im selben Netzwerk sein."
+        },
+        "reopen-apps": {
+          "label": "Programme wieder öffnen (--reopen-apps)",
+          "tooltip": "Nach einem Neustart wieder anmelden und die Programme öffnen, die das unterstützen.",
+          "help": "Windows meldet denselben Benutzer an, wenn die Anmeldeoptionen es erlauben, sperrt den Bildschirm und öffnet die Programme, die sich dafür gemeldet haben."
+        },
+        "force": {
+          "label": "Schließen erzwingen (--force)",
+          "tooltip": "Programme beim Herunterfahren oder Neustart zwangsweise schließen; nicht gespeicherte Arbeit geht verloren.",
+          "help": "Meldet auch andere Benutzer ab. Ohne diese Option kann ein Programm mit nicht gespeicherter Arbeit das Herunterfahren stoppen. Sie ersetzt --yes nicht."
+        },
+        "no-wait": {
+          "label": "Nicht warten (--no-wait)",
+          "tooltip": "Sofort antworten und die Aktion nach der Wartezeit ausführen.",
+          "help": "Für Herunterfahren, Neustart oder Energiesparmodus aus einem Skript oder von einem anderen Computer. Ein eigener Lauf führt die Aktion aus; `filedo run status` zeigt ihn. Der Energiesparmodus wartet dann 5 Sekunden, wenn --delay nichts anderes sagt."
+        }
+      }
+    },
     "vm.start": {
       "short": "Startet eine virtuelle Hyper-V-Maschine und wartet, bis sie läuft.",
       "summary": "Startet einen Hyper-V-Gast nach Namen und wartet, bis er läuft.",
@@ -5125,6 +5326,36 @@
         }
       }
     },
+    "app.antivirus_status": {
+      "short": "Meldet, ob FileDO in Microsoft Defender ausgenommen ist.",
+      "summary": "Melden, ob die eigenen Dateien von FileDO in den Ausschlüssen von Microsoft Defender stehen.",
+      "whatItDoes": "Fragt die Ausschlussliste von Microsoft Defender ab und vergleicht sie mit den eigenen Binärdateien und Programmen von FileDO. Windows zeigt die Liste nur Administratoren, daher erhält jeder andere Aufrufer den Zustand unknown.",
+      "whenToUse": "Vor und nach antivirus add oder um nach einem Update zu prüfen, ob die Ausschlüsse noch bestehen.",
+      "whatItChanges": "Nichts.",
+      "params": {}
+    },
+    "app.antivirus_add": {
+      "short": "Nimmt die eigenen Dateien von FileDO in Microsoft Defender aus.",
+      "summary": "Die eigenen Dateien und Prozesse von FileDO zu den Ausschlüssen von Microsoft Defender hinzufügen.",
+      "whatItDoes": "Wählt die Ziele aus der eigenen Installation von FileDO, fügt sie den Ausschlüssen von Microsoft Defender hinzu und liest die Liste zurück. Benötigt --yes und Administratorrechte; es erscheint nie eine Abfrage zur Rechteerhöhung. Ein Ordner wird nur ausgenommen, wenn allein Administratoren darin schreiben können.",
+      "whenToUse": "In einer Administratorkonsole oder SSH-Sitzung, wenn Defender FileDO bremst oder seine Dateien zurückhält.",
+      "whatItChanges": "Fügt Pfad- und Prozessausschlüsse nur für die eigenen Dateien von FileDO zu Microsoft Defender hinzu.",
+      "params": {
+        "yes": {
+          "label": "Bestätigen (--yes)",
+          "tooltip": "Erforderliche Bestätigung für die Änderung der Ausschlüsse.",
+          "help": "Bestätigt, dass die eigenen Dateien von FileDO zu den Ausschlüssen von Microsoft Defender hinzugefügt werden sollen."
+        }
+      }
+    },
+    "app.antivirus_remove": {
+      "short": "Entfernt die Ausschlüsse von FileDO aus Microsoft Defender.",
+      "summary": "Die eigenen Dateien und Prozesse von FileDO aus den Ausschlüssen von Microsoft Defender entfernen.",
+      "whatItDoes": "Entfernt genau die Ausschlüsse, die FileDO aus seiner eigenen Installation wählt, einschließlich Resten einer früheren Auswahl, und liest die Liste zurück. Benötigt Administratorrechte; es erscheint nie eine Abfrage zur Rechteerhöhung.",
+      "whenToUse": "Um antivirus add rückgängig zu machen.",
+      "whatItChanges": "Entfernt die eigenen Pfad- und Prozessausschlüsse von FileDO aus Microsoft Defender.",
+      "params": {}
+    },
     "app.open": {
       "short": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen FileDO-Fenster.",
       "summary": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.",
@@ -5444,6 +5675,94 @@
           "label": "Keine Kopfzeile (--no-header)",
           "tooltip": "Nur CSV: der erste Datensatz ist Daten.",
           "help": "Behandelt den ersten Datensatz als Daten; die Spalten heißen dann 0, 1, 2 und so weiter."
+        }
+      }
+    },
+    "android.log": {
+      "short": "Liest Android-Logcat mit Filtern und Zeilenlimit oder wartet über adb auf Text.",
+      "summary": "Liest Android-Logcat über adb mit Zeitlimit, App-, Tag- und Level-Filtern sowie Zeilenlimit oder wartet auf Text. Löscht logcat nie ohne --clear.",
+      "whatItDoes": "Ruft den System-Client adb auf dem angegebenen Android-Gerät auf, um logcat-Zeilen innerhalb von --timeout mit --app, --tag, Mindeststufe --level und --limit (Standard 200, Maximum 5000) zu lesen. Mit --contains wird auf passenden Text gewartet. Führt logcat -c nur mit ausdrücklichem --clear aus.",
+      "whenToUse": "Zum Prüfen aktueller Android-App- oder Systemprotokolle oder zum Warten auf eine Logzeile in Skripten und Agenten. Erfordert --host mit einem Android-Gerät.",
+      "whatItChanges": "Standardmäßig nur lesend. Nur --clear leert den logcat-Puffer des Geräts. Der gemeinsame adb-Server wird nie beendet oder neu gestartet.",
+      "params": {
+        "app": {
+          "label": "Paketname (--app)",
+          "tooltip": "Zeilen auf die laufenden PIDs dieses Pakets filtern (--app).",
+          "help": "Löst den Android-Paketnamen über pidof und ps in laufende PIDs auf. Meldet einen Fehler, wenn das Paket ungültig ist oder nicht läuft."
+        },
+        "tag": {
+          "label": "Log-Tag (--tag)",
+          "tooltip": "Nur Zeilen mit diesem logcat-Tag behalten (--tag).",
+          "help": "Mehrfach angebbar für mehrere Tags. Leerzeichen, Doppelpunkte und Steuerzeichen werden abgelehnt."
+        },
+        "level": {
+          "label": "Mindeststufe (--level)",
+          "tooltip": "Nur Zeilen ab dieser Priorität behalten (--level).",
+          "help": "Akzeptiert V, D, I, W, E, F oder verbose, debug, info, warn, error, fatal."
+        },
+        "limit": {
+          "label": "Zeilenlimit (--limit)",
+          "tooltip": "Maximale Anzahl zurückgegebener Zeilen (--limit, 1..5000).",
+          "help": "Liefert die neuesten passenden Zeilen in chronologischer Reihenfolge. Standard 200; Werte über 5000 werden begrenzt."
+        },
+        "timeout": {
+          "label": "Zeitlimit (--timeout)",
+          "tooltip": "Maximale Dauer fürs Lesen oder Warten (--timeout).",
+          "help": "Begrenzt logcat-Erfassung oder --contains-Warten (Standard 5s). Bei Zeitüberschreitung Exit-Code 2 mit Grund timeout."
+        },
+        "contains": {
+          "label": "Suchtext (--contains)",
+          "tooltip": "Warten, bis dieser Teilstring in logcat erscheint (--contains).",
+          "help": "Mehrfach angebbar. Standardmäßig reicht ein Treffer, mit --all müssen alle erscheinen. Stoppt sofort beim Treffer."
+        },
+        "from-start": {
+          "label": "Ab Pufferanfang (--from-start)",
+          "tooltip": "Beim Warten bereits gepufferte logcat-Zeilen einbeziehen (--from-start).",
+          "help": "Nur zusammen mit --contains. Ohne diese Option wird ab dem aktuellen Ende (-T 1) gewartet."
+        },
+        "all": {
+          "label": "Alle Texte (--all)",
+          "tooltip": "Alle --contains-Teilstrings verlangen (--all).",
+          "help": "Nur zusammen mit --contains. Ohne diese Option beendet der erste Treffer das Warten."
+        },
+        "clear": {
+          "label": "Puffer vorher leeren (--clear)",
+          "tooltip": "Vor dem Lesen oder Warten logcat -c ausführen (--clear).",
+          "help": "Nur auf ausdrücklichen Wunsch; Standard false. FileDO leert den Android-Logpuffer nie von selbst."
+        }
+      }
+    },
+    "android.packages": {
+      "short": "Listet installierte Android-Pakete mit Versionen auf oder aktualisiert eine App per APK.",
+      "summary": "Listet installierte Android-Pakete mit versionName und versionCode über adb auf oder installiert eine lokale .apk als datenerhaltendes Update. Deinstalliert nie und löscht keine App-Daten.",
+      "whatItDoes": "Fragt installierte Pakete in einem gebündelten Aufruf von pm list packages und dumpsys package mit optionalen Filtern --name, --third-party, --system und --limit ab. Mit --install läuft adb install -r zum Aktualisieren ohne Datenverlust und meldet Signaturabweichungen oder Downgrades ohne Deinstallation.",
+      "whenToUse": "Zum Prüfen installierter App-Versionen auf Android oder zum Einspielen eines APK-Updates ohne Datenverlust. Erfordert --host mit einem Android-Gerät.",
+      "whatItChanges": "Das Auflisten ist schreibgeschützt. --install aktualisiert eine App über install -r und protokolliert den Lauf lokal mit Hostname. Verwendet nie -d, deinstalliert nie und löscht keine Daten.",
+      "params": {
+        "name": {
+          "label": "Namensfilter (--name)",
+          "tooltip": "Suche nach Teilstring in der Paket-ID ohne Groß-/Kleinschreibung (--name).",
+          "help": "Filtert die Paketliste. Nicht kombinierbar mit --install."
+        },
+        "third-party": {
+          "label": "Nur Drittanbieter (--third-party)",
+          "tooltip": "Nur vom Benutzer installierte Pakete zeigen (--third-party).",
+          "help": "Übergibt -3 an pm list packages. Steht im Konflikt mit --system und --install."
+        },
+        "system": {
+          "label": "Nur Systempakete (--system)",
+          "tooltip": "Nur Systempakete zeigen (--system).",
+          "help": "Übergibt -s an pm list packages. Steht im Konflikt mit --third-party und --install."
+        },
+        "limit": {
+          "label": "Max. Pakete (--limit)",
+          "tooltip": "Maximale Anzahl zurückgegebener Pakete (--limit, min 1).",
+          "help": "Begrenzt die Ausgabe und nennt die gekürzte Anzahl. Nicht kombinierbar mit --install."
+        },
+        "install": {
+          "label": "APK aktualisieren (--install)",
+          "tooltip": "Lokaler .apk-Pfad für ein datenerhaltendes Update (--install).",
+          "help": "Führt nur adb install -r aus. Meldet Signaturabweichungen oder Downgrades ohne Deinstallation oder Datenlöschung. Nicht kombinierbar mit Listenfiltern."
         }
       }
     }

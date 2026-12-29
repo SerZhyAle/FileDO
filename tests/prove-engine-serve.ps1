@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Builds filedo.exe into temp\prove-engine-serve (or takes -Exe) and runs the TestLiveEngine_* tests of engineclient
-    against it. Run by hand when engine serve or engineclient changes. The E7 line of the output carries the elapsed time and the working sets of the small-call run.
+    against it. release.ps1 runs it on the shipped filedo.exe before the tag (FILEDO-1568); by hand it runs when engine
+    serve or engineclient changes. The E7 line of the output carries the elapsed time and the working sets of the small-call run.
 
 .PARAMETER Exe
     A filedo.exe to test instead of building one.

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain English WixUI strings for the standalone FileDO Service MSI.
+
+  Passed to wix build via -loc packaging\filedoserv\FileDOServ.en-us.wxl.
+  Keep lines short so WixUI static text controls never clip.
+-->
+<WixLocalization Culture="en-US" Codepage="1252"
+                 xmlns="http://wixtoolset.org/schemas/v4/wxl">
+
+  <String Id="WelcomeDlgTitle" Value="{\WixUI_Font_Bigger}Install FileDO Service" />
+  <String Id="WelcomeDlgDescription" Value="FileDOServ keeps an index of local disks for FileDO queries. The service runs as LocalSystem and is not included in winget or the Microsoft Store. Remove it anytime in Apps and features." />
+
+  <String Id="LicenseAgreementDlgDescription" Value="Free, open-source MIT license - use it for anything, no warranty." />
+
+  <String Id="CustomizeDlgTitle" Value="{\WixUI_Font_Title}Choose optional features" />
+  <String Id="CustomizeDlgDescription" Value="Core service is required. Optional history (processes, load, folder changes) and admin queries are off by default." />
+
+  <String Id="VerifyReadyDlgInstallText" Value="Click Install to register FileDOServ as LocalSystem for every account. Administrator rights are required; remove it anytime in Apps and features." />
+
+  <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}FileDO Service is installed" />
+  <String Id="ExitDialogDescription" Value="FileDOServ is running as LocalSystem. To change features or remove the service and both FileDO Service folders, open Apps and features." />
+
+</WixLocalization>

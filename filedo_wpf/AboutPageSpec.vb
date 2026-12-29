@@ -2,90 +2,160 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.IO
 Imports System.Threading.Tasks
+Imports Sza.UiKit.About
 Imports Sza.UiKit.Model
 
-' Main-window About page on Sza.UiKit SettingsPage (ABOUT-PAGE 1.1).
+' Main-window About page on Sza.UiKit About model + SettingsPage wrapper (ABOUT-PAGE 1.1).
+' KitAboutView's fixed vertical UserControl cannot host the CLI version row, in-overview CommanderLink row,
+' GroupFlow.Auto link grid with glyphs, or primary LogSender action without breaking SelfTest/HelpCapture parity;
+' therefore Build(host) projects a SettingsPage wrapper from BuildModel(host) (KitAboutModel + KitProductIdentity).
 ' Ports filedo_win_vb/AboutView.vb.
 Public Module AboutPageSpec
 
+    Private Const IdentityManifestResource As String = "FileDOWpf.identity-manifest.json"
+    Private _identity As KitProductIdentity
+
+    Public Function LoadIdentity() As KitProductIdentity
+        If _identity IsNot Nothing Then Return _identity
+        Using stream As Stream = GetType(AboutPageSpec).Assembly.GetManifestResourceStream(IdentityManifestResource)
+            If stream Is Nothing Then
+                _identity = KitProductIdentity.EmptyDegraded("Embedded identity manifest not found: " & IdentityManifestResource)
+            Else
+                _identity = KitProductIdentity.LoadFromStream(stream)
+            End If
+        End Using
+        Return _identity
+    End Function
+
+    Public Function BuildModel(host As FileDoKitHost) As KitAboutModel
+        Dim identity = LoadIdentity()
+        Dim related As New List(Of KitAboutLink)()
+        For i = 0 To Links.Related.Length - 1
+            Dim entry = Links.Related(i)
+            related.Add(New KitAboutLink(Localization.T(entry(1)), entry(0), "about-related-" & i.ToString()) With {
+                .Description = Localization.T(entry(2))
+            })
+        Next
+
+        Return New KitAboutModel With {
+            .ProductName = If(identity.IsLoaded AndAlso Not String.IsNullOrWhiteSpace(identity.Product), identity.Product, "FileDO"),
+            .Description = Localization.T("about_description"),
+            .Version = LogReport.BuildStamp(),
+            .Assembly = GetType(AboutPageSpec).Assembly,
+            .Identity = identity,
+            .AuthorLabel = Localization.T("about_author"),
+            .AuthorName = Links.AuthorName,
+            .AuthorUrl = Links.Portfolio,
+            .WebsiteLink = New KitAboutLink(Localization.T("about_site"), Links.Site, "about-site"),
+            .HelpLinks = {
+                New KitAboutLink(Localization.T("vd_mgr_name_help"), Nothing, "about-help-index") With {
+                    .OpenAction = Sub() host.OpenHelp("index", "")
+                },
+                New KitAboutLink(Localization.T("about_topics"), Links.Topics, "about-topics")
+            },
+            .Links = {
+                New KitAboutLink(Localization.T("about_releases"), Links.Releases, "about-releases"),
+                New KitAboutLink(Localization.T("about_source"), Links.GitHub, "about-source"),
+                New KitAboutLink(Localization.T("about_support"), Links.Support, "about-support"),
+                New KitAboutLink(Localization.T("about_issues"), Links.Issues, "about-issues"),
+                New KitAboutLink(Localization.T("about_privacy"), Links.Privacy, "about-privacy"),
+                New KitAboutLink(Localization.T("about_license_text"), Links.License, "about-license-text")
+            },
+            .Credits = {
+                New KitAboutCredit(Localization.T("about_license"), address:=Links.License)
+            },
+            .Companions = related.ToArray(),
+            .Labels = New KitAboutLabels With {
+                .About = Localization.T("rail_job_about"),
+                .Version = Localization.T("about_build"),
+                .Author = Localization.T("about_author"),
+                .Links = Localization.T("about_links"),
+                .Companions = Localization.T("about_related")
+            },
+            .OpenUrl = Sub(uri) Links.Open(IntPtr.Zero, uri.AbsoluteUri)
+        }
+    End Function
+
     Public Function Build(host As FileDoKitHost) As SettingsPage
+        Dim model = BuildModel(host)
+        Dim labels = model.EffectiveLabels()
+
         Dim overviewGroup As New SettingGroup("about-overview", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
             .Rows = {
                 New InfoSetting("about-description", "") With {
-                    .Value = Function() Localization.T("about_description")
+                    .Value = Function() model.Description
                 },
-                New InfoSetting("about-build", Localization.T("about_build")) With {
+                New InfoSetting("about-build", labels.Version) With {
                     .IsData = True,
                     .LtrValue = True,
-                    .Value = Function() LogReport.BuildStamp()
+                    .Value = Function() model.EffectiveVersion()
                 },
                 New InfoSetting("about-cli", Localization.T("about_cli")) With {
                     .IsData = True,
                     .LtrValue = True,
                     .Value = Function() LogReport.CliVersion(Localization.T("about_cli_missing"))
                 },
-                New InfoSetting("about-author", Localization.T("about_author")) With {
+                New InfoSetting("about-author", model.AuthorLabel) With {
                     .IsData = True,
-                    .Value = Function() Links.AuthorName
+                    .Value = Function() model.AuthorName
                 },
                 New InfoSetting("about-license", "") With {
                     .Value = Function() Localization.T("about_license")
                 },
-                New ActionSetting("about-author-site", Links.Portfolio) With {
+                New ActionSetting("about-author-site", model.AuthorUrl) With {
                     .Commands = {
-                        New KitCommand("open-portfolio", Links.Portfolio,
+                        New KitCommand("open-portfolio", model.AuthorUrl,
                                        Function(ctx)
-                                           Links.Open(ctx.Session.OwnerHandle, Links.Portfolio)
+                                           Links.Open(ctx.Session.OwnerHandle, model.AuthorUrl)
                                            Return Task.CompletedTask
                                        End Function) With {
                             .Glyph = "nav.open-external",
                             .HideCaption = True,
-                            .Hint = Links.Portfolio
+                            .Hint = model.AuthorUrl
                         }
                     }
                 }
             }
         }
 
-        Dim linksGroup As New SettingGroup("about-links", Localization.T("about_links")) With {
+        Dim helpIndex = model.HelpLinks(0)
+        Dim linkRows As New List(Of SettingBase) From {
+            New ActionSetting(helpIndex.Id, helpIndex.Label) With {
+                .Commands = {
+                    New KitCommand("open-help-index", helpIndex.Label,
+                                   Function(ctx)
+                                       helpIndex.OpenAction.Invoke()
+                                       Return Task.CompletedTask
+                                   End Function) With {.Glyph = "app.help", .HideCaption = True}
+                }
+            },
+            LinkActionRow(model.HelpLinks(1)),
+            LinkActionRow(model.WebsiteLink)
+        }
+        For Each link In model.Links
+            linkRows.Add(LinkActionRow(link))
+        Next
+
+        Dim linksGroup As New SettingGroup("about-links", labels.Links) With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.Auto,
-            .Rows = {
-                New ActionSetting("about-help-index", Localization.T("vd_mgr_name_help")) With {
-                    .Commands = {
-                        New KitCommand("open-help-index", Localization.T("vd_mgr_name_help"),
-                                       Function(ctx)
-                                           host.OpenHelp("index", "")
-                                           Return Task.CompletedTask
-                                       End Function) With {.Glyph = "app.help", .HideCaption = True}
-                    }
-                },
-                UrlActionRow("about-topics", "about_topics", Links.Topics),
-                UrlActionRow("about-site", "about_site", Links.Site),
-                UrlActionRow("about-releases", "about_releases", Links.Releases),
-                UrlActionRow("about-source", "about_source", Links.GitHub),
-                UrlActionRow("about-support", "about_support", Links.Support),
-                UrlActionRow("about-issues", "about_issues", Links.Issues),
-                UrlActionRow("about-privacy", "about_privacy", Links.Privacy),
-                UrlActionRow("about-license-text", "about_license_text", Links.License)
-            }
+            .Rows = linkRows.ToArray()
         }
 
         Dim relatedRows As New List(Of SettingBase)()
-        For i = 0 To Links.Related.Length - 1
-            Dim entry = Links.Related(i)
-            Dim url = entry(0)
-            Dim titleKey = entry(1)
-            Dim noteKey = entry(2)
-            relatedRows.Add(New ActionSetting("about-related-" & i.ToString(), Localization.T(titleKey)) With {
-                .Description = Localization.T(noteKey),
+        For i = 0 To model.Companions.Count - 1
+            Dim companion = model.Companions(i)
+            Dim url = companion.Address
+            relatedRows.Add(New ActionSetting(companion.Id, companion.Label) With {
+                .Description = companion.Description,
                 .Commands = {
-                    New KitCommand("open-related-" & i.ToString(), Localization.T(titleKey),
+                    New KitCommand("open-related-" & i.ToString(), companion.Label,
                                    Function(ctx)
                                        Links.Open(ctx.Session.OwnerHandle, url)
                                        Return Task.CompletedTask
@@ -98,7 +168,7 @@ Public Module AboutPageSpec
             })
         Next
 
-        Dim relatedGroup As New SettingGroup("about-related", Localization.T("about_related")) With {
+        Dim relatedGroup As New SettingGroup("about-related", labels.Companions) With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
@@ -151,10 +221,11 @@ Public Module AboutPageSpec
         }
     End Function
 
-    Private Function UrlActionRow(id As String, labelKey As String, url As String) As ActionSetting
-        Return New ActionSetting(id, Localization.T(labelKey)) With {
+    Private Function LinkActionRow(link As KitAboutLink) As ActionSetting
+        Dim url = link.Address
+        Return New ActionSetting(link.Id, link.Label) With {
             .Commands = {
-                New KitCommand("open-" & id, Localization.T(labelKey),
+                New KitCommand("open-" & link.Id, link.Label,
                                Function(ctx)
                                    Links.Open(ctx.Session.OwnerHandle, url)
                                    Return Task.CompletedTask

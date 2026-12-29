@@ -58,11 +58,11 @@ func readTextDirFlag(d *readTextDirOpts, args []string, i *int, key, inlineVal s
 	case "from-dir":
 		d.roots = append(d.roots, v)
 	case "name":
-		pat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
-		if _, merr := filepath.Match(pat, "test"); merr != nil {
-			return true, exitClassf(10, "invalid %s pattern %q: %v", key, v, merr)
+		patterns, perr := parseNameGlob(key, v)
+		if perr != nil {
+			return true, perr
 		}
-		d.names = append(d.names, pat)
+		d.names = append(d.names, patterns...)
 	case "exclude-dir", "exclude-file":
 		if d.excludes == nil {
 			d.excludes = newCopyExcludeFilter()

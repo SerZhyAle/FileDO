@@ -19,8 +19,11 @@ self-contained client for discovering, probing, invoking, cancelling, and interp
   auto-activates when advertised in `commands --json` and transparently downgrades to Tier A when
   absent or on pre-mutation start failure, crash, malformed NDJSON, or timeout.
 - **State and log hygiene:** non-`vd` calls isolate `FILEDO_STATE_DIR` and pass `nohist` when
-  advertised. Credentials pass only via child environment variables (`pe:<VAR>`). Raw stdout,
-  stderr, user paths, and English `message` strings are never surfaced through diagnostic helpers.
+  advertised. Credentials pass only via child environment variables (`pe:<VAR>`). Calls with
+  `SecretEnv` (such as `pe:<VAR>` container operations) route directly over Tier A one-shot child
+  environments (`tier-b-secret-env`) and never serialize secrets into Tier B NDJSON frames
+  (FILEDO-1800). Raw stdout, stderr, user paths, and English `message` strings are never surfaced
+  through diagnostic helpers.
 - **Call statistics are not part of the isolation:** they are a diagnostic switch of the PC, off
   unless the person switched it on, and then hosted calls add lines (verbs and numbers, no path or
   password) under `%LOCALAPPDATA%\FileDO\callstat\`, by design. The kit does not touch the switch; a
@@ -77,7 +80,7 @@ self-contained client for discovering, probing, invoking, cancelling, and interp
 - `RunRequest` (`Verb`, `Args`, `RequiredOptions`, `WorkDir`, `StateDir`, `ShareDiskManagerState`,
   `DisableNohist`, `SecretEnv`, `BaseEnv`, `EventsPath`, `StopFilePath`, `OnEvent`, `CancelGrace`,
   `EventPollInterval`, `StderrRules`, `MaxStdoutBytes`, `MaxStderrBytes`, `Timeout`, `Mutating`,
-  `ReadOnly`, `Copy`).
+  `ReadOnly`, `Copy`, `SourceSeen`).
 - `RunResult` (`Verb`, `Source`, `Response`, `Outcome`, `Decision`, `ExitCode`, `Verdict`,
   `Stopped`, `ForcedTermination`, `MatchedStderrTokens`, `EventCount`, `EventProtocolErr`,
   `Transport`, `DowngradedFromTierB`, `TierBDowngradeCode`, `Diagnostic()`, `HasStderrToken()`,
@@ -106,6 +109,14 @@ self-contained client for discovering, probing, invoking, cancelling, and interp
 - `NDJSONFrameKind` (`call`, `cancel`, `event`, `result`), `NDJSONCallFrame`, `NDJSONCancelFrame`,
   `NDJSONFrame`, `MarshalCallFrame`, `MarshalCancelFrame`, `ParseNDJSONFrame`, `NDJSONReader`
   (`NewNDJSONReader`, `ReadFrame`), `NDJSONProtocolError` (`IsMalformed()`, `IsSchemaMismatch()`).
+
+### Controlled Folder Access
+
+In block mode (`EnableControlledFolderAccess` = `1`, the `Policies` registry path first) a
+`permission` / `access-denied` answer counts as `FallbackBlockedOrQuarantined` when the answer
+reports no completed item, and so does `target-missing` when the host set
+`RunRequest.SourceSeen` (WINDOWS-FILE-ENGINE 0.3 rule 16). Every run through `Client` and
+`TierBSession.Call` applies it; `ClassifyOutcome` alone stays a pure token classifier.
 
 ### Credential and diagnostic log hygiene
 
@@ -167,7 +178,10 @@ Rung 1 unit and static cases (`E1-E6`):
 | `E5` | Tier B `schemaVersion: 1` NDJSON framing, version gate, idle/EOF/cancel, transparent Tier A downgrade | `ndjson.go`, `tier_b.go`, `tier_b_windows.go`, `client.go` | `TestNDJSONMarshal_CallAndCancelFrames`, `TestParseNDJSONFrame_EventsResultsUnknownsAndRedaction`, `TestParseNDJSONFrame_SchemaVersionGate`, `TestNDJSONReader_ChunkedPartialUTF8MultiFrameAndErrors`, `TestTierB_LazyStartReuseNohistAndEvents`, `TestTierB_SchemaVersionRefusalNotProvenNoDowngrade`, `TestTierB_IdleTimeoutAndCleanEOFClose`, `TestTierB_InBandCancelGraceDefectAndForcedTerminate`, `TestTierB_AutoActivationAndTransparentDowngrade`, `TestTierBWindows_LiveSessionStateIsolationIdleAndClose`, `TestTierBWindows_InBandCancelKillsGrandchildViaJobObject`, `TestTierBWindows_LiveCrashAndTimeoutDowngradeToTierA` |
 | `E6` | Pure-Go hygiene (stdlib + `golang.org/x/sys` only, zero `filedo/*`, zero CGO, `CGO_ENABLED=0` build) | All `engineclient/*.go` files | `TestPackageHygiene_E6`, `TestPackageBuildCGOZero_E6` |
 
-Rung 2 live-engine integration cases (`E7-E13`) depend on `filedo engine serve` (`FILEDO-1568`).
+Rung 2 live-engine integration cases (`E7-E13`) are the `TestLiveEngine_*` tests of
+`live_engine_windows_test.go`. They skip unless `FILEDO_LIVE_EXE` names a `filedo.exe` that advertises
+`engine serve`; `tests/prove-engine-serve.ps1` in the FileDO checkout sets it and runs them, and
+every FileDO release runs them on the shipped `filedo.exe`.
 Rung 3 product and platform acceptance cases (`E14-E16`) run in each adopting product repository.
 
 ## Export and vendoring for downstream Go Windows repositories

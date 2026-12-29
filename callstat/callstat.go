@@ -86,6 +86,7 @@ type Line struct {
 	Verb    string           `json:"verb"`
 	Options []string         `json:"options,omitempty"`
 	Exit    int              `json:"exit"`
+	Reason  string           `json:"reason,omitempty"`
 	StartMs float64          `json:"startMs"`
 	Ms      float64          `json:"ms"`
 	OwnMs   float64          `json:"ownMs"`
@@ -111,6 +112,7 @@ type recorder struct {
 
 	mu     sync.Mutex
 	stages map[string]Stage
+	reason string
 	done   bool
 }
 
@@ -162,6 +164,37 @@ func Exiting() {
 	if r := current.Load(); r != nil {
 		r.exiting.CompareAndSwap(0, ticks())
 	}
+}
+
+// SetReason records the fixed catalog reason word for a non-zero exit
+// (FILEDO-1778). Only a known catalog word matching reasonWord is kept; paths,
+// file names and unknown text are ignored.
+func SetReason(reason string) {
+	r := current.Load()
+	if r == nil || !reasonWord(reason) || r.known == nil || !r.known(reason) {
+		return
+	}
+	r.mu.Lock()
+	r.reason = reason
+	r.mu.Unlock()
+}
+
+// reasonWord reports a closed catalog reason token (lowercase ASCII letters,
+// digits, hyphens and underscores, starting with a letter, up to 48 bytes).
+func reasonWord(s string) bool {
+	if len(s) < 2 || len(s) > 48 {
+		return false
+	}
+	if s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 // Stages are timed on the performance counter: the clock of time.Now steps by
@@ -247,10 +280,14 @@ func Finish(exit int) {
 	l := r.line
 	l.Console = console
 	l.Stages = r.stages
+	reason := r.reason
 	r.stages = map[string]Stage{} // a goroutine that still runs writes here
 	r.mu.Unlock()
 	l.Hot, l.Samples = r.sampler.Stop()
 	l.Exit = exit
+	if exit != 0 {
+		l.Reason = reason
+	}
 	l.Process = ReadUsage()
 	l.Verb, l.Options = shape(r.args, r.known)
 	l.Ms = ms(ended.Sub(r.created))

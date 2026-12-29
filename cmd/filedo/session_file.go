@@ -83,6 +83,9 @@ func sessionReadPlan(o *readTextOpts, workDir string) ([]sessionReadTarget, bool
 	if len(o.dirs.roots) > 0 {
 		return nil, false // the walk is the child's work
 	}
+	if o.rangesStdin {
+		return nil, false // this process's standard input carries the session, not requests
+	}
 	plan := make([]sessionReadTarget, 0, len(o.targets))
 	var total int64
 	for _, target := range o.targets {
@@ -157,6 +160,12 @@ func sessionReadText(args []string, workDir string, cancelled func() bool) (ans 
 					"sizeBytes": f.size, "totalLines": f.lineCount, "selectedLines": p.selected,
 					"startLine": p.startLine, "endLine": p.endLine, "outputBytes": p.size,
 					"crlfCount": f.crlf, "lfCount": f.lf, "crCount": f.cr,
+				}
+				if p.filtering {
+					numbers["filteredLines"] = p.filtered
+				}
+				if p.cut > 0 {
+					numbers["linesTruncated"] = p.cut
 				}
 				continue
 			}

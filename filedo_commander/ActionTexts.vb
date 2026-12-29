@@ -556,6 +556,7 @@ Public Module ActionTexts
         {"act.prog.cyrflip.history", {"Clipboard history (CyrFlip)", "История буфера обмена (CyrFlip)", "Історія буфера обміну (CyrFlip)", "Verlauf der Zwischenablage (CyrFlip)", "Historique du presse-papiers (CyrFlip)"}},
         {"act.prog.cyrflip.notes", {"Quick notes (CyrFlip)", "Быстрые заметки (CyrFlip)", "Швидкі нотатки (CyrFlip)", "Schnellnotizen (CyrFlip)", "Notes rapides (CyrFlip)"}},
         {"act.prog.cyrflip.symbols", {"Symbols (CyrFlip)", "Символы (CyrFlip)", "Символи (CyrFlip)", "Symbole (CyrFlip)", "Symboles (CyrFlip)"}},
+        {"act.prog.cyrflip.startup", {"Startup programs (CyrFlip)", "Автозапуск Windows (CyrFlip)", "Автозапуск Windows (CyrFlip)", "Autostart-Programme (CyrFlip)", "Programmes au démarrage (CyrFlip)"}},
         {"act.prog.cyrflip.keepAwake", {"Keep PC awake while jobs run (CyrFlip)", "Не давать ПК уснуть во время заданий (CyrFlip)",
                                         "Не давати ПК заснути під час завдань (CyrFlip)", "PC während laufender Aufträge wach halten (CyrFlip)",
                                         "Empêcher la mise en veille pendant les tâches (CyrFlip)"}},

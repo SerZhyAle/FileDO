@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"filedo/statedir"
 )
@@ -27,7 +29,22 @@ import (
 // Raised to 19100 for read_text from-dir, name, exclude-dir and max-files (FILEDO-1743, 2026-12-27).
 // Raised to 19500 for paths[] of checksum and file_info, with only and allow-missing (FILEDO-1610, 2026-12-27).
 // Raised to 19700 for wait port, while-pid and listen-pid (FILEDO-1746, 2026-12-27).
-const mcpListBytesLimit = 19700
+// Raised to 20400 for optional host parameter on 11 read tools (FILEDO-1787, 2026-12-27).
+// Raised to 20800 for optional host parameter on 8 write and undo tools (FILEDO-1799, 2026-12-27).
+// Raised to 21502 for cross-host from-host/to-host and compare.host (FILEDO-1811, 2026-12-27; measured exact).
+// Raised to 23222 for android_log and android_packages (FILEDO-1816, 2026-12-27; measured exact).
+// Raised to 24382 for background param on 9 tools and background_run (FILEDO-1851, 2026-12-28; measured exact).
+// Raised to 24455 for find_text in-archive (FILEDO-1859, 2026-12-28; measured exact).
+// Raised to 24864 for read_text line filters and max-line-chars (FILEDO-1882, 2026-12-29; measured exact).
+// Raised to 25038 for find_text max-line-chars and exclude-line (FILEDO-1883, 2026-12-29; measured exact).
+// Raised to 25162 for compact on read_text and find_text (FILEDO-1884, 2026-12-29; measured exact).
+// Raised to 25397 for before, after, and multiline on find_text (FILEDO-1889, 2026-12-29; measured exact).
+// Raised to 25601 for count, only-matching, and offset on find_text (FILEDO-1890, 2026-12-29; measured exact).
+// Raised to 25815 for find_text type and gitignore plus list gitignore (FILEDO-1891, 2026-12-29; measured exact).
+// Raised to 25863 for the path glob text of list and find_text name (FILEDO-1892, 2026-12-29; measured exact).
+// Raised to 25877 for the first-page hint of find_text offset (FILEDO-1888, 2026-12-29; measured exact).
+// Raised to 27101 for power (FILEDO-1906, 2026-12-29; measured exact).
+const mcpListBytesLimit = 27101
 
 func mcpTestTools(t *testing.T) map[string]mcpTool {
 	t.Helper()
@@ -98,6 +115,21 @@ func TestMcpListIsTheTwelveOfTheCatalog(t *testing.T) {
 	var names []string
 	for _, tool := range list {
 		names = append(names, tool.name)
+		props := tool.inputSchema["properties"].(map[string]interface{})
+		if tool.name == mcpBackgroundRunToolName {
+			for _, req := range []string{"id", "wait", "result", "cancel"} {
+				if _, ok := props[req]; !ok {
+					t.Errorf("%s: missing expected property %q", tool.name, req)
+				}
+			}
+			if _, ok := props["background"]; ok {
+				t.Errorf("%s must not expose background", tool.name)
+			}
+			if _, ok := props["host"]; ok {
+				t.Errorf("%s must not expose host", tool.name)
+			}
+			continue
+		}
 		c, ok := commands[tool.command]
 		if !ok || !c.Capabilities.SupportsJSON {
 			t.Errorf("%s: command %q is missing from the database or has no --json", tool.name, tool.command)
@@ -106,20 +138,25 @@ func TestMcpListIsTheTwelveOfTheCatalog(t *testing.T) {
 		for _, p := range c.Parameters {
 			known = append(known, p.ID)
 		}
-		for property := range tool.inputSchema["properties"].(map[string]interface{}) {
+		for property := range props {
 			target := slices.ContainsFunc(tool.targets, func(m mcpTarget) bool { return m.name == property })
 			shaped := tool.name == "write_text" && (property == "writes" || property == "mode") // fields of manifest rows
-			if !target && !shaped && !slices.Contains(known, property) {
+			bgAllowed := property == "background" && isMCPBackgroundTool(tool.name)
+			if !target && !shaped && !bgAllowed && !slices.Contains(known, property) {
 				t.Errorf("%s: parameter %q is not in the command database", tool.name, property)
 			}
 		}
+		_, hasBG := props["background"]
+		if hasBG != isMCPBackgroundTool(tool.name) {
+			t.Errorf("%s: has background=%v, want %v", tool.name, hasBG, isMCPBackgroundTool(tool.name))
+		}
 		for _, banned := range []string{"permanent", "no-undo", "del", "events", "stop-file", "logon-task"} {
-			if _, ok := tool.inputSchema["properties"].(map[string]interface{})[banned]; ok {
+			if _, ok := props[banned]; ok {
 				t.Errorf("%s offers %q", tool.name, banned)
 			}
 		}
 	}
-	want := []string{"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive", "replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo", "wait", "file_info", "processes", "past", "exists"}
+	want := []string{"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive", "replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo", "wait", "file_info", "processes", "past", "exists", "android_log", "android_packages", "power", "background_run"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("functions %v, want %v", names, want)
 	}
@@ -152,6 +189,9 @@ func TestMcpValuesNeverBecomeOptions(t *testing.T) {
 	t.Chdir(wd)
 	banned := []string{"--permanent", "/permanent", "--no-undo", "nohist", "yes", "--yes", "wipe", "/pause", "--json"}
 	for name, tool := range mcpTestTools(t) {
+		if name == mcpBackgroundRunToolName {
+			continue
+		}
 		for _, word := range []string{"permanent", "no-undo", "del", "wipe"} {
 			if _, err := tool.arguments(json.RawMessage(`{"` + word + `":true}`)); !errors.Is(err, errMcpUnknownArgument) {
 				t.Errorf("%s accepts %q: %v", name, word, err)
@@ -217,6 +257,9 @@ func TestMcpValuesNeverBecomeOptions(t *testing.T) {
 	for _, p := range []string{`\\.\PhysicalDrive0`, `//./PhysicalDrive0`, `\\?\PhysicalDrive0`, `\\.\C:`, `\\?\C:`,
 		`\\?\GLOBALROOT\Device\Harddisk0\Partition1`, `\\?\Volume{0}`, "NUL"} {
 		for name, tool := range mcpTestTools(t) {
+			if name == mcpBackgroundRunToolName {
+				continue
+			}
 			for _, targets := range mcpTargetSets(tool) {
 				for _, target := range targets {
 					arguments := map[string]interface{}{"timeout": "1s", "pairs": []map[string]string{{"old": "a", "new": "b"}}}
@@ -453,6 +496,38 @@ func TestMcpTextFunctionsBuildTheirLine(t *testing.T) {
 	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a", "b"}, "pattern": []string{"--x", "nohist"}, "context": 2})
 	if want := []string{"find-text", a, b, "--pattern=--x", "--pattern=nohist", "--context=2", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
 		t.Errorf("find_text: %q %v, want %q", line, err, want)
+	}
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "file_type": []string{"go", "py"}, "gitignore": true})
+	if want := []string{"find-text", a, "--pattern=needle", "--type=go", "--type=py", "--gitignore", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Errorf("find_text type/gitignore: %q %v, want %q", line, err, want)
+	}
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "type": "ts", "gitignore": false})
+	if want := []string{"find-text", a, "--pattern=needle", "--type=ts", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Errorf("find_text type scalar/gitignore false: %q %v, want %q", line, err, want)
+	}
+	if _, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "type": "go", "file_type": "py"}); err == nil || !strings.Contains(err.Error(), "conflicting") {
+		t.Errorf("find_text type + file_type should conflict, got %v", err)
+	}
+	line, err = mcpTestLine(t, "list", map[string]interface{}{"path": "a", "gitignore": true})
+	if want := []string{"list", a, "--gitignore", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Errorf("list gitignore: %q %v, want %q", line, err, want)
+	}
+	line, err = mcpTestLine(t, "list", map[string]interface{}{"path": "a", "gitignore": false})
+	if want := []string{"list", a, "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Errorf("list gitignore false: %q %v, want %q", line, err, want)
+	}
+	for _, key := range []string{"name", "glob", "pattern"} {
+		line, err = mcpTestLine(t, "list", map[string]interface{}{"path": "a", key: "src/**/*.{ts,tsx}"})
+		if want := []string{"list", a, "--name=src/**/*.{ts,tsx}", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+			t.Errorf("list %s: %q %v, want %q", key, line, err, want)
+		}
+	}
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "glob": []string{"*.go", "**/x.md"}})
+	if want := []string{"find-text", a, "--pattern=needle", "--name=*.go", "--name=**/x.md", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Errorf("find_text glob: %q %v, want %q", line, err, want)
+	}
+	if _, err := mcpTestLine(t, "list", map[string]interface{}{"path": "a", "name": "*.go", "glob": "*.md"}); err == nil || !strings.Contains(err.Error(), "conflicting") {
+		t.Errorf("list name + glob should conflict, got %v", err)
 	}
 	for _, files := range []interface{}{[]int{1}, []map[string]string{}, []map[string]string{{"lines": "1"}}} {
 		if line, err := mcpTestLine(t, "read_text", map[string]interface{}{"files": files}); err == nil {
@@ -1292,5 +1367,507 @@ func TestMcpForgivingAliasesAndNormalization(t *testing.T) {
 	}
 	if ans, raw, code = mcpTestRun(t, "delete", map[string]interface{}{"paths": []string{"missing.txt"}, "allow_missing": true, "yes": true}); code != 0 {
 		t.Errorf("delete allow_missing missing.txt: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestMcpHostParamSchemaAndValidation(t *testing.T) {
+	tools := mcpTestTools(t)
+	hostTools := []string{
+		"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive",
+		"replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo",
+		"wait", "file_info", "processes", "past", "exists", "android_log", "android_packages", "power",
+	}
+	if len(tools) != len(hostTools)+1 {
+		t.Fatalf("got %d tools, want %d", len(tools), len(hostTools)+1)
+	}
+	bgTool, ok := tools[mcpBackgroundRunToolName]
+	if !ok {
+		t.Fatalf("missing tool %s", mcpBackgroundRunToolName)
+	}
+	bgProps := bgTool.inputSchema["properties"].(map[string]interface{})
+	if _, has := bgProps["host"]; has {
+		t.Errorf("%s must not expose host", mcpBackgroundRunToolName)
+	}
+	for _, name := range hostTools {
+		tool, ok := tools[name]
+		if !ok {
+			t.Fatalf("missing tool %s", name)
+		}
+		props := tool.inputSchema["properties"].(map[string]interface{})
+		prop, ok := props["host"].(map[string]interface{})
+		if !ok || prop["type"] != "string" {
+			t.Errorf("%s: host schema = %#v, want string", name, props["host"])
+		}
+	}
+	crossHostSet := map[string]bool{
+		"compare": true, "copy": true, "move": true, "copy_batch": true, "move_batch": true,
+	}
+	for name, tool := range tools {
+		props := tool.inputSchema["properties"].(map[string]interface{})
+		for _, key := range []string{"from-host", "to-host"} {
+			prop, has := props[key].(map[string]interface{})
+			if crossHostSet[name] {
+				if !has || prop["type"] != "string" {
+					t.Errorf("%s: %s schema = %#v, want string", name, key, props[key])
+				}
+			} else {
+				if has {
+					t.Errorf("%s must not expose %s", name, key)
+				}
+				if _, err := tool.arguments(json.RawMessage(`{"` + key + `":"BoxA"}`)); !errors.Is(err, errMcpUnknownArgument) {
+					t.Errorf("%s accepted %s: %v", name, key, err)
+				}
+			}
+		}
+	}
+
+	// extractMCPCrossHost leaves absent maps untouched, defaults omitted sides to local,
+	// strips valid values, and refuses conflicts and invalid tokens.
+	origCross := map[string]json.RawMessage{"source": json.RawMessage(`"a"`)}
+	if f, to, out, has, err := extractMCPCrossHost(origCross); err != nil || has || f != "" || to != "" || len(out) != 1 {
+		t.Fatalf("absent cross-host: %q %q %v %v %v", f, to, out, has, err)
+	}
+	if f, to, out, has, err := extractMCPCrossHost(map[string]json.RawMessage{
+		"from-host": json.RawMessage(`"  BoxA  "`),
+		"source":    json.RawMessage(`"D:\\a"`),
+	}); err != nil || !has || f != "BoxA" || to != "local" || out["from-host"] != nil || string(out["source"]) != `"D:\\a"` {
+		t.Fatalf("from-only cross-host: %q %q %v %v %v", f, to, out, has, err)
+	}
+	if f, to, out, has, err := extractMCPCrossHost(map[string]json.RawMessage{
+		"to-host": json.RawMessage(`"BoxB"`),
+		"sources": json.RawMessage(`["D:\\a"]`),
+	}); err != nil || !has || f != "local" || to != "BoxB" || out["to-host"] != nil {
+		t.Fatalf("to-only cross-host: %q %q %v %v %v", f, to, out, has, err)
+	}
+	for _, bad := range []map[string]json.RawMessage{
+		{"host": json.RawMessage(`"BoxA"`), "from-host": json.RawMessage(`"BoxB"`)},
+		{"host": json.RawMessage(`"BoxA"`), "to-host": json.RawMessage(`"BoxB"`)},
+		{"from-host": json.RawMessage(`""`)},
+		{"to-host": json.RawMessage(`"   "`)},
+		{"from-host": json.RawMessage(`123`)},
+		{"to-host": json.RawMessage(`"bad\nname"`)},
+		{"from-host": json.RawMessage(`"p:secret123"`)},
+	} {
+		if _, _, _, _, err := extractMCPCrossHost(bad); !errors.Is(err, errMcpUnknownArgument) {
+			t.Errorf("bad cross-host %v: err = %v, want errMcpUnknownArgument", bad, err)
+		}
+	}
+
+	// extractMCPHost leaves absent maps untouched and trims/strips valid values.
+	orig := map[string]json.RawMessage{"path": json.RawMessage(`"a"`)}
+	if h, out, has, err := extractMCPHost(orig); err != nil || has || h != "" || len(out) != 1 {
+		t.Fatalf("absent host: %q %v %v %v", h, out, has, err)
+	}
+	withHost := map[string]json.RawMessage{"path": json.RawMessage(`"D:\\work"`), "host": json.RawMessage(`"  BoxA  "`)}
+	if h, out, has, err := extractMCPHost(withHost); err != nil || !has || h != "BoxA" || out["host"] != nil || string(out["path"]) != `"D:\\work"` || withHost["host"] == nil {
+		t.Fatalf("valid host: %q %v %v %v", h, out, has, err)
+	}
+	for _, bad := range []string{`""`, `"   "`, `123`, `"bad\nname"`, `"p:secret123"`} {
+		if _, _, _, err := extractMCPHost(map[string]json.RawMessage{"host": json.RawMessage(bad)}); !errors.Is(err, errMcpUnknownArgument) {
+			t.Errorf("bad host %s: err = %v, want errMcpUnknownArgument", bad, err)
+		}
+	}
+
+	// Remote validation preserves Windows/UNC/relative paths without filepath.Abs.
+	for _, p := range []string{`D:\remote\notes.txt`, `\\srv\share\a`, `relative\file.txt`, `\\?\C:\long\a`, `\\?\UNC\srv\share\a`, `\\?\Volume{0}\a`} {
+		if err := mcpCheckRemotePath(p, true); err != nil {
+			t.Errorf("mcpCheckRemotePath(%q, true) unexpected error: %v", p, err)
+		}
+	}
+	for _, p := range []string{`\\.\PhysicalDrive0`, `//./PhysicalDrive0`, `\\?\PhysicalDrive0`, `\\.\C:`, `\\?\C:`,
+		`\\?\GLOBALROOT\Device\Harddisk0\Partition1`, `\\?\Volume{0}`, "NUL", "nul.txt", `C:\dir\CON`, `C:\dir\COM1:`} {
+		if err := mcpCheckRemotePath(p, false); err == nil || !strings.Contains(err.Error(), "device") {
+			t.Errorf("mcpCheckRemotePath(%q, false) = %v, want device refusal", p, err)
+		}
+	}
+	for _, p := range []string{`C:\`, "c:", `C:/`} {
+		if err := mcpCheckRemotePath(p, true); err == nil || !strings.Contains(err.Error(), "drive") {
+			t.Errorf("mcpCheckRemotePath(%q, true) = %v, want drive refusal", p, err)
+		}
+		if err := mcpCheckRemotePath(p, false); err != nil {
+			t.Errorf("mcpCheckRemotePath(%q, false) unexpected error: %v", p, err)
+		}
+	}
+
+	// Tool-level remote checks refuse missing targets/required fields.
+	badRemote := []struct {
+		tool string
+		args map[string]interface{}
+	}{
+		{"list", map[string]interface{}{}},
+		{"checksum", map[string]interface{}{}},
+		{"file_info", map[string]interface{}{}},
+		{"read_text", map[string]interface{}{}},
+		{"past", map[string]interface{}{}},
+		{"find_text", map[string]interface{}{"paths": []string{`D:\x`}}},
+		{"read_archive", map[string]interface{}{"path": `D:\a.zip`}},
+		{"sizes", map[string]interface{}{"path": `C:\`}},
+		{"sizes", map[string]interface{}{"path": `\\.\PhysicalDrive0`}},
+	}
+	for _, bc := range badRemote {
+		raw, _ := json.Marshal(bc.args)
+		a, err := tools[bc.tool].arguments(raw)
+		if err != nil {
+			t.Fatalf("%s %v: arguments() error: %v", bc.tool, bc.args, err)
+		}
+		if err := tools[bc.tool].validateRemoteArgs(a); err == nil {
+			t.Errorf("%s %v: validateRemoteArgs returned nil, want error", bc.tool, bc.args)
+		}
+	}
+
+	// wait probe vs forward parsing.
+	probe, absent, timeout, poll, err := mcpParseRemoteWaitArgs(map[string]json.RawMessage{"timeout": json.RawMessage(`"5s"`)})
+	if err != nil || !probe || absent || timeout != 5*time.Second || poll != defaultRemoteWaitPoll {
+		t.Errorf("default wait probe: %v %v %v %v %v", probe, absent, timeout, poll, err)
+	}
+	probe, absent, timeout, poll, err = mcpParseRemoteWaitArgs(map[string]json.RawMessage{
+		"timeout": json.RawMessage(`"3s"`), "poll": json.RawMessage(`"50ms"`), "absent": json.RawMessage(`true`),
+	})
+	if err != nil || !probe || !absent || timeout != 3*time.Second || poll != 50*time.Millisecond {
+		t.Errorf("absent wait probe: %v %v %v %v %v", probe, absent, timeout, poll, err)
+	}
+	for _, args := range []map[string]json.RawMessage{
+		{"timeout": json.RawMessage(`"5s"`), "path": json.RawMessage(`"D:\\flag"`)},
+		{"timeout": json.RawMessage(`"5s"`), "path": json.RawMessage(`"D:\\flag"`), "absent": json.RawMessage(`true`)},
+		{"timeout": json.RawMessage(`"5s"`), "pid": json.RawMessage(`[123]`)},
+		{"timeout": json.RawMessage(`"5s"`), "port": json.RawMessage(`"127.0.0.1:8080"`)},
+		{"timeout": json.RawMessage(`"5s"`), "exists": json.RawMessage(`true`)},
+	} {
+		probe, _, _, _, err := mcpParseRemoteWaitArgs(args)
+		if err != nil || probe {
+			t.Errorf("condition wait %v: probe=%v err=%v, want false, nil", args, probe, err)
+		}
+	}
+	for _, bad := range []map[string]json.RawMessage{
+		{},
+		{"timeout": json.RawMessage(`"bad"`)},
+		{"timeout": json.RawMessage(`"5s"`), "poll": json.RawMessage(`"0s"`)},
+		{"timeout": json.RawMessage(`"5s"`), "absent": json.RawMessage(`"yes"`)},
+		{"timeout": json.RawMessage(`"5s"`), "exists": json.RawMessage(`"yes"`)},
+	} {
+		if _, _, _, _, err := mcpParseRemoteWaitArgs(bad); err == nil {
+			t.Errorf("bad wait args %v returned nil error", bad)
+		}
+	}
+
+	// Valid remote write/undo args pass without local filepath.Abs.
+	goodRemoteWrites := []struct {
+		tool string
+		args map[string]interface{}
+	}{
+		{"replace_text", map[string]interface{}{"paths": []string{`D:\remote\a.txt`, `relative\*.txt`}, "pairs": []map[string]interface{}{{"old": "a", "new": "b", "expect": "all"}}}},
+		{"write_text", map[string]interface{}{"path": `D:\remote\note.txt`, "text": "hello", "mode": "replace", "create-parents": true, "if-changed": true}},
+		{"write_text", map[string]interface{}{"writes": []map[string]interface{}{{"path": `D:\remote\dir\`, "kind": "dir"}, {"path": `\\srv\share\f.txt`, "text": "ok"}}}},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`, `D:\b.txt`}, "destination": `D:\out`}},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}, "to": `D:\out\b.txt`}},
+		{"move", map[string]interface{}{"sources": []string{`relative\a.txt`}, "to": `relative\b.txt`, "yes": true}},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `D:\a.txt`, "dst": `D:\b.txt`, "expectSha256": "abc"}}}},
+		{"move_batch", map[string]interface{}{"items": []map[string]string{{"src": `D:\a.txt`, "dst": `D:\b.txt`}}, "yes": true}},
+		{"delete", map[string]interface{}{"paths": []string{`D:\remote\old\*`}, "yes": true, "allow-missing": true, "dry-run": true}},
+		{"undo", map[string]interface{}{}},
+		{"undo", map[string]interface{}{"limit": 10, "all": true}},
+		{"undo", map[string]interface{}{"run-id": 7, "dry-run": true}},
+	}
+	for _, gc := range goodRemoteWrites {
+		raw, _ := json.Marshal(gc.args)
+		a, err := tools[gc.tool].arguments(raw)
+		if err != nil {
+			t.Fatalf("good %s %v: arguments() error: %v", gc.tool, gc.args, err)
+		}
+		if err := tools[gc.tool].validateRemoteArgs(a); err != nil {
+			t.Errorf("good %s %v: validateRemoteArgs error: %v", gc.tool, gc.args, err)
+		}
+	}
+
+	// Invalid remote write/undo args are refused; unknown nested keys wrap errMcpUnknownArgument.
+	badRemoteWrites := []struct {
+		tool       string
+		args       map[string]interface{}
+		wantUnkArg bool
+	}{
+		{"replace_text", map[string]interface{}{"paths": []string{`D:\a.txt`}}, false},
+		{"replace_text", map[string]interface{}{"paths": []string{`\\.\PhysicalDrive0`}, "pairs": []map[string]string{{"old": "a", "new": "b"}}}, false},
+		{"replace_text", map[string]interface{}{"paths": []string{`D:\a.txt`}, "pairs": []map[string]string{{"old": "a"}}}, false},
+		{"replace_text", map[string]interface{}{"paths": []string{`D:\a.txt`}, "pairs": []map[string]string{{"old": "a", "new": "b", "oldFile": "x"}}}, true},
+		{"write_text", map[string]interface{}{"text": "no path"}, false},
+		{"write_text", map[string]interface{}{"path": `D:\a.txt`, "writes": []map[string]string{{"path": `D:\b.txt`}}}, false},
+		{"write_text", map[string]interface{}{"path": `D:\dir\`}, false},
+		{"write_text", map[string]interface{}{"path": `D:\a.txt`, "mode": "bad"}, false},
+		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `\\.\PhysicalDrive0`}}}, false},
+		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\a.txt`, "extra": "x"}}}, true},
+		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\dir\`, "kind": "file"}}}, false},
+		{"write_text", map[string]interface{}{"path": `D:\a.txt`, "create-parents": "yes"}, false},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}}, false},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`, `D:\b.txt`}, "to": `D:\c.txt`}, false},
+		{"copy", map[string]interface{}{"sources": []string{`D:\*.txt`}, "to": `D:\c.txt`}, false},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}, "to": `D:\dir\`}, false},
+		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}, "to": `C:\`}, false},
+		{"move", map[string]interface{}{"sources": []string{`NUL`}, "destination": `D:\out`}, false},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{}}, false},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `D:\a.txt`}}}, false},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `D:\a.txt`, "dst": `\\.\C:`}}}, false},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `D:\a.txt`, "dst": `D:\b.txt`, "bogus": "x"}}}, true},
+		{"copy_batch", map[string]interface{}{"items": []map[string]interface{}{{"src": `D:\a.txt`, "dst": `D:\b.txt`, "bad": 1}}}, true},
+		{"copy_batch", map[string]interface{}{"items": []map[string]interface{}{{"src": `D:\a.txt`, "dst": `D:\b.txt`, "expectSha256": 123}}}, false},
+		{"move_batch", map[string]interface{}{"items": []map[string]string{{"src": "NUL", "dst": `D:\b.txt`}}}, false},
+		{"delete", map[string]interface{}{"paths": []string{`\\.\PhysicalDrive0`}}, false},
+		{"undo", map[string]interface{}{"run-id": 0}, false},
+		{"undo", map[string]interface{}{"run-id": -1}, false},
+		{"undo", map[string]interface{}{"run-id": 1.5}, false},
+		{"undo", map[string]interface{}{"limit": 0}, false},
+		{"undo", map[string]interface{}{"all": "yes"}, false},
+		{"undo", map[string]interface{}{"dry-run": "yes"}, false},
+	}
+	for _, bc := range badRemoteWrites {
+		raw, _ := json.Marshal(bc.args)
+		a, err := tools[bc.tool].arguments(raw)
+		if err != nil {
+			t.Fatalf("bad %s %v: arguments() error: %v", bc.tool, bc.args, err)
+		}
+		err = tools[bc.tool].validateRemoteArgs(a)
+		if err == nil {
+			t.Errorf("bad %s %v: validateRemoteArgs returned nil, want error", bc.tool, bc.args)
+		} else if bc.wantUnkArg && !errors.Is(err, errMcpUnknownArgument) {
+			t.Errorf("bad %s %v: err=%v, want errMcpUnknownArgument", bc.tool, bc.args, err)
+		}
+	}
+}
+
+func TestMcpValidateRemoteArgsForAndroid(t *testing.T) {
+	tools := mcpTestTools(t)
+	goodAndroid := []struct {
+		tool string
+		args map[string]interface{}
+	}{
+		{"list", map[string]interface{}{"path": "/sdcard/aux"}},
+		{"sizes", map[string]interface{}{"path": "/"}},
+		{"exists", map[string]interface{}{"paths": []string{"/sdcard/NUL", "run-as:com.example.app/files/a.txt"}}},
+		{"file_info", map[string]interface{}{"path": "run-as:com.example.app/shared_prefs"}},
+		{"read_text", map[string]interface{}{"files": []map[string]string{{"path": "run-as:com.example.app/files/note.txt"}}}},
+		{"checksum", map[string]interface{}{"path": "/sdcard/Download/file.bin"}},
+		{"copy", map[string]interface{}{"sources": []string{`C:\temp\a.txt`}, "to": "/sdcard/Download/a.txt"}},
+		{"copy", map[string]interface{}{"sources": []string{"run-as:com.example.app/files/a.txt"}, "destination": `C:\out\`}},
+		{"copy", map[string]interface{}{"sources": []string{`local:sub\a.txt`}, "to": "/sdcard/aux/a.txt"}},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `C:\a.txt`, "dst": "/sdcard/aux/b.txt"}}}},
+		{"move", map[string]interface{}{"sources": []string{"/sdcard/a.txt"}, "to": "/sdcard/b.txt", "yes": true}},
+		{"move_batch", map[string]interface{}{"items": []map[string]string{{"src": "/sdcard/a.txt", "dst": "/sdcard/b.txt"}}, "yes": true}},
+		{"delete", map[string]interface{}{"paths": []string{"/sdcard/aux/file.txt"}, "yes": true}},
+		{"android_log", map[string]interface{}{"app": "com.example.app", "tag": []string{"Main"}, "level": "W", "limit": 50, "timeout": "2s", "contains": []string{"ready"}, "from-start": true, "all": true, "clear": false}},
+		{"android_packages", map[string]interface{}{"name": "example", "third-party": true, "limit": 20}},
+		{"android_packages", map[string]interface{}{"install": `C:\temp\app.apk`}},
+	}
+	for _, tc := range goodAndroid {
+		raw, _ := json.Marshal(tc.args)
+		a, err := tools[tc.tool].arguments(raw)
+		if err != nil {
+			t.Fatalf("good android %s %v: arguments() error: %v", tc.tool, tc.args, err)
+		}
+		if err := tools[tc.tool].validateRemoteArgsFor(a, true); err != nil {
+			t.Errorf("good android %s %v: validateRemoteArgsFor(true) error: %v", tc.tool, tc.args, err)
+		}
+	}
+
+	badAndroid := []struct {
+		tool string
+		args map[string]interface{}
+	}{
+		{"copy", map[string]interface{}{"sources": []string{`\\.\PhysicalDrive0`}, "to": "/sdcard/a.bin"}},
+		{"copy", map[string]interface{}{"sources": []string{`local:NUL`}, "to": "/sdcard/a.txt"}},
+		{"copy", map[string]interface{}{"sources": []string{"/sdcard/a.txt"}, "to": `C:\`}},
+		{"copy_batch", map[string]interface{}{"items": []map[string]string{{"src": `\\.\C:`, "dst": "/sdcard/a.bin"}}}},
+		{"list", map[string]interface{}{"path": "/sdcard/bad\npath"}},
+		{"delete", map[string]interface{}{"paths": []string{""}}},
+	}
+	for _, tc := range badAndroid {
+		raw, _ := json.Marshal(tc.args)
+		a, err := tools[tc.tool].arguments(raw)
+		if err != nil {
+			t.Fatalf("bad android %s %v: arguments() error: %v", tc.tool, tc.args, err)
+		}
+		if err := tools[tc.tool].validateRemoteArgsFor(a, true); err == nil {
+			t.Errorf("bad android %s %v: validateRemoteArgsFor(true) returned nil, want error", tc.tool, tc.args)
+		}
+	}
+
+	// Windows SSH validation stays unchanged: POSIX-looking Windows reserved name is still rejected.
+	raw, _ := json.Marshal(map[string]interface{}{"path": "/sdcard/aux"})
+	a, err := tools["list"].arguments(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tools["list"].validateRemoteArgs(a); err == nil {
+		t.Errorf("windows validateRemoteArgs unexpectedly accepted /sdcard/aux")
+	}
+
+	// android_packages must never expose uninstall or clear-data.
+	for _, banned := range []string{"uninstall", "clear-data", "clear", "downgrade"} {
+		if _, err := tools["android_packages"].arguments(json.RawMessage(`{"` + banned + `":true}`)); !errors.Is(err, errMcpUnknownArgument) {
+			t.Errorf("android_packages accepted forbidden option %q: %v", banned, err)
+		}
+	}
+}
+
+// FILEDO-1895: generic case-style normalization across every MCP tool and
+// nested object items without altering advertised schemas or weakening conflicts.
+func TestMcpGenericCaseStyleNormalization(t *testing.T) {
+	tools := mcpTestTools(t)
+
+	// 1. Fold collision guard: no tool's properties, aliases, or nested item properties may collide under mcpKeyFold.
+	for toolName, tool := range tools {
+		props := tool.inputSchema["properties"].(map[string]interface{})
+		seen := map[string]string{}
+		for prop := range props {
+			k := mcpKeyFold(prop)
+			if prev, exists := seen[k]; exists {
+				t.Errorf("tool %s: properties %q and %q collide under mcpKeyFold (%q)", toolName, prev, prop, k)
+			}
+			seen[k] = prop
+			if itemProps, ok := mcpObjectArrayItemProperties(props[prop]); ok {
+				nestedSeen := map[string]string{}
+				for np := range itemProps {
+					nk := mcpKeyFold(np)
+					if prev, exists := nestedSeen[nk]; exists {
+						t.Errorf("tool %s.%s: item properties %q and %q collide under mcpKeyFold (%q)", toolName, prop, prev, np, nk)
+					}
+					nestedSeen[nk] = np
+				}
+			}
+		}
+		for alias, canon := range mcpArgAliases[toolName] {
+			if _, ok := props[canon]; !ok {
+				t.Errorf("tool %s: alias %q targets unknown property %q", toolName, alias, canon)
+			}
+			k := mcpKeyFold(alias)
+			if prev, exists := seen[k]; exists {
+				t.Errorf("tool %s: alias %q collides with %q under mcpKeyFold (%q)", toolName, alias, prev, k)
+			}
+			seen[k] = alias
+		}
+	}
+
+	// 2. Transcript-observed and cross-tool case-style variants resolve to canonical keys.
+	cases := []struct {
+		label string
+		tool  string
+		raw   string
+		want  []string // canonical keys expected in returned map
+	}{
+		{"find_text snake+camel", "find_text",
+			`{"paths":["a.txt"],"pattern":"x","max_matches":5,"filesOnly":true,"ignoreCase":true}`,
+			[]string{"paths", "pattern", "max-matches", "files-only", "ignore-case"}},
+		{"find_text files_only+maxMatches+fileType", "find_text",
+			`{"paths":["a.txt"],"pattern":"x","files_only":true,"maxMatches":3,"fileType":"go"}`,
+			[]string{"paths", "pattern", "files-only", "max-matches", "type"}},
+		{"copy_batch createparents+verifySha256", "copy_batch",
+			`{"items":[{"src":"a.txt","dst":"b.txt"}],"createparents":true,"verifySha256":true}`,
+			[]string{"items", "create-parents", "verify-sha256"}},
+		{"copy_batch create_parents+verify_sha256", "copy_batch",
+			`{"items":[{"src":"a.txt","dst":"b.txt"}],"create_parents":true,"verify_sha256":true}`,
+			[]string{"items", "create-parents", "verify-sha256"}},
+		{"move_batch camelCase+fromHost+toHost", "move_batch",
+			`{"items":[{"src":"a.txt","dst":"b.txt"}],"createParents":true,"verifySha256":true,"dryRun":true,"fromHost":"W25","toHost":"HW11"}`,
+			[]string{"items", "create-parents", "verify-sha256", "dry-run", "from-host", "to-host"}},
+		{"write_text camelCase", "write_text",
+			`{"path":"a.txt","text":"hi","createParents":true,"ifChanged":true}`,
+			[]string{"path", "text", "create-parents", "if-changed"}},
+		{"read_text semantic aliases in camelCase", "read_text",
+			`{"file":"a.txt","maxFileBytes":1024,"allowMissing":true,"includeStat":true,"keepEol":true}`,
+			[]string{"files", "max-bytes", "if-exists", "include-stat", "keep-eol"}},
+		{"read_text fromDirs camelCase", "read_text",
+			`{"fromDirs":"dirA","excludeDir":["bin"],"maxFiles":10,"maxLineChars":80}`,
+			[]string{"from-dir", "exclude-dir", "max-files", "max-line-chars"}},
+		{"list PascalCase and camelCase", "list",
+			`{"Path":"dirA","MinSize":"1KB","maxSize":"10MB","excludeHidden":true,"summaryOnly":true}`,
+			[]string{"path", "min-size", "max-size", "exclude-hidden", "summary-only"}},
+		{"compare byHash", "compare",
+			`{"source":"a","destination":"b","byHash":true}`,
+			[]string{"source", "destination", "by-hash"}},
+		{"undo runId+dryRun", "undo",
+			`{"runId":1,"dryRun":true}`,
+			[]string{"run-id", "dry-run"}},
+		{"wait fromStart+whilePid+listenPid+allowMissing", "wait",
+			`{"path":"a.txt","fromStart":true,"whilePid":12,"listenPid":34,"allowMissing":true,"timeout":"1s"}`,
+			[]string{"path", "from-start", "while-pid", "listen-pid", "allow-missing", "timeout"}},
+		{"android_packages thirdParty", "android_packages",
+			`{"thirdParty":true,"host":"adb:em1"}`,
+			[]string{"third-party", "host"}},
+		{"background_run PascalCase", "background_run",
+			`{"ID":1,"Wait":"5s","Result":true}`,
+			[]string{"id", "wait", "result"}},
+	}
+	for _, tc := range cases {
+		got, err := tools[tc.tool].arguments(json.RawMessage(tc.raw))
+		if err != nil {
+			t.Errorf("%s (%s): unexpected error: %v", tc.label, tc.tool, err)
+			continue
+		}
+		for _, k := range tc.want {
+			if _, ok := got[k]; !ok {
+				t.Errorf("%s (%s): missing canonical key %q in %v", tc.label, tc.tool, k, slices.Sorted(maps.Keys(got)))
+			}
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("%s (%s): got keys %v, want %v", tc.label, tc.tool, slices.Sorted(maps.Keys(got)), tc.want)
+		}
+	}
+
+	// 3. Nested object items normalize case styles (copy_batch items, read_text files, replace_text pairs, write_text writes).
+	cbArgs, err := tools["copy_batch"].arguments(json.RawMessage(`{"items":[{"Src":"a.txt","Dst":"b.txt","expect_sha256":"abc"}]}`))
+	if err != nil {
+		t.Fatalf("copy_batch nested expect_sha256: %v", err)
+	}
+	var cbItems []map[string]string
+	if err := json.Unmarshal(cbArgs["items"], &cbItems); err != nil || len(cbItems) != 1 || cbItems[0]["src"] != "a.txt" || cbItems[0]["dst"] != "b.txt" || cbItems[0]["expectSha256"] != "abc" {
+		t.Errorf("copy_batch nested normalized items = %s (err=%v)", cbArgs["items"], err)
+	}
+	rtArgs, err := tools["read_text"].arguments(json.RawMessage(`{"files":{"Path":"a.txt","Lines":"1-3"}}`))
+	if err != nil {
+		t.Fatalf("read_text nested Path/Lines: %v", err)
+	}
+	var rtFiles []map[string]string
+	if err := json.Unmarshal(rtArgs["files"], &rtFiles); err != nil || len(rtFiles) != 1 || rtFiles[0]["path"] != "a.txt" || rtFiles[0]["lines"] != "1-3" {
+		t.Errorf("read_text nested normalized files = %s (err=%v)", rtArgs["files"], err)
+	}
+
+	// 4. Duplicate parameter under different case styles is refused with a conflict error.
+	conflicts := []struct {
+		tool string
+		raw  string
+	}{
+		{"find_text", `{"paths":["a.txt"],"pattern":"x","max-matches":5,"maxMatches":10}`},
+		{"find_text", `{"paths":["a.txt"],"pattern":"x","max_matches":5,"maxMatches":10}`},
+		{"copy_batch", `{"items":[{"src":"a","dst":"b"}],"createparents":true,"create-parents":false}`},
+		{"copy_batch", `{"items":[{"src":"a","dst":"b","expectSha256":"1","expect_sha256":"2"}]}`},
+		{"read_text", `{"files":["a.txt"],"allowMissing":true,"if-exists":false}`},
+		{"read_text", `{"files":["a.txt"],"fromDir":"d"}`},
+		{"copy", `{"Source":"a.txt","source":"b.txt","destination":"d"}`},
+	}
+	for _, tc := range conflicts {
+		if got, err := tools[tc.tool].arguments(json.RawMessage(tc.raw)); err == nil || !strings.Contains(err.Error(), "conflicting") {
+			t.Errorf("%s %s: got %v err=%v, want conflict error", tc.tool, tc.raw, got, err)
+		}
+	}
+
+	// 5. Unknown keys stay refused (including misplaced top-level create-parents inside write_text.writes).
+	if _, err := tools["find_text"].arguments(json.RawMessage(`{"paths":["a.txt"],"pattern":"x","max.matches":5}`)); !errors.Is(err, errMcpUnknownArgument) {
+		t.Errorf("find_text dot-separated key: err=%v, want errMcpUnknownArgument", err)
+	}
+	wtArgs, err := tools["write_text"].arguments(json.RawMessage(`{"writes":[{"path":"a.txt","text":"hi","create-parents":true}]}`))
+	if err != nil {
+		t.Fatalf("write_text arguments() unexpected error: %v", err)
+	}
+	if err := tools["write_text"].validateRemoteArgs(wtArgs); !errors.Is(err, errMcpUnknownArgument) {
+		t.Errorf("write_text create-parents inside writes item: err=%v, want errMcpUnknownArgument", err)
+	}
+
+	// 6. Advertised tool schemas remain canonical (no camelCase/snake_case alias keys leaked into properties).
+	ftProps := tools["find_text"].inputSchema["properties"].(map[string]interface{})
+	for _, alias := range []string{"max_matches", "maxMatches", "filesOnly", "files_only", "ignoreCase", "file_type"} {
+		if _, ok := ftProps[alias]; ok {
+			t.Errorf("find_text schema must not advertise alias %q", alias)
+		}
+	}
+	if _, ok := ftProps["max-matches"]; !ok {
+		t.Errorf("find_text schema missing canonical max-matches")
 	}
 }

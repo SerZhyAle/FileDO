@@ -2,11 +2,18 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Threading
 Imports System.Threading.Tasks
+Imports System.Windows.Threading
+Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 
-' Settings page descriptor over ShellSettings, StartupRegistration, AutoPlayControl, and ExplorerContextMenu.
+' Settings page descriptor over ShellSettings, StartupRegistration, AutoPlayControl, WindowAntivirus, and ExplorerContextMenu.
 Public Module SettingsPageSpec
+
+    ' FILEDO-1872: test seams for the Microsoft Defender confirmation prompt and last notification.
+    Friend Property ConfirmDefenderOverride As Func(Of Boolean, String, Boolean)
+    Friend Property LastDefenderNoticeForTest As String
 
     Public Function Build(host As FileDoKitHost) As SettingsPage
         Dim startupDraft As New DraftValues()
@@ -352,10 +359,197 @@ Public Module SettingsPageSpec
             .Rows = folderCtxRows.ToArray()
         }
 
+        Dim defenderState As New DefenderPageState()
+        Dim defenderGroup As New SettingGroup("defender", Localization.T("settings_group_defender")) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
+                New InfoSetting("defender-state", Localization.T("settings_defender_state_label")) With {
+                    .HelpAnchor = "group-defender",
+                    .Value = Function() defenderState.DisplayText(),
+                    .Tone = Function() defenderState.DisplayTone()
+                },
+                New ActionSetting("defender-open", Localization.T("settings_defender_action_label")) With {
+                    .Description = Localization.T("settings_defender_hint"),
+                    .HelpAnchor = "group-defender",
+                    .Commands = {
+                        New KitCommand("defender-add", Localization.T("settings_defender_add"),
+                                       Async Function(ctx)
+                                           Await RunDefenderActionAsync(ctx, defenderState, True)
+                                       End Function) With {
+                            .Elevated = True,
+                            .CanRun = Function(ctx) Not defenderState.Busy AndAlso Not defenderState.IsInactive
+                        },
+                        New KitCommand("defender-remove", Localization.T("settings_defender_remove"),
+                                       Async Function(ctx)
+                                           Await RunDefenderActionAsync(ctx, defenderState, False)
+                                       End Function) With {
+                            .Elevated = True,
+                            .CanRun = Function(ctx) Not defenderState.Busy AndAlso Not defenderState.IsInactive
+                        },
+                        New KitCommand("defender-open-run", Localization.T("settings_defender_open"),
+                                       Function(ctx)
+                                           AutoPlayControl.OpenUri(WindowAntivirus.ExclusionsUri)
+                                           Return Task.CompletedTask
+                                       End Function) With {.Glyph = "nav.open-external"}
+                    }
+                },
+                New InfoSetting("defender-store-note", Localization.T("settings_defender_store_label")) With {
+                    .HelpAnchor = "group-defender",
+                    .VisibleWhen = Function() PackagingInfo.IsPackaged(),
+                    .Tone = Function() Tone.Info,
+                    .Value = Function() Localization.T("settings_defender_store_note")
+                }
+            }
+        }
+
         Return New SettingsPage With {
             .DraftSets = {startupSet, ctxSet},
-            .Groups = {appearanceGroup, historyGroup, progressGroup, startupGroup, windowsGroup, externalControlGroup, vdRepairGroup, windowPositionsGroup, ctxFilesGroup, ctxFoldersGroup}
+            .Groups = {appearanceGroup, historyGroup, progressGroup, startupGroup, windowsGroup, defenderGroup, externalControlGroup, vdRepairGroup, windowPositionsGroup, ctxFilesGroup, ctxFoldersGroup},
+            .Subscribe = Function(redraw) New DefenderStatusWatch(Dispatcher.CurrentDispatcher, defenderState, redraw)
         }
     End Function
+
+    Private Async Function RunDefenderActionAsync(ctx As CommandContext, state As DefenderPageState, add As Boolean) As Task
+        If Not state.TryBeginAction() Then Return
+        Try
+            Dim current = Await Task.Run(Function() WindowAntivirus.QueryStatus())
+            state.ApplyStatus(current)
+            If current.DefenderInactive Then
+                NotifyDefender(ctx, Localization.T("settings_defender_err_inactive"), Tone.Warning)
+            ElseIf Not current.Available Then
+                Dim key = If(current.ErrorKind = "noCli", "settings_defender_err_no_cli", "settings_defender_err_failed")
+                NotifyDefender(ctx, Localization.T(key), Tone.Warning)
+            ElseIf Not current.HasTargets Then
+                NotifyDefender(ctx, Localization.T("settings_defender_err_no_targets"), Tone.Warning)
+            Else
+                Dim question = WindowAntivirus.BuildConfirmText(add, current, PackagingInfo.IsPackaged(), WindowAntivirus.IsElevatedNow())
+                If ConfirmDefender(ctx, add, question) Then
+                    Dim res = Await Task.Run(Function() WindowAntivirus.RunAction(add, current))
+                    If res.Outcome = AntivirusActionOutcome.Done Then
+                        state.ApplyStatus(New AntivirusStatus With {
+                            .Available = True,
+                            .State = res.State,
+                            .Paths = res.Paths,
+                            .Processes = res.Processes
+                        })
+                    ElseIf res.Outcome = AntivirusActionOutcome.DefenderInactive Then
+                        state.ApplyStatus(New AntivirusStatus With {
+                            .Available = True,
+                            .DefenderInactive = True,
+                            .State = WindowAntivirus.StateUnknown,
+                            .ErrorKind = "inactive",
+                            .Paths = res.Paths,
+                            .Processes = res.Processes
+                        })
+                    ElseIf res.Outcome <> AntivirusActionOutcome.Cancelled Then
+                        Dim refreshed = Await Task.Run(Function() WindowAntivirus.QueryStatus())
+                        state.ApplyStatus(refreshed)
+                    End If
+                    Dim noticeTone As Tone = Tone.Neutral
+                    Dim notice = WindowAntivirus.ResultNotice(add, res, noticeTone)
+                    NotifyDefender(ctx, notice, noticeTone)
+                End If
+            End If
+        Finally
+            state.EndAction()
+        End Try
+        If ctx?.Session IsNot Nothing Then Await ctx.Session.RefreshAsync()
+    End Function
+
+    Private Sub NotifyDefender(ctx As CommandContext, message As String, tone As Tone)
+        LastDefenderNoticeForTest = message
+        ctx?.Session?.Notify(message, tone)
+    End Sub
+
+    Private Function ConfirmDefender(ctx As CommandContext, add As Boolean, question As String) As Boolean
+        If ConfirmDefenderOverride IsNot Nothing Then Return ConfirmDefenderOverride(add, question)
+        Dim id = If(add, "defender-add", "defender-remove")
+        Dim actionCaption = Localization.T(If(add, "settings_defender_add", "settings_defender_remove"))
+        Dim spec As New QuestionDialog(id, Localization.T("settings_defender_action_label"), question) With {
+            .Severity = If(add, Tone.Warning, Tone.Info),
+            .Answers = {
+                New DialogAnswer(id, actionCaption, AnswerRole.Affirmative),
+                New DialogAnswer("cancel", Localization.T("shell_btn_cancel"), AnswerRole.Cancel) With {.IsDefault = True}
+            }
+        }
+        Dim hwnd = If(ctx?.Session Is Nothing, IntPtr.Zero, ctx.Session.OwnerHandle)
+        Return KitDialogs.Show(hwnd, spec).IsAffirmative
+    End Function
+
+    Private NotInheritable Class DefenderPageState
+        Private _busy As Integer
+        Private _loading As Boolean
+        Private _status As AntivirusStatus
+
+        Public Sub New()
+            If WindowAntivirus.IsCaptureMode() AndAlso WindowAntivirus.StatusRunnerForTest Is Nothing Then
+                _status = WindowAntivirus.QueryStatus()
+                _loading = False
+            Else
+                _loading = True
+            End If
+        End Sub
+
+        Public ReadOnly Property Busy As Boolean
+            Get
+                Return Volatile.Read(_busy) <> 0
+            End Get
+        End Property
+
+        Public ReadOnly Property IsInactive As Boolean
+            Get
+                Dim s = _status
+                Return s IsNot Nothing AndAlso s.DefenderInactive
+            End Get
+        End Property
+
+        Public Function TryBeginAction() As Boolean
+            Return Interlocked.CompareExchange(_busy, 1, 0) = 0
+        End Function
+
+        Public Sub EndAction()
+            Interlocked.Exchange(_busy, 0)
+        End Sub
+
+        Public Sub ApplyStatus(status As AntivirusStatus)
+            _status = status
+            _loading = False
+        End Sub
+
+        Public Function DisplayText() As String
+            Return WindowAntivirus.StateText(_status, _loading)
+        End Function
+
+        Public Function DisplayTone() As Tone
+            Return WindowAntivirus.StateTone(_status, _loading)
+        End Function
+    End Class
+
+    Private NotInheritable Class DefenderStatusWatch
+        Implements IDisposable
+
+        Private ReadOnly _cancel As New CancellationTokenSource()
+
+        Public Sub New(dispatcher As Dispatcher, state As DefenderPageState, redraw As Action)
+            If WindowAntivirus.IsCaptureMode() AndAlso WindowAntivirus.StatusRunnerForTest Is Nothing Then Return
+            Dim token = _cancel.Token
+            Task.Run(Sub()
+                         Dim status = WindowAntivirus.QueryStatus()
+                         If token.IsCancellationRequested Then Return
+                         state.ApplyStatus(status)
+                         If dispatcher IsNot Nothing Then
+                             dispatcher.BeginInvoke(Sub()
+                                                        If Not token.IsCancellationRequested Then redraw?.Invoke()
+                                                    End Sub)
+                         End If
+                     End Sub)
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _cancel.Cancel()
+            _cancel.Dispose()
+        End Sub
+    End Class
 
 End Module

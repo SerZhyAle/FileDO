@@ -130,7 +130,7 @@ public static class AdoptionScan
 
     static readonly HashSet<string> OtherVerbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "apply", "assistant", "attrib", "can", "chain", "find-text", "mkdir", "read-text", "touch", "vm", "write-text", "check", "check-duplicates", "clean", "commands", "disk-manager", "dm", "fdsec", "fill", "from",
+        "apply", "assistant", "attrib", "can", "chain", "find-text", "mkdir", "read-text", "touch", "vm", "power", "write-text", "check", "check-duplicates", "clean", "commands", "disk-manager", "dm", "fdsec", "fill", "from",
         "gui", "help", "help-pages", "hist", "job", "menu-icons", "open", "probe", "quit", "receipt", "recover", "rehash",
         "reveal", "screens", "secure", "select", "selftest", "settings", "setup", "show", "speed", "status", "test", "tray", "ui",
         "ui-drive", "ui-showcase", "unsecure", "vd", "version", "wipe"

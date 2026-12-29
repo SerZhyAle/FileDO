@@ -21,7 +21,7 @@ Imports Sza.UiKit.Shell
 ' - Safe defaults on all 11 DestructiveDialogs + DiskDestroyPartitionDialog + DiskShareDialog
 ' - Secret entry single-use TakePassword(), ShortcutWriter p:/pe: rejections, Problems.Cause no raw text
 ' - DiskSnapshot.Parse + VdDisksDoc.Parse + PartitionCommands.Join
-' - LogReport ArchivePackage + DiagnosticText sanitization + OverAttachmentCeiling + DiscardArchive
+' - LogReport ArchivePackage + Sza.DiagnosticsKit sanitization + OverAttachmentCeiling + DiscardArchive
 ' - ShortcutWriter Create + ReadBack round-trip
 ' - Custom accessible DiskMapBar (LayoutSegments, keyboard navigation, tooltips, UIA List/ListItem)
 ' - Public KitMenus.Create context menu + _OptionHelpPopup absorption
@@ -303,15 +303,31 @@ Public Module Phase2Harness
             Dim logDir = Path.Combine(tempDir, "logs")
             Directory.CreateDirectory(logDir)
             Dim sampleLog = Path.Combine(logDir, "filedo_wpf.session-123.log")
-            File.WriteAllText(sampleLog, "2026-12-11 10:00:00.000 INFO test C:\Users\Alice\vault.fdd p:hunter2" & Environment.NewLine &
-                                         "2026-12-11 10:00:01.000 INFO clean line ok" & Environment.NewLine, New UTF8Encoding(False))
+            File.WriteAllText(sampleLog,
+                              "2026-12-11 10:00:00.000 INFO test C:\Users\Alice\vault.fdd" & Environment.NewLine &
+                              "2026-12-11 10:00:00.100 INFO password=hunter2" & Environment.NewLine &
+                              "2026-12-11 10:00:00.200 INFO GET https://api.example.test/x?token=Tok99ZZ" & Environment.NewLine &
+                              "-----BEGIN PRIVATE KEY-----" & Environment.NewLine &
+                              "MIIBsyntheticKeyBody" & Environment.NewLine &
+                              "-----END PRIVATE KEY-----" & Environment.NewLine &
+                              "2026-12-11 10:00:01.000 INFO clean line ok" & Environment.NewLine,
+                              New UTF8Encoding(False))
             Dim archiveDir = Path.Combine(tempDir, "out-logs")
             LogReport.AttachmentCeilingForTest = 100L
             Dim pkg = LogReport.ArchivePackageForTest({sampleLog}, archiveDir)
             Dim trunc = False
-            Dim preview = LogReport.ReadEntryPreview(pkg.ArchivePath, "logs/log-01.txt", trunc)
+            Dim logEntry = pkg.Entries.FirstOrDefault(Function(e) e.InZip AndAlso e.Name.StartsWith("logs/", StringComparison.Ordinal))
+            Dim preview = If(logEntry Is Nothing, "", LogReport.ReadEntryPreview(pkg.ArchivePath, logEntry.Name, trunc))
+            Dim envPreview = LogReport.ReadEntryPreview(pkg.ArchivePath, "environment.txt", trunc)
             Dim overCeil = pkg.OverAttachmentCeiling
-            Dim sanitized = preview.Contains("[REDACTED]") AndAlso Not preview.Contains("hunter2") AndAlso Not preview.Contains("Alice")
+            Dim sanitized = preview.Contains("[REDACTED]") AndAlso
+                            preview.Contains("clean line ok") AndAlso
+                            Not preview.Contains("hunter2") AndAlso
+                            Not preview.Contains("Tok99ZZ") AndAlso
+                            Not preview.Contains("MIIBsyntheticKeyBody") AndAlso
+                            Not preview.Contains("Alice") AndAlso
+                            envPreview.Contains("schema_version=1") AndAlso
+                            envPreview.Contains("app_id=FileDO")
             Dim discarded = LogReport.DiscardArchive(pkg.ArchivePath) AndAlso Not File.Exists(pkg.ArchivePath)
             LogReport.AttachmentCeilingForTest = 0
             LogReport.AttachmentCeilingForTest = LogReport.MailAttachmentCeilingBytes

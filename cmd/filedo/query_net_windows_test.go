@@ -95,6 +95,32 @@ func TestQueryDNSLocalhost(t *testing.T) {
 	}
 }
 
+func TestQueryDNSPTRLocalhost(t *testing.T) {
+	data, lines, err := queryDNS(context.Background(), []string{"127.0.0.1", "--type", "ptr"})
+	if err != nil {
+		t.Fatalf("queryDNS ptr: %v", err)
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, key := range []string{`"ptr"`, `"primaryPtr"`} {
+		if !strings.Contains(string(raw), key) {
+			t.Fatalf("JSON %s has no %s", raw, key)
+		}
+	}
+	foundPrimaryLine := false
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Primary: ") {
+			foundPrimaryLine = true
+			break
+		}
+	}
+	if !foundPrimaryLine {
+		t.Fatalf("text output %v has no Primary: line", lines)
+	}
+}
+
 func TestQueryNetInvalidOptions(t *testing.T) {
 	cases := map[string]queryCollector{
 		"--port 0":             queryPorts,

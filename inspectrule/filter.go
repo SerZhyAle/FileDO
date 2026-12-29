@@ -3,25 +3,30 @@ package inspectrule
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 // MatchName reports whether an entry matches any of the lower-case, slash
 // separated glob patterns; no pattern matches everything. A pattern with a slash
-// is matched against the relative path, any other against the name.
+// is matched against the relative path, any other against the name. A path glob
+// (see ExpandPattern) matches as itself or as any pattern it stands for; a caller
+// that asks about many entries expands it once instead.
 func MatchName(patterns []string, baseName, relSlash string) bool {
 	if len(patterns) == 0 {
 		return true
 	}
 	lowBase := strings.ToLower(baseName)
 	lowRel := strings.ToLower(relSlash)
-	for _, p := range patterns {
-		target := lowBase
+	one := func(p string) bool {
 		if strings.Contains(p, "/") {
-			target = lowRel
+			return fits(p, lowRel)
 		}
-		if fits(p, target) {
+		return fits(p, lowBase)
+	}
+	for _, p := range patterns {
+		if one(p) || slices.ContainsFunc(spelledOut(p), one) {
 			return true
 		}
 	}

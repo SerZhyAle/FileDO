@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Principal is an account: its SID and the name this computer knows it by.
@@ -27,11 +28,13 @@ type Entry struct {
 	InheritOnly bool     `json:"inheritOnly,omitempty"`
 }
 
-// Permissions is the owner and the permission list of one file or folder.
+// Permissions is the owner and the permission list of one file, folder, or registry key.
 type Permissions struct {
-	Path    string     `json:"path"`
-	Owner   *Principal `json:"owner,omitempty"`
-	Entries []Entry    `json:"entries"`
+	Path      string     `json:"path"`
+	Owner     *Principal `json:"owner,omitempty"`
+	Entries   []Entry    `json:"entries"`
+	SDDL      string     `json:"sddl,omitempty"`
+	Protected bool       `json:"protected,omitempty"`
 	// NoDACL: there is no permission list at all, so everyone may do everything.
 	NoDACL     bool   `json:"noDacl,omitempty"`
 	Unverified string `json:"couldNotVerify,omitempty"`
@@ -44,41 +47,76 @@ const (
 
 	fileAllAccess = 0x001F01FF
 	fileExecute   = 0x0020
+
+	keyAllAccess = 0x000F003F
 )
 
-// ReadEntries reads the owner and every allow and deny entry. path is what the
-// answer names, apiPath is what Windows is asked for. The error is also written
-// into Unverified.
+// ReadEntries reads the owner, SDDL, and every allow and deny entry of a file
+// or folder. path is what the answer names, apiPath is what Windows is asked
+// for. The error is also written into Unverified.
 func ReadEntries(path, apiPath string) (Permissions, error) {
 	p := Permissions{Path: path, Entries: []Entry{}}
-	fail := func(err error) (Permissions, error) {
-		p.Unverified = reason(err)
-		return p, err
-	}
 	sd, err := windows.GetNamedSecurityInfo(apiPath, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
-		return fail(err)
+		p.Unverified = reason(err)
+		return p, err
+	}
+	if err := fillPermissions(&p, sd, rightNames); err != nil {
+		p.Unverified = reason(err)
+		return p, err
+	}
+	return p, nil
+}
+
+// ReadRegistryEntries reads the owner, SDDL, and every allow and deny entry of
+// a registry key. path is the normalized key name shown in the answer. The
+// error is also written into Unverified.
+func ReadRegistryEntries(path string, root registry.Key, sub string) (Permissions, error) {
+	p := Permissions{Path: path, Entries: []Entry{}}
+	k, err := registry.OpenKey(root, sub, windows.READ_CONTROL)
+	if err != nil {
+		p.Unverified = reason(err)
+		return p, err
+	}
+	defer k.Close()
+	sd, err := windows.GetSecurityInfo(windows.Handle(k), windows.SE_REGISTRY_KEY,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		p.Unverified = reason(err)
+		return p, err
+	}
+	if err := fillPermissions(&p, sd, registryRightNames); err != nil {
+		p.Unverified = reason(err)
+		return p, err
+	}
+	return p, nil
+}
+
+func fillPermissions(p *Permissions, sd *windows.SECURITY_DESCRIPTOR, rightsFn func(uint32) []string) error {
+	p.SDDL = sd.String()
+	if control, _, err := sd.Control(); err == nil {
+		p.Protected = control&windows.SE_DACL_PROTECTED != 0
 	}
 	owner, _, err := sd.Owner()
 	if err != nil {
-		return fail(err)
+		return err
 	}
 	if owner != nil {
 		p.Owner = &Principal{SID: owner.String(), Name: accountName(owner)}
 	}
 	dacl, _, err := sd.DACL()
 	if err != nil && err != windows.ERROR_OBJECT_NOT_FOUND {
-		return fail(err)
+		return err
 	}
 	if dacl == nil {
 		p.NoDACL = true
-		return p, nil
+		return nil
 	}
 	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, i, &ace); err != nil {
-			return fail(err)
+			return err
 		}
 		var kind string
 		switch ace.Header.AceType {
@@ -95,13 +133,35 @@ func ReadEntries(path, apiPath string) (Permissions, error) {
 			SID:         sid.String(),
 			Name:        accountName(sid),
 			Type:        kind,
-			Rights:      rightNames(mask),
+			Rights:      rightsFn(mask),
 			Mask:        mask,
 			Inherited:   ace.Header.AceFlags&aceInherited != 0,
 			InheritOnly: ace.Header.AceFlags&aceInheritOnly != 0,
 		})
 	}
-	return p, nil
+	return nil
+}
+
+func registryRightNames(mask uint32) []string {
+	if mask&windows.GENERIC_ALL != 0 || mask&keyAllAccess == keyAllAccess {
+		return []string{"full"}
+	}
+	names := []string{}
+	for _, r := range []struct {
+		name string
+		bits uint32
+	}{
+		{"read", windows.KEY_READ | windows.KEY_QUERY_VALUE | windows.GENERIC_READ},
+		{"write", windows.KEY_SET_VALUE | windows.KEY_CREATE_SUB_KEY | windows.GENERIC_WRITE},
+		{"delete", windows.DELETE},
+		{"changePermissions", windows.WRITE_DAC},
+		{"takeOwnership", windows.WRITE_OWNER},
+	} {
+		if mask&r.bits != 0 {
+			names = append(names, r.name)
+		}
+	}
+	return names
 }
 
 func rightNames(mask uint32) []string {
@@ -137,6 +197,9 @@ func (p Permissions) String() string {
 	}
 	if p.Owner != nil {
 		fmt.Fprintf(&b, "  Owner: %s (%s)\n", p.Owner.Name, p.Owner.SID)
+	}
+	if p.SDDL != "" {
+		fmt.Fprintf(&b, "  SDDL: %s\n", p.SDDL)
 	}
 	if p.NoDACL {
 		b.WriteString("  No permission list: everyone may read and change\n")

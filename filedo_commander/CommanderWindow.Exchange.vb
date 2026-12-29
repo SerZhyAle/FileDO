@@ -27,6 +27,7 @@ Partial Public NotInheritable Class CommanderWindow
     Private _shownNotice As CircleNoticeDecision
     Private _shownSamePcNotice As SamePcJoinNotice
     Private _noticeRemoveBusy As Boolean
+    Private _deviceChangeSource As Interop.HwndSource
 
     Private Sub AttachExchange()
         ' FILEDO-0457: the button leaves the drive bar when the owner turned it off.
@@ -65,9 +66,12 @@ Partial Public NotInheritable Class CommanderWindow
                            End Sub
         ' FILEDO-0571: this PC's record on Google Drive, rewritten every ttl/3 while the window is open.
         AddHandler Loaded, Sub() StartDriveRecords()
+        AddHandler SourceInitialized, AddressOf AttachDeviceChangeHook
         AddHandler ExchangePublish.RolesChanged, AddressOf OnPublishRolesChanged
+        AddHandler ExchangeOffered.RolesChanged, AddressOf OnPublishRolesChanged
         AddHandler Closed, Sub()
                                _exchangeClosed = True
+                               DetachDeviceChangeHook()
                                _receiveTimer?.Stop()
                                _driveRecordsTimer?.Stop()
                                StopCommandRetryTimer()
@@ -75,6 +79,7 @@ Partial Public NotInheritable Class CommanderWindow
                                StopTakingCommands()
                                DisposeSasApprover()
                                RemoveHandler ExchangePublish.RolesChanged, AddressOf OnPublishRolesChanged
+                               RemoveHandler ExchangeOffered.RolesChanged, AddressOf OnPublishRolesChanged
                                RemoveHandler CommanderExchange.Changed, AddressOf OnExchangeChanged
                                RemoveHandler CommanderExchange.FilesArriving, AddressOf OnFilesArriving
                                RemoveHandler ExchangeConnection.OwnershipChanged, AddressOf OnConnectionOwnershipChanged
@@ -88,21 +93,61 @@ Partial Public NotInheritable Class CommanderWindow
                                If MyDevicesWindow.ActiveInstance IsNot Nothing AndAlso MyDevicesWindow.ActiveInstance.Owner Is Me Then
                                    MyDevicesWindow.ActiveInstance.Close()
                                End If
+                               If OfferedFoldersWindow.ActiveInstance IsNot Nothing AndAlso OfferedFoldersWindow.ActiveInstance.Owner Is Me Then
+                                   OfferedFoldersWindow.ActiveInstance.Close()
+                               End If
                                ' a window made anew by a settings change keeps the folders served
-                               If Application.Current Is Nothing OrElse Not Application.Current.Windows.OfType(Of CommanderWindow)().Any(Function(other) other IsNot Me) Then ExchangePublish.StopForExit()
+                               If Application.Current Is Nothing OrElse Not Application.Current.Windows.OfType(Of CommanderWindow)().Any(Function(other) other IsNot Me) Then
+                                   ExchangeOffered.StopForExit()
+                                   ExchangePublish.StopForExit()
+                               End If
                                For Each w In _deviceWindows.Values.ToList()
                                    w.Close()
                                Next
                            End Sub
     End Sub
 
+    Private Const WmDeviceChange As Integer = &H219
+    Private Const DbtDeviceArrival As Integer = &H8000
+    Private Const DbtDeviceRemoveComplete As Integer = &H8004
+
+    Private Sub AttachDeviceChangeHook(sender As Object, e As EventArgs)
+        If _exchangeClosed OrElse CommanderSettings.HeadlessForTest Then Return
+        Dim handle = New Interop.WindowInteropHelper(Me).Handle
+        If handle = IntPtr.Zero Then Return
+        Dim src = Interop.HwndSource.FromHwnd(handle)
+        If src Is Nothing Then Return
+        _deviceChangeSource = src
+        src.AddHook(AddressOf DeviceChangeHook)
+    End Sub
+
+    Private Sub DetachDeviceChangeHook()
+        Dim src = _deviceChangeSource
+        _deviceChangeSource = Nothing
+        If src IsNot Nothing Then src.RemoveHook(AddressOf DeviceChangeHook)
+    End Sub
+
+    Private Function DeviceChangeHook(hwnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As IntPtr, ByRef handled As Boolean) As IntPtr
+        If msg = WmDeviceChange AndAlso Not _exchangeClosed AndAlso Not CommanderSettings.HeadlessForTest Then
+            Dim kind = wParam.ToInt32()
+            If kind = DbtDeviceArrival OrElse kind = DbtDeviceRemoveComplete Then
+                ExchangeOffered.RefreshDrivesSoon()
+            End If
+        End If
+        Return IntPtr.Zero
+    End Function
+
     Private Sub OnCircleStateChanged(sender As Object, status As ExchangeCircleStatusInfo)
         Dispatcher.BeginInvoke(Sub()
                                    If _exchangeClosed Then Return
                                    ApplyNoticeDecision(_joinNoticeMonitor.NotifyAccountChanged(CurrentExchangeEntryId(), status IsNot Nothing AndAlso status.IsActive))
+                                   If status Is Nothing OrElse Not status.IsActive OrElse Not ExchangeCommands.IsPersonalNow() Then
+                                       CloseOfferedFoldersIfOwned()
+                                   End If
                                    SyncSasApprover()
                                    SyncAccessModeWatcher()
                                    FollowCommandListening()
+                                   If Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
                                    UpdateCornerMarks()
                                End Sub)
     End Sub
@@ -111,6 +156,8 @@ Partial Public NotInheritable Class CommanderWindow
         Dispatcher.BeginInvoke(Sub()
                                    If _exchangeClosed Then Return
                                    ApplyAccessModeIfChanged(mode)
+                                   If mode <> ExchangeKitAccessMode.Personal Then CloseOfferedFoldersIfOwned()
+                                   If Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
                                End Sub)
     End Sub
 
@@ -189,6 +236,7 @@ Partial Public NotInheritable Class CommanderWindow
                                    Else
                                        StopTakingCommands()
                                    End If
+                                   If Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
                                    SyncSasApprover()
                                End Sub)
     End Sub
@@ -225,6 +273,7 @@ Partial Public NotInheritable Class CommanderWindow
                 If ExchangeConnection.IsOwner Then
                     ' FILEDO-1433: published folders are announced again, at start and while the server has not been told.
                     If Not serverOnly Then RestorePublishing()
+                    If Not serverOnly AndAlso Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
                     SyncAccessModeWatcher()
                     FollowCommandListening()
                     Dim report = Await Task.Run(Function() ExchangeReceive.RunOnceAsync())
@@ -252,8 +301,10 @@ Partial Public NotInheritable Class CommanderWindow
                                    _replacedShown = replaced
                                    If CommanderExchange.State() <> ExchangeState.SignedIn Then
                                        ApplyNoticeDecision(_joinNoticeMonitor.NotifyAccountChanged("", False))
+                                       CloseOfferedFoldersIfOwned()
                                        StopAccessModeWatcher()
                                        StopTakingCommands()
+                                       If Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
                                        ExchangeConnection.RefreshSoon()
                                    Else
                                        SyncAccessModeWatcher()
@@ -272,6 +323,9 @@ Partial Public NotInheritable Class CommanderWindow
                                                                           If _exchangeClosed Then Return
                                                                           LeftHost.SetDrives(LeftHost.Drives.ToList())
                                                                           RightHost.SetDrives(RightHost.Drives.ToList())
+                                                                          LeftHost.RefreshPlaceNames()
+                                                                          RightHost.RefreshPlaceNames()
+                                                                          ShowCommandPrompt()
                                                                       End Sub)
         Dim circle As EventHandler(Of ExchangeCircleStatusInfo) = Sub(s, e) LinkedDevices.RefreshSoon(True)
         AddHandler LinkedDevices.Changed, changed
@@ -285,21 +339,23 @@ Partial Public NotInheritable Class CommanderWindow
     ' The setting that takes the devices off the drive bar (FILEDO-0457) takes these too.
     Private Function ShownLinkedDevices() As IReadOnlyList(Of ExchangeCircleDeviceInfo)
         If Not DriveBarShows(PanelOptions.DriveBarDevicesSetting) Then Return Array.Empty(Of ExchangeCircleDeviceInfo)()
-        Return LinkedDevices.Current()
+        Return LinkedDevices.Places()
     End Function
 
     Private Function LinkedLine(d As ExchangeCircleDeviceInfo) As String
-        Return d.Name & "  -  " & ExchangeTexts.T(If(d.IsOnline, "exch.online", "exch.offline"), LanguageCode)
+        Return If(LinkedDevices.CaptionOf(d.DeviceId), d.Name) & "  -  " & ExchangeTexts.T(If(d.IsOnline, "exch.online", "exch.offline"), LanguageCode)
     End Function
 
     Private Function LinkedDeviceButtons(host As PanelHost) As IEnumerable(Of Button)
-        Return ShownLinkedDevices().Select(
+        Dim shown = ShownLinkedDevices()
+        Dim captions = LinkedDevices.Captions(shown)
+        Return shown.Select(
             Function(d)
                 ' A border, not a bare text, so the bar never takes a device's name for a drive letter.
-                Dim text As New TextBlock() With {.Text = d.Name, .VerticalAlignment = VerticalAlignment.Center}
+                Dim text As New TextBlock() With {.Text = captions(d.DeviceId), .VerticalAlignment = VerticalAlignment.Center}
                 If Not d.IsOnline Then text.Foreground = Role("TextMuted")
                 Dim b As New Button() With {
-                    .Content = New Border() With {.Child = text}, .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
+                    .Content = New Border() With {.Child = text}, .Tag = d.DeviceId, .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
                     .Background = Role("Control"), .Foreground = Role("TextPrimary"), .BorderBrush = Role("Border"), .ToolTip = LinkedLine(d)}
                 AutomationProperties.SetName(b, LinkedLine(d))
                 AddHandler b.Click, Sub() OpenLinkedDevice(host, d.DeviceId)
@@ -666,16 +722,48 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Function PublishMenuExtra(c As ActionContext) As Tuple(Of String, Action)
         If c Is Nothing OrElse c.Items.Count <> 1 OrElse Not c.Items(0).IsFolder Then Return Nothing
         If CurrentState() <> ExchangeState.SignedIn Then Return Nothing
-        If Not ExchangePublish.IsPublishable(c.Paths(0), CommanderExchange.SecretsDirectory()) Then Return Nothing
+        If ExchangeCommands.IsPersonalNow() Then
+            If Not OfferedFoldersModel.IsLocalFolderCandidate(c.Paths(0)) Then Return Nothing
+        ElseIf Not ExchangePublish.IsPublishable(c.Paths(0), CommanderExchange.SecretsDirectory()) Then
+            Return Nothing
+        End If
         Return Tuple.Create(ActionTexts.ActionName("devices.publishFolder", LanguageCode), New Action(Sub() PublishFolder(c)))
     End Function
 
     ' Warning first while publishing is off, then the name and PIN; cancelling either leaves everything as it was.
+    ' In Personal mode (FILEDO-1657), redirects to Share Manager when installed or adds straight to offered folders
+    ' with no switch warning and no PIN prompt.
     Private Async Sub PublishFolder(c As ActionContext)
-        Dim host = If(c.Host, ActiveHost)
+        Await PublishFolderAsync(c)
+    End Sub
+
+    Friend Async Function PublishFolderAsync(c As ActionContext) As Task
+        Dim host = If(c?.Host, ActiveHost)
         Dim lang = LanguageCode
         Try
             Dim folder = PublishTarget(c)
+            Dim overrideOps = OfferedOpsForTest
+            Dim usePersonal = If(overrideOps IsNot Nothing,
+                                 overrideOps.IsPersonalActive(),
+                                 CurrentState() = ExchangeState.SignedIn AndAlso ExchangeCommands.IsPersonalNow())
+            If usePersonal Then
+                Dim sharePresent = If(overrideOps IsNot Nothing,
+                                      overrideOps.Producer = OfferedProducer.ShareManager OrElse overrideOps.IsShareManagerInstalled(),
+                                      IsShareManagerPresentForOffered())
+                If sharePresent Then
+                    If overrideOps IsNot Nothing Then
+                        overrideOps.HandOverToShareManager()
+                    Else
+                        HandOverToShareManager()
+                    End If
+                    Return
+                End If
+                Dim addRes = If(overrideOps IsNot Nothing,
+                                Await overrideOps.AddFolderAsync(folder, lang, Threading.CancellationToken.None),
+                                Await ExchangeOffered.AddFolderAsync(folder, lang, Threading.CancellationToken.None))
+                ShowNote(host, OfferedFoldersModel.PublishNoteText(folder, addRes, lang))
+                Return
+            End If
             Dim refusal As PublishOutcome? = Nothing
             If CurrentState() <> ExchangeState.SignedIn Then
                 refusal = PublishOutcome.NotSignedIn
@@ -700,7 +788,7 @@ Partial Public NotInheritable Class CommanderWindow
         Catch
             ShowNote(host, ExchangeTexts.T("exch.pub.failed", lang))
         End Try
-    End Sub
+    End Function
 
     ' ---- sending the selection (FILEDO-0453) ------------------------------------------------------
 
@@ -884,6 +972,7 @@ Partial Public NotInheritable Class CommanderWindow
         For Each w In _deviceWindows.Values.ToList()
             w.Close()
         Next
+        CloseOfferedFoldersIfOwned()
         Await StopTakingCommandsAsync()
         DisposeSasApprover()
         Dim result = Await CommanderExchange.SignOutAsync()
@@ -932,6 +1021,107 @@ Partial Public NotInheritable Class CommanderWindow
         Dim ops = If(opsOverride, New DefaultMyDevicesOperations(Me, _store))
         Return MyDevicesWindow.Open(Me, _store, LanguageCode, AddressOf Role, ops)
     End Function
+
+    ' ---- "What is open to my devices" window and Share Manager hand-over (FILEDO-1657) -------------
+
+    Friend Property OfferedOpsForTest As IOfferedFoldersOperations
+    Friend Property ShareManagerPageLauncherForTest As Func(Of String, IList(Of String), Integer?)
+
+    Private Function FindInstalledShareManager() As FoundProgram
+        Dim owner = FoundProgramByKey("sharemanager")
+        If owner Is Nothing OrElse Not owner.Installed Then Return Nothing
+        Return owner
+    End Function
+
+    Friend Function IsShareManagerPresentForOffered() As Boolean
+        Return ExchangeOffered.Producer = OfferedProducer.ShareManager OrElse FindInstalledShareManager() IsNot Nothing
+    End Function
+
+    Friend Sub CloseOfferedFoldersIfOwned()
+        Dim win = OfferedFoldersWindow.ActiveInstance
+        If win IsNot Nothing AndAlso (win.Owner Is Me OrElse win.Owner Is Nothing) Then
+            win.Close()
+        End If
+    End Sub
+
+    Friend Function OpenOfferedFolders(Optional opsOverride As IOfferedFoldersOperations = Nothing) As OfferedFoldersWindow
+        Dim ops = If(opsOverride, OfferedOpsForTest)
+        If ops IsNot Nothing Then
+            If ops.Producer = OfferedProducer.ShareManager OrElse ops.IsShareManagerInstalled() Then
+                ops.HandOverToShareManager()
+                If opsOverride IsNot Nothing Then ops.Dispose()
+                Return Nothing
+            End If
+            If Not ops.IsPersonalActive() Then
+                If opsOverride IsNot Nothing Then ops.Dispose()
+                Return Nothing
+            End If
+            Return OfferedFoldersWindow.Open(Me, _store, LanguageCode, AddressOf Role, ops)
+        End If
+        If IsShareManagerPresentForOffered() Then
+            HandOverToShareManager()
+            Return Nothing
+        End If
+        If CurrentState() <> ExchangeState.SignedIn OrElse Not ExchangeCommands.IsPersonalNow() Then
+            Return Nothing
+        End If
+        Return OfferedFoldersWindow.Open(Me, _store, LanguageCode, AddressOf Role, New DefaultOfferedFoldersOperations(Me))
+    End Function
+
+    ' Tries "show --page offered-folders"; a Share Manager build that exits non-zero falls back to main window.
+    Friend Sub HandOverToShareManager()
+        Dim owner = FindInstalledShareManager()
+        Dim exe = owner?.InUse?.Path
+        If String.IsNullOrWhiteSpace(exe) Then
+            ShowNote(ActiveHost, ExchangeTexts.T("exch.offered.refused.shareManager", LanguageCode))
+            Return
+        End If
+        Dim args = OfferedFoldersModel.BuildShareManagerShowArgs()
+        Dim launcher = ShareManagerPageLauncherForTest
+        If launcher IsNot Nothing Then
+            Dim code = launcher.Invoke(exe, args)
+            If OfferedFoldersModel.ShouldFallBackToMainWindow(code) Then
+                LaunchShareManagerMain(owner, exe)
+            End If
+            Return
+        End If
+        Dim workDir = If(IO.Path.GetDirectoryName(exe), "")
+        Task.Run(Sub()
+                     Dim info As New Diagnostics.ProcessStartInfo(exe) With {
+                         .UseShellExecute = False,
+                         .WorkingDirectory = workDir
+                     }
+                     For Each a In args
+                         info.ArgumentList.Add(a)
+                     Next
+                     Try
+                         Using p = Diagnostics.Process.Start(info)
+                             If p Is Nothing Then
+                                 Dispatcher.BeginInvoke(Sub() LaunchShareManagerMain(owner, exe))
+                                 Return
+                             End If
+                             If p.WaitForExit(1500) AndAlso OfferedFoldersModel.ShouldFallBackToMainWindow(p.ExitCode) Then
+                                 Dispatcher.BeginInvoke(Sub() LaunchShareManagerMain(owner, exe))
+                             End If
+                         End Using
+                     Catch
+                         Dispatcher.BeginInvoke(Sub() LaunchShareManagerMain(owner, exe))
+                     End Try
+                 End Sub)
+    End Sub
+
+    Private Sub LaunchShareManagerMain(owner As FoundProgram, exe As String)
+        Dim info As New Diagnostics.ProcessStartInfo(exe) With {
+            .UseShellExecute = False,
+            .WorkingDirectory = If(IO.Path.GetDirectoryName(exe), "")
+        }
+        Try
+            HandOffStart.Invoke(info)
+        Catch
+            Dim label = If(owner?.Program?.Name, "Share Manager")
+            ShowNote(ActiveHost, String.Format(CommanderText.T("cmdline.failed", LanguageCode), label))
+        End Try
+    End Sub
 
     Friend Sub OpenLinkedDeviceFiles(device As ExchangeCircleDeviceInfo, targetPath As String)
         If device Is Nothing OrElse String.IsNullOrEmpty(targetPath) Then Return

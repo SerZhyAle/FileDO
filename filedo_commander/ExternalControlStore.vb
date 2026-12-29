@@ -3,6 +3,8 @@ Option Explicit On
 Option Infer On
 
 Imports System.IO
+Imports System.Text
+Imports Sza.AtomicFile
 
 ' Thin wrapper around ExchangeKitCommandListener so T3 grant edits route through the kit's
 ' live controller directory (preserving real KeyId values and synchronizing under the target's
@@ -138,17 +140,8 @@ Public Module ExternalControlStore
     Private Sub WriteFileAtomically(path As String, text As String)
         ' IO.Path, not Path: the parameter shadows the System.IO.Path type (VB is case-insensitive).
         Dim folder = IO.Path.GetDirectoryName(path)
-        Directory.CreateDirectory(folder)
-        Dim tmp = path & "." & Guid.NewGuid().ToString("N") & ".tmp"
-        Try
-            File.WriteAllText(tmp, text)
-            File.Move(tmp, path, True)
-        Finally
-            Try
-                If File.Exists(tmp) Then File.Delete(tmp)
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            End Try
-        End Try
+        If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+        AtomicFile.WriteAllBytes(path, New UTF8Encoding(False).GetBytes(text))
     End Sub
 
     Public Function OpenSettingsStore(Optional entryId As String = Nothing) As IRemoteControlStore
@@ -182,6 +175,7 @@ Public Module ExternalControlStore
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
             TypeOf ex Is ArgumentException
+            CommanderAppData.LogSaveFailure("ExternalControlStore", "", ex)
             Return False
         End Try
     End Function

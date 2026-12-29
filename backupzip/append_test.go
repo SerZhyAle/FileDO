@@ -517,3 +517,148 @@ func TestAppendFromZipPreservesDataAndTime(t *testing.T) {
 		}
 	}
 }
+
+type failingReader struct {
+	chunk []byte
+	sent  bool
+	err   error
+	reads int
+}
+
+func (r *failingReader) Read(p []byte) (int, error) {
+	r.reads++
+	if !r.sent && len(r.chunk) > 0 {
+		r.sent = true
+		n := copy(p, r.chunk)
+		return n, nil
+	}
+	return 0, r.err
+}
+
+type countingReader struct {
+	r     io.Reader
+	reads int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	c.reads++
+	return c.r.Read(p)
+}
+
+func TestAppendFromReader(t *testing.T) {
+	dir := t.TempDir()
+	zp := filepath.Join(dir, "stream.zip")
+	seedZip(t, zp, "keep comment", defaultSeed())
+	before, _ := rawEntries(t, zp)
+
+	payload := []byte{0x00, 0xff, 0x80, 'l', 'o', 'g', '\r', '\n', 'b', 'i', 'n'}
+	wantTime := time.Date(2025, 3, 4, 5, 6, 8, 0, time.UTC)
+	cr := &countingReader{r: bytes.NewReader(payload)}
+
+	plan, err := PlanAppend(zp, []AppendItem{{Name: "logs/app.bin", Reader: cr, ModTime: wantTime}}, AppendOptions{})
+	if err != nil {
+		t.Fatalf("PlanAppend: %v", err)
+	}
+	if cr.reads != 0 || len(plan.Added) != 1 || plan.AddedBytes != 0 {
+		t.Fatalf("PlanAppend consumed reader or wrong plan: reads=%d plan=%+v", cr.reads, plan)
+	}
+
+	res, err := Append(zp, []AppendItem{{Name: "logs/app.bin", Reader: cr, ModTime: wantTime}}, AppendOptions{Level: -1})
+	if err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if res.AddedBytes != int64(len(payload)) || len(res.Added) != 1 || res.Total != len(before)+1 {
+		t.Fatalf("unexpected res: %+v", res)
+	}
+	after, comment := rawEntries(t, zp)
+	if comment != "keep comment" {
+		t.Errorf("comment = %q", comment)
+	}
+	for i, b := range before {
+		g := after[i]
+		if g.method != b.method || g.crc != b.crc || g.comp != b.comp || g.uncomp != b.uncomp || !bytes.Equal(g.stored, b.stored) {
+			t.Errorf("old entry %q changed", b.name)
+		}
+	}
+	if last := after[len(after)-1]; last.name != "logs/app.bin" || !bytes.Equal(last.decodedContent, payload) {
+		t.Fatalf("stream entry mismatch: %+v", last)
+	}
+	zr, err := zip.OpenReader(zp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := zr.File[len(zr.File)-1].Modified; !got.Equal(wantTime) {
+		t.Errorf("stream entry modified = %v, want %v", got, wantTime)
+	}
+	zr.Close()
+
+	// Empty stream and in-place replace.
+	res, err = Append(zp, []AppendItem{{Name: "empty-stream.txt", Reader: bytes.NewReader(nil)}}, AppendOptions{Level: -1})
+	if err != nil || res.AddedBytes != 0 {
+		t.Fatalf("empty stream: res=%+v err=%v", res, err)
+	}
+	after, _ = rawEntries(t, zp)
+	if last := after[len(after)-1]; last.name != "empty-stream.txt" || len(last.decodedContent) != 0 {
+		t.Fatalf("empty stream entry mismatch: %+v", last)
+	}
+
+	repl := []byte("Manifest-Version: 3.0\r\n")
+	res, err = Append(zp, []AppendItem{{Name: "META-INF/MANIFEST.MF", Reader: bytes.NewReader(repl)}}, AppendOptions{Level: -1, Replace: true})
+	if err != nil || len(res.Replaced) != 1 || res.AddedBytes != int64(len(repl)) {
+		t.Fatalf("replace stream: res=%+v err=%v", res, err)
+	}
+	after, _ = rawEntries(t, zp)
+	if after[1].name != "META-INF/MANIFEST.MF" || !bytes.Equal(after[1].decodedContent, repl) {
+		t.Fatalf("replaced stream entry mismatch: %+v", after[1])
+	}
+
+	// Read error and stop leave old zip untouched and remove partial.
+	orig, _ := os.ReadFile(zp)
+	boom := errors.New("stream failed")
+	if _, err := Append(zp, []AppendItem{{Name: "bad.bin", Reader: &failingReader{chunk: []byte("part"), err: boom}}}, AppendOptions{Level: -1}); !errors.Is(err, boom) {
+		t.Fatalf("read error: got %v, want %v", err, boom)
+	}
+	if now, _ := os.ReadFile(zp); !bytes.Equal(now, orig) {
+		t.Error("zip changed on stream error")
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("partial left on stream error: %v", l)
+	}
+
+	calls := 0
+	if _, err := Append(zp, []AppendItem{{Name: "stopped.bin", Reader: bytes.NewReader(noise(256 << 10))}}, AppendOptions{
+		Level: -1, BufferSize: 32 << 10, Stop: func() bool { calls++; return calls > 2 },
+	}); !errors.Is(err, ErrStopped) {
+		t.Fatalf("stop: got %v, want ErrStopped", err)
+	}
+	if now, _ := os.ReadFile(zp); !bytes.Equal(now, orig) {
+		t.Error("zip changed on stream stop")
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("partial left on stream stop: %v", l)
+	}
+
+	// Create mode with stream error creates neither zip nor partial.
+	freshZip := filepath.Join(dir, "never.zip")
+	if _, err := Append(freshZip, []AppendItem{{Name: "x.txt", Reader: &failingReader{chunk: []byte("hi"), err: boom}}}, AppendOptions{Create: true}); !errors.Is(err, boom) {
+		t.Fatalf("create read error: got %v, want %v", err, boom)
+	}
+	if _, err := os.Stat(freshZip); !os.IsNotExist(err) {
+		t.Errorf("target zip exists after failed create: %v", err)
+	}
+	if l := leftovers(t, dir); len(l) != 0 {
+		t.Errorf("partial left after failed create: %v", l)
+	}
+
+	// Source validation rejects ambiguous or folder stream items.
+	f := writeFile(t, dir, "f.txt", []byte("x"))
+	for _, it := range []AppendItem{
+		{Name: "a", Path: f, Reader: bytes.NewReader(nil)},
+		{Name: "b", Dir: true, Reader: bytes.NewReader(nil)},
+		{Name: "c"},
+	} {
+		if _, err := planAppend(nil, []AppendItem{it}, false); err == nil {
+			t.Errorf("planAppend accepted invalid item %+v", it)
+		}
+	}
+}

@@ -89,6 +89,9 @@
     },
     "query": {
       "summary": "Read live Windows facts and local file history without opening the FileDO window."
+    },
+    "android": {
+      "summary": "Android device logcat and package operations over the system adb client (android log, android packages). Requires --host naming an Android device; never kills or restarts the shared adb server."
     }
   },
   "sharedOptions": {
@@ -201,6 +204,21 @@
       "label": "Events file (--events)",
       "tooltip": "Path of the JSON Lines event stream of a supervised run.",
       "help": "Writes an opt-in JSON Lines stream of the run's events to this file, so a supervisor or script can read it. Off unless the switch is given."
+    },
+    "host": {
+      "label": "Remote host (--host)",
+      "tooltip": "Run this command on a configured SSH computer or an Android device over adb.",
+      "help": "Routes this command over SSH to a computer configured in cli-settings.json, or over adb to an Android device (adb:<serial>, adb, or a settings name). Refuses unknown hosts and unsupported commands instead of running locally. Write and undo commands enforce configured readOnly folders unconditionally (no flag lifts the refusal), record the call locally, and report a mid-change connection drop as unknown without retrying. On SSH computers, wait without a condition polls until the computer answers (or goes unreachable with --absent). On Android devices, only file commands (list, sizes, exists, info, read-text, hash, copy, move, delete) and run-as reads are supported; mutations stay inside shared storage."
+    },
+    "from-host": {
+      "label": "Source host (--from-host)",
+      "tooltip": "Source computer for copy, move or compare (local or a configured SSH host).",
+      "help": "Names the source computer in cli-settings.json (or local) for cross-computer copy, move or compare. Cannot be combined with --host. Refuses unknown hosts and unsupported commands instead of running locally. On move, configured readOnly folders on the source computer are refused unconditionally."
+    },
+    "to-host": {
+      "label": "Destination host (--to-host)",
+      "tooltip": "Destination computer for copy, move or compare (local or a configured SSH host).",
+      "help": "Names the destination computer in cli-settings.json (or local) for cross-computer copy, move or compare. Cannot be combined with --host. Refuses unknown hosts and unsupported commands instead of running locally. Configured readOnly folders on the destination computer are refused unconditionally."
     }
   },
   "commands": {
@@ -1056,11 +1074,11 @@
       }
     },
     "archive.list": {
-      "short": "Lists every entry of a zip archive with its sizes and CRC-32 checksum, without changing the archive.",
-      "summary": "Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed.",
-      "whatItDoes": "Reads a zip archive - a plain .zip or a package file such as .apk, .apks, .aab, .jar, .msix or .appx - and prints one line per entry: the uncompressed size, the compressed size, the CRC-32 checksum and the path. With --json the answer carries entryCount and an entries list with the path, the folder flag, both sizes, the checksum and the modification time of each entry.",
-      "whenToUse": "Use it to see what a build output or a backup holds, and to find the exact entry name that archive extract needs, without unpacking anything.",
-      "whatItChanges": "It only reads the archive. Nothing is unpacked and nothing is written. A sealed .fd-sec container is not a zip, and the command answers that the archive cannot be read.",
+      "short": "Lists every entry of a zip, 7z, RAR, CBR or tar.gz archive with its sizes and checksum, without changing the archive.",
+      "summary": "Lists the entries of a zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar, .cbr or .tar.gz archive with their sizes and checksum; the archive is not changed.",
+      "whatItDoes": "Reads a zip-family archive (.zip, .apk, .apks, .aab, .jar, .msix, .appx), a .7z archive (including .7z.001 multi-volume sets and SFX), a .rar or .cbr archive (RAR v1.5-v4, RAR5, solid, multi-volume and SFX; zip-backed .cbr reads as zip), or a .tar.gz archive, and prints one line per entry: the uncompressed size, the compressed size, the CRC-32 checksum and the path. With --json the answer carries entryCount and an entries list with path, dir, uncompressedSize, compressedSize (0 when a solid 7z stream has no per-entry packed size), crc32 (empty for RAR entries, which verify checksums internally on read, or 7z entries without a stored CRC-32), modified, externalAttributes, isLink, encrypted and split.",
+      "whenToUse": "Use it to see what a build output, backup or comic archive holds, and to find the exact entry name that archive extract needs, without unpacking anything.",
+      "whatItChanges": "It only reads the archive. Nothing is unpacked and nothing is written. A sealed .fd-sec container is not a readable archive, and password-protected 7z/RAR headers are refused as unsupported (exit 2).",
       "params": {
         "hash": {
           "label": "Checksum of every entry (--hash)",
@@ -1085,11 +1103,11 @@
       }
     },
     "archive.extract": {
-      "short": "Takes entries, a selection or the whole of a zip archive out and checks every CRC-32.",
-      "summary": "Extracts one entry, a selection or a whole zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) and verifies every CRC-32.",
-      "whatItDoes": "Finds the entry named by --entry in a zip archive and writes it to the file named by --out. The data goes to a partial file first and takes its name only when its size and CRC-32 match the archive. A folder entry is refused. With --dry-run the command says what it would write and writes nothing. With to <dir> it takes many entries (--entry repeated, --entries-from with one entry path per line) or the whole archive into one folder as one run: sub-folders are recreated and entry dates are kept, and an entry whose path would leave the folder is refused by name (exit 12). With --text it reads one or more named zip entries (--entry repeated or --entries-from) directly as UTF-8 text into data.files without writing files, checking each CRC-32, decoding encodings like read-text (override with --encoding), capping total text with --max-bytes, and reporting missing, folder, binary or damaged entries with their error while still returning the rest.",
-      "whenToUse": "Use it to pull one file out of a large archive - for example the base.apk of an .apks bundle - without unpacking the rest, or with --text to read several text entries from a zip archive in one call without creating temp files. archive list shows the entry names.",
-      "whatItChanges": "It creates the file named by --out, and its folder if needed. An existing file is left alone and the command refuses (exit 10) unless --replace is given; with --replace the old file is removed, not sent to the Recycle Bin. The archive is only read. With to <dir> a name already taken is skipped, or with --replace the old file goes to the Recycle Bin; filedo undo removes what the run wrote. With --text nothing is written and no undo record is kept.",
+      "short": "Takes entries, a selection or the whole of a zip, 7z, RAR, CBR or tar.gz archive out and verifies every entry.",
+      "summary": "Extracts one entry, a selection or a whole zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar, .cbr or .tar.gz archive and verifies every entry.",
+      "whatItDoes": "Finds the entry named by --entry in a zip-family, .7z (including .7z.001 multi-volume sets and SFX), .rar or .cbr archive (RAR v1.5-v4, RAR5, solid, multi-volume and SFX; zip-backed .cbr reads as zip) and writes it to the file named by --out. The data goes to a partial file first and takes its name only when its size and checksum (CRC-32 when stored, or internal RAR verification) match the archive. A folder entry is refused, and encrypted headers or entries are refused as unsupported (exit 2) because password-protected archives cannot be unlocked. With --dry-run the command says what it would write and writes nothing. With to <dir> it takes many entries (--entry repeated, --entries-from with one entry path per line) or the whole archive (including .tar.gz) into one folder as one run: sub-folders are recreated, entry dates are kept, and an entry whose path would leave the folder is refused by name (exit 12). --reject-links and --max-ratio run before writing and enforce a streaming unpacked-byte ceiling on solid or unknown-size entries. With --text or --base64 it reads named archive entries directly into data.files without writing files, checking each checksum, decoding encodings like read-text (override with --encoding), capping total output with --max-bytes, and reporting missing, folder, binary, encrypted or damaged entries with their error while still returning the rest.",
+      "whenToUse": "Use it to pull one file out of a large archive - for example the base.apk of an .apks bundle or a file from a .7z or .rar set - without unpacking the rest, or with --text / --base64 to read entries in one call without creating temp files. archive list shows the entry names.",
+      "whatItChanges": "It creates the file named by --out, and its folder if needed. An existing file is left alone and the command refuses (exit 10) unless --replace is given; with --replace the old file is removed, not sent to the Recycle Bin. The archive is only read. With to <dir> a name already taken is skipped, or with --replace the old file goes to the Recycle Bin; filedo undo removes what the run wrote. With --text or --base64 nothing is written and no undo record is kept.",
       "params": {
         "reject-links": {
           "label": "Refuse link entries (--reject-links)",
@@ -1099,7 +1117,7 @@
         "max-ratio": {
           "label": "Expansion limit (--max-ratio)",
           "tooltip": "Expansion limit (--max-ratio).",
-          "help": "Writes nothing when a picked entry, or all of them together, expands more than this many times."
+          "help": "Writes nothing when a picked entry, the whole archive across its volumes, or streamed output expands more than this many times."
         },
         "ignore-case": {
           "label": "Ignore letter case (--ignore-case)",
@@ -1109,7 +1127,7 @@
         "entry": {
           "label": "Entry path in the archive (--entry)",
           "tooltip": "Entry path in the archive (--entry).",
-          "help": "Names an entry to extract; with to or --text you can repeat it (with to it also accepts a folder; default with to: all entries)."
+          "help": "Names an entry to extract; with to, --text or --base64 you can repeat it (with to it also accepts a folder; default with to: all entries)."
         },
         "out": {
           "label": "File to write (--out)",
@@ -1134,7 +1152,7 @@
         "text": {
           "label": "Read entries as text (--text)",
           "tooltip": "Return decoded text in data.files without writing files (--text).",
-          "help": "Reads the named zip entries as UTF-8 text and returns them in data.files; read-only, refuses to, --out, --replace, --no-undo and --dry-run."
+          "help": "Reads the named archive entries as UTF-8 text and returns them in data.files; read-only, refuses to, --out, --replace, --no-undo and --dry-run."
         },
         "encoding": {
           "label": "Text encoding (--encoding)",
@@ -1144,14 +1162,14 @@
         "base64": {
           "label": "Read entries as base64 (--base64)",
           "tooltip": "Return raw entry bytes as base64 with SHA-256 and CRC-32 in data.files without writing files (--base64).",
-          "help": "Reads the named zip entries (including binary files) into memory, verifies size and CRC-32, and returns base64, sha256 and crc32 in data.files; read-only."
+          "help": "Reads the named archive entries (including binary files) into memory, verifies size and checksum (CRC-32 when stored), and returns base64, sha256 and crc32 in data.files; read-only."
         }
       }
     },
     "archive.test": {
-      "short": "Reads every entry of a zip archive and checks its CRC-32.",
-      "summary": "Tests a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx): reads every entry and checks its CRC-32.",
-      "whatItDoes": "Reads every entry to the end and compares its size and CRC-32 with the record in the archive. One verdict for the archive: a broken entry is named and the command exits 1; an archive or an entry that cannot be read (encrypted, unknown compression) is \"could not verify\".",
+      "short": "Reads every entry of a zip, 7z, RAR or CBR archive and verifies its integrity.",
+      "summary": "Tests a zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar or .cbr archive: reads every entry and verifies its size and checksum.",
+      "whatItDoes": "Reads every entry to the end and compares its size and CRC-32 with the record in the archive (for RAR, the reader verifies CRC-32 or HMAC internally on read). One verdict for the archive: a broken entry is named and the command exits 1; an archive or an entry that cannot be read (encrypted header or entry, unknown compression) is \"could not verify\" (exit 2).",
       "whenToUse": "Use it before you rely on an archive: after a download, a copy to another drive or a long storage.",
       "whatItChanges": "It only reads the archive. Nothing is unpacked and nothing is written.",
       "params": {}
@@ -1159,7 +1177,7 @@
     "archive.add": {
       "short": "Adds files and folders to a zip archive that already exists, in the order given; every other entry stays byte for byte as it was.",
       "summary": "Adds files to an existing zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) in the order given, a folder with everything below it; every other entry keeps its stored bytes.",
-      "whatItDoes": "Appends the named files and folders to an existing zip archive, each under its own name or - for a single one - under the path given by --name-in-archive. A folder goes in with everything below it, and a folder the archive already holds is merged into; a junction or symbolic link inside it refuses the run. The entries follow the old ones in the order typed. A name already in the archive is refused unless --replace puts the new file in that entry's place. The new archive is written beside the old one under a partial name, read back and compared with the plan; only then does it take the old one's place. With --dry-run the command shows the plan and writes nothing.",
+      "whatItDoes": "Appends the named files and folders (or one entry streamed from standard input with --stdin --name-in-archive) to a zip archive, each under its own name or - for a single one - under the path given by --name-in-archive. A folder goes in with everything below it, and a folder the archive already holds is merged into; a junction or symbolic link inside it refuses the run. The entries follow the old ones in the order typed. A name already in the archive is refused unless --replace puts the new file in that entry's place. The new archive is written beside the old one under a partial name, read back and compared with the plan; only then does it take the old one's place. With --dry-run the command shows the plan and writes nothing.",
       "whenToUse": "Use it in build and publishing scripts that put single files into an archive in a fixed order: a file into an .apks bundle, a jar or a plain zip.",
       "whatItChanges": "It replaces the archive with its new version once that version has been read back; every old entry keeps its header and stored bytes. A stop or a failed read-back leaves the old archive as it was and no partial file. A sealed .fd-sec container is refused. Adding to a signed .apk removes its APK signing block, as with any zip tool - sign the package afterwards.",
       "params": {
@@ -1197,6 +1215,11 @@
           "label": "List of source entries (--entries-from)",
           "tooltip": "Read source entry paths to copy from a UTF-8 file (--entries-from <list>).",
           "help": "One entry path per line; requires --from."
+        },
+        "stdin": {
+          "label": "Entry bytes from standard input (--stdin)",
+          "tooltip": "Stream one entry directly from standard input (--stdin --name-in-archive <path>).",
+          "help": "Reads raw bytes from standard input straight into the partial archive with no temporary file; requires --name-in-archive and cannot be combined with files, folders, --names-from or --from."
         }
       }
     },
@@ -1500,8 +1523,8 @@
       "params": {
         "date": {
           "label": "Date",
-          "tooltip": "Date and time to set (YYYY-MM-DD[ HH:MM[:SS]]); now when neither --date nor --from is given.",
-          "help": "Date and time to set (YYYY-MM-DD[ HH:MM[:SS]]); now when neither --date nor --from is given."
+          "tooltip": "Date and time to set: local YYYY-MM-DD[ HH:MM[:SS[.frac]]] or YYYY-MM-DDTHH:MM[:SS[.frac]], or ISO 8601 YYYY-MM-DDTHH:MM:SS[.frac](Z|+-HH:MM); now when neither --date nor --from is given.",
+          "help": "Date and time to set: local YYYY-MM-DD[ HH:MM[:SS[.frac]]] or YYYY-MM-DDTHH:MM[:SS[.frac]], or ISO 8601 YYYY-MM-DDTHH:MM:SS[.frac](Z|+-HH:MM); now when neither --date nor --from is given."
         },
         "from": {
           "label": "Take dates from",
@@ -1678,8 +1701,8 @@
         },
         "name": {
           "label": "Name pattern (--name)",
-          "tooltip": "Name pattern (--name).",
-          "help": "Take only names that match this pattern, without case; with a slash it matches the relative path; you can repeat it."
+          "tooltip": "Name or path glob (--name).",
+          "help": "Take only names that match this pattern, without case; with a slash it matches the relative path, where ** stands for any folders and * also crosses folders. {a,b} means either one: src/**/*.{ts,tsx}. You can repeat it. --glob is the same option."
         },
         "newer": {
           "label": "Newer than (--newer)",
@@ -1780,6 +1803,11 @@
           "label": "Leave out hidden (--exclude-hidden)",
           "tooltip": "Leave out hidden files and folders (--exclude-hidden).",
           "help": "Do not list or count items with the Hidden attribute; the disk is read, not the index (default: off)."
+        },
+        "gitignore": {
+          "label": "Honor .gitignore (--gitignore)",
+          "tooltip": "Skip entries matched by .gitignore and .git/info/exclude (--gitignore).",
+          "help": "Evaluates ancestor and nested .gitignore files plus .git/info/exclude (default: off); walks the disk instead of the index and skips .git directories."
         },
         "recursive": {
           "label": "Include subfolders (--recursive)",
@@ -2384,7 +2412,7 @@
     "read-text": {
       "short": "Prints a text file or line range as UTF-8 with its encoding, BOM and line endings. Changes nothing.",
       "summary": "Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only).",
-      "whatItDoes": "Reads one text file, detects or applies its encoding (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R or ISO-8859-1), reports the encoding, BOM and line endings, and hands over the text or selected line range as UTF-8. Binary files and files above the byte limit are refused.",
+      "whatItDoes": "Reads one text file, detects or applies its encoding (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R or ISO-8859-1), reports the encoding, BOM and line endings, and hands over the text or selected line range as UTF-8. Binary files and files above the byte limit are refused. With --ranges-stdin it holds one file open and reads the byte ranges asked line by line on standard input (<offset> [<length>]), answering each with one JSON line; a file held by another program is reported with the reason file-in-use.",
       "whenToUse": "Use it in scripts and shell-only agents instead of raw console reads when Cyrillic or non-UTF-8 files must be read safely or sliced by line range.",
       "whatItChanges": "It only reads. Nothing on disk is modified.",
       "params": {
@@ -2478,6 +2506,36 @@
           "tooltip": "Refuse a file larger than this (--max-file-bytes <size>).",
           "help": "A larger file is named in data.parts with its error, and the others are still read. Only with --from-dir."
         },
+        "compact": {
+          "label": "Short answer (--compact)",
+          "tooltip": "Leave out the facts that repeat (--compact).",
+          "help": "Each part keeps the path and the text; encoding, size and line-end facts are left out, and line numbers stay only for a slice."
+        },
+        "max-line-chars": {
+          "label": "Line width (--max-line-chars)",
+          "tooltip": "Cut each line to at most N characters (--max-line-chars <N>).",
+          "help": "Every line that is left after the filters is cut to at most N characters; linesTruncated counts the cut ones."
+        },
+        "include-line": {
+          "label": "Keep lines (--include-line)",
+          "tooltip": "Keep only lines that match (--include-line <pattern>).",
+          "help": "Keeps the lines of the range that match any of the patterns; repeatable. filteredLines counts the dropped ones."
+        },
+        "exclude-line": {
+          "label": "Drop lines (--exclude-line)",
+          "tooltip": "Drop lines that match (--exclude-line <pattern>).",
+          "help": "Drops the lines that match any of the patterns, after --include-line; repeatable."
+        },
+        "regex": {
+          "label": "Patterns are regex (--regex)",
+          "tooltip": "Read the line patterns as .NET regular expressions.",
+          "help": "Without it a pattern is plain text. Only with --include-line or --exclude-line."
+        },
+        "ignore-case": {
+          "label": "Ignore case (--ignore-case)",
+          "tooltip": "Match the line patterns regardless of case.",
+          "help": "Also spelled -i. Only with --include-line or --exclude-line."
+        },
         "items-from": {
           "label": "Files from a list (--items-from)",
           "tooltip": "Read the names of the files from a UTF-8 file, one per line.",
@@ -2547,6 +2605,21 @@
           "tooltip": "Leave a file with the same bytes alone (--if-changed).",
           "help": "A file that already holds exactly these bytes is not written and keeps its time. A file with other content still needs --replace."
         },
+        "no-flush": {
+          "label": "Skip per-file flush (--no-flush)",
+          "tooltip": "Leave write-back to Windows instead of flushing each file (--no-flush).",
+          "help": "Skips FlushFileBuffers and write-through rename on each file so batch writes of many small files run near native speed while keeping atomic rename and all-checked-before-first-write validation."
+        },
+        "fill": {
+          "label": "Repeat to a size (--fill)",
+          "tooltip": "Repeat the input up to a size (--fill <size>).",
+          "help": "Writes --text or stdin over and over until the file has exactly this many bytes; without input, zero bytes. The content is streamed, so it is not bound by the input limit."
+        },
+        "set-length": {
+          "label": "Set the file length (--set-length)",
+          "tooltip": "Give the file this length (--set-length <size>).",
+          "help": "The input, if any, is the start of the file and the rest reads as zeros. The file is sparse where the volume allows it."
+        },
         "writes-from": {
           "label": "Manifest of files (--writes-from)",
           "tooltip": "Write many files listed in a manifest (--writes-from <file|->).",
@@ -2571,6 +2644,21 @@
           "tooltip": "Lines shown around each match (--context <N>).",
           "help": "Returns numbered blocks of N lines before and after each match; overlapping blocks are merged and a long answer is cut and marked."
         },
+        "before": {
+          "label": "Context before (--before)",
+          "tooltip": "Lines shown before each match (--before <N>, -B).",
+          "help": "Returns N lines before each match; overrides the before side of --context. A non-integer duration or date value keeps selecting --older."
+        },
+        "after": {
+          "label": "Context after (--after)",
+          "tooltip": "Lines shown after each match (--after <N>, -A).",
+          "help": "Returns N lines after each match; overrides the after side of --context."
+        },
+        "multiline": {
+          "label": "Multiline match (--multiline)",
+          "tooltip": "Allow matches across line breaks (--multiline, -U).",
+          "help": "With --regex, lets dot match newlines while ^ and $ still match line boundaries; literal patterns with line breaks match across lines (including --ignore-case). Not with --binary or --in-archive."
+        },
         "regex": {
           "label": "Regular expression (--regex)",
           "tooltip": "Interpret --pattern as a .NET regex (--regex).",
@@ -2583,8 +2671,8 @@
         },
         "name": {
           "label": "File name glob (--name)",
-          "tooltip": "Include only files matching a glob (--name <glob>).",
-          "help": "Repeatable case-insensitive glob filter applied to file names or relative paths."
+          "tooltip": "Include only files matching a name or path glob (--name <glob>).",
+          "help": "Repeatable case-insensitive glob filter applied to file names or, with a slash, relative paths. ** stands for any folders and * also crosses folders; {a,b} means either one: src/**/*.{ts,tsx}. --glob is the same option."
         },
         "exclude": {
           "label": "Exclude glob (--exclude)",
@@ -2641,6 +2729,21 @@
           "tooltip": "Stop after N matches (--max-matches <N>, 0 = unlimited).",
           "help": "Limits total emitted matches (or matched files with --files-only) and marks the result truncated."
         },
+        "compact": {
+          "label": "Short answer (--compact)",
+          "tooltip": "Leave out the facts that repeat (--compact).",
+          "help": "Hits come grouped by file, as line:column: snippet or as context blocks, so a path is written once."
+        },
+        "max-line-chars": {
+          "label": "Line width (--max-line-chars)",
+          "tooltip": "Cut each returned line to at most N characters (--max-line-chars <N>).",
+          "help": "Replaces the default cap of 240 characters on matches, snippets and context lines."
+        },
+        "exclude-line": {
+          "label": "Drop lines (--exclude-line)",
+          "tooltip": "Skip matches in lines that match (--exclude-line <pattern>).",
+          "help": "A match in a line that matches any of the patterns is not reported; same plain-text or --regex and --ignore-case mode as --pattern; repeatable. Not with --binary."
+        },
         "max-file-bytes": {
           "label": "Max file size (--max-file-bytes)",
           "tooltip": "Skip files larger than this read cap (--max-file-bytes <size>).",
@@ -2651,10 +2754,40 @@
           "tooltip": "Report each matching file once (--files-only).",
           "help": "Stops reading a file after its first match and outputs unique matching paths."
         },
+        "count": {
+          "label": "Count per file (--count)",
+          "tooltip": "Count matches per file (--count, -c).",
+          "help": "Reports match counts per file without individual matches or context blocks. Not with --files-only, --only-matching, --context, --before or --after."
+        },
+        "only-matching": {
+          "label": "Only matching (--only-matching)",
+          "tooltip": "Return matched text only (--only-matching, -o).",
+          "help": "Returns only the matched substring instead of full line snippets and omits snippet from JSON matches. Not with --files-only, --count, --context, --before or --after."
+        },
+        "offset": {
+          "label": "Skip items (--offset)",
+          "tooltip": "Skip the first N sorted items (--offset <N>).",
+          "help": "Applies deterministic post-sort paging over matches, context blocks, files (--files-only), or file count rows (--count). Give 0 for the first page: without this option --max-matches stops at the first matches found, in no fixed order."
+        },
         "binary": {
           "label": "Binary files (--binary)",
           "tooltip": "Also search the bytes of binary files (--binary).",
           "help": "Searches binary files for literal ASCII text instead of skipping them and reports the byte offset. Not with --regex, --context or --encoding."
+        },
+        "in-archive": {
+          "label": "Inside archives (--in-archive)",
+          "tooltip": "Search the bytes of every entry of zip, msix, apk and jar archives (--in-archive).",
+          "help": "Takes zip-family archive files and searches every entry for the text as UTF-8 and UTF-16LE bytes, without unpacking anything to disk. The file filters pick entries. --ignore-case folds ASCII letters only. Not with --regex, --context, --encoding, --include-git or --skip-online-only."
+        },
+        "type": {
+          "label": "File type (--type)",
+          "tooltip": "Search only files matching a built-in type (--type <name>, -t).",
+          "help": "Repeatable ripgrep-compatible preset (go, py, js, ts, rust, cpp, cs, vb, md, json, yaml, xml, ps1, sh, etc.). Multiple types union; combined with --name they intersect. Applies to --in-archive entries too."
+        },
+        "gitignore": {
+          "label": "Honor .gitignore (--gitignore)",
+          "tooltip": "Skip entries matched by .gitignore and .git/info/exclude (--gitignore).",
+          "help": "Evaluates ancestor and nested .gitignore files plus .git/info/exclude (default: off). Never ignores the target root itself. Not with --in-archive."
         },
         "include-git": {
           "label": "Include .git (--include-git)",
@@ -2815,7 +2948,7 @@
     "run": {
       "short": "Runs a long command under supervision with a log, time limits and a background mode.",
       "summary": "Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number.",
-      "whatItDoes": "Starts the program given after --, writes its combined output to a log file and answers with the status, exit code, times, peak memory, last lines and error lines. A time or silence limit stops the program and everything it started. With --detach it answers at once with a run number for status, wait, cancel and list. With --lock it holds a coordination lock file while the program runs, so two such runs never overlap.",
+      "whatItDoes": "Starts the program given after --, writes its combined output to a log file and answers with the status, exit code, times, peak memory, last lines and error lines. A time or silence limit stops the program and everything it started. With --echo it streams output live to the console while writing the log (to stderr under --json) and omits Last lines from the end summary. With --detach it answers at once with a run number for status, wait, cancel and list. With --lock it holds a coordination lock file while the program runs, so two such runs never overlap.",
       "whenToUse": "Use it for builds, tests and other long commands whose result and log must not be lost.",
       "whatItChanges": "FileDO writes only its log and run records (kept 14 days). The program you start changes whatever it changes.",
       "params": {
@@ -2868,6 +3001,11 @@
           "label": "Keep started processes (--keep-descendants)",
           "tooltip": "Keep started processes (--keep-descendants).",
           "help": "After a normal exit, leave running what the program started. A limit or a cancel still ends it; its later output is not kept (--keep-descendants)."
+        },
+        "echo": {
+          "label": "Stream live output (--echo)",
+          "tooltip": "Show output live while writing the log; with --json it goes to stderr; not with --detach.",
+          "help": "Stream the program's output live to the console as it arrives while writing the full log at the same time. With --err-log, stdout and stderr stream separately. With --json, live output goes to stderr so stdout keeps only the JSON answer line. Skips repeating Last lines in the end summary. Cannot be used with --detach or subcommands."
         },
         "detach": {
           "label": "Run in the background (--detach)",
@@ -3151,6 +3289,25 @@
           "label": "Concurrency (--concurrency)",
           "tooltip": "Parallel probe workers (1..32, default 16).",
           "help": "Bounds how many TCP probes run at the same time."
+        }
+      }
+    },
+    "ping": {
+      "short": "Checks whether a host answers ICMP echo requests and reports round-trip time.",
+      "summary": "Send ICMPv4 or ICMPv6 echo requests to one host without elevation and report reachable or not reachable with round-trip time (read-only).",
+      "whatItDoes": "Sends one or more ICMP echo requests only to the named hostname or IP address using the Windows IP Helper API, never needing administrator rights, and reports reachability and round-trip timings in milliseconds.",
+      "whenToUse": "Use it in scripts and checks to verify whether a computer or device on the network answers ICMP echo. Add --json for structured output.",
+      "whatItChanges": "It only sends echo requests to the named host. Nothing on this computer is created or changed.",
+      "params": {
+        "count": {
+          "label": "Echo count (--count)",
+          "tooltip": "Number of ICMP echo requests to send (1..100, default 1).",
+          "help": "Sets how many sequential ICMP echo requests are sent to the host."
+        },
+        "timeout": {
+          "label": "Per-request timeout (--timeout)",
+          "tooltip": "Time to wait for each echo reply (1ms..60s, default 3s).",
+          "help": "Limits how long each ICMP echo request waits before reporting timeout."
         }
       }
     },
@@ -4633,6 +4790,50 @@
         }
       }
     },
+    "power": {
+      "short": "Shuts down, restarts, puts to sleep or wakes a computer.",
+      "summary": "Shut down, restart, put to sleep, hibernate or wake a computer, or switch its screen off.",
+      "whatItDoes": "`power shutdown` and `power restart` hand the work to Windows, which shows the waiting time on the screen (15 seconds unless --delay says otherwise). `power sleep` and `power hibernate` answer after the computer wakes, with the time it slept. `power screen-off` and `power screen-on` switch the screen. `power wake` sends a Wake-on-LAN packet to another computer. `power cancel` stops a shutdown, restart or sleep that still waits. `power status` says what this computer can do.",
+      "whenToUse": "Use it to finish a long job with a shutdown, to restart a test computer from a script, or to wake a computer in your network. With --host it works on another computer.",
+      "whatItChanges": "It changes the state of the computer, not your files. Without --force a program with unsaved work can stop a shutdown; with --force unsaved work is lost. Another program may use it only while the Settings switch that lets other programs ask FileDO to work is on.",
+      "params": {
+        "action": {
+          "label": "Action",
+          "tooltip": "What to do with the computer.",
+          "help": "status, shutdown, restart, sleep, hibernate, screen-off, screen-on, wake or cancel."
+        },
+        "delay": {
+          "label": "Delay (--delay)",
+          "tooltip": "Waiting time before a shutdown, restart, sleep or hibernation.",
+          "help": "For example 30s or 5m (a plain number means seconds). 15 seconds for shutdown and restart, none for sleep and hibernate. `power cancel` works during this time."
+        },
+        "wake-after": {
+          "label": "Wake after (--wake-after)",
+          "tooltip": "Wake the computer from sleep or hibernation after this time.",
+          "help": "At least 30s. Refused when the power plan does not allow wake timers. Windows can go to sleep again soon when nobody uses the computer."
+        },
+        "mac": {
+          "label": "Adapter address (--mac)",
+          "tooltip": "Network adapter address of the computer that `power wake` wakes.",
+          "help": "For example 00-11-22-AA-BB-CC. `filedo query adapters` on that computer shows it. The computer must allow Wake-on-LAN and be in the same network."
+        },
+        "reopen-apps": {
+          "label": "Reopen programs (--reopen-apps)",
+          "tooltip": "After a restart, sign in again and reopen the programs that support it.",
+          "help": "Windows signs the same user in when its sign-in settings allow it, locks the screen and reopens the programs that registered for it."
+        },
+        "force": {
+          "label": "Close by force (--force)",
+          "tooltip": "Close programs by force at a shutdown or restart; unsaved work is lost.",
+          "help": "Also signs out other users. Without it a program with unsaved work can stop the shutdown. It does not replace --yes."
+        },
+        "no-wait": {
+          "label": "Do not wait (--no-wait)",
+          "tooltip": "Answer at once and carry the change out after the delay.",
+          "help": "For a shutdown, restart or sleep asked by a script or from another computer. A run of its own carries it out; `filedo run status` shows that run. A sleep then waits 5 seconds unless --delay says otherwise."
+        }
+      }
+    },
     "vm.start": {
       "short": "Starts a Hyper-V virtual machine and waits until it runs.",
       "summary": "Start one Hyper-V guest by name and wait for it to run.",
@@ -5125,6 +5326,36 @@
         }
       }
     },
+    "app.antivirus_status": {
+      "short": "Says whether FileDO is excluded in Microsoft Defender.",
+      "summary": "Say whether FileDO's own files are in the Microsoft Defender exclusions.",
+      "whatItDoes": "Asks Microsoft Defender for its exclusion list and compares it with FileDO's own binary files and executables. Windows shows the list to administrators only, so any other caller gets the state unknown.",
+      "whenToUse": "Use it before and after antivirus add, or to check after an update whether the exclusions are still there.",
+      "whatItChanges": "Nothing.",
+      "params": {}
+    },
+    "app.antivirus_add": {
+      "short": "Excludes FileDO's own files in Microsoft Defender.",
+      "summary": "Add FileDO's own files and processes to the Microsoft Defender exclusions.",
+      "whatItDoes": "Chooses the targets from FileDO's own installation, adds them to the Microsoft Defender exclusions and reads the list back. Needs --yes and administrator rights; it never raises an elevation prompt. A folder is excluded only when administrators alone can write to it.",
+      "whenToUse": "Use it from an administrator console or SSH session when Defender slows FileDO down or holds its files.",
+      "whatItChanges": "Adds path and process exclusions to Microsoft Defender for FileDO's own files only.",
+      "params": {
+        "yes": {
+          "label": "Confirm (--yes)",
+          "tooltip": "Required confirmation to change the exclusions.",
+          "help": "Confirms that FileDO's own files should be added to the Microsoft Defender exclusions."
+        }
+      }
+    },
+    "app.antivirus_remove": {
+      "short": "Removes FileDO's exclusions from Microsoft Defender.",
+      "summary": "Remove FileDO's own files and processes from the Microsoft Defender exclusions.",
+      "whatItDoes": "Removes exactly the exclusions FileDO chooses from its own installation, including leftovers of an earlier choice, and reads the list back. Needs administrator rights and never raises an elevation prompt.",
+      "whenToUse": "Use it to undo antivirus add.",
+      "whatItChanges": "Removes FileDO's own path and process exclusions from Microsoft Defender.",
+      "params": {}
+    },
     "app.open": {
       "short": "Opens a .fdd or .fd-sec container in its own FileDO window.",
       "summary": "Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.",
@@ -5444,6 +5675,94 @@
           "label": "No header row (--no-header)",
           "tooltip": "CSV only: the first record is data.",
           "help": "Treats the first record as data; columns are then addressed as 0, 1, 2 and so on."
+        }
+      }
+    },
+    "android.log": {
+      "short": "Reads Android logcat with filters and limits, or waits for matching text over adb.",
+      "summary": "Read Android logcat over adb with a time limit, app, tag and level filters, and a line cap, or wait until text appears. Never clears logcat unless --clear is passed.",
+      "whatItDoes": "Runs the system adb client against the addressed Android device to read logcat lines within --timeout, filtered by --app package PIDs, --tag names, and minimum --level, capped by --limit (default 200, max 5000). With --contains it streams logcat until matching text arrives or the timeout expires. Clears the buffer with logcat -c only when --clear is explicitly set.",
+      "whenToUse": "Use it to inspect recent Android app or system logs or wait for a log marker from a script or agent. Requires --host pointing at an Android device.",
+      "whatItChanges": "Read-only by default. Only --clear empties the device logcat buffer. Never restarts or kills the shared adb server.",
+      "params": {
+        "app": {
+          "label": "Package name (--app)",
+          "tooltip": "Filter log lines to the running PIDs of this package (--app).",
+          "help": "Resolves the Android package name to running PIDs on the device via pidof and ps. Fails cleanly if the package is invalid or not running."
+        },
+        "tag": {
+          "label": "Log tag (--tag)",
+          "tooltip": "Keep only lines with this logcat tag (--tag).",
+          "help": "May be repeated to match any of several logcat tags. Spaces, colons and control characters are rejected."
+        },
+        "level": {
+          "label": "Minimum level (--level)",
+          "tooltip": "Keep lines at or above this priority (--level).",
+          "help": "Accepts V, D, I, W, E, F or verbose, debug, info, warn, error, fatal."
+        },
+        "limit": {
+          "label": "Line limit (--limit)",
+          "tooltip": "Maximum matching lines to return (--limit, 1..5000).",
+          "help": "Returns the latest matching lines in chronological order. Defaults to 200 and clamps values above 5000."
+        },
+        "timeout": {
+          "label": "Time limit (--timeout)",
+          "tooltip": "Maximum time to read or wait (--timeout).",
+          "help": "Bounds logcat capture or --contains waiting (default 5s). On timeout, returns exit 2 with reason timeout."
+        },
+        "contains": {
+          "label": "Wait text (--contains)",
+          "tooltip": "Wait until this substring appears in logcat (--contains).",
+          "help": "May be repeated. Matches any substring by default, or all of them when --all is set. Stops as soon as the condition is met."
+        },
+        "from-start": {
+          "label": "Read from buffer start (--from-start)",
+          "tooltip": "Search existing buffered logcat lines when waiting (--from-start).",
+          "help": "Used with --contains. Without it, waits on live output from the tail (-T 1)."
+        },
+        "all": {
+          "label": "Match all texts (--all)",
+          "tooltip": "Require every --contains substring to appear (--all).",
+          "help": "Used with --contains. Without it, the first matching substring finishes the wait."
+        },
+        "clear": {
+          "label": "Clear buffer first (--clear)",
+          "tooltip": "Run logcat -c before reading or waiting (--clear).",
+          "help": "Explicit opt-in only; false by default. FileDO never clears the Android log buffer unless requested."
+        }
+      }
+    },
+    "android.packages": {
+      "short": "Lists installed Android packages with versions or updates an app in place from a local APK.",
+      "summary": "List installed Android packages with versionName and versionCode over adb, or install a local .apk as an update that keeps app data. Never uninstalls or clears data.",
+      "whatItDoes": "Lists installed packages on the addressed Android device via one batched pm list packages and dumpsys package probe, with optional --name, --third-party, --system, and --limit filters. With --install it runs adb install -r on a local .apk to update in place while preserving data, reporting signature mismatches and version downgrades explicitly without uninstalling.",
+      "whenToUse": "Use it to check installed app versions on an Android device or install an updated APK without losing app data. Requires --host pointing at an Android device.",
+      "whatItChanges": "Listing is read-only. --install updates one app in place via install -r and records local history with the host name. Never passes -d, never uninstalls, and never clears app data.",
+      "params": {
+        "name": {
+          "label": "Name filter (--name)",
+          "tooltip": "Case-insensitive substring match on package id (--name).",
+          "help": "Filters the returned package list. Cannot be combined with --install."
+        },
+        "third-party": {
+          "label": "Third-party only (--third-party)",
+          "tooltip": "List only user-installed packages (--third-party).",
+          "help": "Passes -3 to pm list packages. Conflicts with --system and --install."
+        },
+        "system": {
+          "label": "System only (--system)",
+          "tooltip": "List only system packages (--system).",
+          "help": "Passes -s to pm list packages. Conflicts with --third-party and --install."
+        },
+        "limit": {
+          "label": "Max packages (--limit)",
+          "tooltip": "Maximum package rows to return (--limit, min 1).",
+          "help": "Caps returned package rows and reports truncation counts. Cannot be combined with --install."
+        },
+        "install": {
+          "label": "Update APK (--install)",
+          "tooltip": "Local .apk path to install as a data-preserving update (--install).",
+          "help": "Runs adb install -r only. Reports signature mismatch or version downgrade without uninstalling or clearing data. Conflicts with list filters."
         }
       }
     }

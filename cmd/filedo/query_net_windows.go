@@ -434,6 +434,9 @@ func queryDNS(ctx context.Context, args []string) (map[string]any, []string, err
 	add("NS", res.NS...)
 	add("TXT", res.TXT...)
 	add("PTR", res.PTR...)
+	if res.PrimaryPTR != "" {
+		lines = append(lines, "Primary: "+res.PrimaryPTR)
+	}
 	if len(res.Unanswered) > 0 {
 		lines = append(lines, "No answer in time: "+strings.ToUpper(strings.Join(res.Unanswered, ", ")))
 	}

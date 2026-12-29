@@ -1,0 +1,657 @@
+{
+  "contract": "CLIPBOARD-GUARD 0.12",
+  "section": "section 7 item D",
+  "generator": "clipboard-guard/reference/Write-ClipboardVectors.ps1",
+  "caps": {
+    "textBytes": 67108864,
+    "imageBytes": 67108864,
+    "companionBytes": 1048576
+  },
+  "cases": [
+    {
+      "name": "empty clipboard is a backup",
+      "locked": false,
+      "formats": [],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": true,
+        "hasContent": false,
+        "restored": []
+      }
+    },
+    {
+      "name": "locked empty clipboard is a backup",
+      "locked": true,
+      "formats": [],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": true,
+        "hasContent": false,
+        "restored": []
+      }
+    },
+    {
+      "name": "locked clipboard with formats fails",
+      "locked": true,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        }
+      ],
+      "expect": {
+        "unreadable": true
+      }
+    },
+    {
+      "name": "plain text with its locale",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CF_LOCALE",
+          "state": "ok",
+          "size": 4
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "CF_LOCALE",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text, picture and file list",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096
+        },
+        {
+          "format": "CF_HDROP",
+          "state": "ok",
+          "size": 64
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "CF_DIB",
+            "bytes": "same"
+          },
+          {
+            "format": "CF_HDROP",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a format outside the set is not carried",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "HTML Format",
+          "state": "ok",
+          "size": 64
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "only a format outside the set",
+      "locked": false,
+      "formats": [
+        {
+          "format": "HTML Format",
+          "state": "ok",
+          "size": 64
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": false,
+        "restored": []
+      }
+    },
+    {
+      "name": "companions alone are not content",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_LOCALE",
+          "state": "ok",
+          "size": 4
+        },
+        {
+          "format": "ExcludeClipboardContentFromMonitorProcessing",
+          "state": "ok",
+          "size": 4
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": false,
+        "restored": []
+      }
+    },
+    {
+      "name": "file cut keeps its companions",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_HDROP",
+          "state": "ok",
+          "size": 64
+        },
+        {
+          "format": "Preferred DropEffect",
+          "state": "ok",
+          "size": 4
+        },
+        {
+          "format": "Shell IDList Array",
+          "state": "ok",
+          "size": 128
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_HDROP",
+            "bytes": "same"
+          },
+          {
+            "format": "Preferred DropEffect",
+            "bytes": "same"
+          },
+          {
+            "format": "Shell IDList Array",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unreadable plain companions are dropped",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CF_LOCALE",
+          "state": "fails"
+        },
+        {
+          "format": "Preferred DropEffect",
+          "state": "fails"
+        },
+        {
+          "format": "Shell IDList Array",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "plain companion at the cap",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "Shell IDList Array",
+          "state": "ok",
+          "size": 1048576
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "Shell IDList Array",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "plain companion over the cap is dropped",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "Shell IDList Array",
+          "state": "ok",
+          "size": 1048577
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "readable markers go back as they were",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "ExcludeClipboardContentFromMonitorProcessing",
+          "state": "ok",
+          "size": 4
+        },
+        {
+          "format": "Clipboard Viewer Ignore",
+          "state": "ok",
+          "size": 4
+        },
+        {
+          "format": "CanIncludeInClipboardHistory",
+          "state": "ok",
+          "size": 4
+        },
+        {
+          "format": "CanUploadToCloudClipboard",
+          "state": "ok",
+          "size": 4
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "ExcludeClipboardContentFromMonitorProcessing",
+            "bytes": "same"
+          },
+          {
+            "format": "Clipboard Viewer Ignore",
+            "bytes": "same"
+          },
+          {
+            "format": "CanIncludeInClipboardHistory",
+            "bytes": "same"
+          },
+          {
+            "format": "CanUploadToCloudClipboard",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unreadable markers go back as DWORD 0",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "ExcludeClipboardContentFromMonitorProcessing",
+          "state": "fails"
+        },
+        {
+          "format": "Clipboard Viewer Ignore",
+          "state": "fails"
+        },
+        {
+          "format": "CanIncludeInClipboardHistory",
+          "state": "fails"
+        },
+        {
+          "format": "CanUploadToCloudClipboard",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "ExcludeClipboardContentFromMonitorProcessing",
+            "bytes": "dword0"
+          },
+          {
+            "format": "Clipboard Viewer Ignore",
+            "bytes": "dword0"
+          },
+          {
+            "format": "CanIncludeInClipboardHistory",
+            "bytes": "dword0"
+          },
+          {
+            "format": "CanUploadToCloudClipboard",
+            "bytes": "dword0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "short DWORD markers go back as DWORD 0",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CanIncludeInClipboardHistory",
+          "state": "ok",
+          "size": 2
+        },
+        {
+          "format": "CanUploadToCloudClipboard",
+          "state": "ok",
+          "size": 2
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "CanIncludeInClipboardHistory",
+            "bytes": "dword0"
+          },
+          {
+            "format": "CanUploadToCloudClipboard",
+            "bytes": "dword0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "marker over the cap goes back as DWORD 0",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "ExcludeClipboardContentFromMonitorProcessing",
+          "state": "ok",
+          "size": 1048577
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          },
+          {
+            "format": "ExcludeClipboardContentFromMonitorProcessing",
+            "bytes": "dword0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text at the cap",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 67108864
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text over the cap fails",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 67108866
+        }
+      ],
+      "expect": {
+        "unreadable": true
+      }
+    },
+    {
+      "name": "unreadable text fails",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": true
+      }
+    },
+    {
+      "name": "unreadable text fails beside a readable picture",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "fails"
+        },
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096
+        }
+      ],
+      "expect": {
+        "unreadable": true
+      }
+    },
+    {
+      "name": "picture at the cap",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 67108864
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_DIB",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unrendered picture is not carried",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CF_DIB",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unrendered file list is not carried",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 16
+        },
+        {
+          "format": "CF_HDROP",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": true,
+        "restored": [
+          {
+            "format": "CF_UNICODETEXT",
+            "bytes": "same"
+          }
+        ]
+      }
+    },
+    {
+      "name": "only an unrendered picture",
+      "locked": false,
+      "formats": [
+        {
+          "format": "CF_DIB",
+          "state": "fails"
+        }
+      ],
+      "expect": {
+        "unreadable": false,
+        "wasEmpty": false,
+        "hasContent": false,
+        "restored": []
+      }
+    }
+  ]
+}

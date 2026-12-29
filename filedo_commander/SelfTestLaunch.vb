@@ -282,99 +282,93 @@ Friend Module SelfTestLaunch
               If(goodRefusal.HasValue, goodRefusal.Value.ToString(), good))
     End Sub
 
+    Private NotInheritable Class FakeClipboardAccess
+        Implements Sza.ClipboardGuard.IClipboardAccess
+
+        Public Property OpenResult As Boolean = True
+        Public Property EmptyResult As Boolean = True
+        Public Property SetResult As Boolean = True
+        Public ReadOnly Events As New List(Of String)()
+        Public ReadOnly Payloads As New List(Of KeyValuePair(Of UInteger, Byte()))()
+        Public Property OpenCount As Integer
+        Public Property CloseCount As Integer
+
+        Public Function Open() As Boolean Implements Sza.ClipboardGuard.IClipboardSession.Open
+            OpenCount += 1
+            Events.Add("open")
+            Return OpenResult
+        End Function
+
+        Public Sub Close() Implements Sza.ClipboardGuard.IClipboardSession.Close
+            CloseCount += 1
+            Events.Add("close")
+        End Sub
+
+        Public Function Sequence() As UInteger Implements Sza.ClipboardGuard.IClipboardSession.Sequence
+            Return 1UI
+        End Function
+
+        Public Function CountFormats() As Integer Implements Sza.ClipboardGuard.IClipboardReader.CountFormats
+            Return 0
+        End Function
+
+        Public Function IsAvailable(format As UInteger) As Boolean Implements Sza.ClipboardGuard.IClipboardReader.IsAvailable
+            Return False
+        End Function
+
+        Public Function Read(format As UInteger, maxBytes As Integer, ByRef data As Byte()) As Sza.ClipboardGuard.ClipboardReadStatus Implements Sza.ClipboardGuard.IClipboardReader.Read
+            data = Nothing
+            Return Sza.ClipboardGuard.ClipboardReadStatus.Failed
+        End Function
+
+        Public Function Empty() As Boolean Implements Sza.ClipboardGuard.IClipboardWriter.Empty
+            Events.Add("empty")
+            Return EmptyResult
+        End Function
+
+        Public Function SetData(format As UInteger, data As Byte()) As Boolean Implements Sza.ClipboardGuard.IClipboardWriter.SetData
+            Events.Add("set")
+            Payloads.Add(New KeyValuePair(Of UInteger, Byte())(format, data))
+            Return SetResult
+        End Function
+    End Class
+
     Private Sub CheckClipboardRetryAndClose()
-        Dim openCalls As Integer = 0
-        Dim closeCalls As Integer = 0
-        Dim destroyCalls As Integer = 0
-        Dim events As New List(Of String)()
-        Dim sleeps As New List(Of Integer)()
-        Dim written As Byte() = Nothing
-        Dim ops As New AssistantClipboardOps With {
-            .CreateOwner = Function()
-                               events.Add("create")
-                               Return New IntPtr(42)
-                           End Function,
-            .DestroyOwner = Sub(h)
-                                destroyCalls += 1
-                                events.Add("destroy")
-                            End Sub,
-            .Open = Function(h)
-                        openCalls += 1
-                        Return openCalls >= 4
-                    End Function,
-            .Close = Sub()
-                         closeCalls += 1
-                         events.Add("close")
-                     End Sub,
-            .Empty = Function()
-                         events.Add("empty")
-                         Return True
-                     End Function,
-            .SetUnicodeText = Function(b)
-                                  written = b
-                                  events.Add("set")
-                                  Return True
-                              End Function,
-            .Sleep = Sub(ms) sleeps.Add(ms)
-        }
         Const sample = "C:\Work\My Folder"
-        ProductionClipboardWriter.WriteTextWithOps(sample, ops)
         Dim wantBytes = Encoding.Unicode.GetBytes(sample & ControlChars.NullChar)
+        Dim okAccess As New FakeClipboardAccess()
+        Dim okRes = Sza.ClipboardGuard.ClipboardExchangeWriter.WriteReceivedText(okAccess, Encoding.UTF8.GetBytes(sample))
         Check("launch:clipboard-retry-and-close",
-              openCalls = 4 AndAlso closeCalls = 1 AndAlso destroyCalls = 1 AndAlso
-              sleeps.Count = 3 AndAlso sleeps.All(Function(ms) ms = AssistantLauncher.ClipboardRetryDelayMs) AndAlso
-              written IsNot Nothing AndAlso written.SequenceEqual(wantBytes) AndAlso
-              events.SequenceEqual({"create", "empty", "set", "close", "destroy"}),
-              $"open={openCalls} close={closeCalls} sleeps={sleeps.Count}")
+              AssistantLauncher.ClipboardOpenAttempts = 12 AndAlso
+              AssistantLauncher.ClipboardRetryDelayMs = 15 AndAlso
+              Sza.ClipboardGuard.Win32Clipboard.UnicodeBytes(sample).SequenceEqual(wantBytes) AndAlso
+              okRes.Succeeded AndAlso Not okRes.ClipboardFailed AndAlso
+              okRes.Outcome = Sza.ClipboardGuard.ClipboardHandoffOutcome.Succeeded AndAlso
+              okAccess.OpenCount = 1 AndAlso okAccess.CloseCount = 1 AndAlso
+              okAccess.Payloads.Count = 1 AndAlso
+              okAccess.Payloads(0).Key = Sza.ClipboardGuard.ClipboardFormats.CfUnicodeText AndAlso
+              okAccess.Payloads(0).Value.SequenceEqual(wantBytes) AndAlso
+              okAccess.Events.SequenceEqual({"open", "empty", "set", "close"}),
+              $"retries={AssistantLauncher.ClipboardOpenAttempts}x{AssistantLauncher.ClipboardRetryDelayMs}ms events={String.Join(",", okAccess.Events)}")
 
-        ' Exhausted 12 x 15 ms retry throws without Empty/Set/Close and still destroys owner.
-        Dim exhaustOpens As Integer = 0
-        Dim exhaustSleeps As New List(Of Integer)()
-        Dim exhaustClosed As Boolean = False
-        Dim exhaustDestroyed As Boolean = False
-        Dim exhaustThrew As Boolean = False
-        Dim exhaustOps As New AssistantClipboardOps With {
-            .CreateOwner = Function() New IntPtr(7),
-            .DestroyOwner = Sub(h) exhaustDestroyed = True,
-            .Open = Function(h)
-                        exhaustOpens += 1
-                        Return False
-                    End Function,
-            .Close = Sub() exhaustClosed = True,
-            .Empty = Function() True,
-            .SetUnicodeText = Function(b) True,
-            .Sleep = Sub(ms) exhaustSleeps.Add(ms)
-        }
-        Try
-            ProductionClipboardWriter.WriteTextWithOps(sample, exhaustOps)
-        Catch
-            exhaustThrew = True
-        End Try
-
-        ' Failure inside SetUnicodeText still runs Close before DestroyOwner.
-        Dim failEvents As New List(Of String)()
-        Dim setThrew As Boolean = False
-        Dim failOps As New AssistantClipboardOps With {
-            .CreateOwner = Function() New IntPtr(9),
-            .DestroyOwner = Sub(h) failEvents.Add("destroy"),
-            .Open = Function(h) True,
-            .Close = Sub() failEvents.Add("close"),
-            .Empty = Function() True,
-            .SetUnicodeText = Function(b) False,
-            .Sleep = Sub(ms)
-                     End Sub
-        }
-        Try
-            ProductionClipboardWriter.WriteTextWithOps(sample, failOps)
-        Catch
-            setThrew = True
-        End Try
+        ' Busy clipboard returns ClipboardBusy without Empty/Set/Close.
+        Dim busyAccess As New FakeClipboardAccess With {.OpenResult = False}
+        Dim busyRes = Sza.ClipboardGuard.ClipboardExchangeWriter.WriteReceivedText(busyAccess, Encoding.UTF8.GetBytes(sample))
+        ' Write failure still closes the clipboard unconditionally.
+        Dim failAccess As New FakeClipboardAccess With {.SetResult = False}
+        Dim failRes = Sza.ClipboardGuard.ClipboardExchangeWriter.WriteReceivedText(failAccess, Encoding.UTF8.GetBytes(sample))
+        Dim logLine = Sza.ClipboardGuard.ClipboardLogHelper.FormatEvent("handoff", "text", wantBytes.Length, busyRes.FailureReason)
         Check("launch:clipboard-retry-exhausted",
-              exhaustThrew AndAlso exhaustOpens = AssistantLauncher.ClipboardOpenAttempts AndAlso
-              exhaustSleeps.Count = AssistantLauncher.ClipboardOpenAttempts - 1 AndAlso
-              Not exhaustClosed AndAlso exhaustDestroyed AndAlso
-              setThrew AndAlso failEvents.SequenceEqual({"close", "destroy"}),
-              $"opens={exhaustOpens} sleeps={exhaustSleeps.Count} failEvents={String.Join(",", failEvents)}")
+              busyRes.ClipboardFailed AndAlso
+              busyRes.FailureReason = Sza.ClipboardGuard.ClipboardFailureReason.ClipboardBusy AndAlso
+              busyRes.Outcome = Sza.ClipboardGuard.ClipboardHandoffOutcome.ClipboardFailed AndAlso
+              busyAccess.CloseCount = 0 AndAlso busyAccess.Events.SequenceEqual({"open"}) AndAlso
+              failRes.ClipboardFailed AndAlso
+              failRes.FailureReason = Sza.ClipboardGuard.ClipboardFailureReason.WriteFailed AndAlso
+              failAccess.Events.SequenceEqual({"open", "empty", "set", "close"}) AndAlso
+              logLine = "op=handoff kind=text size=xs outcome=ClipboardBusy" AndAlso
+              Not logLine.Contains(sample),
+              $"busy={busyRes.FailureReason} fail={failRes.FailureReason} log={logLine}")
     End Sub
 
     Private Sub CheckClipboardFailedAfterStart(root As String, work As String)

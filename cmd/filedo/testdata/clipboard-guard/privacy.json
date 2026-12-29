@@ -1,0 +1,188 @@
+{
+  "contract": "CLIPBOARD-GUARD 0.12",
+  "section": "section 7 item I",
+  "generator": "clipboard-guard/reference/Write-ClipboardVectors.ps1",
+  "writers": [
+    {
+      "name": "secret",
+      "case": "secret",
+      "target": "local",
+      "expect": {
+        "dword0": [
+          "CanIncludeInClipboardHistory",
+          "CanUploadToCloudClipboard"
+        ],
+        "present": [
+          "ExcludeClipboardContentFromMonitorProcessing"
+        ],
+        "optional": [
+          "Clipboard Viewer Ignore"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "transient text to a local target",
+      "case": "transient",
+      "target": "local",
+      "expect": {
+        "dword0": [
+          "CanIncludeInClipboardHistory",
+          "CanUploadToCloudClipboard"
+        ],
+        "present": [
+          "ExcludeClipboardContentFromMonitorProcessing"
+        ],
+        "optional": [
+          "Clipboard Viewer Ignore"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "transient text to a remote or VM console",
+      "case": "transient",
+      "target": "remote",
+      "expect": {
+        "dword0": [
+          "CanIncludeInClipboardHistory",
+          "CanUploadToCloudClipboard"
+        ],
+        "present": [],
+        "optional": [],
+        "absent": [
+          "ExcludeClipboardContentFromMonitorProcessing",
+          "Clipboard Viewer Ignore"
+        ]
+      }
+    },
+    {
+      "name": "value received from the exchange (item Q)",
+      "case": "received",
+      "target": "local",
+      "expect": {
+        "dword0": [],
+        "present": [],
+        "optional": [],
+        "absent": [
+          "CanIncludeInClipboardHistory",
+          "CanUploadToCloudClipboard",
+          "ExcludeClipboardContentFromMonitorProcessing",
+          "Clipboard Viewer Ignore"
+        ]
+      }
+    }
+  ],
+  "readers": [
+    {
+      "name": "no marker",
+      "markers": {},
+      "expect": {
+        "record": true,
+        "readText": true
+      }
+    },
+    {
+      "name": "monitor exclusion",
+      "markers": {
+        "ExcludeClipboardContentFromMonitorProcessing": "present"
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "viewer ignore",
+      "markers": {
+        "Clipboard Viewer Ignore": "present"
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "history 0",
+      "markers": {
+        "CanIncludeInClipboardHistory": 0
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "cloud 0",
+      "markers": {
+        "CanUploadToCloudClipboard": 0
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "history 1",
+      "markers": {
+        "CanIncludeInClipboardHistory": 1
+      },
+      "expect": {
+        "record": true,
+        "readText": true
+      }
+    },
+    {
+      "name": "cloud 1",
+      "markers": {
+        "CanUploadToCloudClipboard": 1
+      },
+      "expect": {
+        "record": true,
+        "readText": true
+      }
+    },
+    {
+      "name": "history unreadable",
+      "markers": {
+        "CanIncludeInClipboardHistory": "unreadable"
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "cloud unreadable",
+      "markers": {
+        "CanUploadToCloudClipboard": "unreadable"
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "history 1, cloud 0",
+      "markers": {
+        "CanIncludeInClipboardHistory": 1,
+        "CanUploadToCloudClipboard": 0
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    },
+    {
+      "name": "history 1 beside the exclusion",
+      "markers": {
+        "CanIncludeInClipboardHistory": 1,
+        "ExcludeClipboardContentFromMonitorProcessing": "present"
+      },
+      "expect": {
+        "record": false,
+        "readText": false
+      }
+    }
+  ]
+}

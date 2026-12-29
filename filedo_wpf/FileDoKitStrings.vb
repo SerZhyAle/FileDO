@@ -2,76 +2,43 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
-Imports System.Globalization
 Imports Sza.UiKit.Host
 
-' Five-language IKitStrings over FileDO's active language.
+' Five-language IKitStrings over FileDO's active language, backed by Sza.UiKit.Host.KitDefaultStrings.
+' KitChrome keeps only the 23 rows where FileDO wording differs from the kit defaults in at least one
+' of en | ru | uk | de | fr; the remaining 36 identical rows delegate directly to KitDefaultStrings.
 Public NotInheritable Class FileDoKitStrings
     Implements IKitStrings
     Implements IKitRailStrings
     Implements IKitDetailsStrings
 
-    ' Kit chrome translations across all 5 FileDO languages: en | ru | uk | de | fr.
+    Private ReadOnly _defaults As New KitDefaultStrings(Function() ShellSettings.Language(), Nothing, Nothing)
+
+    ' FileDO overrides across all 5 FileDO languages: en | ru | uk | de | fr.
     Private Shared ReadOnly KitChrome As New Dictionary(Of String, String())(StringComparer.Ordinal) From {
         {"search", {"Search", "Поиск", "Пошук", "Suchen", "Rechercher"}},
-        {"help", {"Help", "Справка", "Довідка", "Hilfe", "Aide"}},
-        {"more", {"More", "Ещё", "Ще", "Mehr", "Plus"}},
         {"loading", {"Loading..", "Загрузка..", "Завантаження..", "Laden..", "Chargement.."}},
-        {"close", {"Close", "Закрыть", "Закрити", "Schließen", "Fermer"}},
-        {"cancel", {"Cancel", "Отмена", "Скасувати", "Abbrechen", "Annuler"}},
         {"ok", {"OK", "ОК", "ОК", "OK", "OK"}},
-        {"apply", {"Apply", "Применить", "Застосувати", "Übernehmen", "Appliquer"}},
-        {"retry", {"Retry", "Повторить", "Повторити", "Wiederholen", "Réessayer"}},
-        {"reset", {"Reset", "Сбросить", "Скинути", "Zurücksetzen", "Réinitialiser"}},
         {"expand_all", {"Expand all", "Развернуть все", "Розгорнути все", "Alle erweitern", "Tout développer"}},
         {"collapse_all", {"Collapse all", "Свернуть все", "Згорнути все", "Alle reduzieren", "Tout réduire"}},
-        {"browse", {"Browse..", "Обзор..", "Огляд..", "Durchsuchen..", "Parcourir.."}},
-        {"copy", {"Copy", "Копировать", "Копіювати", "Kopieren", "Copier"}},
-        {"columns", {"Columns..", "Столбцы..", "Стовпці..", "Spalten..", "Colonnes.."}},
-        {"nothing_found", {"Nothing found", "Ничего не найдено", "Нічого не знайдено", "Nichts gefunden", "Aucun résultat"}},
-        {"opens_window", {"opens a window", "открывает окно", "відкриває вікно", "öffnet ein Fenster", "ouvre une fenêtre"}},
-        {"pending", {"Not applied", "Не применено", "Не застосовано", "Nicht übernommen", "Non appliqué"}},
         {"command_failed", {"Action failed.", "Не удалось выполнить действие.", "Не вдалося виконати дію.", "Aktion fehlgeschlagen.", "L'action a échoué."}},
         {"page_help_tip", {"Page help (F1)", "Справка по странице (F1)", "Довідка сторінки (F1)", "Seitenhilfe (F1)", "Aide de la page (F1)"}},
         {"search_prompt", {"Search (Ctrl+F)", "Поиск (Ctrl+F)", "Пошук (Ctrl+F)", "Suche (Strg+F)", "Rechercher (Ctrl+F)"}},
-        {"clear_search", {"Clear search", "Очистить поиск", "Очистити пошук", "Suche löschen", "Effacer la recherche"}},
-        {"navigation_name", {"Sections", "Разделы", "Розділи", "Bereiche", "Sections"}},
         {"opens_window_tip", {"Opens window ""{0}""", "Открывает окно «{0}»", "Відкриває вікно «{0}»", "Öffnet Fenster " & ChrW(&H201E) & "{0}" & ChrW(&H201C), "Ouvre la fenêtre « {0} »"}},
-        {"optional_step", {"optional", "необязательно", "необов'язково", "optional", "facultatif"}},
         {"change_shortcut", {"Change..", "Изменить..", "Змінити..", "Ändern..", "Modifier.."}},
         {"press_chord", {"Press key combination..", "Нажмите сочетание клавиш..", "Натисніть комбінацію клавіш..", "Tastenkombination drücken..", "Appuyez sur une combinaison.."}},
-        {"secret_set", {"set", "задан", "задано", "gesetzt", "défini"}},
         {"clear", {"Clear", "Очистить", "Очистити", "Leeren", "Effacer"}},
         {"open_in_explorer", {"Open in Explorer", "Открыть в Проводнике", "Відкрити у Провіднику", "Im Explorer öffnen", "Ouvrir dans l'Explorateur"}},
-        {"path_not_found", {"Path not found", "Путь не найден", "Шлях не знайдено", "Pfad nicht gefunden", "Chemin introuvable"}},
         {"value_not_understood", {"Value not understood", "Значение не распознано", "Значення не розпізнано", "Wert nicht erkannt", "Valeur non reconnue"}},
-        {"revert_draft", {"Discard changes", "Отменить изменения", "Скасувати зміни", "Änderungen verwerfen", "Annuler les modifications"}},
-        {"state_off", {"Off", "Выключено", "Вимкнено", "Aus", "Désactivé"}},
-        {"state_broken", {"Error", "Ошибка", "Помилка", "Fehler", "Erreur"}},
-        {"state_restricted", {"Restricted", "Ограничено", "Обмежено", "Eingeschränkt", "Restreint"}},
-        {"refresh", {"Refresh", "Обновить", "Оновити", "Aktualisieren", "Actualiser"}},
-        {"filter", {"Filter", "Фильтр", "Фільтр", "Filter", "Filtre"}},
         {"selected_count", {"Selected {0} of {1}", "Выбрано {0} из {1}", "Вибрано {0} із {1}", "{0} von {1} ausgewählt", "{0} sur {1} sélectionné(s)"}},
         {"nothing_selected", {"Select an item to view its details.", "Выберите элемент, чтобы посмотреть сведения.", "Виберіть елемент, щоб переглянути відомості.", "Wählen Sie ein Element aus, um dessen Details anzuzeigen.", "Sélectionnez un élément pour afficher ses détails."}},
         {"selected_items", {"Selected items: {0}", "Выбрано элементов: {0}", "Вибрано елементів: {0}", "Ausgewählte Elemente: {0}", "Éléments sélectionnés : {0}"}},
         {"load_failed", {"Could not load the list.", "Не удалось загрузить список.", "Не вдалося завантажити список.", "Liste konnte nicht geladen werden.", "Impossible de charger la liste."}},
-        {"details_pane", {"Details", "Сведения", "Відомості", "Details", "Détails"}},
-        {"view_details", {"Table", "Таблица", "Таблиця", "Tabelle", "Tableau"}},
-        {"view_compact", {"List", "Список", "Список", "Liste", "Liste"}},
         {"view_tiles", {"Tiles", "Плитка", "Плитка", "Kacheln", "Mosaïque"}},
-        {"save", {"Save", "Сохранить", "Зберегти", "Speichern", "Enregistrer"}},
-        {"back", {"Back", "Назад", "Назад", "Zurück", "Précédent"}},
-        {"next", {"Next", "Далее", "Далі", "Weiter", "Suivant"}},
-        {"finish", {"Finish", "Готово", "Готово", "Fertig", "Terminer"}},
-        {"skip", {"Skip", "Пропустить", "Пропустити", "Überspringen", "Ignorer"}},
         {"step_of", {"Step {0} of {1}", "Шаг {0} из {1}", "Крок {0} із {1}", "Schritt {0} von {1}", "Étape {0} sur {1}"}},
-        {"save_to_file", {"Save to file..", "Сохранить в файл..", "Зберегти у файл..", "In Datei speichern..", "Enregistrer dans un fichier.."}},
-        {"checking", {"Checking..", "Проверка..", "Перевірка..", "Prüfung..", "Vérification.."}},
         {"secret_repeat", {"Repeat value", "Повторите ввод", "Повторіть введення", "Eingabe wiederholen", "Répéter la saisie"}},
         {"secret_mismatch", {"Values do not match.", "Значения не совпадают.", "Значення не збігаються.", "Werte stimmen nicht überein.", "Les valeurs ne correspondent pas."}},
-        {"secret_too_short", {"Minimum length: {0}.", "Минимальная длина: {0}.", "Мінімальна довжина: {0}.", "Mindestlänge: {0}.", "Longueur minimale : {0}."}},
-        {"expires_in", {"Valid for {0}", "Действует ещё {0}", "Діє ще {0}", "Noch gültig: {0}", "Valide encore {0}"}},
-        {"copied", {"Copied", "Скопировано", "Скопійовано", "Kopiert", "Copié"}}
+        {"expires_in", {"Valid for {0}", "Действует ещё {0}", "Діє ще {0}", "Noch gültig: {0}", "Valide encore {0}"}}
     }
 
     Private Shared Function LangIndex() As Integer
@@ -106,13 +73,13 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Help As String Implements IKitStrings.Help
         Get
-            Return K("help")
+            Return _defaults.Help
         End Get
     End Property
 
     Public ReadOnly Property More As String Implements IKitStrings.More
         Get
-            Return K("more")
+            Return _defaults.More
         End Get
     End Property
 
@@ -124,13 +91,13 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Close As String Implements IKitStrings.Close
         Get
-            Return K("close")
+            Return _defaults.Close
         End Get
     End Property
 
     Public ReadOnly Property Cancel As String Implements IKitStrings.Cancel
         Get
-            Return K("cancel")
+            Return _defaults.Cancel
         End Get
     End Property
 
@@ -142,19 +109,19 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Apply As String Implements IKitStrings.Apply
         Get
-            Return K("apply")
+            Return _defaults.Apply
         End Get
     End Property
 
     Public ReadOnly Property Retry As String Implements IKitStrings.Retry
         Get
-            Return K("retry")
+            Return _defaults.Retry
         End Get
     End Property
 
     Public ReadOnly Property Reset As String Implements IKitStrings.Reset
         Get
-            Return K("reset")
+            Return _defaults.Reset
         End Get
     End Property
 
@@ -172,37 +139,37 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Browse As String Implements IKitStrings.Browse
         Get
-            Return K("browse")
+            Return _defaults.Browse
         End Get
     End Property
 
     Public ReadOnly Property Copy As String Implements IKitStrings.Copy
         Get
-            Return K("copy")
+            Return _defaults.Copy
         End Get
     End Property
 
     Public ReadOnly Property Columns As String Implements IKitStrings.Columns
         Get
-            Return K("columns")
+            Return _defaults.Columns
         End Get
     End Property
 
     Public ReadOnly Property NothingFound As String Implements IKitStrings.NothingFound
         Get
-            Return K("nothing_found")
+            Return _defaults.NothingFound
         End Get
     End Property
 
     Public ReadOnly Property OpensWindow As String Implements IKitStrings.OpensWindow
         Get
-            Return K("opens_window")
+            Return _defaults.OpensWindow
         End Get
     End Property
 
     Public ReadOnly Property Pending As String Implements IKitStrings.Pending
         Get
-            Return K("pending")
+            Return _defaults.Pending
         End Get
     End Property
 
@@ -226,13 +193,13 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property ClearSearch As String Implements IKitStrings.ClearSearch
         Get
-            Return K("clear_search")
+            Return _defaults.ClearSearch
         End Get
     End Property
 
     Public ReadOnly Property NavigationName As String Implements IKitStrings.NavigationName
         Get
-            Return K("navigation_name")
+            Return _defaults.NavigationName
         End Get
     End Property
 
@@ -256,7 +223,7 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property OptionalStep As String Implements IKitStrings.OptionalStep
         Get
-            Return K("optional_step")
+            Return _defaults.OptionalStep
         End Get
     End Property
 
@@ -274,7 +241,7 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property SecretSet As String Implements IKitStrings.SecretSet
         Get
-            Return K("secret_set")
+            Return _defaults.SecretSet
         End Get
     End Property
 
@@ -292,7 +259,7 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property PathNotFound As String Implements IKitStrings.PathNotFound
         Get
-            Return K("path_not_found")
+            Return _defaults.PathNotFound
         End Get
     End Property
 
@@ -304,37 +271,37 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property RevertDraft As String Implements IKitStrings.RevertDraft
         Get
-            Return K("revert_draft")
+            Return _defaults.RevertDraft
         End Get
     End Property
 
     Public ReadOnly Property StateOff As String Implements IKitStrings.StateOff
         Get
-            Return K("state_off")
+            Return _defaults.StateOff
         End Get
     End Property
 
     Public ReadOnly Property StateBroken As String Implements IKitStrings.StateBroken
         Get
-            Return K("state_broken")
+            Return _defaults.StateBroken
         End Get
     End Property
 
     Public ReadOnly Property StateRestricted As String Implements IKitStrings.StateRestricted
         Get
-            Return K("state_restricted")
+            Return _defaults.StateRestricted
         End Get
     End Property
 
     Public ReadOnly Property Refresh As String Implements IKitStrings.Refresh
         Get
-            Return K("refresh")
+            Return _defaults.Refresh
         End Get
     End Property
 
     Public ReadOnly Property Filter As String Implements IKitStrings.Filter
         Get
-            Return K("filter")
+            Return _defaults.Filter
         End Get
     End Property
 
@@ -360,19 +327,19 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property DetailsPane As String Implements IKitStrings.DetailsPane
         Get
-            Return K("details_pane")
+            Return _defaults.DetailsPane
         End Get
     End Property
 
     Public ReadOnly Property ViewDetails As String Implements IKitStrings.ViewDetails
         Get
-            Return K("view_details")
+            Return _defaults.ViewDetails
         End Get
     End Property
 
     Public ReadOnly Property ViewCompact As String Implements IKitStrings.ViewCompact
         Get
-            Return K("view_compact")
+            Return _defaults.ViewCompact
         End Get
     End Property
 
@@ -384,31 +351,31 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Save As String Implements IKitStrings.Save
         Get
-            Return K("save")
+            Return _defaults.Save
         End Get
     End Property
 
     Public ReadOnly Property Back As String Implements IKitStrings.Back
         Get
-            Return K("back")
+            Return _defaults.Back
         End Get
     End Property
 
     Public ReadOnly Property [Next] As String Implements IKitStrings.[Next]
         Get
-            Return K("next")
+            Return _defaults.[Next]
         End Get
     End Property
 
     Public ReadOnly Property Finish As String Implements IKitStrings.Finish
         Get
-            Return K("finish")
+            Return _defaults.Finish
         End Get
     End Property
 
     Public ReadOnly Property Skip As String Implements IKitStrings.Skip
         Get
-            Return K("skip")
+            Return _defaults.Skip
         End Get
     End Property
 
@@ -418,13 +385,13 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property SaveToFile As String Implements IKitStrings.SaveToFile
         Get
-            Return K("save_to_file")
+            Return _defaults.SaveToFile
         End Get
     End Property
 
     Public ReadOnly Property Checking As String Implements IKitStrings.Checking
         Get
-            Return K("checking")
+            Return _defaults.Checking
         End Get
     End Property
 
@@ -441,7 +408,7 @@ Public NotInheritable Class FileDoKitStrings
     End Property
 
     Public Function SecretTooShort(minLength As Integer) As String Implements IKitStrings.SecretTooShort
-        Return KF("secret_too_short", minLength)
+        Return _defaults.SecretTooShort(minLength)
     End Function
 
     Public Function ExpiresIn(remaining As String) As String Implements IKitStrings.ExpiresIn
@@ -450,7 +417,7 @@ Public NotInheritable Class FileDoKitStrings
 
     Public ReadOnly Property Copied As String Implements IKitStrings.Copied
         Get
-            Return K("copied")
+            Return _defaults.Copied
         End Get
     End Property
 

@@ -8,8 +8,10 @@ Imports System.IO
 Imports System.Text.Json.Nodes
 Imports System.Windows.Media
 Imports Microsoft.Win32
+Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
+Imports Sza.UiKit.Theme
 
 ' Commander's host for the shared window kit (FILEDO-0465), built like FileDO's own (filedo_wpf\FileDoKitHost.vb)
 ' but over Commander's settings store: the kit's words in the five languages, glyphs, theme and high
@@ -103,7 +105,7 @@ Public NotInheritable Class CommanderKitHost
     Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
 
     Public Function Palette() As KitPalette Implements IKitHost.Palette
-        Return ThemePalette.Build(ThemePalette.ResolveIsDark(), IsHighContrast)
+        Return ThemePalette.BuildForMode(Nothing, IsHighContrast)
     End Function
 
     Public ReadOnly Property IsHighContrast As Boolean Implements IKitHost.IsHighContrast
@@ -128,32 +130,31 @@ Public NotInheritable Class CommanderKitHost
         End Get
     End Property
 
-    ' The glyphs are FileDO's vendored catalog files, embedded as "FileDOCommander.glyphs.<file>".
+    ' Standard ICON-SET mono glyphs come from Sza.UiKit.Glyphs.KitGlyphPack.Default; any custom/brand
+    ' glyph embedded as "FileDOCommander.glyphs.<file>" overrides the pack.
     Public Function OpenAsset(logicalName As String) As Stream Implements IKitHost.OpenAsset
         If String.IsNullOrWhiteSpace(logicalName) Then Return Nothing
         Dim norm = logicalName.Replace("\"c, "/"c).TrimStart("/"c)
         If Not norm.StartsWith("glyphs/", StringComparison.OrdinalIgnoreCase) Then Return Nothing
-        Dim name = "FileDOCommander.glyphs." & norm.Substring("glyphs/".Length)
-        Return GetType(CommanderKitHost).Assembly.GetManifestResourceStream(name)
+        Dim file = norm.Substring("glyphs/".Length)
+        If file.Length = 0 Then Return Nothing
+        Dim overrideStream = GetType(CommanderKitHost).Assembly.GetManifestResourceStream("FileDOCommander.glyphs." & file)
+        If overrideStream IsNot Nothing Then Return overrideStream
+        If file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) Then
+            Dim id = file.Substring(0, file.Length - ".svg".Length)
+            Return KitGlyphPack.Default.OpenStream(id)
+        End If
+        Return Nothing
     End Function
 
     ' ---- help: FileDO's help resolver, with one surface per Settings page ----
 
-    Private Shared Function HelpElement(anchor As String) As String
-        Dim a = If(anchor, "").Trim()
-        If a.StartsWith("e-", StringComparison.Ordinal) Then a = a.Substring(2)
-        Return If(String.Equals(a, "help", StringComparison.OrdinalIgnoreCase), Nothing, a)
-    End Function
-
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
-        If String.IsNullOrWhiteSpace(surfaceId) Then Return False
-        Dim element = HelpElement(anchor)
-        Dim target = Help.Resolve(surfaceId, element)
-        Return target.HelpId <> Help.IndexId AndAlso (String.IsNullOrEmpty(element) OrElse target.Anchor <> "")
+        Return Help.Exists(surfaceId, anchor)
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp
-        Help.Open(IntPtr.Zero, surfaceId, HelpElement(anchor), language:=LanguageCode)
+        Help.Open(IntPtr.Zero, surfaceId, Help.NormalizeAnchor(anchor), language:=LanguageCode)
     End Sub
 
     Public Shared Sub OpenAddress(address As String)
@@ -337,7 +338,7 @@ Public NotInheritable Class CommanderKitHost
         If hcNow <> _lastHighContrast Then
             _lastHighContrast = hcNow
             RaiseEvent ThemeChanged(Me, EventArgs.Empty)
-        ElseIf SharedPrefs.ThemeChoice() = "auto" Then
+        ElseIf ThemePalette.ResolveThemeMode() = KitThemeMode.System Then
             RaiseEvent ThemeChanged(Me, EventArgs.Empty)
         End If
     End Sub

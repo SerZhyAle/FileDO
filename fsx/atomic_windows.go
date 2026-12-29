@@ -73,16 +73,16 @@ func IsPartialName(name string) bool {
 // RenameNoReplace moves src to dst; if dst exists it fails with
 // ErrDestinationExists and changes nothing.
 func RenameNoReplace(src, dst string) error {
-	return moveFile(src, dst, false)
+	return moveFile(src, dst, false, true)
 }
 
 // RenameReplace moves src over dst - for the one case where the user chose to
 // overwrite that exact path, and only after the new bytes are complete.
 func RenameReplace(src, dst string) error {
-	return moveFile(src, dst, true)
+	return moveFile(src, dst, true, true)
 }
 
-func moveFile(src, dst string, replace bool) error {
+func moveFile(src, dst string, replace, writeThrough bool) error {
 	from, err := windows.UTF16PtrFromString(LongPath(src))
 	if err != nil {
 		return err
@@ -91,7 +91,10 @@ func moveFile(src, dst string, replace bool) error {
 	if err != nil {
 		return err
 	}
-	flags := uint32(windows.MOVEFILE_WRITE_THROUGH)
+	var flags uint32
+	if writeThrough {
+		flags |= windows.MOVEFILE_WRITE_THROUGH
+	}
 	if replace {
 		flags |= windows.MOVEFILE_REPLACE_EXISTING
 	}
@@ -121,6 +124,7 @@ type PartialFile struct {
 	closed  bool
 	noFlush bool
 	flushed bool // see Flush
+	stoodIn bool // StandInFor already copied rights, creation time and streams
 
 	keepFrom string // see KeepFrom
 	attrs    uint32
@@ -432,17 +436,14 @@ func (p *PartialFile) CommitWithRetry(modTime time.Time, replace bool, verify fu
 			return err
 		}
 	}
-	if replace {
+	if replace && !p.stoodIn {
 		if err := KeepWhenReplaced(p.final, p.partial); err != nil {
 			p.Abort()
 			return err
 		}
 	}
 	doRename := func() error {
-		if replace {
-			return RenameReplace(p.partial, p.final)
-		}
-		return RenameNoReplace(p.partial, p.final)
+		return moveFile(p.partial, p.final, replace, !p.noFlush)
 	}
 	var err error
 	if retry != nil {

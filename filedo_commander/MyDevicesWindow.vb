@@ -32,6 +32,8 @@ Friend NotInheritable Class MyDevicesWindow
 
     Private ReadOnly _addButton As Button
     Private ReadOnly _logButton As Button
+    Private ReadOnly _offeredRow As WrapPanel
+    Private ReadOnly _offeredButton As Button
     Private ReadOnly _serverNoticeText As TextBlock
     Private ReadOnly _upgradeOfferButton As Button
     Private ReadOnly _statusLine As TextBlock
@@ -144,6 +146,14 @@ Friend NotInheritable Class MyDevicesWindow
         header.Children.Add(titleText)
         DockPanel.SetDock(header, Dock.Top)
         root.Children.Add(header)
+
+        ' Personal-mode entry to "What is open to my devices" (FILEDO-1657); absent in Strict/unlinked.
+        _offeredRow = New WrapPanel() With {.Margin = New Thickness(0, 0, 0, 8)}
+        _offeredButton = MakeButton(PersonalTexts.T("offered-screen", lang), "offered-screen")
+        AddHandler _offeredButton.Click, Sub() _ops.OpenOfferedFolders()
+        DockPanel.SetDock(_offeredRow, Dock.Top)
+        root.Children.Add(_offeredRow)
+        UpdateOfferedButtonVisibility()
 
         ' Footer: only Close (Escape also closes via IsCancel); no Save/Apply/OK button.
         Dim footer As New DockPanel() With {.Margin = New Thickness(0, 8, 0, 0)}
@@ -344,6 +354,23 @@ Friend NotInheritable Class MyDevicesWindow
         End Get
     End Property
 
+    Friend ReadOnly Property OfferedFoldersButton As Button
+        Get
+            Return _offeredButton
+        End Get
+    End Property
+
+    Private Sub UpdateOfferedButtonVisibility()
+        Dim show = _ops.IsPersonalMode()
+        Dim present = _offeredRow.Children.Contains(_offeredButton)
+        If show AndAlso Not present Then
+            _offeredRow.Children.Add(_offeredButton)
+        ElseIf Not show AndAlso present Then
+            _offeredRow.Children.Remove(_offeredButton)
+        End If
+        _offeredRow.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
     Friend Sub ToggleRecentLog()
         Dim show = _logPanel.Visibility <> Visibility.Visible
         _logPanel.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
@@ -475,6 +502,7 @@ Friend NotInheritable Class MyDevicesWindow
         _displayedSnapshot = snap
         _displayedEntryId = entryId
         _displayedCircleId = circleId
+        UpdateOfferedButtonVisibility()
 
         _serverNoticeText.Visibility = If(snap.ServerLacksCircle, Visibility.Visible, Visibility.Collapsed)
         _upgradeOfferButton.Visibility = If(snap.ShowUpgradeOffer, Visibility.Visible, Visibility.Collapsed)

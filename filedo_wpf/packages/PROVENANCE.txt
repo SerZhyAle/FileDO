@@ -1,23 +1,36 @@
 SZA.UIKIT VENDORED PACKAGE PROVENANCE
 PackageId: Sza.UiKit
-Version: 0.19.2
+Version: 26.1227.1748
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.19.2.nupkg
-RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (FMS_Win kit 0.19.2, FMSWIN-1257 KitWindow minimum size clamped to the work area)
-Taken: 2026-12-27 (FILEDO-1776)
-SHA-256: 3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.26.1227.1748.nupkg
+RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (fms-lite:FMSWIN-1368, packed 2026-12-27)
+Dependencies: none
+Taken: 2026-12-27 (FILEDO-1829)
+SHA-256: 884c04dc8cf75dea1cc09f8909ac5fa8aba701fa44ad4faba248ae5fb9797442
+RollbackPin: 0.19.2 (SHA-256: 3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c, FILEDO-1776)
 
 SZA.EXCHANGEKIT VENDORED PACKAGE PROVENANCE (FILEDO-0451, used by filedo_commander only)
 PackageId: Sza.ExchangeKit
-Version: 0.13.0
+Version: 26.1228.1112
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.0.13.0.nupkg
-RepositoryCommit: FMS_Win kit 0.13.0 (FMSWIN-1373 retained peers for sealedAccess, FMSWIN-1374 StrictListeningOn, FMSWIN-1375 mixed-account files, clipboard and command targets), packed 2026-12-27
-Dependencies: ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
-Taken: 2026-12-27 (FILEDO-1764)
-SHA-256: c7b5a0fdcd21aad7ec862ade0d5b0131919a22e55a8da46aa6efc9c4fd58e846
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.26.1228.1112.nupkg
+RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (fms-lite:FMSWIN-1357 layered package, 101 ExportedType forwarders, worker fms_companion:S0008 WORKER-IPC 0.21), packed 2026-12-28
+Dependencies: Sza.ExchangeKit.Core [26.1227.1815] (vendored below), ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
+Taken: 2026-12-28 (FILEDO-1755)
+SHA-256: 77275e6e60c24dc752796f65f412cd231667584ec07069b21b4b367c7ef0add8
+
+SZA.EXCHANGEKIT.CORE VENDORED PACKAGE PROVENANCE (FILEDO-1755, used by filedo_commander only)
+PackageId: Sza.ExchangeKit.Core
+Version: 26.1227.1815
+TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0)
+License: MIT
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.Core.26.1227.1815.nupkg
+RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (fms-lite:FMSWIN-1357 WinForms-free, QR-decoder-free, worker-free core), packed 2026-12-28
+Dependencies: Sza.AtomicFile 26.1227.1405 (vendored below), System.Security.Cryptography.ProtectedData 10.0.0 (nuget.org; net48 adds BouncyCastle.Cryptography 2.7.0, System.Text.Json 10.0.0)
+Taken: 2026-12-28 (FILEDO-1755)
+SHA-256: 1d57d9eca300a4a7bdb53028f1e6fa15d0736b126a90756d83585a3cae1d1331
 
 SZA.ACTIVATIONKIT VENDORED PACKAGE PROVENANCE (FILEDO-1754, used by filedo_wpf and filedo_commander)
 PackageId: Sza.ActivationKit
@@ -40,3 +53,36 @@ RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (FMSWIN-1377, packed 
 Dependencies: none
 Taken: 2026-12-27 (FILEDO-1758)
 SHA-256: fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91
+
+SZA.ATOMICFILE VENDORED PACKAGE PROVENANCE (FILEDO-1753, used by filedo_commander only)
+PackageId: Sza.AtomicFile
+Version: 26.1227.1405
+TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0, net10.0)
+License: MIT
+Source: P:\WINDOWS\Streams_Player\packages\atomicfile\Sza.AtomicFile.26.1227.1405.nupkg
+RepositoryCommit: streams-win:STRWIN-0668 / STRWIN-0682, packed 2026-12-27
+Dependencies: none
+Taken: 2026-12-27 (FILEDO-1753)
+SHA-256: 26e76e1202172192c773c1ef67e202986acdb75803041d99afd90be1e2ed79e7
+
+SZA.DIAGNOSTICSKIT VENDORED PACKAGE PROVENANCE (FILEDO-1751, used by filedo_wpf)
+PackageId: Sza.DiagnosticsKit
+Version: 26.1227.1529
+TargetFramework: net10.0 (also ships net48)
+License: MIT
+Source: P:\WINDOWS\sza-windows-suite\libs\DiagnosticsKit\packages\Sza.DiagnosticsKit.26.1227.1529.nupkg
+RepositoryCommit: 1e7fdc6d3febcf879757e2ddc77adde2f70babc2 (win-suite:WINSUT-0254, packed 2026-12-27, DIAGNOSTIC-REPORT 0.17)
+Dependencies: none
+Taken: 2026-12-27 (FILEDO-1751)
+SHA-256: 1ccfee2572ff013c51afba1168b76fddbfde28cfd9ed1b35eb4b0049a8341bab
+
+SZA.CLIPBOARDGUARD VENDORED PACKAGE PROVENANCE (FILEDO-1752, used by filedo_commander only)
+PackageId: Sza.ClipboardGuard
+Version: 26.1228.126 (sza-library.json: 26.1228.0126)
+TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0)
+License: MIT
+Source: P:\WINDOWS\CyrFlip\packages\clipboardguard\Sza.ClipboardGuard.26.1228.126.nupkg
+RepositoryCommit: 67a667ac32e2823ae475cfde5bbcfd7c27ef38fa (cyrflip:CYRFLP-0587, packed 2026-12-28, CLIPBOARD-GUARD 0.12)
+Dependencies: none
+Taken: 2026-12-28 (FILEDO-1752)
+SHA-256: ac400c7f18f5fe48843628878236aab3f8ac9c6cd2601a8a5c07356266a94714

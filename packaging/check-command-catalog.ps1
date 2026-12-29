@@ -114,7 +114,7 @@ foreach ($f in @($cat.families)) {
     if (-not $fn -or -not $familyNames.Add($fn)) { Fail "duplicate or empty family '$fn'" }
 }
 
-$validFamilies = @('target-first', 'fdsec', 'vd', 'query', 'app', 'developer')
+$validFamilies = @('target-first', 'fdsec', 'vd', 'query', 'android', 'app', 'developer')
 $validGroups = @('check', 'tidy', 'copy', 'erase', 'protect', 'disks', 'tools')
 $validGrammars = @('target-first', 'verb-first', 'subcommand', 'no-target')
 $validAudiences = @('user', 'developer')
@@ -229,13 +229,17 @@ $backtickRegex = [regex]::new('`[^`]+`|\([a-z0-9_-]+(?:\|[a-z0-9_-]+)+\)', [Syst
 # A placeholder names the parameter and its type and says nothing about what it does (FILEDO-1274).
 $placeholderRegex = [regex]::new('^\s*(?:Parameter|Paramètre|Параметр)\s+[^().]{1,60}\((?:bool|int|size|duration|enum|path|string|glob|credential)\b', [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, Compiled')
 
+$styleChars = [char[]](0x2026, 0x2013, 0x2014)
+$backtickChars = [char[]]('`', '(')
 function Check-Text([string]$loc, [string]$where, [string]$val) {
     if ([string]::IsNullOrWhiteSpace($val)) { Fail "${loc}:${where} is empty"; return }
-    if ($placeholderRegex.IsMatch($val)) { Fail "${loc}:${where} is a placeholder '$val' (say what the parameter does)" }
-    $sm = $styleRegex.Match($val)
-    if ($sm.Success) { Fail "${loc}:${where} uses forbidden punctuation '$($sm.Groups[1].Value)' (write '..' or plain '-')" }
+    if ($val.IndexOf('(') -ge 0 -and $placeholderRegex.IsMatch($val)) { Fail "${loc}:${where} is a placeholder '$val' (say what the parameter does)" }
+    if ($val.Contains('...') -or $val.IndexOfAny($styleChars) -ge 0) {
+        $sm = $styleRegex.Match($val)
+        if ($sm.Success) { Fail "${loc}:${where} uses forbidden punctuation '$($sm.Groups[1].Value)' (write '..' or plain '-')" }
+    }
     if ($forbiddenRegexByLocale.ContainsKey($loc)) {
-        $prose = $backtickRegex.Replace($val, ' ')
+        $prose = if ($val.IndexOfAny($backtickChars) -ge 0) { $backtickRegex.Replace($val, ' ') } else { $val }
         $fm = $forbiddenRegexByLocale[$loc].Match($prose)
         if ($fm.Success) {
             Fail "${loc}:${where} contains forbidden termbase match '$($fm.Groups[1].Value)'"
@@ -244,16 +248,27 @@ function Check-Text([string]$loc, [string]$where, [string]$val) {
 }
 
 function Check-KeySet([string]$loc, [string]$section, [object]$obj, [object]$expected) {
-    $actual = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($p in $obj.PSObject.Properties) { [void]$actual.Add($p.Name) }
-    $expSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($e in @($expected)) {
-        $es = [string]$e
-        [void]$expSet.Add($es)
-        if (-not $actual.Contains($es)) { Fail "${loc}.${section} missing key '$es'" }
+    $props = $obj.PSObject.Properties
+    $expSet = $null
+    if ($expected -is [System.Collections.Generic.HashSet[string]] -and $expected.Comparer -eq [StringComparer]::Ordinal) {
+        $expSet = $expected
+    } else {
+        $expSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        if ($null -ne $expected) {
+            foreach ($e in $expected) { [void]$expSet.Add([string]$e) }
+        }
     }
-    foreach ($a in $actual) {
-        if (-not $expSet.Contains($a)) { Fail "${loc}.${section} has extra unknown key '$a'" }
+    $matched = 0
+    foreach ($p in $props) {
+        if ($expSet.Contains($p.Name)) { $matched++ }
+        else { Fail "${loc}.${section} has extra unknown key '$($p.Name)'" }
+    }
+    if ($matched -ne $expSet.Count) {
+        $actual = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($p in $props) { [void]$actual.Add($p.Name) }
+        foreach ($e in $expSet) {
+            if (-not $actual.Contains($e)) { Fail "${loc}.${section} missing key '$e'" }
+        }
     }
 }
 
@@ -296,23 +311,53 @@ foreach ($loc in $locales) {
             Check-Text $loc "sharedOptions.$soId.help" ([string]$sv.help)
         }
     }
+    $locForbRe = if ($forbiddenRegexByLocale.ContainsKey($loc)) { $forbiddenRegexByLocale[$loc] } else { $null }
     Check-KeySet $loc 'commands' $ldoc.commands $cmdById.Keys
+    $cmdProps = $ldoc.commands.PSObject.Properties
     foreach ($cid in $cmdById.Keys) {
-        if (-not $ldoc.commands.PSObject.Properties[$cid]) { continue }
-        $cv = $ldoc.commands.$cid
-        foreach ($fld in @('short', 'summary', 'whatItDoes', 'whenToUse', 'whatItChanges')) {
-            if (-not $cv.PSObject.Properties[$fld]) { Fail "${loc}.commands.$cid missing '$fld'" }
-            else { Check-Text $loc "commands.$cid.$fld" ([string]$cv.$fld) }
+        $cp = $cmdProps[$cid]
+        if ($null -eq $cp) { continue }
+        $cv = $cp.Value
+        $cvProps = $cv.PSObject.Properties
+        foreach ($fld in 'short', 'summary', 'whatItDoes', 'whenToUse', 'whatItChanges') {
+            $fp = $cvProps[$fld]
+            if ($null -eq $fp) { Fail "${loc}.commands.$cid missing '$fld'"; continue }
+            $val = [string]$fp.Value
+            if ([string]::IsNullOrWhiteSpace($val)) { Fail "${loc}:commands.$cid.$fld is empty"; continue }
+            if ($val.IndexOf('(') -ge 0 -and $placeholderRegex.IsMatch($val)) { Fail "${loc}:commands.$cid.$fld is a placeholder '$val' (say what the parameter does)" }
+            if ($val.Contains('...') -or $val.IndexOfAny($styleChars) -ge 0) {
+                $sm = $styleRegex.Match($val)
+                if ($sm.Success) { Fail "${loc}:commands.$cid.$fld uses forbidden punctuation '$($sm.Groups[1].Value)' (write '..' or plain '-')" }
+            }
+            if ($null -ne $locForbRe) {
+                $prose = if ($val.IndexOfAny($backtickChars) -ge 0) { $backtickRegex.Replace($val, ' ') } else { $val }
+                $fm = $locForbRe.Match($prose)
+                if ($fm.Success) { Fail "${loc}:commands.$cid.$fld contains forbidden termbase match '$($fm.Groups[1].Value)'" }
+            }
         }
         $expectedParams = @($cmdById[$cid].parameters | ForEach-Object { [string]$_.id })
-        if (-not $cv.PSObject.Properties['params']) { Fail "${loc}.commands.$cid missing 'params'"; continue }
-        Check-KeySet $loc "commands.$cid.params" $cv.params $expectedParams
+        $paramsProp = $cvProps['params']
+        if ($null -eq $paramsProp) { Fail "${loc}.commands.$cid missing 'params'"; continue }
+        $paramsObj = $paramsProp.Value
+        Check-KeySet $loc "commands.$cid.params" $paramsObj $expectedParams
+        $paramProps = $paramsObj.PSObject.Properties
         foreach ($pidName in $expectedParams) {
-            if ($cv.params.PSObject.Properties[$pidName]) {
-                $pv = $cv.params.$pidName
-                Check-Text $loc "commands.$cid.params.$pidName.label" ([string]$pv.label)
-                Check-Text $loc "commands.$cid.params.$pidName.tooltip" ([string]$pv.tooltip)
-                Check-Text $loc "commands.$cid.params.$pidName.help" ([string]$pv.help)
+            $pp = $paramProps[$pidName]
+            if ($null -eq $pp) { continue }
+            $pvProps = $pp.Value.PSObject.Properties
+            foreach ($pf in 'label', 'tooltip', 'help') {
+                $val = [string]$pvProps[$pf].Value
+                if ([string]::IsNullOrWhiteSpace($val)) { Fail "${loc}:commands.$cid.params.$pidName.$pf is empty"; continue }
+                if ($val.IndexOf('(') -ge 0 -and $placeholderRegex.IsMatch($val)) { Fail "${loc}:commands.$cid.params.$pidName.$pf is a placeholder '$val' (say what the parameter does)" }
+                if ($val.Contains('...') -or $val.IndexOfAny($styleChars) -ge 0) {
+                    $sm = $styleRegex.Match($val)
+                    if ($sm.Success) { Fail "${loc}:commands.$cid.params.$pidName.$pf uses forbidden punctuation '$($sm.Groups[1].Value)' (write '..' or plain '-')" }
+                }
+                if ($null -ne $locForbRe) {
+                    $prose = if ($val.IndexOfAny($backtickChars) -ge 0) { $backtickRegex.Replace($val, ' ') } else { $val }
+                    $fm = $locForbRe.Match($prose)
+                    if ($fm.Success) { Fail "${loc}:commands.$cid.params.$pidName.$pf contains forbidden termbase match '$($fm.Groups[1].Value)'" }
+                }
             }
         }
     }
@@ -493,6 +538,34 @@ foreach ($row in $optionParityRows) {
 }
 foreach ($key in $optionBaseline) {
     if (-not $baselineUsed.Contains($key)) { Fail "command-option-parity-baseline.txt: '$key' is stale (the word is declared now, no longer accepted, or its command is not a parity row) - remove the line" }
+}
+
+# ---- 4h. Global --stop-file parity (FILEDO-1839) ----------------------------
+# cmd/filedo/main.go parses --stop-file in extractGlobalFlags and watches it in main() for every command that does not
+# exit earlier (app, developer, can, copies, mcp, engine serve). Under WINDOWS-FILE-ENGINE rule 3, clients only pass
+# options listed in commands --json, so every supervised command must declare stop-file in sharedOptionRefs,
+# --stop-file in manifestOptions, and --stop-file in synopsis; non-supervised commands must not.
+$mainGoForStop = [IO.File]::ReadAllText((Join-Path $root 'cmd\filedo\main.go'), $utf8NoBom)
+if ($mainGoForStop -notmatch '(?m)lower == "--stop-file"' -or $mainGoForStop -notmatch 'globalInterruptHandler\.WatchStopFile\(stopFilePath\)') {
+    Stop-Unverified 'could not locate global --stop-file parsing or WatchStopFile wiring in cmd/filedo/main.go'
+}
+$nonSupervisedStop = [System.Collections.Generic.HashSet[string]]::new([string[]]@('can', 'copies', 'mcp', 'engine serve'), [StringComparer]::Ordinal)
+foreach ($c in @($cat.commands)) {
+    $cname = [string]$c.name
+    $cfam = [string]$c.family
+    $wantStop = ($cfam -notin @('app', 'developer')) -and (-not $nonSupervisedStop.Contains($cname))
+    $hasShared = @($c.sharedOptionRefs) -contains 'stop-file'
+    $hasManifest = @($c.manifestOptions) -contains '--stop-file'
+    $hasSynopsis = ([string]$c.synopsis).Contains('--stop-file')
+    if ($wantStop) {
+        if (-not $hasShared) { Fail "stop-file parity: '$cname' obeys global --stop-file but sharedOptionRefs omits 'stop-file'" }
+        if (-not $hasManifest) { Fail "stop-file parity: '$cname' obeys global --stop-file but manifestOptions omits '--stop-file'" }
+        if (-not $hasSynopsis) { Fail "stop-file parity: '$cname' obeys global --stop-file but synopsis omits '--stop-file'" }
+    } else {
+        if ($hasShared -or $hasManifest -or $hasSynopsis) {
+            Fail "stop-file parity: non-supervised '$cname' (family=$cfam) must not declare --stop-file (shared=$hasShared, manifest=$hasManifest, synopsis=$hasSynopsis)"
+        }
+    }
 }
 
 # ---- 5. Capability & Help Wiring Parity (catalog-driven lookups) -------------

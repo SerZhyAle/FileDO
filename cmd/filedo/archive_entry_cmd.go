@@ -14,15 +14,15 @@ import (
 	"filedo/fsx"
 )
 
-// Zip entry listing and extraction (FILEDO-0346) and the archive test (FILEDO-0441). They are reserved first
+// Archive entry listing and extraction (FILEDO-0346, FILEDO-1797) and the archive test (FILEDO-0441). They are reserved first
 // words of the archive verb (a source literally named "list", "extract" or "test" is written .\list):
 //
-//	filedo archive list <zip> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json]
-//	filedo archive extract <zip> --entry <entryPath> --out <file> [--replace] [--json]
-//	filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] (archive_extract_cmd.go)
-//	filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json]
-//	filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json]
-//	filedo archive test <zip> [--json]
+//	filedo archive list <zip|7z|rar|cbr> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json]
+//	filedo archive extract <zip|7z|rar|cbr> --entry <entryPath> --out <file> [--replace] [--json]
+//	filedo archive extract <zip|7z|rar|cbr> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] (archive_extract_cmd.go)
+//	filedo archive extract <zip|7z|rar|cbr> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json]
+//	filedo archive extract <zip|7z|rar|cbr> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json]
+//	filedo archive test <zip|7z|rar|cbr> [--json]
 //
 // Every extract form keeps an undo record, and --replace sends the old file to the Recycle Bin.
 // --no-undo (--permanent) keeps neither.
@@ -237,7 +237,7 @@ func parseArchiveEntryArgs(args []string) (*archiveEntryOpts, error) {
 		o.zipPath = tok
 	}
 	if o.zipPath == "" {
-		return nil, exitClassf(10, "archive %s needs a zip/apk/apks/jar path: filedo archive list <zip> | filedo archive extract <zip> --entry <path> --out <file> [--replace] | filedo archive extract <zip> to <dir> [--entry <path>].. | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] | filedo archive test <zip>", o.sub)
+		return nil, exitClassf(10, "archive %s needs a zip/apk/apks/aab/jar/msix/appx/7z/rar/cbr path: filedo archive list <archive> | filedo archive extract <archive> --entry <path> --out <file> [--replace] | filedo archive extract <archive> to <dir> [--entry <path>].. | filedo archive extract <archive> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] | filedo archive extract <archive> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] | filedo archive test <archive>", o.sub)
 	}
 	if (o.sub == "list" || o.sub == "test") && (o.entry != "" || o.entriesFrom != "" || o.out != "" || o.replace || o.noUndo || o.text || o.base64) {
 		return nil, exitClassf(10, "archive %s does not take --entry, --out, --replace, --text, --base64 or an undo option", o.sub)
@@ -403,35 +403,36 @@ func formatArchiveList(zipPath string, rows []archiveEntryRow, total uint64) str
 }
 
 func runArchiveList(o *archiveEntryOpts) error {
-	zr, err := openZipRead(o.zipPath)
+	ar, err := openArchiveRead(o.zipPath)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
-	rows := make([]archiveEntryRow, 0, len(zr.File))
-	split := false
-	if norm, nerr := normalizeInspectTarget(o.zipPath); nerr == nil {
-		split = zipIsSplit(norm)
-	}
+	defer ar.Close()
+	entries := ar.Entries()
+	rows := make([]archiveEntryRow, 0, len(entries))
 	var total uint64
-	for _, f := range zr.File {
+	for _, e := range entries {
+		crcStr := ""
+		if e.HasCRC32() {
+			crcStr = fmt.Sprintf("%08x", e.CRC32())
+		}
 		rows = append(rows, archiveEntryRow{
-			Path:             f.Name,
-			Dir:              strings.HasSuffix(f.Name, "/"),
-			UncompressedSize: f.UncompressedSize64,
-			CompressedSize:   f.CompressedSize64,
-			CRC32:            fmt.Sprintf("%08x", f.CRC32),
-			Modified:         f.Modified.UTC().Format("2006-01-02T15:04:05Z"),
+			Path:             e.Name(),
+			Dir:              e.IsDir(),
+			UncompressedSize: e.UncompressedSize(),
+			CompressedSize:   e.CompressedSize(),
+			CRC32:            crcStr,
+			Modified:         e.Modified().UTC().Format("2006-01-02T15:04:05Z"),
 
-			IsLink:             zipEntryIsLink(f),
-			ExternalAttributes: f.ExternalAttrs,
-			Encrypted:          zipEntryEncrypted(f),
-			Split:              split,
+			IsLink:             e.IsLink(),
+			ExternalAttributes: e.ExternalAttributes(),
+			Encrypted:          e.Encrypted(),
+			Split:              e.Split(),
 		})
-		total += f.UncompressedSize64
+		total += e.UncompressedSize()
 	}
 	if o.hashAlgo != "" || len(o.readEntries) > 0 {
-		return runArchiveListInspect(o, zr, rows, total)
+		return runArchiveListInspect(o, ar, rows, total)
 	}
 	runNumber("entryCount", len(rows))
 	runData("archive", o.zipPath)
@@ -440,24 +441,32 @@ func runArchiveList(o *archiveEntryOpts) error {
 	return nil
 }
 
-// findArchiveEntry matches a single entry path the same way as archive extract --out.
-func findArchiveEntry(files []*zip.File, raw string) *zip.File {
+// findArchiveEntryItem matches a single entry path the same way as archive extract --out.
+func findArchiveEntryItem(entries []archiveEntry, raw string) archiveEntry {
 	want := strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "/")
-	for _, f := range files {
-		if strings.TrimPrefix(f.Name, "/") == want {
-			return f
+	for _, e := range entries {
+		if strings.TrimPrefix(e.Name(), "/") == want {
+			return e
 		}
 	}
 	return nil
 }
 
+// findArchiveEntry is kept as a zip-typed wrapper for archive_session_test.go.
+func findArchiveEntry(files []*zip.File, raw string) *zip.File {
+	if hit := findArchiveEntryItem(wrapZipFiles(files), raw); hit != nil {
+		return hit.(*zipArchiveEntry).f
+	}
+	return nil
+}
+
 func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
-	zr, err := openZipForExtract(o.zipPath)
+	ar, err := openArchiveForExtract(o.zipPath)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
-	hit, merr := matchArchiveEntry(zr.File, o.entry, o.ignoreCase)
+	defer ar.Close()
+	hit, merr := matchArchiveEntryItem(ar.Entries(), o.entry, o.ignoreCase)
 	if merr != nil {
 		return merr
 	}
@@ -465,8 +474,8 @@ func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
 		return &jsonRefusalError{code: 11, reason: reasonEntryMissing,
 			err: fmt.Errorf("archive extract: entry %q is not in %s (filedo archive list shows the names)", o.entry, o.zipPath)}
 	}
-	if strings.HasSuffix(hit.Name, "/") {
-		return exitClassf(10, "archive extract: %q is a folder entry, not a file", hit.Name)
+	if hit.IsDir() {
+		return exitClassf(10, "archive extract: %q is a folder entry, not a file", hit.Name())
 	}
 	out, aerr := fsx.Abs(o.out)
 	if aerr != nil {
@@ -490,18 +499,19 @@ func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
 			return exitClassf(10, "archive extract: %s is the archive itself", out)
 		}
 	}
-	if serr := checkArchiveSafety(o, zipPath, []*zip.File{hit}); serr != nil {
+	budget, serr := checkArchiveSafety(o, ar, zipPath, []archiveEntry{hit})
+	if serr != nil {
 		return serr
 	}
 	runData("archive", o.zipPath)
-	runData("entry", hit.Name)
+	runData("entry", hit.Name())
 	runData("out", out)
-	runNumber("size", int(hit.UncompressedSize64))
-	if gerr := refuseGuardrailPreflight("archive extract", 1, zipEntrySize(hit), activeGuardrails()); gerr != nil {
+	runNumber("size", int(hit.UncompressedSize()))
+	if gerr := refuseGuardrailPreflight("archive extract", 1, archiveEntrySize(hit), activeGuardrails()); gerr != nil {
 		return gerr
 	}
 	if isDryRun() {
-		fmt.Printf("Dry run: would extract %s (%d B) from %s to %s\n", hit.Name, hit.UncompressedSize64, o.zipPath, out)
+		fmt.Printf("Dry run: would extract %s (%d B) from %s to %s\n", hit.Name(), hit.UncompressedSize(), o.zipPath, out)
 		return nil
 	}
 
@@ -526,7 +536,7 @@ func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
 		}
 		storage = "recycle-bin"
 	}
-	r := &archiveExtractRun{zipPath: zipPath, dest: filepath.Dir(out), stop: guardBudgetStop(), made: map[string]bool{}}
+	r := &archiveExtractRun{zipPath: zipPath, dest: filepath.Dir(out), stop: guardBudgetStop(), made: map[string]bool{}, ratioBudget: budget}
 	if !o.noUndo {
 		r.journal, err = openUndoJournal(undoRunHeader{
 			Operation:    "archive extract",
@@ -534,14 +544,14 @@ func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
 			Undoable:     true,
 			Storage:      storage,
 			PlannedFiles: 1,
-			PlannedBytes: zipEntrySize(hit),
+			PlannedBytes: archiveEntrySize(hit),
 		})
 		if err != nil {
 			return preRunError(fmt.Errorf("archive extract: cannot open the undo journal: %w", err))
 		}
 	}
-	r.progress = startJobProgress("Extracting", 1, zipEntrySize(hit))
-	runErr := r.writeFile(archiveExtractItem{f: hit, dst: fsx.Exact(out), old: old})
+	r.progress = startJobProgress("Extracting", 1, archiveEntrySize(hit))
+	runErr := r.writeFile(archiveExtractItem{entry: hit, dst: fsx.Exact(out), old: old})
 	r.progress.Finish(int64(r.files), r.doneBytes)
 
 	if r.journal != nil {
@@ -571,13 +581,20 @@ func runArchiveExtract(o *archiveEntryOpts, hl *HistoryLogger) error {
 			return guardBudgetErr("no file was written")
 		}
 		return backupStopped("no file was written")
+	case isRatioExceededErr(runErr):
+		if r.ratioBudget != nil && r.ratioBudget.refusedEntry != "" {
+			runItemWithReasonCode("refused", r.ratioBudget.refusedEntry, fmt.Sprintf("expanding more than %d times (--max-ratio)", o.maxRatio), reasonRatioExceeded)
+			fmt.Printf("Refused: %s is expanding more than %d times (--max-ratio)\n", r.ratioBudget.refusedEntry, o.maxRatio)
+		}
+		runNumber("refusedEntries", 1)
+		return runErr
 	case runErr != nil:
 		return fmt.Errorf("archive extract: %w", runErr)
 	case r.broken > 0:
-		return defectf("archive extract: %s failed verification; %s was not written", hit.Name, out)
+		return defectf("archive extract: %s failed verification; %s was not written", hit.Name(), out)
 	case r.files == 0:
 		return fmt.Errorf("archive extract: %s was not written: a file is in the way", out)
 	}
-	fmt.Printf("Extracted %s (%d B, CRC verified) from %s to %s\n", hit.Name, r.writtenBytes, o.zipPath, out)
+	fmt.Printf("Extracted %s (%d B, CRC verified) from %s to %s\n", hit.Name(), r.writtenBytes, o.zipPath, out)
 	return nil
 }

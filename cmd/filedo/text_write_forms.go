@@ -28,6 +28,9 @@ import (
 
 // checkForms refuses options that contradict each other.
 func (o *writeTextOpts) checkForms() error {
+	if err := o.checkSizedForms(); err != nil {
+		return err
+	}
 	switch {
 	case o.ifChanged && (o.appendTo || o.hasAt):
 		return exitClassf(10, "write-text: --if-changed compares a whole file and cannot be combined with --append or --at")
@@ -176,6 +179,9 @@ func (o *writeTextOpts) writeOpen(f *os.File, payload []byte) (int64, error) {
 		if err = f.Truncate(end); err != nil {
 			return end, err
 		}
+	}
+	if o.noFlush {
+		return end, nil
 	}
 	return end, f.Sync()
 }

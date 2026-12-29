@@ -32,6 +32,7 @@ type DNSResult struct {
 	NS         []string `json:"ns,omitempty"`
 	TXT        []string `json:"txt,omitempty"`
 	PTR        []string `json:"ptr,omitempty"`
+	PrimaryPTR string   `json:"primaryPtr,omitempty"`
 	// Unanswered are the record types of "all" for which no answer came in time.
 	Unanswered []string `json:"unanswered,omitempty"`
 	ElapsedMs  int64    `json:"elapsedMs"`
@@ -45,11 +46,20 @@ type dnsResolver interface {
 	LookupNS(ctx context.Context, name string) ([]*net.NS, error)
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 	LookupAddr(ctx context.Context, addr string) ([]string, error)
+	LookupPrimaryAddr(ctx context.Context, addr string) (string, error)
+}
+
+type systemDNSResolver struct {
+	*net.Resolver
+}
+
+func (systemDNSResolver) LookupPrimaryAddr(ctx context.Context, addr string) (string, error) {
+	return lookupPrimaryAddrWindows(ctx, addr)
 }
 
 // LookupDNS resolves DNS records for host using Go's standard net.Resolver.
 func LookupDNS(ctx context.Context, host string, opts DNSOptions) (DNSResult, error) {
-	return lookupDNSWithResolver(ctx, net.DefaultResolver, host, opts)
+	return lookupDNSWithResolver(ctx, systemDNSResolver{net.DefaultResolver}, host, opts)
 }
 
 func lookupDNSWithResolver(ctx context.Context, r dnsResolver, host string, opts DNSOptions) (DNSResult, error) {
@@ -126,19 +136,21 @@ func lookupDNSWithResolver(ctx context.Context, r dnsResolver, host string, opts
 		res.TXT = txts
 		return finish(nil)
 	case "ptr":
-		ptrs, err := r.LookupAddr(qctx, trimmed)
+		ptrs, primary, err := lookupPTR(qctx, r, trimmed)
 		if err != nil {
 			return finish(err)
 		}
-		res.PTR = sortedNames(ptrs)
+		res.PTR = ptrs
+		res.PrimaryPTR = primary
 		return finish(nil)
 	default: // "all"
 		if _, parseErr := netip.ParseAddr(trimmed); parseErr == nil {
-			ptrs, err := r.LookupAddr(qctx, trimmed)
+			ptrs, primary, err := lookupPTR(qctx, r, trimmed)
 			if err != nil {
 				return finish(err)
 			}
-			res.PTR = sortedNames(ptrs)
+			res.PTR = ptrs
+			res.PrimaryPTR = primary
 			return finish(nil)
 		}
 
@@ -246,6 +258,47 @@ func lookupDNSWithResolver(ctx context.Context, r dnsResolver, host string, opts
 
 // dnsGrace is how long the other record types are waited for after the first answer.
 const dnsGrace = 2 * time.Second
+
+func lookupPTR(ctx context.Context, r dnsResolver, addr string) ([]string, string, error) {
+	type ptrOut struct {
+		names []string
+		err   error
+	}
+	type primaryOut struct {
+		name string
+		err  error
+	}
+	ptrCh := make(chan ptrOut, 1)
+	primCh := make(chan primaryOut, 1)
+	go func() {
+		names, err := r.LookupAddr(ctx, addr)
+		ptrCh <- ptrOut{names: names, err: err}
+	}()
+	go func() {
+		name, err := r.LookupPrimaryAddr(ctx, addr)
+		primCh <- primaryOut{name: name, err: err}
+	}()
+	p := <-ptrCh
+	pr := <-primCh
+
+	var ptrs []string
+	if p.err == nil && len(p.names) > 0 {
+		ptrs = sortedNames(p.names)
+	}
+	var primary string
+	if pr.err == nil {
+		primary = strings.TrimSpace(pr.name)
+	}
+	if len(ptrs) == 0 && primary == "" {
+		if p.err != nil {
+			return nil, "", p.err
+		}
+		if pr.err != nil {
+			return nil, "", pr.err
+		}
+	}
+	return ptrs, primary, nil
+}
 
 func isDNSTimeout(err error) bool {
 	var d *net.DNSError

@@ -119,8 +119,10 @@ Friend Module SelfTest
     ' exchangeLinkOnly: the single-act link window, SAS prompt, ids and refusal words checks alone ("--selftest exchange-link", FILEDO-1649).
     ' myDevicesOnly: the My devices window, account-bound removal and join-notice checks alone ("--selftest my-devices", FILEDO-1650).
     ' exchangeLocalHandoverOnly: the same-PC auto-join, handover server and persistent Undo checks alone ("--selftest exchange-local-handover", FILEDO-1651).
+    ' exchangeOfferedOnly: the personal-mode offered-storage model without Share Manager ("--selftest exchange-offered", FILEDO-1656).
+    ' offeredFoldersOnly: the "What is open to my devices" window, entries and publish redirect ("--selftest offered-folders", FILEDO-1657).
     ' exchangeRemoteOnly: the remote exchange rename and fake-mode probe checks alone ("--selftest exchange-remote", FILEDO-1624).
-    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False, Optional exchangeConnectionOnly As Boolean = False, Optional exchangeRemoteOnly As Boolean = False, Optional exchangeCliOnly As Boolean = False, Optional exchangeCircleOnly As Boolean = False, Optional exchangeLinkOnly As Boolean = False, Optional myDevicesOnly As Boolean = False, Optional exchangeLocalHandoverOnly As Boolean = False) As Integer
+    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False, Optional exchangeConnectionOnly As Boolean = False, Optional exchangeRemoteOnly As Boolean = False, Optional exchangeCliOnly As Boolean = False, Optional exchangeCircleOnly As Boolean = False, Optional exchangeLinkOnly As Boolean = False, Optional myDevicesOnly As Boolean = False, Optional exchangeLocalHandoverOnly As Boolean = False, Optional exchangeOfferedOnly As Boolean = False, Optional offeredFoldersOnly As Boolean = False) As Integer
         Log.Clear()
         Passed = 0
         Failed = 0
@@ -190,6 +192,12 @@ Friend Module SelfTest
             ElseIf exchangeLocalHandoverOnly Then
                 Directory.CreateDirectory(scratch)
                 SelfTestExchangeLocalHandover.Run(scratch)
+            ElseIf exchangeOfferedOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchangeOffered.Run(scratch)
+            ElseIf offeredFoldersOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestOfferedFolders.Run(scratch)
             ElseIf exchangeRemoteOnly Then
                 Directory.CreateDirectory(scratch)
                 SelfTestExchange.CheckStatic(scratch)
@@ -376,6 +384,33 @@ Friend Module SelfTest
         Check("settings:replace-held-target", refusal Is Nothing AndAlso
               File.ReadAllBytes(sharedFile).SequenceEqual(File.ReadAllBytes(pcFile)) AndAlso
               Not third.HasLeftoverWrites(), refusal)
+
+        ' HasLeftoverWrites detects both legacy .writing-* and Sza.AtomicFile .tmp leftovers.
+        Dim legacyTmp = Path.Combine(folder, "probe.json.writing-abc")
+        Dim atomicTmp = Path.Combine(folder, "probe.json.0123456789abcdef0123456789abcdef.tmp")
+        File.WriteAllText(legacyTmp, "x")
+        Dim seesLegacy = third.HasLeftoverWrites()
+        File.Delete(legacyTmp)
+        File.WriteAllText(atomicTmp, "x")
+        Dim seesAtomic = third.HasLeftoverWrites()
+        File.Delete(atomicTmp)
+        Check("settings:leftover-detects-both", seesLegacy AndAlso seesAtomic AndAlso Not third.HasLeftoverWrites(),
+              $"legacy={seesLegacy} atomic={seesAtomic}")
+
+        ' Persistent denial preserves existing bytes, throws, and leaves no temporary file behind.
+        Dim beforeBytes = File.ReadAllBytes(sharedFile)
+        Dim denied = False
+        Using blocker As New FileStream(sharedFile, FileMode.Open, FileAccess.Read, FileShare.None)
+            Try
+                SettingsStore.WriteAtomic(sharedFile, Encoding.UTF8.GetBytes("{""denied"":true}"))
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                denied = True
+            End Try
+        End Using
+        Check("settings:persistent-denial-clean", denied AndAlso
+              File.ReadAllBytes(sharedFile).SequenceEqual(beforeBytes) AndAlso
+              Not third.HasLeftoverWrites(),
+              String.Join(", ", Directory.GetFiles(folder).Select(Function(f) Path.GetFileName(f))))
 
         ' A damaged file reads as empty and the next save rewrites it.
         File.WriteAllText(pcFile, "{ not json", Encoding.UTF8)

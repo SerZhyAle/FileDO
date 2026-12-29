@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Standalone WiX v5 MSI for FileDOServ (the FileDO index service).
+
+  FileDOServ stays out of winget, the Microsoft Store, Chocolatey, Scoop, and
+  the main FileDO installers (FILEDO-1011). This standalone MSI lives outside
+  packaging\wix\ so packaging\check-no-filedoserv.ps1 keeps zero exemptions
+  for every main packaging source.
+
+  Asset name produced by scripts\build-filedoserv-installer.ps1:
+      FileDOServ-<version>-x64.msi  (+ .sha256 sidecar)
+  This deliberately avoids the main FileDO landing-page suffixes
+  (-setup.exe and -windows-x64.msi).
+
+  Lifecycle contract:
+    * Wraps filedoserv.exe install and uninstall via deferred Impersonate="no"
+      WixQuietExec64 custom actions instead of duplicating service, ACL,
+      config, or USN change-journal logic in WiX XML.
+    * Fresh install (no EXISTINGCONFIG): passes account and explicit feature
+      flags; HistoryRecording and AdminQueries default OFF (Level="1000").
+    * Upgrade or plain-exe takeover (EXISTINGCONFIG present, not Installed):
+      runs filedoserv.exe install with no flag overrides so saved account,
+      history, and admin-queries settings are preserved verbatim.
+    * Explicit Modify / Repair (EXISTINGCONFIG present, Installed): passes
+      only explicitly supplied ACCOUNT or toggled feature flags.
+    * Uninstall (REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE): stops and
+      removes the service and both fixed folders before RemoveFiles; skipped
+      during MajorUpgrade so settings, indexes, and history stay intact.
+
+  Build through scripts\build-filedoserv-installer.ps1:
+      wix build packaging\filedoserv\FileDOServ.wxs -arch x64 ^
+        -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext ^
+        -d ProductVersion=... -d ServiceExe=... -d IconFile=... ^
+        -d LicenseRtf=... -d BannerBmp=... -d DialogBmp=... ^
+        -d LicenseTxt=LICENSE -d NoticesTxt=THIRD-PARTY-NOTICES.txt ^
+        -loc packaging\filedoserv\FileDOServ.en-us.wxl -pdbtype none ^
+        -o dist\FileDOServ-<version>-x64.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!-- Frozen UpgradeCode for the standalone FileDO Service MSI from its first
+       release. Never change this value or upgrades will install side-by-side. -->
+  <Package
+      Name="FileDO Service"
+      Manufacturer="Serhii Zhyhunenko"
+      Version="$(var.ProductVersion)"
+      UpgradeCode="2443e439-e2cd-4caa-898c-748881eb2a14"
+      Scope="perMachine"
+      Compressed="yes"
+      InstallerVersion="500">
+
+    <SummaryInformation Description="FileDOServ - Standalone local disk index service for FileDO" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of FileDO Service is already installed."
+                  MigrateFeatures="yes" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Optional public property allowing silent or scripted installs to name
+         the single user account permitted to query the service. -->
+    <Property Id="ACCOUNT" Secure="yes" />
+
+    <!-- Detects an earlier install (MSI or plain filedoserv.exe install) by
+         probing the fixed data folder's config.json. -->
+    <Property Id="EXISTINGCONFIG" Secure="yes">
+      <DirectorySearch Id="ExistingDataDirSearch" Path="[CommonAppDataFolder]FileDO Service">
+        <FileSearch Id="ExistingConfigFileSearch" Name="config.json" />
+      </DirectorySearch>
+    </Property>
+
+    <!-- Resolve SERVICEACCOUNT in the immediate phase: ACCOUNT if supplied,
+         else [USERDOMAIN]\[LogonUser], else [LogonUser]. USERDOMAIN is copied
+         from the environment variable first because MSI conditions do not
+         accept %ENV syntax directly. -->
+    <CustomAction Id="InitUserDomain" Property="USERDOMAIN" Value="[%USERDOMAIN]"
+                  Execute="immediate" />
+    <CustomAction Id="SetServiceAccountFromAccount" Property="SERVICEACCOUNT" Value="[ACCOUNT]"
+                  Execute="immediate" />
+    <CustomAction Id="SetServiceAccountFromDomain" Property="SERVICEACCOUNT" Value="[USERDOMAIN]\[LogonUser]"
+                  Execute="immediate" />
+    <CustomAction Id="SetServiceAccountFromUser" Property="SERVICEACCOUNT" Value="[LogonUser]"
+                  Execute="immediate" />
+
+    <!-- Immediate flag builders for fresh installs and explicit Modify. -->
+    <CustomAction Id="SetAccountArgModify" Property="ACCOUNTARG" Value=" --account &quot;[ACCOUNT]&quot;"
+                  Execute="immediate" />
+    <CustomAction Id="SetHistArgFreshOn" Property="HISTARG" Value=" --history"
+                  Execute="immediate" />
+    <CustomAction Id="SetHistArgFreshOff" Property="HISTARG" Value=" --no-history"
+                  Execute="immediate" />
+    <CustomAction Id="SetHistArgModOn" Property="HISTARG" Value=" --history"
+                  Execute="immediate" />
+    <CustomAction Id="SetHistArgModOff" Property="HISTARG" Value=" --no-history"
+                  Execute="immediate" />
+    <CustomAction Id="SetAdminArgFreshOn" Property="ADMINARG" Value=" --admin-queries"
+                  Execute="immediate" />
+    <CustomAction Id="SetAdminArgFreshOff" Property="ADMINARG" Value=" --no-admin-queries"
+                  Execute="immediate" />
+    <CustomAction Id="SetAdminArgModOn" Property="ADMINARG" Value=" --admin-queries"
+                  Execute="immediate" />
+    <CustomAction Id="SetAdminArgModOff" Property="ADMINARG" Value=" --no-admin-queries"
+                  Execute="immediate" />
+
+    <!-- Deferred elevated actions delegating all service, ACL, config, and
+         change-journal work to filedoserv.exe itself. -->
+    <CustomAction Id="FileDOServInstallFresh" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="FileDOServInstallPreserve" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="FileDOServInstallModify" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="FileDOServUninstall" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <SetProperty Id="FileDOServInstallFresh"
+                 Value="&quot;[INSTALLFOLDER]filedoserv.exe&quot; install --account &quot;[SERVICEACCOUNT]&quot;[HISTARG][ADMINARG]"
+                 Before="FileDOServInstallFresh" Sequence="execute"
+                 Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG" />
+    <SetProperty Id="FileDOServInstallPreserve"
+                 Value="&quot;[INSTALLFOLDER]filedoserv.exe&quot; install"
+                 Before="FileDOServInstallPreserve" Sequence="execute"
+                 Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND NOT Installed" />
+    <SetProperty Id="FileDOServInstallModify"
+                 Value="&quot;[INSTALLFOLDER]filedoserv.exe&quot; install[ACCOUNTARG][HISTARG][ADMINARG]"
+                 Before="FileDOServInstallModify" Sequence="execute"
+                 Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed" />
+    <SetProperty Id="FileDOServUninstall"
+                 Value="&quot;[INSTALLFOLDER]filedoserv.exe&quot; uninstall"
+                 Before="FileDOServUninstall" Sequence="execute"
+                 Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
+    <InstallExecuteSequence>
+      <Custom Action="InitUserDomain" After="MigrateFeatureStates"
+              Condition="NOT USERDOMAIN" />
+      <Custom Action="SetServiceAccountFromAccount" After="InitUserDomain"
+              Condition="ACCOUNT" />
+      <Custom Action="SetServiceAccountFromDomain" After="SetServiceAccountFromAccount"
+              Condition="NOT ACCOUNT AND USERDOMAIN AND LogonUser" />
+      <Custom Action="SetServiceAccountFromUser" After="SetServiceAccountFromDomain"
+              Condition="NOT ACCOUNT AND NOT USERDOMAIN AND LogonUser" />
+
+      <Custom Action="SetAccountArgModify" After="SetServiceAccountFromUser"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed AND ACCOUNT" />
+      <Custom Action="SetHistArgFreshOn" After="SetAccountArgModify"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG AND ((&amp;HistoryRecording = 3) OR (!HistoryRecording = 3 AND NOT (&amp;HistoryRecording = 2)))" />
+      <Custom Action="SetHistArgFreshOff" After="SetHistArgFreshOn"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG AND NOT ((&amp;HistoryRecording = 3) OR (!HistoryRecording = 3 AND NOT (&amp;HistoryRecording = 2)))" />
+      <Custom Action="SetHistArgModOn" After="SetHistArgFreshOff"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed AND &amp;HistoryRecording = 3" />
+      <Custom Action="SetHistArgModOff" After="SetHistArgModOn"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed AND &amp;HistoryRecording = 2" />
+      <Custom Action="SetAdminArgFreshOn" After="SetHistArgModOff"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG AND ((&amp;AdminQueries = 3) OR (!AdminQueries = 3 AND NOT (&amp;AdminQueries = 2)))" />
+      <Custom Action="SetAdminArgFreshOff" After="SetAdminArgFreshOn"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG AND NOT ((&amp;AdminQueries = 3) OR (!AdminQueries = 3 AND NOT (&amp;AdminQueries = 2)))" />
+      <Custom Action="SetAdminArgModOn" After="SetAdminArgFreshOff"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed AND &amp;AdminQueries = 3" />
+      <Custom Action="SetAdminArgModOff" After="SetAdminArgModOn"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed AND &amp;AdminQueries = 2" />
+
+      <Custom Action="FileDOServUninstall" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="FileDOServInstallFresh" After="InstallFiles"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND NOT EXISTINGCONFIG" />
+      <Custom Action="FileDOServInstallPreserve" After="InstallFiles"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND NOT Installed" />
+      <Custom Action="FileDOServInstallModify" After="InstallFiles"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND EXISTINGCONFIG AND Installed" />
+    </InstallExecuteSequence>
+
+    <Icon Id="MainIcon" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="MainIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/SerZhyAle/FileDO/issues" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/SerZhyAle/FileDO" />
+    <Property Id="ARPCONTACT" Value="https://github.com/SerZhyAle" />
+    <Property Id="ARPCOMMENTS" Value="Standalone FileDO index service running as LocalSystem. Keeps an index of local disks for FileDO; optional history recording and administrator queries default off. No telemetry." />
+
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BannerBmp)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogBmp)" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="FileDO Service" />
+    </StandardDirectory>
+
+    <!-- Optional features default OFF (Level="1000") per elevated-features-off rule.
+         HistoryRecording and AdminQueries each own a fixed-GUID HKLM marker value
+         under HKLM\Software\FileDO Service so Windows Installer tracks their feature
+         state accurately across Change, Repair, and MajorUpgrade. -->
+    <Feature Id="ServiceCore" Title="FileDO Service" Level="1" Display="expand" AllowAbsent="no"
+             Description="Installs filedoserv.exe into C:\Program Files\FileDO Service and registers the FileDOServ Windows service running as LocalSystem. Required.">
+      <ComponentRef Id="FileDOServExe" />
+      <ComponentRef Id="FileDOServLicense" />
+      <ComponentRef Id="FileDOServNotices" />
+
+      <Feature Id="HistoryRecording" Title="History recording" Level="1000" AllowAbsent="yes"
+               Description="Records process starts, system load, and per-folder change totals under C:\ProgramData\FileDO Service\history (14 days, 500 MB cap). Off by default.">
+        <ComponentRef Id="HistoryRecordingMarker" />
+      </Feature>
+
+      <Feature Id="AdminQueries" Title="Administrator queries" Level="1000" AllowAbsent="yes"
+               Description="Lets the single allowed account ask questions that otherwise need administrator rights (disk health, processes, file holders, events, locked files, Hyper-V guests, and guest state changes with the owner's switch). Noted in the questions log. Off by default.">
+        <ComponentRef Id="AdminQueriesMarker" />
+      </Feature>
+    </Feature>
+
+  </Package>
+
+  <Fragment>
+    <!-- Fixed permanent GUIDs; never change or replace with Guid="*". -->
+    <Component Id="FileDOServExe" Directory="INSTALLFOLDER" Guid="df7e801a-286e-4449-85cc-ca53c003bcd8">
+      <File Id="FileDOServExeFile" Source="$(var.ServiceExe)" KeyPath="yes" />
+      <ServiceControl Id="StopFileDOServ" Name="FileDOServ" Stop="both" Wait="yes" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+    </Component>
+
+    <!-- The licenses of the linked modules travel with the binary. -->
+    <Component Id="FileDOServLicense" Directory="INSTALLFOLDER" Guid="7c3a9b52-1f4e-4d8a-9b0c-5e2d8a61f4b3">
+      <File Id="FileDOServLicenseFile" Source="$(var.LicenseTxt)" Name="LICENSE.txt" KeyPath="yes" />
+    </Component>
+
+    <Component Id="FileDOServNotices" Directory="INSTALLFOLDER" Guid="b84e1d07-6a2c-4f39-8c55-d19a0e7b2c64">
+      <File Id="FileDOServNoticesFile" Source="$(var.NoticesTxt)" Name="THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
+    </Component>
+
+    <Component Id="HistoryRecordingMarker" Directory="INSTALLFOLDER" Guid="2ea16cef-2439-498a-9c8d-dedf9937d157">
+      <RegistryValue Root="HKLM" Key="Software\FileDO Service" Name="HistoryRecording"
+                     Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="AdminQueriesMarker" Directory="INSTALLFOLDER" Guid="6b71ac0f-cbd2-45b0-abdb-218adc7ec8af">
+      <RegistryValue Root="HKLM" Key="Software\FileDO Service" Name="AdminQueries"
+                     Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+
+</Wix>

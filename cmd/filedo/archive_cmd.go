@@ -290,6 +290,9 @@ func handleArchiveCommand(args []string, hl *HistoryLogger) error {
 	if tarGzEntryRequested(args) || (!isArchiveEntrySubcommand(args) && tarGzCreateRequested(args)) {
 		return handleTarGzCommand(args, hl)
 	}
+	if gzExtractRequested(args) {
+		return handleGzExtractCommand(args, hl)
+	}
 	if isArchiveEntrySubcommand(args) {
 		return handleArchiveEntryCommand(args, hl)
 	}

@@ -32,17 +32,25 @@
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
     <!-- The same vendored kit and hash as filedo_wpf\FileDOWpf.vbproj: one copy, one pin. -->
-    <UiKitPackageFile>..\filedo_wpf\packages\uikit\Sza.UiKit.0.19.2.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c</UiKitPackageSha256>
+    <UiKitPackageFile>..\filedo_wpf\packages\uikit\Sza.UiKit.26.1227.1748.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>884c04dc8cf75dea1cc09f8909ac5fa8aba701fa44ad4faba248ae5fb9797442</UiKitPackageSha256>
     <!-- FILEDO-1754: Sza.ActivationKit, pinned for the shared PackagingInfo.vb link. -->
     <ActivationKitPackageFile>..\filedo_wpf\packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg</ActivationKitPackageFile>
     <ActivationKitPackageSha256>33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8</ActivationKitPackageSha256>
-    <!-- FILEDO-0451: the device exchange client lifted out of FMS_Win (fms-lite:FMSWIN-0898), vendored beside the UI kit. -->
-    <ExchangeKitPackageFile>..\filedo_wpf\packages\exchangekit\Sza.ExchangeKit.0.13.0.nupkg</ExchangeKitPackageFile>
-    <ExchangeKitPackageSha256>c7b5a0fdcd21aad7ec862ade0d5b0131919a22e55a8da46aa6efc9c4fd58e846</ExchangeKitPackageSha256>
+    <!-- FILEDO-0451 / FILEDO-1755: the layered device exchange client lifted out of FMS_Win (fms-lite:FMSWIN-0898 / FMSWIN-1357), vendored beside the UI kit. -->
+    <ExchangeKitPackageFile>..\filedo_wpf\packages\exchangekit\Sza.ExchangeKit.26.1228.1112.nupkg</ExchangeKitPackageFile>
+    <ExchangeKitPackageSha256>77275e6e60c24dc752796f65f412cd231667584ec07069b21b4b367c7ef0add8</ExchangeKitPackageSha256>
+    <ExchangeKitCorePackageFile>..\filedo_wpf\packages\exchangekitcore\Sza.ExchangeKit.Core.26.1227.1815.nupkg</ExchangeKitCorePackageFile>
+    <ExchangeKitCorePackageSha256>1d57d9eca300a4a7bdb53028f1e6fa15d0736b126a90756d83585a3cae1d1331</ExchangeKitCorePackageSha256>
     <!-- FILEDO-1758: Sza.FileEngineKit sibling invocation discovery and record store (SIBLING-INVOCATION 0.7). -->
     <FileEngineKitPackageFile>..\filedo_wpf\packages\fileenginekit\Sza.FileEngineKit.26.1227.1036.nupkg</FileEngineKitPackageFile>
     <FileEngineKitPackageSha256>fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91</FileEngineKitPackageSha256>
+    <!-- FILEDO-1753: Sza.AtomicFile atomic file replacement for Commander JSON and state stores. -->
+    <AtomicFilePackageFile>..\filedo_wpf\packages\atomicfile\Sza.AtomicFile.26.1227.1405.nupkg</AtomicFilePackageFile>
+    <AtomicFilePackageSha256>26e76e1202172192c773c1ef67e202986acdb75803041d99afd90be1e2ed79e7</AtomicFilePackageSha256>
+    <!-- FILEDO-1752: Sza.ClipboardGuard direct Win32 clipboard handoff (CLIPBOARD-GUARD 0.12). -->
+    <ClipboardGuardPackageFile>..\filedo_wpf\packages\clipboardguard\Sza.ClipboardGuard.26.1228.126.nupkg</ClipboardGuardPackageFile>
+    <ClipboardGuardPackageSha256>ac400c7f18f5fe48843628878236aab3f8ac9c6cd2601a8a5c07356266a94714</ClipboardGuardPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -63,13 +71,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.19.2" />
+    <PackageReference Include="Sza.UiKit" Version="26.1227.1748" />
     <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
     <!-- FILEDO-1283 / FILEDO-1432: the kit's buildTransitive target copies fms-share-worker.exe and its .sha256
          into fms-share-worker\ beside the output and the publish (WORKER-LAUNCH); every package carries that folder. -->
-    <PackageReference Include="Sza.ExchangeKit" Version="0.13.0" />
+    <PackageReference Include="Sza.ExchangeKit" Version="26.1228.1112" />
+    <PackageReference Include="Sza.ExchangeKit.Core" Version="26.1227.1815" />
     <!-- FILEDO-1758: sibling invocation discovery, carried-copy check, shell open-command parser, and record store. -->
     <PackageReference Include="Sza.FileEngineKit" Version="26.1227.1036" />
+    <!-- FILEDO-1753: atomic write-flush-rename with transient-lock retries and temp cleanup. -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- FILEDO-1752: direct Win32 clipboard write with bounded retry and privacy-safe logging. -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.126" />
     <!-- FILEDO-0452: the SFTP client of the device folders (MIT; the version FMS_Win ships). -->
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
@@ -126,15 +139,10 @@
       <LogicalName>FileDOCommander.icon.ico</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
-    <!-- FILEDO-0465: the Settings window's glyphs, FileDO's vendored catalog files (CommanderKitHost.OpenAsset). -->
-    <EmbeddedResource Include="..\assets\glyphs\*.svg">
-      <Link>glyphs\%(Filename)%(Extension)</Link>
-      <LogicalName>FileDOCommander.glyphs.%(Filename)%(Extension)</LogicalName>
-      <WithCulture>false</WithCulture>
-    </EmbeddedResource>
+    <!-- FILEDO-1832: standard ICON-SET mono glyphs come from Sza.UiKit.Glyphs.KitGlyphPack.Default (CommanderKitHost.OpenAsset). -->
   </ItemGroup>
 
-  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild">
+  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild;CollectPackageReferences">
     <Error Condition="!Exists('$(UiKitPackageFile)')" Text="Vendored Sza.UiKit package is missing: $(UiKitPackageFile)" />
     <GetFileHash Files="$(UiKitPackageFile)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="ActualUiKitPackageSha256" />
@@ -153,11 +161,29 @@
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualExchangeKitPackageSha256)', '$(ExchangeKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(ExchangeKitPackageFile): expected $(ExchangeKitPackageSha256), actual $(ActualExchangeKitPackageSha256)." />
+    <Error Condition="!Exists('$(ExchangeKitCorePackageFile)')" Text="Vendored Sza.ExchangeKit.Core package is missing: $(ExchangeKitCorePackageFile)" />
+    <GetFileHash Files="$(ExchangeKitCorePackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualExchangeKitCorePackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualExchangeKitCorePackageSha256)', '$(ExchangeKitCorePackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(ExchangeKitCorePackageFile): expected $(ExchangeKitCorePackageSha256), actual $(ActualExchangeKitCorePackageSha256)." />
     <Error Condition="!Exists('$(FileEngineKitPackageFile)')" Text="Vendored Sza.FileEngineKit package is missing: $(FileEngineKitPackageFile)" />
     <GetFileHash Files="$(FileEngineKitPackageFile)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="ActualFileEngineKitPackageSha256" />
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualFileEngineKitPackageSha256)', '$(FileEngineKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(FileEngineKitPackageFile): expected $(FileEngineKitPackageSha256), actual $(ActualFileEngineKitPackageSha256)." />
+    <Error Condition="!Exists('$(AtomicFilePackageFile)')" Text="Vendored Sza.AtomicFile package is missing: $(AtomicFilePackageFile)" />
+    <GetFileHash Files="$(AtomicFilePackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualAtomicFilePackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualAtomicFilePackageSha256)', '$(AtomicFilePackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(AtomicFilePackageFile): expected $(AtomicFilePackageSha256), actual $(ActualAtomicFilePackageSha256)." />
+    <Error Condition="!Exists('$(ClipboardGuardPackageFile)')" Text="Vendored Sza.ClipboardGuard package is missing: $(ClipboardGuardPackageFile)" />
+    <GetFileHash Files="$(ClipboardGuardPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualClipboardGuardPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualClipboardGuardPackageSha256)', '$(ClipboardGuardPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(ClipboardGuardPackageFile): expected $(ClipboardGuardPackageSha256), actual $(ActualClipboardGuardPackageSha256)." />
   </Target>
 </Project>

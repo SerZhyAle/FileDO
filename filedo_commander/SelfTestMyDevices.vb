@@ -46,6 +46,8 @@ Friend Module SelfTestMyDevices
 
         Public LinkOpens As Integer
         Public FullLogOpens As Integer
+        Public PersonalMode As Boolean
+        Public OfferedOpens As Integer
         Public OpenedFilesTarget As String = ""
         Public OpenedFilesDeviceId As String = ""
         Public OpenedControlDeviceId As String = ""
@@ -121,6 +123,14 @@ Friend Module SelfTestMyDevices
 
         Public Sub OpenPeerControl(device As ExchangeCircleDeviceInfo) Implements IMyDevicesOperations.OpenPeerControl
             OpenedControlDeviceId = If(device Is Nothing, "", device.DeviceId)
+        End Sub
+
+        Public Function IsPersonalMode() As Boolean Implements IMyDevicesOperations.IsPersonalMode
+            Return PersonalMode
+        End Function
+
+        Public Sub OpenOfferedFolders() Implements IMyDevicesOperations.OpenOfferedFolders
+            OfferedOpens += 1
         End Sub
 
         Public Function ConfirmRemove(device As ExchangeCircleDeviceInfo) As Boolean Implements IMyDevicesOperations.ConfirmRemove

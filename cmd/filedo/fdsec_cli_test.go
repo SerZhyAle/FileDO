@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,7 +128,34 @@ func cleanupTestBuildDir(dir, exePath string, removeTimeout time.Duration, errOu
 	return err
 }
 
+// helperRunArg matches the -test.run argument of a subprocess that is this test binary used as a
+// stand-in program.
+var helperRunArg = regexp.MustCompile(`^-test\.run=\^Test\w*Helper(\w*Process)?\$$`)
+
+// isHelperSubprocess reports whether this process is such a stand-in. It never uses filedoExe, so TestMain
+// builds none for it: the `go build` of a helper that has no console (DETACHED_PROCESS) opened a terminal
+// window that failed with 0x800700e8. TestFdsecTestMainHelper is the exception, as it tests TestMain's
+// own build directory.
+func isHelperSubprocess(args []string) bool {
+	for _, a := range args {
+		if a == "-test.run=^TestFdsecTestMainHelper$" {
+			return false
+		}
+		if helperRunArg.MatchString(a) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestMain(m *testing.M) {
+	if isHelperSubprocess(os.Args[1:]) {
+		// The state root comes from the parent's environment.
+		globalInterruptHandler = newInterruptHandlerNoSignals()
+		refuseLockedFileService()
+		listHeadStart = 0
+		os.Exit(m.Run())
+	}
 	cleanupStaleTempDirs(os.TempDir(), fdsecTestTempPrefix, staleTempDirMaxAge, time.Now())
 	_ = mcpJoinJob()
 	dir, err := os.MkdirTemp("", ownerTempPattern(fdsecTestTempPrefix))

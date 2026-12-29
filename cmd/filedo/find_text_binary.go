@@ -15,10 +15,18 @@ const findTextBinaryEncoding = "binary"
 
 // textLine is the one-line human form of a hit.
 func (m findTextMatch) textLine() string {
-	if m.Offset != nil {
-		return fmt.Sprintf("%s:@%d: %s", m.Path, *m.Offset, m.Snippet)
+	text := m.Snippet
+	if m.omitSnippet {
+		text = m.Match
 	}
-	return fmt.Sprintf("%s:%d:%d: %s", m.Path, m.Line, m.Column, m.Snippet)
+	if m.Offset != nil {
+		path := m.Path
+		if m.Entry != "" {
+			path += "!" + m.Entry
+		}
+		return fmt.Sprintf("%s:@%d: %s", path, *m.Offset, text)
+	}
+	return fmt.Sprintf("%s:%d:%d: %s", m.Path, m.Line, m.Column, text)
 }
 
 // checkFindTextBinary refuses what cannot be answered from raw bytes.
@@ -26,8 +34,11 @@ func checkFindTextBinary(o *findTextOpts) error {
 	if o.regex {
 		return exitClassf(10, "find-text: --binary cannot be combined with --regex")
 	}
-	if o.context > 0 {
-		return exitClassf(10, "find-text: --binary cannot be combined with --context")
+	if o.hasContext() {
+		return exitClassf(10, "find-text: --binary cannot be combined with %s", o.contextFlagName())
+	}
+	if o.multiline {
+		return exitClassf(10, "find-text: --binary cannot be combined with --multiline")
 	}
 	if o.encoding != "" {
 		return exitClassf(10, "find-text: --binary cannot be combined with --encoding")
@@ -55,21 +66,21 @@ func lowerASCII(s []byte) string {
 }
 
 // binarySnippet is the run of printable ASCII around raw[start:end].
-func binarySnippet(raw []byte, start, end int) string {
+func binarySnippet(raw []byte, start, end, maxRunes int) string {
 	printable := func(c byte) bool { return c >= 0x20 && c < 0x7f }
 	from, to := start, end
-	for from > 0 && start-from < maxFindTextSnippetRunes/2 && printable(raw[from-1]) {
+	for from > 0 && start-from < maxRunes/2 && printable(raw[from-1]) {
 		from--
 	}
-	for to < len(raw) && to-from < maxFindTextSnippetRunes && printable(raw[to]) {
+	for to < len(raw) && to-from < maxRunes && printable(raw[to]) {
 		to++
 	}
-	return truncateFindTextRunes(string(raw[from:to]), maxFindTextSnippetRunes)
+	return truncateFindTextRunes(string(raw[from:to]), maxRunes)
 }
 
 // findBinaryMatches finds pattern in hay, which is raw as it is or, for
 // --ignore-case, its lowerASCII form. remain < 0 means no limit.
-func findBinaryMatches(fullPath, relPath string, raw []byte, hay, pattern string, filesOnly bool, remain int, stop func() bool) (hits []findTextMatch) {
+func findBinaryMatches(fullPath, relPath string, raw []byte, hay, pattern string, filesOnly bool, remain int, stop func() bool, maxRunes int) (hits []findTextMatch) {
 	for off := 0; remain < 0 || len(hits) < remain; {
 		if stop() {
 			return hits
@@ -85,8 +96,8 @@ func findBinaryMatches(fullPath, relPath string, raw []byte, hay, pattern string
 			Path:     fullPath,
 			Relative: relPath,
 			Offset:   &at,
-			Match:    truncateFindTextRunes(string(raw[start:end]), maxFindTextSnippetRunes),
-			Snippet:  binarySnippet(raw, start, end),
+			Match:    truncateFindTextRunes(string(raw[start:end]), maxRunes),
+			Snippet:  binarySnippet(raw, start, end, maxRunes),
 			Encoding: findTextBinaryEncoding,
 		})
 		if filesOnly {

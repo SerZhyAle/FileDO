@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"filedo/fsx"
@@ -24,13 +26,14 @@ import (
 
 // Read-only encoding-aware text search across a folder tree (FILEDO-0707):
 //
-//	filedo find-text <file|folder|share>... --pattern <text>... [--context <N>] [--regex] [--ignore-case]
-//	                 [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>]
+//	filedo find-text <file|folder|share>... --pattern <text>... [--context <N>] [--before <N>] [--after <N>] [--regex] [--ignore-case] [--multiline]
+//	                 [--type <name>] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>]
 //	                 [--depth <N>] [--min-size <size>] [--max-size <size>]
 //	                 [--newer <dur|date>] [--older <dur|date>] [--encoding <name>]
-//	                 [--max-matches <N>] [--max-file-bytes <size>] [--files-only]
-//	                 [--include-git] [--list-out <path>] [--overwrite] [--binary] [--skip-online-only]
-//	                 [--json] [nohist]
+//	                 [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--count] [--only-matching] [--offset <N>]
+//	                 [--max-line-chars <N>] [--exclude-line <pattern>]..
+//	                 [--gitignore] [--include-git] [--list-out <path>] [--overwrite] [--binary] [--in-archive]
+//	                 [--skip-online-only] [--compact] [--json] [nohist]
 
 const (
 	defaultFindTextMaxFileBytes int64 = maxTextReplaceFileBytes // 64 MiB
@@ -45,10 +48,18 @@ type findTextOpts struct {
 	targets      []string
 	patterns     []string
 	context      int
+	before       int
+	after        int
+	hasBefore    bool
+	hasAfter     bool
 	regex        bool
 	ignoreCase   bool
+	multiline    bool
+	types        []string
+	typeFilter   *findTextTypeFilter
 	names        []string
 	excludes     *copyExcludeFilter
+	gitignore    bool // --gitignore
 	maxDepth     int
 	hasMinSize   bool
 	minSize      int64
@@ -62,11 +73,48 @@ type findTextOpts struct {
 	maxMatches   int
 	maxFileBytes int64
 	filesOnly    bool
+	countOnly    bool // --count / -c
+	onlyMatching bool // --only-matching / -o
+	offset       int  // --offset <N>
+	paged        bool // --offset was given, 0 included: the answer is one page of the sorted whole
 	binary       bool
+	inArchive    bool // --in-archive (find_text_archive.go)
 	includeGit   bool
 	skipOnline   bool // --skip-online-only
 	listOut      string
 	overwrite    bool
+	compact      bool // --compact: hits grouped by file (compact_answer.go)
+
+	maxLineChars int // 0: maxFindTextSnippetRunes (find_text_line.go)
+	excludeLines []string
+	excludeRes   []*regexp2.Regexp // with regex
+}
+
+func (o *findTextOpts) hasContext() bool {
+	return o != nil && (o.before > 0 || o.after > 0)
+}
+
+func (o *findTextOpts) contextFlagName() string {
+	if o != nil {
+		if o.context > 0 {
+			return "--context"
+		}
+		if o.before > 0 {
+			return "--before"
+		}
+		if o.after > 0 {
+			return "--after"
+		}
+	}
+	return "--context"
+}
+
+func parseFindTextContextCount(key, v string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 || n > maxFindTextContextLines {
+		return 0, exitClassf(10, "%s expects an integer from 0 to %d, not %q", key, maxFindTextContextLines, v)
+	}
+	return n, nil
 }
 
 func (o *findTextOpts) bounds() inspectrule.Bounds {
@@ -79,14 +127,106 @@ func (o *findTextOpts) bounds() inspectrule.Bounds {
 }
 
 type findTextMatch struct {
+	Path        string `json:"path"`
+	Entry       string `json:"entry,omitempty"` // entry inside the archive at Path
+	Relative    string `json:"relative,omitempty"`
+	Line        int    `json:"line"`
+	Column      int    `json:"column"`
+	Offset      *int64 `json:"offset,omitempty"` // byte offset, --binary hits only
+	Match       string `json:"match"`
+	Snippet     string `json:"snippet"`
+	Encoding    string `json:"encoding"`
+	matchSpan   int    // line breaks in the full match before lineCap() truncation
+	omitSnippet bool
+}
+
+// MarshalJSON keeps "snippet" (including "") in default output and omits it only
+// when --only-matching sets omitSnippet.
+func (m findTextMatch) MarshalJSON() ([]byte, error) {
+	if !m.omitSnippet {
+		type plain findTextMatch
+		return json.Marshal(plain(m))
+	}
+	return json.Marshal(struct {
+		Path     string `json:"path"`
+		Entry    string `json:"entry,omitempty"`
+		Relative string `json:"relative,omitempty"`
+		Line     int    `json:"line"`
+		Column   int    `json:"column"`
+		Offset   *int64 `json:"offset,omitempty"`
+		Match    string `json:"match"`
+		Encoding string `json:"encoding"`
+	}{
+		Path:     m.Path,
+		Entry:    m.Entry,
+		Relative: m.Relative,
+		Line:     m.Line,
+		Column:   m.Column,
+		Offset:   m.Offset,
+		Match:    m.Match,
+		Encoding: m.Encoding,
+	})
+}
+
+type findTextFileCount struct {
 	Path     string `json:"path"`
+	Entry    string `json:"entry,omitempty"`
 	Relative string `json:"relative,omitempty"`
-	Line     int    `json:"line"`
-	Column   int    `json:"column"`
-	Offset   *int64 `json:"offset,omitempty"` // byte offset, --binary hits only
-	Match    string `json:"match"`
-	Snippet  string `json:"snippet"`
-	Encoding string `json:"encoding"`
+	Count    int    `json:"count"`
+}
+
+func findTextCountPath(c findTextFileCount) string {
+	if c.Entry != "" {
+		return c.Path + "!" + c.Entry
+	}
+	return c.Path
+}
+
+func findTextCountLess(a, b findTextFileCount) bool {
+	if a.Path != b.Path {
+		return findTextPathLess(a.Path, b.Path)
+	}
+	return findTextPathLess(a.Entry, b.Entry)
+}
+
+func pageSliceRange(total, offset, limit int) (start, end int, truncated bool) {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= total {
+		return total, total, false
+	}
+	start = offset
+	end = total
+	if limit > 0 && start+limit < end {
+		end = start + limit
+		truncated = true
+	}
+	return start, end, truncated
+}
+
+func emitFindTextMatchEvent(h findTextMatch, pattern string, multi, onlyMatching bool) {
+	data := map[string]interface{}{
+		"path":     h.Path,
+		"relative": h.Relative,
+		"line":     h.Line,
+		"column":   h.Column,
+		"match":    h.Match,
+		"encoding": h.Encoding,
+	}
+	if !onlyMatching {
+		data["snippet"] = h.Snippet
+	}
+	if h.Entry != "" {
+		data["entry"] = h.Entry
+	}
+	if multi {
+		data["pattern"] = pattern
+	}
+	if h.Offset != nil {
+		data["offset"] = *h.Offset
+	}
+	EmitFindingEvent("match", h.textLine(), data)
 }
 
 func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
@@ -94,6 +234,7 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 		maxFileBytes: defaultFindTextMaxFileBytes,
 	}
 	endOpts := false
+	fileCapGiven := false
 
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
@@ -119,16 +260,73 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 				o.patterns = append(o.patterns, v)
 				continue
 
-			case "--context", "-context":
+			case "--max-line-chars", "-max-line-chars":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
 				}
 				n, err := strconv.Atoi(strings.TrimSpace(v))
-				if err != nil || n < 0 || n > maxFindTextContextLines {
-					return nil, exitClassf(10, "%s expects an integer from 0 to %d, not %q", key, maxFindTextContextLines, v)
+				if err != nil || n < 1 {
+					return nil, exitClassf(10, "%s expects a positive integer, not %q", key, v)
+				}
+				o.maxLineChars = n
+				continue
+
+			case "--exclude-line", "-exclude-line":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if v == "" {
+					return nil, exitClassf(10, "%s cannot be empty", key)
+				}
+				o.excludeLines = append(o.excludeLines, v)
+				continue
+
+			case "--context", "-context":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := parseFindTextContextCount(key, v)
+				if err != nil {
+					return nil, err
 				}
 				o.context = n
+				continue
+
+			case "-b":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := parseFindTextContextCount(key, v)
+				if err != nil {
+					return nil, err
+				}
+				o.before = n
+				o.hasBefore = true
+				continue
+
+			case "--after", "-after", "-a":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := parseFindTextContextCount(key, v)
+				if err != nil {
+					return nil, err
+				}
+				o.after = n
+				o.hasAfter = true
+				continue
+
+			case "--multiline", "-multiline", "-u":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.multiline = b
 				continue
 
 			case "--regex", "-regex":
@@ -147,7 +345,27 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 				o.ignoreCase = b
 				continue
 
-			case "--name", "-name":
+			case "--type", "-type", "--file-type", "-file-type", "-t":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				name, err := parseFindTextType(v)
+				if err != nil {
+					return nil, err
+				}
+				o.types = append(o.types, name)
+				continue
+
+			case "--gitignore", "-gitignore":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.gitignore = b
+				continue
+
+			case "--name", "-name", "--glob", "-glob":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
@@ -155,11 +373,11 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 				if strings.TrimSpace(v) == "" {
 					return nil, exitClassf(10, "%s pattern cannot be empty", key)
 				}
-				normPat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
-				if _, err := filepath.Match(normPat, "test"); err != nil {
-					return nil, exitClassf(10, "invalid %s pattern %q: %v", key, v, err)
+				patterns, err := parseNameGlob(key, v)
+				if err != nil {
+					return nil, err
 				}
-				o.names = append(o.names, normPat)
+				o.names = append(o.names, patterns...)
 				continue
 
 			case "--exclude", "-exclude":
@@ -268,10 +486,32 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 				o.newerCut = t
 				continue
 
-			case "--older", "-older", "--before", "-before":
+			case "--older", "-older":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
+				}
+				t, err := parseAgeOrTime(v, now)
+				if err != nil {
+					return nil, err
+				}
+				o.hasOlder = true
+				o.olderCut = t
+				continue
+
+			case "--before", "-before":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				// Disambiguate integer context count from the legacy --older duration/date alias.
+				if n, ierr := strconv.Atoi(strings.TrimSpace(v)); ierr == nil {
+					if n < 0 || n > maxFindTextContextLines {
+						return nil, exitClassf(10, "%s expects an integer from 0 to %d, not %q", key, maxFindTextContextLines, v)
+					}
+					o.before = n
+					o.hasBefore = true
+					continue
 				}
 				t, err := parseAgeOrTime(v, now)
 				if err != nil {
@@ -318,6 +558,15 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 					return nil, exitClassf(10, "invalid %s value: %v", key, perr)
 				}
 				o.maxFileBytes = n
+				fileCapGiven = true
+				continue
+
+			case "--in-archive", "-in-archive":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.inArchive = b
 				continue
 
 			case "--files-only", "-files-only":
@@ -326,6 +575,43 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 					return nil, err
 				}
 				o.filesOnly = b
+				continue
+
+			case "--count", "-count", "-c":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.countOnly = b
+				continue
+
+			case "--only-matching", "-only-matching", "-o":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.onlyMatching = b
+				continue
+
+			case "--offset", "-offset":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil || n < 0 {
+					return nil, exitClassf(10, "%s expects a non-negative integer, not %q", key, v)
+				}
+				o.offset = n
+				o.paged = true
+				continue
+
+			case "--compact", "-compact":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.compact = b
 				continue
 
 			case "--binary", "-binary":
@@ -405,13 +691,56 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 	if o.hasMinSize && o.hasMaxSize && o.minSize > o.maxSize {
 		return nil, exitClassf(10, "--min-size (%d B) cannot be larger than --max-size (%d B)", o.minSize, o.maxSize)
 	}
-	if o.context > 0 && o.filesOnly {
-		return nil, exitClassf(10, "find-text: --context cannot be combined with --files-only")
+	if !o.hasBefore {
+		o.before = o.context
+	}
+	if !o.hasAfter {
+		o.after = o.context
+	}
+	if o.hasContext() && o.filesOnly {
+		return nil, exitClassf(10, "find-text: %s cannot be combined with --files-only", o.contextFlagName())
+	}
+	if o.countOnly {
+		if o.filesOnly {
+			return nil, exitClassf(10, "find-text: --count cannot be combined with --files-only")
+		}
+		if o.onlyMatching {
+			return nil, exitClassf(10, "find-text: --count cannot be combined with --only-matching")
+		}
+		if o.hasContext() {
+			return nil, exitClassf(10, "find-text: --count cannot be combined with %s", o.contextFlagName())
+		}
+	}
+	if o.onlyMatching {
+		if o.filesOnly {
+			return nil, exitClassf(10, "find-text: --only-matching cannot be combined with --files-only")
+		}
+		if o.hasContext() {
+			return nil, exitClassf(10, "find-text: --only-matching cannot be combined with %s", o.contextFlagName())
+		}
 	}
 	if o.overwrite && o.listOut == "" {
 		return nil, exitClassf(10, "find-text: --overwrite requires --list-out <path>")
 	}
-	if o.binary {
+	if o.binary && len(o.excludeLines) > 0 {
+		return nil, exitClassf(10, "find-text: --binary cannot be combined with --exclude-line")
+	}
+	if len(o.types) > 0 {
+		tf, terr := buildFindTextTypeFilter(o.types)
+		if terr != nil {
+			return nil, terr
+		}
+		o.typeFilter = tf
+	}
+	if o.inArchive {
+		if err := checkFindTextArchive(o); err != nil {
+			return nil, err
+		}
+		// Entries are streamed: no size limit unless one was asked.
+		if !fileCapGiven {
+			o.maxFileBytes = 0
+		}
+	} else if o.binary {
 		if err := checkFindTextBinary(o); err != nil {
 			return nil, err
 		}
@@ -471,7 +800,7 @@ func truncateFindTextRunes(s string, maxRunes int) string {
 	return b.String()
 }
 
-func extractLineSnippetAt(text string, byteOff int) string {
+func extractLineSnippetAt(text string, byteOff, maxRunes int) string {
 	if byteOff < 0 {
 		byteOff = 0
 	}
@@ -486,15 +815,92 @@ func extractLineSnippetAt(text string, byteOff int) string {
 	for end < len(text) && text[end] != '\n' && text[end] != '\r' {
 		end++
 	}
-	return truncateFindTextRunes(text[start:end], maxFindTextSnippetRunes)
+	return truncateFindTextRunes(text[start:end], maxRunes)
 }
 
-func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern string, ignoreCase, filesOnly bool, remain int, stop func() bool) (hits []findTextMatch, hitLimit bool, stopped bool) {
+func countFindTextLineBreaks(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\r' {
+			n++
+			if i+1 < len(s) && s[i+1] == '\n' {
+				i++
+			}
+		} else if s[i] == '\n' {
+			n++
+		}
+	}
+	return n
+}
+
+func findCaseInsensitiveExactMatches(text, pattern string) []textMatch {
+	if pattern == "" {
+		return nil
+	}
+	canonText, origMap := canonicalizeEOLWithMap(text)
+	canonPat, _ := canonicalizeEOLWithMap(pattern)
+	if canonPat == "" {
+		return nil
+	}
+	patRunes := []rune(canonPat)
+	for i, r := range patRunes {
+		patRunes[i] = unicode.ToLower(r)
+	}
+	textRunes := make([]rune, 0, len(canonText))
+	runeToCanonByte := make([]int, 0, len(canonText)+1)
+	for bOff, r := range canonText {
+		runeToCanonByte = append(runeToCanonByte, bOff)
+		textRunes = append(textRunes, unicode.ToLower(r))
+	}
+	runeToCanonByte = append(runeToCanonByte, len(canonText))
+
+	var matches []textMatch
+	first := patRunes[0]
+	patLen := len(patRunes)
+	prevCanonByte := 0
+	line := 1
+	for i := 0; i+patLen <= len(textRunes); {
+		if textRunes[i] != first {
+			i++
+			continue
+		}
+		ok := true
+		for j := 1; j < patLen; j++ {
+			if textRunes[i+j] != patRunes[j] {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			i++
+			continue
+		}
+		canonStart := runeToCanonByte[i]
+		canonEnd := runeToCanonByte[i+patLen]
+		line += strings.Count(canonText[prevCanonByte:canonStart], "\n")
+		matches = append(matches, textMatch{
+			OrigStart: origMap[canonStart],
+			OrigEnd:   origMap[canonEnd],
+			Line:      line,
+		})
+		line += strings.Count(canonText[canonStart:canonEnd], "\n")
+		prevCanonByte = canonEnd
+		i += patLen
+	}
+	return matches
+}
+
+func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern string, ignoreCase, filesOnly bool, remain int, stop func() bool, o *findTextOpts) (hits []findTextMatch, hitLimit bool, stopped bool) {
 	if remain == 0 {
 		return nil, true, false
 	}
-	if strings.ContainsAny(pattern, "\r\n") && !ignoreCase {
-		raw := findExactMatches(decoded, pattern)
+	if strings.ContainsAny(pattern, "\r\n") {
+		var raw []textMatch
+		if ignoreCase {
+			raw = findCaseInsensitiveExactMatches(decoded, pattern)
+		} else {
+			raw = findExactMatches(decoded, pattern)
+		}
 		for _, m := range raw {
 			if stop() {
 				return hits, false, true
@@ -503,15 +909,20 @@ func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern strin
 			for lineStart > 0 && decoded[lineStart-1] != '\n' && decoded[lineStart-1] != '\r' {
 				lineStart--
 			}
+			if drop, _ := o.dropsLine(lineAt(decoded, lineStart)); drop {
+				continue
+			}
 			col := utf8.RuneCountInString(decoded[lineStart:m.OrigStart]) + 1
+			rawMatch := decoded[m.OrigStart:m.OrigEnd]
 			hits = append(hits, findTextMatch{
-				Path:     fullPath,
-				Relative: relPath,
-				Line:     m.Line,
-				Column:   col,
-				Match:    truncateFindTextRunes(decoded[m.OrigStart:m.OrigEnd], maxFindTextSnippetRunes),
-				Snippet:  extractLineSnippetAt(decoded, m.OrigStart),
-				Encoding: encName,
+				Path:      fullPath,
+				Relative:  relPath,
+				Line:      m.Line,
+				Column:    col,
+				Match:     truncateFindTextRunes(rawMatch, o.lineCap()),
+				Snippet:   extractLineSnippetAt(decoded, m.OrigStart, o.lineCap()),
+				Encoding:  encName,
+				matchSpan: countFindTextLineBreaks(rawMatch),
 			})
 			if filesOnly {
 				return hits, false, false
@@ -546,6 +957,12 @@ func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern strin
 			if pos < 0 {
 				break
 			}
+			if offset == 0 {
+				// Literal mode: dropsLine has no error to give.
+				if drop, _ := o.dropsLine(line); drop && !o.regex {
+					break
+				}
+			}
 			idx := offset + pos
 			col := utf8.RuneCountInString(hay[:idx]) + 1
 			matchText := line
@@ -566,8 +983,8 @@ func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern strin
 				Relative: relPath,
 				Line:     lineIdx + 1,
 				Column:   col,
-				Match:    truncateFindTextRunes(matchText, maxFindTextSnippetRunes),
-				Snippet:  truncateFindTextRunes(line, maxFindTextSnippetRunes),
+				Match:    truncateFindTextRunes(matchText, o.lineCap()),
+				Snippet:  truncateFindTextRunes(line, o.lineCap()),
 				Encoding: encName,
 			})
 			if filesOnly {
@@ -589,7 +1006,7 @@ func findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern strin
 	return hits, false, false
 }
 
-func findRegexMatchesInText(fullPath, relPath, encName, decoded string, re *regexp2.Regexp, filesOnly bool, remain int, stop func() bool) (hits []findTextMatch, hitLimit bool, stopped bool, err error) {
+func findRegexMatchesInText(fullPath, relPath, encName, decoded string, re *regexp2.Regexp, filesOnly bool, remain int, stop func() bool, o *findTextOpts) (hits []findTextMatch, hitLimit bool, stopped bool, err error) {
 	if remain == 0 {
 		return nil, true, false, nil
 	}
@@ -628,15 +1045,27 @@ func findRegexMatchesInText(fullPath, relPath, encName, decoded string, re *rege
 		for lineStart > 0 && decoded[lineStart-1] != '\n' && decoded[lineStart-1] != '\r' {
 			lineStart--
 		}
+		drop, derr := o.dropsLine(lineAt(decoded, lineStart))
+		if derr != nil {
+			return nil, false, false, derr
+		}
+		if drop {
+			if m, err = re.FindNextMatch(m); err != nil {
+				return nil, false, false, err
+			}
+			continue
+		}
 		col := utf8.RuneCountInString(decoded[lineStart:origStart]) + 1
+		rawMatch := decoded[origStart:origEnd]
 		hits = append(hits, findTextMatch{
-			Path:     fullPath,
-			Relative: relPath,
-			Line:     line,
-			Column:   col,
-			Match:    truncateFindTextRunes(decoded[origStart:origEnd], maxFindTextSnippetRunes),
-			Snippet:  extractLineSnippetAt(decoded, origStart),
-			Encoding: encName,
+			Path:      fullPath,
+			Relative:  relPath,
+			Line:      line,
+			Column:    col,
+			Match:     truncateFindTextRunes(rawMatch, o.lineCap()),
+			Snippet:   extractLineSnippetAt(decoded, origStart, o.lineCap()),
+			Encoding:  encName,
+			matchSpan: strings.Count(canonText[canonStart:canonEnd], "\n"),
 		})
 		if filesOnly {
 			return hits, false, false, nil
@@ -665,15 +1094,18 @@ type findTextBlock struct {
 
 // buildFindTextBlocks takes the hits of one file in line order and merges the
 // blocks that overlap or touch.
-func buildFindTextBlocks(lines []string, hits []findTextMatch, context int) []findTextBlock {
+func buildFindTextBlocks(lines []string, hits []findTextMatch, before, after, maxRunes int) []findTextBlock {
 	var blocks []findTextBlock
 	for _, h := range hits {
 		if h.Line < 1 || h.Line > len(lines) {
 			continue
 		}
-		span := strings.Count(strings.ReplaceAll(h.Match, "\r\n", "\n"), "\n")
-		start := max(h.Line-context, 1)
-		end := min(h.Line+span+context, len(lines))
+		span := h.matchSpan
+		if span == 0 {
+			span = countFindTextLineBreaks(h.Match)
+		}
+		start := max(h.Line-before, 1)
+		end := min(h.Line+span+after, len(lines))
 		if n := len(blocks); n > 0 && start <= blocks[n-1].EndLine+1 {
 			last := &blocks[n-1]
 			last.EndLine = max(last.EndLine, end)
@@ -686,7 +1118,7 @@ func buildFindTextBlocks(lines []string, hits []findTextMatch, context int) []fi
 	}
 	for i := range blocks {
 		for n := blocks[i].StartLine; n <= blocks[i].EndLine; n++ {
-			blocks[i].Lines = append(blocks[i].Lines, truncateFindTextRunes(lines[n-1], maxFindTextSnippetRunes))
+			blocks[i].Lines = append(blocks[i].Lines, truncateFindTextRunes(lines[n-1], maxRunes))
 		}
 	}
 	return blocks
@@ -717,21 +1149,24 @@ func limitFindTextBlocks(blocks []findTextBlock, budget int) ([]findTextBlock, b
 
 // findTextAnswer is the separate answer for one of several --pattern values.
 type findTextAnswer struct {
-	Pattern      string           `json:"pattern"`
-	MatchCount   int              `json:"matchCount"`
-	MatchedFiles int              `json:"matchedFiles"`
-	Truncated    bool             `json:"truncated"`
-	Files        []string         `json:"files"`
-	Matches      *[]findTextMatch `json:"matches,omitempty"`
-	Blocks       *[]findTextBlock `json:"blocks,omitempty"`
+	Pattern      string               `json:"pattern"`
+	MatchCount   int                  `json:"matchCount"`
+	MatchedFiles int                  `json:"matchedFiles"`
+	Truncated    bool                 `json:"truncated"`
+	Files        []string             `json:"files"`
+	Counts       *[]findTextFileCount `json:"counts,omitempty"`
+	Matches      *[]findTextMatch     `json:"matches,omitempty"`
+	Blocks       *[]findTextBlock     `json:"blocks,omitempty"`
 }
 
 type findTextFound struct {
-	matches []findTextMatch
-	blocks  []findTextBlock
-	cut     bool
-	files   []string
-	fileSet map[string]bool
+	matches  []findTextMatch
+	blocks   []findTextBlock
+	counts   []findTextFileCount
+	countMap map[string]*findTextFileCount
+	cut      bool
+	files    []string
+	fileSet  map[string]bool
 }
 
 func findTextPathLess(a, b string) bool {
@@ -750,6 +1185,9 @@ func compileFindTextRegexes(o *findTextOpts) ([]*regexp2.Regexp, error) {
 	var extra regexp2.RegexOptions
 	if o.ignoreCase {
 		extra |= regexp2.IgnoreCase
+	}
+	if o.multiline {
+		extra |= regexp2.Singleline
 	}
 	for i, p := range o.patterns {
 		compiled, err := compileDotNetRegexWithOptions(p, extra)
@@ -797,6 +1235,9 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	if rxErr != nil {
 		return rxErr
 	}
+	if err := o.compileExcludeLines(); err != nil {
+		return err
+	}
 	multi := len(o.patterns) > 1
 
 	type resolvedTarget struct {
@@ -804,7 +1245,14 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		isDir bool
 		size  int64
 	}
-	var targets []resolvedTarget
+	type rawUnreadable struct {
+		path string
+		err  error
+	}
+	var (
+		targets        []resolvedTarget
+		rawUnreadables []rawUnreadable
+	)
 	for _, raw := range o.targets {
 		norm, err := normalizeInspectTarget(raw)
 		if err != nil {
@@ -812,7 +1260,20 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		}
 		info, serr := inspectStat(norm)
 		if serr != nil {
-			return preRunError(fmt.Errorf("find-text: %q cannot be opened: %w", norm, serr))
+			openErr := preRunError(fmt.Errorf("find-text: %q cannot be opened: %w", norm, serr))
+			if len(o.targets) == 1 {
+				return openErr
+			}
+			rawUnreadables = append(rawUnreadables, rawUnreadable{path: norm, err: openErr})
+			continue
+		}
+		if o.inArchive {
+			if info.IsDir() {
+				return exitClassf(10, "find-text: --in-archive takes archive files, not the folder %q", norm)
+			}
+			if isSevenZipFile(norm) || isRarFile(norm) {
+				return exitClassf(10, "find-text: --in-archive reads zip-family archives only, not %q", norm)
+			}
 		}
 		targets = append(targets, resolvedTarget{
 			path:  norm,
@@ -827,16 +1288,11 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		jp.SetTotals(0, 0, false)
 	}
 
-	type rawUnreadable struct {
-		path string
-		err  error
-	}
 	var (
 		mu              sync.Mutex
 		found           = make([]findTextFound, len(o.patterns))
 		foundFileSet    = make(map[string]bool)
 		foundFiles      []string
-		rawUnreadables  []rawUnreadable
 		unreadable      []unreadableEntry
 		causes          causeKeeper
 		scannedFiles    int64
@@ -850,25 +1306,55 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		fullPatterns    int
 		onlineTally     onlineOnlyTally
 	)
+	earlyCap := o.maxMatches > 0 && !o.paged && !o.countOnly
+	deferEvents := o.paged
 	for i := range found {
 		found[i].fileSet = make(map[string]bool)
+		if o.countOnly {
+			found[i].countMap = make(map[string]*findTextFileCount)
+		}
 	}
 
 	shouldStop := func() bool {
 		return inspectStopped() || limitHit.Load()
 	}
 
-	// --max-matches applies to each pattern; the walk ends once all are full.
+	// --max-matches applies to each pattern; without --offset and --count the walk
+	// ends once all patterns are full, so which matches it holds is not fixed.
 	recordHits := func(pi int, fullPath string, hits []findTextMatch, lines []string) {
 		if len(hits) == 0 {
+			return
+		}
+		if o.countOnly {
+			mu.Lock()
+			f := &found[pi]
+			c := f.countMap[fullPath]
+			if c == nil {
+				c = &findTextFileCount{Path: hits[0].Path, Entry: hits[0].Entry, Relative: hits[0].Relative}
+				f.countMap[fullPath] = c
+			}
+			c.Count += len(hits)
+			if !f.fileSet[fullPath] {
+				f.fileSet[fullPath] = true
+				f.files = append(f.files, fullPath)
+			}
+			if !foundFileSet[fullPath] {
+				foundFileSet[fullPath] = true
+				foundFiles = append(foundFiles, fullPath)
+			}
+			mu.Unlock()
 			return
 		}
 		mu.Lock()
 		f := &found[pi]
 		var accepted []findTextMatch
 		for _, h := range hits {
-			if o.maxMatches > 0 && len(f.matches) >= o.maxMatches {
+			if earlyCap && len(f.matches) >= o.maxMatches {
 				break
+			}
+			if o.onlyMatching {
+				h.omitSnippet = true
+				h.Snippet = ""
 			}
 			f.matches = append(f.matches, h)
 			accepted = append(accepted, h)
@@ -881,7 +1367,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				foundFileSet[fullPath] = true
 				foundFiles = append(foundFiles, fullPath)
 			}
-			if o.maxMatches > 0 && len(f.matches) >= o.maxMatches {
+			if earlyCap && len(f.matches) >= o.maxMatches {
 				if fullPatterns++; fullPatterns == len(o.patterns) {
 					limitHit.Store(true)
 				}
@@ -890,31 +1376,22 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		}
 		mu.Unlock()
 
-		if o.context > 0 && len(accepted) > 0 {
-			blocks, cutHere := limitFindTextBlocks(buildFindTextBlocks(lines, accepted, o.context), maxFindTextContextBytes/len(o.patterns))
+		if o.hasContext() && len(accepted) > 0 {
+			blocks := buildFindTextBlocks(lines, accepted, o.before, o.after, o.lineCap())
+			cutHere := false
+			if !deferEvents {
+				blocks, cutHere = limitFindTextBlocks(blocks, maxFindTextContextBytes/len(o.patterns))
+			}
 			mu.Lock()
 			f.blocks = append(f.blocks, blocks...)
 			f.cut = f.cut || cutHere
 			mu.Unlock()
 		}
 
-		for _, h := range accepted {
-			data := map[string]interface{}{
-				"path":     h.Path,
-				"relative": h.Relative,
-				"line":     h.Line,
-				"column":   h.Column,
-				"match":    h.Match,
-				"snippet":  h.Snippet,
-				"encoding": h.Encoding,
+		if !deferEvents {
+			for _, h := range accepted {
+				emitFindTextMatchEvent(h, o.patterns[pi], multi, o.onlyMatching)
 			}
-			if multi {
-				data["pattern"] = o.patterns[pi]
-			}
-			if h.Offset != nil {
-				data["offset"] = *h.Offset
-			}
-			EmitFindingEvent("match", h.textLine(), data)
 		}
 	}
 
@@ -925,7 +1402,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	}
 
 	walkWorkers, readWorkers := 1, 1
-	if !(len(targets) == 1 && !targets[0].isDir) {
+	if len(targets) > 0 && !o.inArchive && !(len(targets) == 1 && !targets[0].isDir) {
 		targetPaths := make([]string, len(targets))
 		for i, t := range targets {
 			targetPaths[i] = t.path
@@ -1041,7 +1518,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		)
 		for pi, pattern := range o.patterns {
 			remain := -1
-			if o.maxMatches > 0 {
+			if earlyCap {
 				remain = o.maxMatches - int(emittedMatches[pi].Load())
 				if remain <= 0 {
 					continue
@@ -1053,15 +1530,15 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				if o.ignoreCase {
 					needle = lowerASCII([]byte(pattern))
 				}
-				hits = findBinaryMatches(fullPath, relPath, raw, folded, needle, o.filesOnly, remain, shouldStop)
+				hits = findBinaryMatches(fullPath, relPath, raw, folded, needle, o.filesOnly, remain, shouldStop, o.lineCap())
 			} else if workerRes[pi] != nil {
 				var rerr error
-				hits, _, _, rerr = findRegexMatchesInText(fullPath, relPath, encName, decoded, workerRes[pi], o.filesOnly, remain, shouldStop)
+				hits, _, _, rerr = findRegexMatchesInText(fullPath, relPath, encName, decoded, workerRes[pi], o.filesOnly, remain, shouldStop, o)
 				if rerr != nil {
 					err = rerr
 				}
 			} else {
-				hits, _, _ = findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern, o.ignoreCase, o.filesOnly, remain, shouldStop)
+				hits, _, _ = findLiteralMatchesInText(fullPath, relPath, encName, decoded, pattern, o.ignoreCase, o.filesOnly, remain, shouldStop, o)
 			}
 			if len(hits) > 0 {
 				all = append(all, patternHits{pi: pi, hits: hits})
@@ -1079,7 +1556,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 			recordUnreadable(fullPath, err)
 		}
 		var lines []string
-		if o.context > 0 && len(all) > 0 {
+		if o.hasContext() && len(all) > 0 {
 			lines = splitTextLines(decoded)
 		}
 		for _, ph := range all {
@@ -1132,6 +1609,34 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		}
 	}
 
+	// Archives are read one entry at a time, on this goroutine.
+	archiveSink := findTextArchiveSink{
+		remain: func() []int {
+			remain := make([]int, len(o.patterns))
+			for pi := range remain {
+				remain[pi] = -1
+				if earlyCap {
+					remain[pi] = max(o.maxMatches-int(emittedMatches[pi].Load()), 0)
+				}
+			}
+			return remain
+		},
+		stop:       shouldStop,
+		record:     func(pi int, label string, hits []findTextMatch) { recordHits(pi, label, hits, nil) },
+		unreadable: recordUnreadable,
+		entry: func(read int64, searched, tooLarge bool) {
+			scannedFiles++
+			scannedBytes += read
+			if searched {
+				searchedFiles++
+			}
+			if tooLarge {
+				skippedTooLarge++
+			}
+			jp.Advance(1, read)
+		},
+	}
+
 	var walkErr error
 	for _, t := range targets {
 		if shouldStop() {
@@ -1139,6 +1644,10 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				walkErr = errRunStopped
 			}
 			break
+		}
+		if o.inArchive {
+			searchFindTextArchive(o, t.path, archiveSink)
+			continue
 		}
 		if !t.isDir {
 			if jobs != nil {
@@ -1149,7 +1658,11 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 			continue
 		}
 
-		werr := walkDirParallel(walkWorkers, walkDirTask{dir: t.path, rel: "", depth: 1}, shouldStop, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+		var rootGI *gitignoreStack
+		if o.gitignore {
+			rootGI = newGitignoreStack(t.path)
+		}
+		werr := walkDirParallel(walkWorkers, walkDirTask{dir: t.path, rel: "", depth: 1, tag: rootGI}, shouldStop, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 			if rerr != nil {
 				if leaveOutWindowsOwn(t.path, task.dir) {
 					return nil, nil
@@ -1160,6 +1673,10 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				}
 				recordUnreadable(p, rerr)
 				return nil, nil
+			}
+			gi, _ := task.tag.(*gitignoreStack)
+			if gi != nil {
+				gi = gi.extendFromEntries(task.dir, task.rel, des)
 			}
 			var (
 				subs      []walkDirTask
@@ -1196,19 +1713,28 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 					if o.excludes.matchesDir(name, relS) {
 						continue
 					}
+					if gi.isIgnored(name, relS, true) {
+						continue
+					}
 					if isInspectReparseLink(full, fi) {
 						continue
 					}
 					if o.maxDepth > 0 && task.depth >= o.maxDepth {
 						continue
 					}
-					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1})
+					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1, tag: gi})
 					continue
 				}
 				if !isInspectRegularFile(full, fi) || isPartialName(name) {
 					continue
 				}
 				if o.excludes.matchesFile(name, relS) {
+					continue
+				}
+				if gi.isIgnored(name, relS, false) {
+					continue
+				}
+				if !o.typeFilter.matches(name) {
 					continue
 				}
 				if !inspectrule.MatchName(o.names, name, relS) {
@@ -1291,6 +1817,8 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	sort.Slice(foundFiles, func(i, j int) bool { return findTextPathLess(foundFiles[i], foundFiles[j]) })
 	contextCut := false
 	matchCount := 0
+	totalMatches := 0
+	hasTotalMatches := false
 	truncated := false
 	answers := make([]findTextAnswer, len(found))
 	for pi := range found {
@@ -1301,39 +1829,225 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		if f.files == nil {
 			f.files = []string{}
 		}
-		matches := f.matches
-		sort.Slice(matches, func(i, j int) bool {
-			if matches[i].Path != matches[j].Path {
-				return findTextPathLess(matches[i].Path, matches[j].Path)
+		sort.Slice(f.matches, func(i, j int) bool {
+			if f.matches[i].Path != f.matches[j].Path {
+				return findTextPathLess(f.matches[i].Path, f.matches[j].Path)
 			}
-			if matches[i].Line != matches[j].Line {
-				return matches[i].Line < matches[j].Line
+			if f.matches[i].Entry != f.matches[j].Entry {
+				return findTextPathLess(f.matches[i].Entry, f.matches[j].Entry)
 			}
-			if matches[i].Offset != nil && matches[j].Offset != nil {
-				return *matches[i].Offset < *matches[j].Offset
+			if f.matches[i].Line != f.matches[j].Line {
+				return f.matches[i].Line < f.matches[j].Line
 			}
-			return matches[i].Column < matches[j].Column
+			if f.matches[i].Offset != nil && f.matches[j].Offset != nil {
+				return *f.matches[i].Offset < *f.matches[j].Offset
+			}
+			return f.matches[i].Column < f.matches[j].Column
 		})
 		sort.Slice(f.files, func(i, j int) bool { return findTextPathLess(f.files[i], f.files[j]) })
-		full := o.maxMatches > 0 && len(matches) >= o.maxMatches
-		truncated = truncated || full
-		matchCount += len(matches)
-		answers[pi] = findTextAnswer{Pattern: o.patterns[pi], MatchCount: len(matches), MatchedFiles: len(f.files), Truncated: full, Files: f.files}
-		if !o.filesOnly {
-			answers[pi].Matches = &f.matches
-		}
-		if o.context > 0 {
+
+		switch {
+		case o.countOnly:
+			counts := make([]findTextFileCount, 0, len(f.countMap))
+			patternTotal := 0
+			for _, c := range f.countMap {
+				counts = append(counts, *c)
+				patternTotal += c.Count
+			}
+			sort.Slice(counts, func(i, j int) bool { return findTextCountLess(counts[i], counts[j]) })
+			start, end, full := pageSliceRange(len(counts), o.offset, o.maxMatches)
+			pageCounts := make([]findTextFileCount, end-start)
+			copy(pageCounts, counts[start:end])
+			pageFiles := make([]string, len(pageCounts))
+			pageSum := 0
+			for i, c := range pageCounts {
+				pageFiles[i] = findTextCountPath(c)
+				pageSum += c.Count
+			}
+			f.counts = pageCounts
+			f.files = pageFiles
+			truncated = truncated || full
+			matchCount += pageSum
+			totalMatches += patternTotal
+			if deferEvents || full {
+				hasTotalMatches = true
+			}
+			answers[pi] = findTextAnswer{
+				Pattern:      o.patterns[pi],
+				MatchCount:   pageSum,
+				MatchedFiles: len(pageFiles),
+				Truncated:    full,
+				Files:        pageFiles,
+				Counts:       &f.counts,
+			}
+
+		case o.filesOnly:
+			total := len(f.files)
+			if deferEvents {
+				start, end, full := pageSliceRange(total, o.offset, o.maxMatches)
+				pageFiles := make([]string, end-start)
+				copy(pageFiles, f.files[start:end])
+				f.files = pageFiles
+				truncated = truncated || full
+				matchCount += len(pageFiles)
+				totalMatches += total
+				hasTotalMatches = true
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(pageFiles),
+					MatchedFiles: len(pageFiles),
+					Truncated:    full,
+					Files:        pageFiles,
+				}
+			} else {
+				full := o.maxMatches > 0 && len(f.matches) >= o.maxMatches
+				truncated = truncated || full
+				matchCount += len(f.matches)
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(f.matches),
+					MatchedFiles: len(f.files),
+					Truncated:    full,
+					Files:        f.files,
+				}
+			}
+
+		case o.hasContext():
 			sort.Slice(f.blocks, func(i, j int) bool {
 				if f.blocks[i].Path != f.blocks[j].Path {
 					return findTextPathLess(f.blocks[i].Path, f.blocks[j].Path)
 				}
 				return f.blocks[i].StartLine < f.blocks[j].StartLine
 			})
-			var cutHere bool
-			f.blocks, cutHere = limitFindTextBlocks(f.blocks, maxFindTextContextBytes/len(found))
-			contextCut = contextCut || cutHere || f.cut
-			answers[pi].Blocks = &f.blocks
+			if deferEvents {
+				total := len(f.matches)
+				start, end, full := pageSliceRange(len(f.blocks), o.offset, o.maxMatches)
+				pageBlocks := make([]findTextBlock, end-start)
+				copy(pageBlocks, f.blocks[start:end])
+				blockMatchLines := make(map[string]map[int]bool, len(pageBlocks))
+				pageFiles := make([]string, 0, len(pageBlocks))
+				seenFile := make(map[string]bool, len(pageBlocks))
+				for _, b := range pageBlocks {
+					if !seenFile[b.Path] {
+						seenFile[b.Path] = true
+						pageFiles = append(pageFiles, b.Path)
+					}
+					lm := blockMatchLines[b.Path]
+					if lm == nil {
+						lm = make(map[int]bool, len(b.MatchLines))
+						blockMatchLines[b.Path] = lm
+					}
+					for _, ln := range b.MatchLines {
+						lm[ln] = true
+					}
+				}
+				sort.Slice(pageFiles, func(i, j int) bool { return findTextPathLess(pageFiles[i], pageFiles[j]) })
+				pageMatches := make([]findTextMatch, 0)
+				for _, m := range f.matches {
+					if blockMatchLines[m.Path][m.Line] {
+						pageMatches = append(pageMatches, m)
+					}
+				}
+				var cutHere bool
+				pageBlocks, cutHere = limitFindTextBlocks(pageBlocks, maxFindTextContextBytes/len(found))
+				contextCut = contextCut || cutHere || f.cut
+				f.blocks = pageBlocks
+				f.matches = pageMatches
+				f.files = pageFiles
+				truncated = truncated || full
+				matchCount += len(pageMatches)
+				totalMatches += total
+				hasTotalMatches = true
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(pageMatches),
+					MatchedFiles: len(pageFiles),
+					Truncated:    full,
+					Files:        pageFiles,
+					Matches:      &f.matches,
+					Blocks:       &f.blocks,
+				}
+				for _, h := range pageMatches {
+					emitFindTextMatchEvent(h, o.patterns[pi], multi, o.onlyMatching)
+				}
+			} else {
+				full := o.maxMatches > 0 && len(f.matches) >= o.maxMatches
+				truncated = truncated || full
+				matchCount += len(f.matches)
+				var cutHere bool
+				f.blocks, cutHere = limitFindTextBlocks(f.blocks, maxFindTextContextBytes/len(found))
+				contextCut = contextCut || cutHere || f.cut
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(f.matches),
+					MatchedFiles: len(f.files),
+					Truncated:    full,
+					Files:        f.files,
+					Matches:      &f.matches,
+					Blocks:       &f.blocks,
+				}
+			}
+
+		default:
+			total := len(f.matches)
+			if deferEvents {
+				start, end, full := pageSliceRange(total, o.offset, o.maxMatches)
+				pageMatches := make([]findTextMatch, end-start)
+				copy(pageMatches, f.matches[start:end])
+				pageFiles := make([]string, 0)
+				seenFile := make(map[string]bool)
+				for _, m := range pageMatches {
+					p := findTextHitPath(m)
+					if !seenFile[p] {
+						seenFile[p] = true
+						pageFiles = append(pageFiles, p)
+					}
+				}
+				sort.Slice(pageFiles, func(i, j int) bool { return findTextPathLess(pageFiles[i], pageFiles[j]) })
+				f.matches = pageMatches
+				f.files = pageFiles
+				truncated = truncated || full
+				matchCount += len(pageMatches)
+				totalMatches += total
+				hasTotalMatches = true
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(pageMatches),
+					MatchedFiles: len(pageFiles),
+					Truncated:    full,
+					Files:        pageFiles,
+					Matches:      &f.matches,
+				}
+				for _, h := range pageMatches {
+					emitFindTextMatchEvent(h, o.patterns[pi], multi, o.onlyMatching)
+				}
+			} else {
+				full := o.maxMatches > 0 && len(f.matches) >= o.maxMatches
+				truncated = truncated || full
+				matchCount += len(f.matches)
+				answers[pi] = findTextAnswer{
+					Pattern:      o.patterns[pi],
+					MatchCount:   len(f.matches),
+					MatchedFiles: len(f.files),
+					Truncated:    full,
+					Files:        f.files,
+					Matches:      &f.matches,
+				}
+			}
 		}
+	}
+	if o.countOnly || deferEvents {
+		unionSet := make(map[string]bool)
+		foundFiles = make([]string, 0)
+		for _, a := range answers {
+			for _, p := range a.Files {
+				if !unionSet[p] {
+					unionSet[p] = true
+					foundFiles = append(foundFiles, p)
+				}
+			}
+		}
+		sort.Slice(foundFiles, func(i, j int) bool { return findTextPathLess(foundFiles[i], foundFiles[j]) })
 	}
 
 	var listOutErr error
@@ -1351,36 +2065,72 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	runNumber("scannedBytes", scannedBytes)
 	runNumber("matchedFiles", len(foundFiles))
 	runNumber("matchCount", matchCount)
+	if hasTotalMatches {
+		runNumber("totalMatches", totalMatches)
+	}
 	runNumber("skippedBinary", skippedBinary)
 	runNumber("skippedEncoding", skippedEncoding)
 	runNumber("skippedTooLarge", skippedTooLarge)
 	runNumber("unreadableCount", len(unreadable))
 
-	runData("target", summarizeTargetList(o.targets))
-	if multi {
-		runData("patterns", o.patterns)
-	} else {
-		runData("pattern", o.patterns[0])
-	}
-	runData("regex", o.regex)
-	runData("ignoreCase", o.ignoreCase)
-	runData("filesOnly", o.filesOnly)
-	runData("truncated", truncated)
-	runData("stopped", stopped)
-	runData("incomplete", incomplete)
-	runData("files", foundFiles)
-	if multi {
-		runData("results", answers)
-	} else {
-		if !o.filesOnly {
-			runData("matches", found[0].matches)
+	if o.compact {
+		// The request is not echoed; a flag is there only when it is true.
+		for _, f := range []struct {
+			name string
+			set  bool
+		}{{"truncated", truncated}, {"stopped", stopped}, {"incomplete", incomplete}, {"contextTruncated", contextCut}} {
+			if f.set {
+				runData(f.name, true)
+			}
 		}
-		if o.context > 0 {
-			runData("blocks", found[0].blocks)
+		if multi {
+			results := make([]findTextCompactResult, len(answers))
+			for i, a := range answers {
+				results[i] = findTextCompactResult{Pattern: a.Pattern, Files: findTextCompactFiles(o, a), Truncated: a.Truncated}
+			}
+			runData("results", results)
+		} else {
+			runData("files", findTextCompactFiles(o, answers[0]))
 		}
 	}
-	if o.context > 0 {
-		runData("contextTruncated", contextCut)
+	if !o.compact {
+		runData("target", summarizeTargetList(o.targets))
+		if multi {
+			runData("patterns", o.patterns)
+		} else {
+			runData("pattern", o.patterns[0])
+		}
+		runData("regex", o.regex)
+		runData("ignoreCase", o.ignoreCase)
+		runData("filesOnly", o.filesOnly)
+		if o.countOnly {
+			runData("countOnly", true)
+		}
+		if o.onlyMatching {
+			runData("onlyMatching", true)
+		}
+		runData("truncated", truncated)
+		runData("stopped", stopped)
+		runData("incomplete", incomplete)
+		runData("files", foundFiles)
+		if multi {
+			runData("results", answers)
+		} else {
+			if o.countOnly {
+				runData("counts", found[0].counts)
+			} else if !o.filesOnly {
+				runData("matches", found[0].matches)
+			}
+			if o.hasContext() {
+				runData("blocks", found[0].blocks)
+			}
+		}
+		if o.hasContext() {
+			runData("contextTruncated", contextCut)
+		}
+	}
+	if o.paged {
+		runData("offset", o.offset)
 	}
 	if o.listOut != "" && listOutErr == nil {
 		runData("listOut", o.listOut)
@@ -1404,7 +2154,11 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 			for _, f := range a.Files {
 				fmt.Fprintf(lines, "  %s\n", f)
 			}
-		case o.context > 0:
+		case o.countOnly:
+			for _, c := range *a.Counts {
+				fmt.Fprintf(lines, "  %s: %d\n", findTextCountPath(c), c.Count)
+			}
+		case o.hasContext():
 			for _, b := range *a.Blocks {
 				fmt.Fprintf(lines, "  %s:%d-%d\n", b.Path, b.StartLine, b.EndLine)
 				next := 0
@@ -1428,7 +2182,11 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		fmt.Printf("  .. context cut at %d KiB\n", maxFindTextContextBytes>>10)
 	}
 	if truncated {
-		fmt.Printf("  .. stopped at --max-matches %d\n", o.maxMatches)
+		if o.paged {
+			fmt.Printf("  .. paged at --offset %d --max-matches %d\n", o.offset, o.maxMatches)
+		} else {
+			fmt.Printf("  .. stopped at --max-matches %d\n", o.maxMatches)
+		}
 	}
 	if skippedBinary > 0 || skippedEncoding > 0 || skippedTooLarge > 0 {
 		fmt.Printf("  Skipped: binary=%d, undecodable=%d, tooLarge=%d\n", skippedBinary, skippedEncoding, skippedTooLarge)

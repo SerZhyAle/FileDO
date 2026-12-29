@@ -231,11 +231,11 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 				if strings.TrimSpace(v) == "" {
 					return nil, exitClassf(10, "%s pattern cannot be empty", key)
 				}
-				normPat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
-				if _, err := filepath.Match(normPat, "test"); err != nil {
-					return nil, exitClassf(10, "invalid %s pattern %q: %v", key, v, err)
+				patterns, err := parseNameGlob(key, v)
+				if err != nil {
+					return nil, err
 				}
-				o.names = append(o.names, normPat)
+				o.names = append(o.names, patterns...)
 				continue
 
 			case "--newer", "-newer", "--since", "-since":
@@ -1565,7 +1565,11 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 			}
 		}
 		if !dstInfo.IsDir() {
-			return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, exitClassf(10, "destination %q is an existing file, expected a folder", dstTrim)
+			return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, &jsonRefusalError{
+				code:   10,
+				reason: reasonConflict,
+				err:    fmt.Errorf("destination %q is an existing file, expected a folder", dstTrim),
+			}
 		}
 	}
 
@@ -1647,7 +1651,11 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 					})
 					continue
 				default:
-					return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, exitClassf(10, "cannot replace non-file destination %q", dstAbs)
+					return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, &jsonRefusalError{
+						code:   10,
+						reason: reasonConflict,
+						err:    fmt.Errorf("cannot replace non-file destination %q", dstAbs),
+					}
 				}
 			}
 
@@ -1681,7 +1689,13 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 					})
 					continue
 				}
-				return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, exitClassf(10, "destination %q already exists; pass --replace, --on-conflict <mode>, or omit --flat", dstAbs)
+				runConflictItem("conflict", dstAbs, "", string(ConflictFail), "destination already exists")
+				return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, &jsonRefusalError{
+					code:        10,
+					reason:      reasonConflict,
+					allowOption: "--replace",
+					err:         fmt.Errorf("destination %q already exists; pass --replace, --on-conflict <mode>, or omit --flat", dstAbs),
+				}
 			}
 
 			switch effPolicy {

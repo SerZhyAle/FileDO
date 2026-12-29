@@ -4,6 +4,9 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -370,5 +373,151 @@ func TestArchiveAddFromZipPreservesDataAndTime(t *testing.T) {
 		if _, r, c := runJSONDispatch(t, bad...); c != 10 {
 			t.Errorf("%v: got exit %d, want 10 (raw=%s)", bad, c, r)
 		}
+	}
+}
+
+type trackingArchiveReader struct {
+	r     io.Reader
+	reads int
+	err   error
+}
+
+func (tr *trackingArchiveReader) Read(p []byte) (int, error) {
+	tr.reads++
+	if tr.err != nil {
+		if tr.reads == 1 && tr.r != nil {
+			n, _ := tr.r.Read(p)
+			if n > 0 {
+				return n, nil
+			}
+		}
+		return 0, tr.err
+	}
+	return tr.r.Read(p)
+}
+
+func TestArchiveAddFromStdin(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	origStdin := archiveAddStdin
+	origNow := inspectNow
+	t.Cleanup(func() {
+		archiveAddStdin = origStdin
+		inspectNow = origNow
+	})
+	wantTime := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	inspectNow = func() time.Time { return wantTime }
+
+	root := t.TempDir()
+	zp := filepath.Join(root, "diag.zip")
+	payload := []byte{0x00, 0xff, 'r', 'e', 'd', 'a', 'c', 't', 'e', 'd', '\r', '\n', 0x80}
+
+	// Missing archive without --create refuses before reading stdin.
+	noRead := &trackingArchiveReader{r: bytes.NewReader(payload)}
+	archiveAddStdin = noRead
+	if _, raw, code := runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "logs/app.log", "--json"); code != 11 {
+		t.Fatalf("missing archive: code=%d want 11 raw=%s", code, raw)
+	}
+	if noRead.reads != 0 {
+		t.Fatalf("stdin was read on missing archive: %d", noRead.reads)
+	}
+
+	// --create writes a binary entry directly via partial file and verifies it.
+	archiveAddStdin = bytes.NewReader(payload)
+	ans, raw, code := runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", `logs\app.log`, "--create", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("stdin --create failed: code=%d raw=%s", code, raw)
+	}
+	if ans.Data["created"] != true || ans.Data["verified"] != true || ans.Numbers["addedFiles"] != float64(1) || ans.Numbers["bytes"] != float64(len(payload)) {
+		t.Fatalf("unexpected answer: data=%v numbers=%v", ans.Data, ans.Numbers)
+	}
+	if got := readZipEntriesMap(t, zp); got["logs/app.log"] != string(payload) {
+		t.Fatalf("stored entry mismatch: %x", []byte(got["logs/app.log"]))
+	}
+	zr, err := zip.OpenReader(zp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := zr.File[0].Modified; !got.Equal(wantTime) {
+		t.Errorf("modified = %v, want %v", got, wantTime)
+	}
+	zr.Close()
+	if _, err := os.Stat(zp + ".filedo-partial"); !os.IsNotExist(err) {
+		t.Errorf("leftover partial: %v", err)
+	}
+
+	// Empty stdin entry is appended in order.
+	archiveAddStdin = bytes.NewReader(nil)
+	ans, raw, code = runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "empty.txt", "--json")
+	if code != 0 || ans.Numbers["bytes"] != float64(0) || ans.Numbers["addedFiles"] != float64(1) {
+		t.Fatalf("empty stdin failed: code=%d raw=%s", code, raw)
+	}
+	wantOrder := []string{"logs/app.log", "empty.txt"}
+	if got := zipEntryNames(t, zp); !reflect.DeepEqual(got, wantOrder) {
+		t.Fatalf("entries = %v, want %v", got, wantOrder)
+	}
+
+	// Collision without --replace and --dry-run do not read stdin or touch archive.
+	origBytes, _ := os.ReadFile(zp)
+	noRead = &trackingArchiveReader{r: bytes.NewReader([]byte("new"))}
+	archiveAddStdin = noRead
+	if _, raw, code := runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "logs/app.log", "--json"); code != 10 || !strings.Contains(raw, "--replace") {
+		t.Fatalf("collision: code=%d raw=%s", code, raw)
+	}
+	if _, raw, code := runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "dry.txt", "--dry-run", "--json"); code != 0 {
+		t.Fatalf("dry-run: code=%d raw=%s", code, raw)
+	}
+	if noRead.reads != 0 {
+		t.Fatalf("stdin was read during refusal/dry-run: %d", noRead.reads)
+	}
+	if now, _ := os.ReadFile(zp); !bytes.Equal(now, origBytes) {
+		t.Fatal("archive changed on refusal/dry-run")
+	}
+
+	// --replace keeps entry order and swaps bytes.
+	archiveAddStdin = bytes.NewReader([]byte("updated"))
+	ans, raw, code = runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "logs/app.log", "--replace", "--json")
+	if code != 0 || ans.Numbers["replacedFiles"] != float64(1) || ans.Numbers["bytes"] != float64(len("updated")) {
+		t.Fatalf("replace failed: code=%d raw=%s", code, raw)
+	}
+	if got := zipEntryNames(t, zp); !reflect.DeepEqual(got, wantOrder) {
+		t.Fatalf("replaced entry moved: %v, want %v", got, wantOrder)
+	}
+	if got := readZipEntriesMap(t, zp); got["logs/app.log"] != "updated" || got["empty.txt"] != "" {
+		t.Fatalf("entries after replace: %v", got)
+	}
+
+	// Stream read error leaves archive untouched and removes partial.
+	beforeErr, _ := os.ReadFile(zp)
+	archiveAddStdin = &trackingArchiveReader{r: bytes.NewReader([]byte("partial")), err: errors.New("broken pipe")}
+	if _, raw, code := runJSONDispatch(t, "archive", "add", zp, "--stdin", "--name-in-archive", "broken.log", "--json"); code == 0 {
+		t.Fatalf("expected error on broken stream: %s", raw)
+	}
+	if now, _ := os.ReadFile(zp); !bytes.Equal(now, beforeErr) {
+		t.Fatal("archive changed after stream error")
+	}
+	if _, err := os.Stat(zp + ".filedo-partial"); !os.IsNotExist(err) {
+		t.Errorf("leftover partial after stream error: %v", err)
+	}
+
+	// CLI refusals and chain preflight refusal.
+	extra := filepath.Join(root, "extra.txt")
+	writeArchiveFixtureFile(t, extra, "x")
+	list := filepath.Join(root, "names.txt")
+	writeArchiveFixtureFile(t, list, extra+"|x.txt\n")
+	for _, bad := range [][]string{
+		{"archive", "add", zp, "--stdin", "--json"},
+		{"archive", "add", zp, "--stdin=true", "--name-in-archive", "a.txt", "--json"},
+		{"archive", "add", zp, "--stdin", "--name-in-archive", "a.txt", extra, "--json"},
+		{"archive", "add", zp, "--stdin", "--name-in-archive", "a.txt", "--names-from", list, "--json"},
+		{"archive", "add", zp, "--stdin", "--name-in-archive", "a.txt", "--from", zp, "--entry", "empty.txt", "--json"},
+		{"archive", "add", zp, "--stdin", "--name-in-archive", "../up.txt", "--json"},
+		{"archive", "add", zp, "--stdin", "--name-in-archive", "dir/", "--json"},
+	} {
+		if _, raw, code := runJSONDispatch(t, bad...); code != 10 {
+			t.Errorf("%v: code=%d want 10 raw=%s", bad, code, raw)
+		}
+	}
+	if err := preflightChainArchiveArgs([]string{"add", zp, "--stdin", "--name-in-archive", "a.txt"}); err == nil {
+		t.Error("chain preflight accepted archive add --stdin")
 	}
 }

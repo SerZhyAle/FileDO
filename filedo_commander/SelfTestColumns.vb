@@ -296,6 +296,35 @@ Friend Module SelfTestColumns
               cellsBefore = 3 AndAlso wideCells IsNot Nothing AndAlso wideCells.Count = 6 AndAlso
               wideRow.Cell(5).GetName() = list.CellText(1, 5) AndAlso list.CellText(1, 5) <> "",
               $"before={cellsBefore} wide={If(wideCells Is Nothing, 0, wideCells.Count)}")
+
+        ' FILEDO-1894: at a large panel font in a narrow (640 DIP) panel, custom columns reuse MinNameWidth
+        ' so Name keeps icon + padding + ~6 em (capped at 45% of width) while the other columns scale down.
+        Dim narrowList As New PanelList(Function(role) ThemePalette.FallbackBrush(role), "en")
+        narrowList.IconSource = Function(item) DirectCast(Nothing, Media.ImageSource)
+        narrowList.Options = New LookOptions() With {.FontSize = 20}
+        narrowList.Measure(New Size(640, 400))
+        narrowList.Arrange(New Rect(0, 0, 640, 400))
+        narrowList.SetCustomColumnView(New ColumnViewDef() With {
+            .Id = "test-narrow",
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec(StandardColumnProvider.ExtField, "col.ext"),
+                New ColumnSpec(StandardColumnProvider.SizeField, "col.size"),
+                New ColumnSpec(StandardColumnProvider.ModifiedField, "col.date")
+            }
+        })
+        Dim narrowCols = narrowList.CustomColumnRects()
+        Dim narrowEm = LookOptions.FontDips(20)
+        Dim narrowOh = narrowList.NameColumnOverhead()
+        Dim narrowTotal = narrowCols(0).Width + narrowCols(1).Width + narrowCols(2).Width + narrowCols(3).Width
+        Dim expectedMin = Math.Min(narrowOh + narrowEm * 6, Math.Round(narrowList.ActualWidth * 0.45))
+        Check("columns:large-font-keeps-name-room",
+              narrowCols(0).Width >= expectedMin - 0.5 AndAlso
+              narrowCols(1).Width > 0 AndAlso narrowCols(2).Width > 0 AndAlso narrowCols(3).Width > 0 AndAlso
+              narrowTotal <= narrowList.ActualWidth + 0.5,
+              String.Format(CultureInfo.InvariantCulture,
+                            "name={0:F0} oh={1:F0} em={2:F1} ext={3:F0} size={4:F0} date={5:F0}",
+                            narrowCols(0).Width, narrowOh, narrowEm, narrowCols(1).Width, narrowCols(2).Width, narrowCols(3).Width))
     End Sub
 
     Private Sub CheckKeysAndWindowWiring(scratch As String)

@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -664,5 +665,77 @@ func TestConflictPolicy_UnsecureAllFive(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(target); string(b) != "from-container" {
 		t.Fatalf("unsecure replace failed: got %q", string(b))
+	}
+}
+
+func TestConflictPolicy_MoveDefaultExistingDestination(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	src := filepath.Join(work, "a.txt")
+	dst := filepath.Join(work, "b.txt")
+	if err := os.WriteFile(src, []byte("source-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("existing-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ans, raw, code := runJSONDispatch(t, "move", src, dst, "--yes", "--json")
+	if code != 10 || ans.Status != "refused" || ans.Verdict != string(VerdictNotProven) || ans.Reason != reasonConflict {
+		t.Fatalf("move onto existing file without --replace: got code=%d status=%q verdict=%q reason=%q, want 10/refused/Not proven/%q raw=%s",
+			code, ans.Status, ans.Verdict, ans.Reason, reasonConflict, raw)
+	}
+	if ans.Next == nil || ans.Next.AllowOption != "--replace" {
+		t.Fatalf("move conflict expected next.allowOption=--replace, got %+v raw=%s", ans.Next, raw)
+	}
+	foundConflict := false
+	for _, it := range ans.Items {
+		if it.Kind == "conflict" && strings.EqualFold(it.Path, dst) {
+			foundConflict = true
+		}
+	}
+	if !foundConflict {
+		t.Fatalf("move conflict expected conflict item for %q in %s", dst, raw)
+	}
+	if b, err := os.ReadFile(src); err != nil || string(b) != "source-data" {
+		t.Fatalf("source must remain intact on move conflict: %v %q", err, string(b))
+	}
+	if b, err := os.ReadFile(dst); err != nil || string(b) != "existing-data" {
+		t.Fatalf("destination must remain untouched on move conflict: %v %q", err, string(b))
+	}
+
+	// Moving a folder onto an existing file also refuses with reasonConflict.
+	srcDir := filepath.Join(work, "src_dir")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "inner.txt"), []byte("inner"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ansDir, rawDir, codeDir := runJSONDispatch(t, "move", srcDir, dst, "--yes", "--json")
+	if codeDir != 10 || ansDir.Status != "refused" || ansDir.Reason != reasonConflict {
+		t.Fatalf("move folder onto existing file: got code=%d status=%q reason=%q, want 10/refused/%q raw=%s",
+			codeDir, ansDir.Status, ansDir.Reason, reasonConflict, rawDir)
+	}
+}
+
+func TestCopyIntoDenyWriteFolderPermissionReason(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	src := filepath.Join(work, "payload.txt")
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	denied := filepath.Join(work, "deny-write")
+	if err := os.MkdirAll(denied, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("icacls", denied, "/deny", "*S-1-1-0:(WD)").CombinedOutput(); err != nil {
+		t.Skipf("icacls /deny unavailable: %v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("icacls", denied, "/remove:d", "*S-1-1-0").Run() })
+
+	ans, raw, code := runJSONDispatch(t, "copy", src, denied, "--json")
+	if code != 12 || ans.Status != "refused" || ans.Verdict != string(VerdictNotProven) || ans.Reason != "permission" {
+		t.Fatalf("copy into deny-write folder: got code=%d status=%q verdict=%q reason=%q, want 12/refused/Not proven/permission raw=%s",
+			code, ans.Status, ans.Verdict, ans.Reason, raw)
 	}
 }

@@ -108,7 +108,7 @@ func (t mcpTool) writeTextLine(a map[string]json.RawMessage, tempDir string) (li
 	}
 
 	var switches []string
-	for _, id := range []string{"create-parents", "if-changed"} {
+	for _, id := range []string{"create-parents", "if-changed", "no-flush"} {
 		if raw, ok := a[id]; ok {
 			var on bool
 			if err := json.Unmarshal(raw, &on); err != nil {

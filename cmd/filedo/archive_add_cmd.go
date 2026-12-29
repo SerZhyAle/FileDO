@@ -6,19 +6,26 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/term"
+
 	"filedo/backupzip"
 	"filedo/fsx"
 )
+
+// archiveAddStdin is the input stream for archive add --stdin; tests replace it.
+var archiveAddStdin io.Reader = os.Stdin
 
 // Appending files and folders to a zip that already exists (FILEDO-0360, FILEDO-0507):
 //
 //	filedo archive add <zip> <file|folder>.. [--name-in-archive <path>] [--create] [--replace] [--json]
 //	filedo archive add <zip> --names-from <list> [--create] [--replace] [--json]
 //	filedo archive add <zip> --from <other.zip> (--entry <path>.. | --entries-from <list>) [--name-in-archive <path>] [--create] [--replace] [--json]
+//	filedo archive add <zip> --stdin --name-in-archive <path> [--create] [--replace] [--dry-run] [--json]
 //
 // `add` is a reserved first word of the archive verb, beside `list` and `extract`
 // (a source literally named add is written .\add). The files are stored under
@@ -40,6 +47,7 @@ type archiveAddOpts struct {
 	fromZip     string
 	entries     []string // --entry values when copying from --from
 	entriesFrom string   // --entries-from list file when copying from --from
+	stdin       bool
 	replace     bool
 	create      bool
 }
@@ -123,6 +131,12 @@ func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
 			}
 			o.replace = true
 			continue
+		case "--stdin", "-stdin":
+			if hasEq {
+				return nil, exitClassf(10, "%s does not take a value", key)
+			}
+			o.stdin = true
+			continue
 		}
 		if strings.HasPrefix(tok, "-") {
 			return nil, exitClassf(10, "unknown option %q for archive add", tok)
@@ -133,9 +147,18 @@ func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
 		}
 		o.files = append(o.files, tok)
 	}
-	const usage = "filedo archive add <zip> <file|folder>.. [--name-in-archive <path>] [--create] [--replace], --names-from <list>, or --from <other.zip> (--entry <path>.. | --entries-from <list>)"
+	const usage = "filedo archive add <zip> <file|folder>.. [--name-in-archive <path>] [--create] [--replace], --names-from <list>, --from <other.zip> (--entry <path>.. | --entries-from <list>), or --stdin --name-in-archive <path>"
 	if o.zipPath == "" {
 		return nil, exitClassf(10, "archive add needs a zip and what to add: %s", usage)
+	}
+	if o.stdin {
+		if o.fromZip != "" || len(o.entries) > 0 || o.entriesFrom != "" || len(o.files) > 0 || o.names != nil {
+			return nil, exitClassf(10, "archive add --stdin reads one entry from standard input and cannot be combined with files, folders, --names-from or --from")
+		}
+		if strings.TrimSpace(o.name) == "" {
+			return nil, exitClassf(10, "archive add --stdin needs --name-in-archive <path>")
+		}
+		return o, nil
 	}
 	if o.fromZip != "" {
 		if len(o.files) > 0 || o.names != nil {
@@ -190,6 +213,14 @@ func handleArchiveAddCommand(args []string, hl *HistoryLogger) error {
 // archiveAddItems resolves the named sources to entries: each a regular file or
 // a folder with everything below it, none a mask or a link, each entry name one
 // Windows can create.
+func archiveAddStdinItem(o *archiveAddOpts) ([]backupzip.AppendItem, error) {
+	entry, nerr := backupzip.EntryName(o.name)
+	if nerr != nil {
+		return nil, backupSourceRefused("cannot store standard input as the archive entry %q: %v", o.name, nerr)
+	}
+	return []backupzip.AppendItem{{Name: entry, Reader: archiveAddStdin, ModTime: inspectNow()}}, nil
+}
+
 func archiveAddItems(o *archiveAddOpts) ([]backupzip.AppendItem, error) {
 	items := make([]backupzip.AppendItem, 0, len(o.files))
 	for i, raw := range o.files {
@@ -380,13 +411,19 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 	}
 	var items []backupzip.AppendItem
 	var srcZip *zip.ReadCloser
-	if o.fromZip != "" {
+	switch {
+	case o.stdin:
+		items, err = archiveAddStdinItem(o)
+		if err != nil {
+			return err
+		}
+	case o.fromZip != "":
 		items, srcZip, err = archiveAddFromZipItems(o, zipPath, fresh)
 		if err != nil {
 			return err
 		}
 		defer srcZip.Close()
-	} else {
+	default:
 		items, err = archiveAddItems(o)
 		if err != nil {
 			return err
@@ -426,9 +463,21 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 		runData("replaced", plan.Replaced)
 	}
 	if isDryRun() {
+		if o.stdin {
+			fmt.Printf("Dry run: would add %d file(s) and %d folder(s) and replace %d entr(ies) in %s (%d entr(ies) after, bytes from stdin not read); nothing was written\n",
+				len(plan.Added), len(plan.AddedDirs), len(plan.Replaced), zipPath, plan.Total)
+			return nil
+		}
 		fmt.Printf("Dry run: would add %d file(s) and %d folder(s) and replace %d entr(ies) in %s (%d entr(ies) after, %s of new data); nothing was written\n",
 			len(plan.Added), len(plan.AddedDirs), len(plan.Replaced), zipPath, plan.Total, formatBytesInt64(plan.AddedBytes))
 		return nil
+	}
+	if o.stdin && archiveAddStdin == os.Stdin && jsonOutputMode && term.IsTerminal(int(os.Stdin.Fd())) {
+		return &jsonRefusalError{
+			code:   10,
+			reason: reasonBadArgument,
+			err:    errors.New("archive add: cannot read --stdin from an interactive console in --json mode; pipe input or pass a file"),
+		}
 	}
 
 	runStep("append", "Writing the new zip beside the old one")
@@ -445,7 +494,7 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 	runArtifact("archive", res.Path)
 	runData("verified", true)
 	for _, it := range items {
-		if it.Dir || it.From != nil {
+		if it.Dir || it.From != nil || it.Reader != nil {
 			continue
 		}
 		recordReceiptFileFromDisk("archived", it.Path, res.Path, true)

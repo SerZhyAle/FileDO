@@ -87,6 +87,8 @@ func TestSessionListParity(t *testing.T) {
 		{"full", "--exclude-hidden"},
 		{"full", "--sort", "size", "--limit", "2", "--type", "all"},
 		{"full", "--name", "*.txt"},
+		{"full", "--glob", "**/*.{txt,log}"},
+		{".", "--name", "full/**/{deep,b}.txt"},
 		{"full", "--depth", "2"},
 		{"target"},
 	}

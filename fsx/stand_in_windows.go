@@ -39,7 +39,11 @@ func (p *PartialFile) StandInFor(old string) error {
 		_ = windows.DeviceIoControl(h, fsctlSetCompression, (*byte)(unsafe.Pointer(&format)), 2, nil, 0, &n, nil)
 	}
 	_ = windows.SetFileTime(h, &info.CreationTime, nil, nil)
-	return copyRights(old, p.partial)
+	if err := copyRights(old, p.partial); err != nil {
+		return err
+	}
+	p.stoodIn = true
+	return nil
 }
 
 // copyRights gives to the access list of from, entry by entry, with what was

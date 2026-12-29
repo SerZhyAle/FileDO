@@ -91,7 +91,7 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 	}()
 	speedProofDelay()
 	o, err := parseWriteTextArgs(args)
-	if err != nil || !o.hasText || o.writesFrom != "" || o.fromStdin || o.hasAt || o.createParents || o.ifChanged {
+	if err != nil || !o.hasText || o.writesFrom != "" || o.fromStdin || o.hasAt || o.createParents || o.ifChanged || o.sized() {
 		return machineAnswer{}, false, false
 	}
 	abs, ok := sessionWriteTarget(o.target, workDir)
@@ -128,7 +128,7 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 	if o.appendTo {
 		size, existed, err = o.writeInPlaceWith(abs, payload, step, func() { changed = true })
 	} else {
-		err = writeTextStaged(abs, payload, o.replace, writeTextBeforeCommit, func(rename func() error) error {
+		err = writeTextStagedMode(abs, payload, o.replace, o.noFlush, writeTextBeforeCommit, func(rename func() error) error {
 			once := func() error { return step(rename) }
 			var rerr error
 			if o.replace {

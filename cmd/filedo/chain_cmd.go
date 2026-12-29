@@ -1347,10 +1347,16 @@ func preflightChainArchiveArgs(args []string) error {
 	switch {
 	case tarGzEntryRequested(args) || (!isArchiveEntrySubcommand(args) && tarGzCreateRequested(args)):
 		_, err = parseTarGzArgs(args)
+	case gzExtractRequested(args):
+		_, err = parseGzExtractArgs(args)
 	case !isArchiveEntrySubcommand(args):
 		_, err = parseArchiveArgs(args)
 	case args[0] == "add":
-		_, err = parseArchiveAddArgs(args)
+		var ao *archiveAddOpts
+		ao, err = parseArchiveAddArgs(args)
+		if err == nil && ao.stdin {
+			err = exitClassf(10, "archive add --stdin cannot read standard input inside a chain; pass a file")
+		}
 	default:
 		_, err = parseArchiveEntryArgs(args)
 	}
@@ -1618,8 +1624,12 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
 		}
 	case "read-text":
-		if _, perr := parseReadTextArgs(rest); perr != nil {
+		ro, perr := parseReadTextArgs(rest)
+		if perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
+		}
+		if ro.rangesStdin {
+			return exitClassf(10, "step %d: read-text --ranges-stdin cannot read standard input inside a chain", stepIdx)
 		}
 	case "write-text":
 		wo, perr := parseWriteTextArgs(rest)

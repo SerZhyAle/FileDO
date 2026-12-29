@@ -25,6 +25,8 @@ Imports System.Windows.Threading
 '   filedo_commander.exe --selftest exchange-link the single-act link window, SAS prompt, ids and words suite alone (FILEDO-1649)
 '   filedo_commander.exe --selftest my-devices   the My devices window, removal and join-notice suite alone (FILEDO-1650)
 '   filedo_commander.exe --selftest exchange-local-handover the same-PC auto-join, handover server and persistent Undo suite alone (FILEDO-1651)
+'   filedo_commander.exe --selftest exchange-offered the personal-mode offered-storage model suite alone (FILEDO-1656)
+'   filedo_commander.exe --selftest offered-folders  the offered-folders window, entries and publish redirect suite alone (FILEDO-1657)
 '   filedo_commander.exe --selftest exchange-remote the remote exchange rename and probe checks alone (FILEDO-1624)
 '   filedo_commander.exe --probe-remote-exchange --out <report.json> ...   headless remote exchange resource probe (FILEDO-1624)
 '   filedo_commander.exe commands --json [--lang <tag>]   the embedded remote verb manifest (CommanderManifest.vb, FILEDO-0787)
@@ -92,7 +94,7 @@ Public Module Program
 
     <STAThread>
     Public Function Main(args As String()) As Integer
-        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"), args.Contains("exchange-connection"), args.Contains("exchange-remote"), args.Contains("exchange-cli"), args.Contains("exchange-circle"), args.Contains("exchange-link"), args.Contains("my-devices"), args.Contains("exchange-local-handover"))
+        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"), args.Contains("exchange-connection"), args.Contains("exchange-remote"), args.Contains("exchange-cli"), args.Contains("exchange-circle"), args.Contains("exchange-link"), args.Contains("my-devices"), args.Contains("exchange-local-handover"), args.Contains("exchange-offered"), args.Contains("offered-folders"))
         ' FILEDO-0432: the self-test's fake program records the arguments it receives.
         If args.Length >= 2 AndAlso String.Equals(args(0), "--record-args", StringComparison.Ordinal) Then Return SelfTestUserCommands.RecordArgs(args)
         ' FILEDO-0445: the self-test's fake 7-Zip records its arguments and answers a recorded listing.
@@ -249,7 +251,8 @@ Public Module Program
         For Each w In Application.Current.Windows.OfType(Of CommanderWindow)().ToList()
             Try
                 w.SaveOnClose()
-            Catch
+            Catch ex As Exception
+                CommanderAppData.LogSaveFailure("SessionEnding", "", ex)
             End Try
         Next
     End Sub

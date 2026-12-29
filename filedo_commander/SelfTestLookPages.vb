@@ -26,6 +26,7 @@ Friend Module SelfTestLookPages
         CheckColoursRolesAndReset(w)
         CheckSchemeNamesLanguage(w)
         CheckList(w)
+        CheckRowSize(w)
         CheckLayout(w)
         CheckReadouts(w, scratch)
         CheckClassicDialogs(scratch)
@@ -261,6 +262,48 @@ Friend Module SelfTestLookPages
         w.LeftView.Folder = Nothing
         w.SetLookFlag(LookOptions.DotsInRootsSetting, False)
         Check("lookpages:dots-in-roots", withDots)
+    End Sub
+
+    ' FILEDO-1887: icons follow the panel font, and Ctrl + wheel walks the size list.
+    Private Sub CheckRowSize(w As CommanderWindow)
+        Dim list = w.LeftView.List
+        Dim keptSize = list.Options.FontSize
+        Dim ctrl = Input.ModifierKeys.Control
+        w.SetLookNumber(LookOptions.FontSizeSetting, 0)
+        Dim small = list.IconSize
+        Dim smallWanted = list.WantsLargeIcons
+        w.SetLookNumber(LookOptions.FontSizeSetting, 20)
+        Dim large = list.IconSize
+        Dim icons As New ShellIcons() With {.Mode = IconMode.Standard}
+        Dim smallSource = TryCast(icons.KindIcon("txt", False), Imaging.BitmapSource)
+        Dim largeSource = TryCast(icons.KindIcon("txt", False, True), Imaging.BitmapSource)
+        Check("lookpages:icon-grows", Not smallWanted AndAlso list.WantsLargeIcons AndAlso large > small * 1.5 AndAlso
+              large <= list.RowHeight AndAlso smallSource IsNot Nothing AndAlso largeSource IsNot Nothing AndAlso
+              largeSource.PixelWidth > smallSource.PixelWidth,
+              $"{small} -> {large}, row {list.RowHeight}, source {smallSource?.PixelWidth} -> {largeSource?.PixelWidth}")
+
+        w.SetLookNumber(LookOptions.FontSizeSetting, 0)
+        Dim taken = list.WheelTurned(120, ctrl)
+        Dim up = list.Options.FontSize
+        list.WheelTurned(-120, ctrl)
+        Dim back = list.Options.FontSize
+        list.WheelTurned(-40, ctrl)
+        Dim halfway = list.Options.FontSize
+        list.WheelTurned(-80, ctrl)
+        Dim down = list.Options.FontSize
+        Dim plain = list.WheelTurned(120, Input.ModifierKeys.None)
+        Check("lookpages:wheel-step", taken AndAlso up = 10 AndAlso back = 0 AndAlso halfway = 0 AndAlso down = 8 AndAlso
+              Not plain AndAlso list.Options.FontSize = 8 AndAlso w.RightView.List.Options.FontSize = 8 AndAlso
+              LookOptions.Read(w.Store.SharedPart).FontSize = 8,
+              $"{up} {back} {halfway} {down} {list.Options.FontSize}")
+
+        list.WheelTurned(-120, ctrl)
+        Dim bottom = list.Options.FontSize
+        list.WheelTurned(120 * 20, ctrl)
+        Check("lookpages:wheel-ends", bottom = 8 AndAlso list.Options.FontSize = 24 AndAlso
+              LookOptions.StepFontSize(30, 1) = 30 AndAlso LookOptions.StepFontSize(30, -1) = 24,
+              bottom & " " & list.Options.FontSize)
+        w.SetLookNumber(LookOptions.FontSizeSetting, keptSize)
     End Sub
 
     Private Sub CheckLayout(w As CommanderWindow)

@@ -67,6 +67,11 @@ var (
 	// main() pins it to the real os.Stdout before silencing stdout/stderr; tests
 	// swap it to a bytes.Buffer.
 	jsonAnswerOut io.Writer = os.Stdout
+
+	// jsonAnswerErr holds the real os.Stderr pinned before main() silences
+	// stdout/stderr in --json mode, so `filedo run --echo --json` can still
+	// stream live child output to stderr while stdout keeps only JSON.
+	jsonAnswerErr io.Writer = os.Stderr
 )
 
 // outcomeItem is one skipped, failed, kept, damaged, or differing entry
@@ -122,12 +127,14 @@ type machineAnswerExtras struct {
 	undo       *outcomeUndo
 	next       *outcomeNext
 	detailFile string
+	host       string
 }
 
 // machineAnswer is the single JSON line emitted on stdout when --json is set.
 type machineAnswer struct {
 	SchemaVersion int                    `json:"schemaVersion"`
 	Command       string                 `json:"command,omitempty"`
+	Host          string                 `json:"host,omitempty"`
 	Status        string                 `json:"status"`
 	Verdict       string                 `json:"verdict"`
 	ExitCode      int                    `json:"exitCode"`
@@ -560,6 +567,7 @@ func newMachineAnswer(command string, v Verdict, exitCode int, defectReason, fai
 	ans := machineAnswer{
 		SchemaVersion: SchemaVersion,
 		Command:       command,
+		Host:          extras.host,
 		Status:        status,
 		Verdict:       string(v),
 		ExitCode:      exitCode,

@@ -2,6 +2,9 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Runtime.InteropServices
+Imports System.Threading
+
 ' The self-test rows of FILEDO-0974 (run from SelfTest.Run): the corner list survives its JSON form,
 ' the mark moves between the corners, and the fit takes items from the end of the list.
 Friend Module SelfTestCorners
@@ -70,6 +73,113 @@ Friend Module SelfTestCorners
         Check("corners: the end of the list goes first", some.Left = 2 AndAlso some.Right = 0, some.ToString())
         Check("corners: no room leaves nothing", none.Left = 0 AndAlso none.Right = 0)
         Check("corners: every text has five languages", CornerTexts.Missing().Count = 0, String.Join("; ", CornerTexts.Missing()))
+        CheckCornerClipboardBound()
+    End Sub
+
+    Private Sub CheckCornerClipboardBound()
+        Dim cache As New ExchangeClipboard.BoundedClipCache(Of CommanderWindow.ClipFiles)()
+        Dim callerId = Thread.CurrentThread.ManagedThreadId
+        Dim readThreadId = callerId
+        Dim readApartment = ApartmentState.Unknown
+        Dim quickCalls = 0
+        Dim quickDone As New ManualResetEventSlim(False)
+        Dim quickStart = cache.Read(1UI,
+                                    Function()
+                                        Interlocked.Increment(quickCalls)
+                                        readThreadId = Thread.CurrentThread.ManagedThreadId
+                                        readApartment = Thread.CurrentThread.GetApartmentState()
+                                        Return New CommanderWindow.ClipFiles() With {.Files = New List(Of String) From {"a.txt"}}
+                                    End Function,
+                                    TimeSpan.FromSeconds(3),
+                                    Sub() quickDone.Set())
+        Dim quickNotified = quickDone.Wait(TimeSpan.FromSeconds(3))
+        Dim quickExitClock = Diagnostics.Stopwatch.StartNew()
+        While cache.IsBusy AndAlso quickExitClock.ElapsedMilliseconds < 2000
+            Thread.Sleep(10)
+        End While
+        Dim quickHit = cache.Read(1UI, Function()
+                                           Interlocked.Increment(quickCalls)
+                                           Return Nothing
+                                       End Function, TimeSpan.FromSeconds(3), Nothing)
+        Dim quickOk = quickStart Is Nothing AndAlso quickNotified AndAlso readThreadId <> callerId AndAlso
+                      readApartment = ApartmentState.STA AndAlso quickHit IsNot Nothing AndAlso
+                      quickHit.Files.Count = 1 AndAlso Volatile.Read(quickCalls) = 1
+
+        Dim silentCalls = 0
+        Dim silentEntered As New ManualResetEventSlim(False)
+        Dim releaseSilent As New ManualResetEventSlim(False)
+        Dim silentClock = Diagnostics.Stopwatch.StartNew()
+        Dim silentFirst = cache.Read(2UI,
+                                     Function()
+                                         Interlocked.Increment(silentCalls)
+                                         silentEntered.Set()
+                                         releaseSilent.Wait(TimeSpan.FromSeconds(5))
+                                         Return New CommanderWindow.ClipFiles() With {.Files = New List(Of String) From {"late.txt"}}
+                                     End Function,
+                                     TimeSpan.FromMilliseconds(150),
+                                     Nothing)
+        Dim nonBlocking = silentFirst Is Nothing AndAlso silentClock.ElapsedMilliseconds < 150
+        Dim entered = silentEntered.Wait(TimeSpan.FromSeconds(2))
+        Dim silentRepeat = cache.Read(2UI, Function()
+                                               Interlocked.Increment(silentCalls)
+                                               Return Nothing
+                                           End Function, TimeSpan.FromMilliseconds(150), Nothing)
+        Thread.Sleep(260)
+        Dim busyPastBound = cache.IsBusy
+        releaseSilent.Set()
+        Dim exitClock = Diagnostics.Stopwatch.StartNew()
+        While cache.IsBusy AndAlso exitClock.ElapsedMilliseconds < 2000
+            Thread.Sleep(10)
+        End While
+        Dim suppressed = cache.Read(2UI, Function()
+                                             Interlocked.Increment(silentCalls)
+                                             Return New CommanderWindow.ClipFiles() With {.Files = New List(Of String) From {"retry.txt"}}
+                                         End Function, TimeSpan.FromSeconds(3), Nothing)
+        Dim silentOk = nonBlocking AndAlso entered AndAlso silentRepeat Is Nothing AndAlso busyPastBound AndAlso
+                       Not cache.IsBusy AndAlso suppressed Is Nothing AndAlso Volatile.Read(silentCalls) = 1
+
+        Dim releaseQueue As New ManualResetEventSlim(False)
+        Dim queueEntered As New ManualResetEventSlim(False)
+        Dim retrySignal As New ManualResetEventSlim(False)
+        Dim afterCalls = 0
+        cache.Read(3UI,
+                   Function()
+                       queueEntered.Set()
+                       releaseQueue.Wait(TimeSpan.FromSeconds(5))
+                       Return Nothing
+                   End Function,
+                   TimeSpan.FromMilliseconds(150),
+                   Nothing)
+        Dim queueEnteredOk = queueEntered.Wait(TimeSpan.FromSeconds(2))
+        Thread.Sleep(260)
+        cache.Read(4UI, Function()
+                            Interlocked.Increment(afterCalls)
+                            Return Nothing
+                        End Function, TimeSpan.FromSeconds(3), Sub() retrySignal.Set())
+        Dim heldBeforeExit = Volatile.Read(afterCalls) = 0
+        releaseQueue.Set()
+        Dim retryNotified = retrySignal.Wait(TimeSpan.FromSeconds(3))
+        Dim queueOk = queueEnteredOk AndAlso heldBeforeExit AndAlso retryNotified
+
+        Dim errNotified = False
+        Dim errDone As New ManualResetEventSlim(False)
+        cache.Read(5UI, Function() As CommanderWindow.ClipFiles
+                            Throw New ExternalException("busy")
+                        End Function, TimeSpan.FromSeconds(3), Sub() errNotified = True)
+        Dim errExitClock = Diagnostics.Stopwatch.StartNew()
+        While cache.IsBusy AndAlso errExitClock.ElapsedMilliseconds < 2000
+            Thread.Sleep(10)
+        End While
+        Dim errRetried = False
+        cache.Read(5UI, Function()
+                            errRetried = True
+                            Return New CommanderWindow.ClipFiles() With {.Files = New List(Of String) From {"ok.txt"}}
+                        End Function, TimeSpan.FromSeconds(3), Sub() errDone.Set())
+        Dim errOk = Not errNotified AndAlso errDone.Wait(TimeSpan.FromSeconds(3)) AndAlso errRetried
+
+        Check("corners: corner clipboard read runs off thread with a bound",
+              ExchangeClipboard.RenderBound = TimeSpan.FromSeconds(5) AndAlso quickOk AndAlso silentOk AndAlso queueOk AndAlso errOk,
+              $"quick={quickOk} silent={silentOk} queue={queueOk} err={errOk}")
     End Sub
 
 End Module

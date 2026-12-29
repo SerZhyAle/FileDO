@@ -1,0 +1,349 @@
+{
+  "contract": "CLIPBOARD-GUARD 0.12",
+  "section": "section 9 item S",
+  "generator": "clipboard-guard/reference/Write-ClipboardVectors.ps1",
+  "cases": [
+    {
+      "name": "one file wins over picture and text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_HDROP",
+          "state": "ok",
+          "size": 64,
+          "entries": [
+            {
+              "kind": "file",
+              "bytes": 10
+            }
+          ]
+        },
+        {
+          "format": "PNG",
+          "state": "ok",
+          "size": 512,
+          "content": "valid"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "file",
+        "source": "CF_HDROP"
+      }
+    },
+    {
+      "name": "two files are refused whole",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_HDROP",
+          "state": "ok",
+          "size": 64,
+          "entries": [
+            {
+              "kind": "file",
+              "bytes": 10
+            },
+            {
+              "kind": "file",
+              "bytes": 10
+            }
+          ]
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "severalObjects"
+      }
+    },
+    {
+      "name": "a folder is refused",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_HDROP",
+          "state": "ok",
+          "size": 64,
+          "entries": [
+            {
+              "kind": "folder",
+              "bytes": 10
+            }
+          ]
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "severalObjects"
+      }
+    },
+    {
+      "name": "picture before text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "PNG",
+          "state": "ok",
+          "size": 512,
+          "content": "valid"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "image",
+        "source": "PNG"
+      }
+    },
+    {
+      "name": "PNG before the DIBs",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096,
+          "content": "valid"
+        },
+        {
+          "format": "CF_DIBV5",
+          "state": "ok",
+          "size": 4096,
+          "content": "valid"
+        },
+        {
+          "format": "PNG",
+          "state": "ok",
+          "size": 512,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "image",
+        "source": "PNG"
+      }
+    },
+    {
+      "name": "CF_DIBV5 before CF_DIB",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096,
+          "content": "valid"
+        },
+        {
+          "format": "CF_DIBV5",
+          "state": "ok",
+          "size": 4096,
+          "content": "valid"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "image",
+        "source": "CF_DIBV5"
+      }
+    },
+    {
+      "name": "CF_DIB before text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        },
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "image",
+        "source": "CF_DIB"
+      }
+    },
+    {
+      "name": "text when no file and no picture",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "text",
+        "source": "CF_UNICODETEXT"
+      }
+    },
+    {
+      "name": "unrendered picture does not fall back to text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "PNG",
+          "state": "fails"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "ownerDidNotRender"
+      }
+    },
+    {
+      "name": "unconvertible picture does not fall back to text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_DIB",
+          "state": "ok",
+          "size": 4096,
+          "content": "invalid"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "unconvertible"
+      }
+    },
+    {
+      "name": "picture over the cap does not fall back to text",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "PNG",
+          "state": "ok",
+          "size": 1000001,
+          "content": "valid"
+        },
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "overCap"
+      }
+    },
+    {
+      "name": "text over the cap",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 4000000,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "overCap"
+      }
+    },
+    {
+      "name": "empty clipboard",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [],
+      "expect": {
+        "kind": "refused",
+        "reason": "nothingToSend"
+      }
+    },
+    {
+      "name": "only a format outside the order",
+      "locked": false,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "HTML Format",
+          "state": "ok",
+          "size": 64
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "nothingToSend"
+      }
+    },
+    {
+      "name": "locked clipboard",
+      "locked": true,
+      "capBytes": 1000000,
+      "formats": [
+        {
+          "format": "CF_UNICODETEXT",
+          "state": "ok",
+          "size": 12,
+          "content": "valid"
+        }
+      ],
+      "expect": {
+        "kind": "refused",
+        "reason": "busy"
+      }
+    }
+  ]
+}

@@ -52,6 +52,9 @@ Public NotInheritable Class PanelTab
         If WorkingListStore.IsWorkingListPath(folder) Then Return WorkingListStore.NameOfPlace(folder)
         If String.Equals(folder.TrimEnd("\"c), NetworkDevices.Root, StringComparison.OrdinalIgnoreCase) Then Return CommanderText.T("net.place")
         If DevicePlace.IsListPath(folder) Then Return DevicePlace.Caption(folder)
+        ' FILEDO-1863: the top of a device folder is named by the device and the folder, not by its id.
+        Dim resourceId As String = Nothing, inner As String = Nothing
+        If DevicePlace.Split(folder, resourceId, inner) AndAlso inner.Length = 0 Then Return DevicePlace.Caption(folder)
         Dim trimmed = folder.TrimEnd("\"c)
         If trimmed.Length = 0 Then Return folder
         Dim name = Path.GetFileName(trimmed)

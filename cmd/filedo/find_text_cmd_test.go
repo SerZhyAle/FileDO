@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -297,7 +298,7 @@ func TestFindText_StopInterrupt(t *testing.T) {
 
 	// Mid-file cooperative stop stops promptly.
 	bigText := strings.Repeat("match line\n", 1000)
-	hits, _, stopped := findLiteralMatchesInText(f, "a.txt", "utf-8", bigText, "match", false, false, -1, func() bool { return true })
+	hits, _, stopped := findLiteralMatchesInText(f, "a.txt", "utf-8", bigText, "match", false, false, -1, func() bool { return true }, nil)
 	if !stopped || len(hits) != 0 {
 		t.Fatalf("expected immediate cooperative stop, got stopped=%v hits=%d", stopped, len(hits))
 	}
@@ -538,5 +539,589 @@ func TestFindText_ShareDeleteReadsPastHeadProbe(t *testing.T) {
 		if code != 0 || ans.Numbers["matchCount"] != float64(1) || ans.Numbers["matchedFiles"] != float64(1) {
 			t.Fatalf("find-text %s while DeleteOnClose held: code=%d raw=%s", scope, code, raw)
 		}
+	}
+}
+
+func TestFindText_AsymmetricContextAndMultiline(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	f := filepath.Join(dir, "sample.txt")
+	body := "l1\nl2\nSTART " + strings.Repeat("a", 40) + "\r\nmid\r\n" + strings.Repeat("b", 40) + " END\r\nl6\r\nl7\r\n"
+	if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := filepath.Join(dir, "old.txt")
+	if err := os.WriteFile(oldFile, []byte("legacy-age-hit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-72 * time.Hour)
+	if err := os.Chtimes(oldFile, past, past); err != nil {
+		t.Fatal(err)
+	}
+
+	// Parser precedence: --context sets both sides, explicit --before/--after override in any order.
+	now := time.Now()
+	for _, tc := range []struct {
+		args       []string
+		wantBefore int
+		wantAfter  int
+		wantOlder  bool
+	}{
+		{[]string{f, "--pattern", "x", "--context", "2", "--after", "5"}, 2, 5, false},
+		{[]string{f, "--pattern", "x", "--after", "5", "--context", "2"}, 2, 5, false},
+		{[]string{f, "--pattern", "x", "--before", "3"}, 3, 0, false},
+		{[]string{f, "--pattern", "x", "-B", "4", "-A", "1"}, 4, 1, false},
+		{[]string{f, "--pattern", "x", "--context", "2", "--after", "0"}, 2, 0, false},
+		{[]string{f, "--pattern", "x", "--before", "24h"}, 0, 0, true},
+	} {
+		o, err := parseFindTextArgs(tc.args, now)
+		if err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		if o.before != tc.wantBefore || o.after != tc.wantAfter || o.hasOlder != tc.wantOlder {
+			t.Fatalf("%v: got before=%d after=%d hasOlder=%v, want %d/%d/%v",
+				tc.args, o.before, o.after, o.hasOlder, tc.wantBefore, tc.wantAfter, tc.wantOlder)
+		}
+	}
+
+	// Asymmetric context blocks on live CLI output.
+	ans, raw, code := runJSONDispatch(t, "find-text", f, "--pattern", "mid", "-B", "1", "-A", "2", "--json")
+	if code != 0 {
+		t.Fatalf("-B 1 -A 2 failed: code=%d raw=%s", code, raw)
+	}
+	b := ans.Data["blocks"].([]interface{})[0].(map[string]interface{})
+	if b["startLine"] != float64(3) || b["endLine"] != float64(6) {
+		t.Fatalf("asymmetric bounds want 3..6, got %s", raw)
+	}
+
+	// Legacy --before <dur> still filters older files.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "legacy-age-hit", "--before", "24h", "--json")
+	if code != 0 || ans.Numbers["matchedFiles"] != float64(1) {
+		t.Fatalf("legacy --before 24h failed: code=%d raw=%s", code, raw)
+	}
+
+	// --regex --multiline enables dotall while preserving ^/$ line anchors, and keeps full span under small --max-line-chars.
+	ans, raw, code = runJSONDispatch(t, "find-text", f, "--pattern", `^START.*END$`, "--regex", "-U", "--max-line-chars", "12", "--before", "1", "--after", "1", "--compact", "--json")
+	if code != 0 || ans.Numbers["matchCount"] != float64(1) {
+		t.Fatalf("regex multiline failed: code=%d raw=%s", code, raw)
+	}
+	cFile := ans.Data["files"].([]interface{})[0].(map[string]interface{})
+	cb := cFile["blocks"].([]interface{})[0].(map[string]interface{})
+	if cb["startLine"] != float64(2) || cb["endLine"] != float64(6) {
+		t.Fatalf("multiline span truncated: want 2..6, got %s", raw)
+	}
+	if len(cb["lines"].([]interface{})) != 5 {
+		t.Fatalf("multiline block lines want 5, got %s", raw)
+	}
+
+	// Case-insensitive multiline literal matching works across CRLF with full span preserved.
+	ans, raw, code = runJSONDispatch(t, "find-text", f, "--pattern", "start "+strings.Repeat("A", 40)+"\nMID\n"+strings.Repeat("B", 40)+" end", "-i", "--max-line-chars", "10", "--after", "1", "--json")
+	if code != 0 || ans.Numbers["matchCount"] != float64(1) {
+		t.Fatalf("case-insensitive multiline literal failed: code=%d raw=%s", code, raw)
+	}
+	lb := ans.Data["blocks"].([]interface{})[0].(map[string]interface{})
+	if lb["startLine"] != float64(3) || lb["endLine"] != float64(6) {
+		t.Fatalf("literal multiline span want 3..6, got %s", raw)
+	}
+
+	// Refusals: context with --files-only, --binary, --in-archive; --multiline with --binary, --in-archive.
+	zipPath := filepath.Join(dir, "a.zip")
+	if err := os.WriteFile(zipPath, []byte("PK\x05\x06"+strings.Repeat("\x00", 18)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range [][]string{
+		{"find-text", f, "--pattern", "x", "--before", "1", "--files-only"},
+		{"find-text", f, "--pattern", "x", "--after", "1", "--files-only"},
+		{"find-text", f, "--pattern", "x", "--before", "1", "--binary"},
+		{"find-text", f, "--pattern", "x", "--after", "1", "--binary"},
+		{"find-text", f, "--pattern", "x", "--multiline", "--binary"},
+		{"find-text", zipPath, "--pattern", "x", "--before", "1", "--in-archive"},
+		{"find-text", zipPath, "--pattern", "x", "--after", "1", "--in-archive"},
+		{"find-text", zipPath, "--pattern", "x", "--multiline", "--in-archive"},
+		{"find-text", f, "--pattern", "x", "--before", "1001"},
+		{"find-text", f, "--pattern", "x", "--before", "-1"},
+		{"find-text", f, "--pattern", "x", "--after", "1001"},
+	} {
+		if _, raw, code = runJSONDispatch(t, append(tc, "--json")...); code != 10 {
+			t.Fatalf("%v: want exit 10, got %d raw=%s", tc, code, raw)
+		}
+	}
+
+	// Remote forwarding: --before, --after, --multiline.
+	rArgs, _, err := remoteBuildFindTextArgs("find-text", "Box1", []string{"a", "--pattern", "x", "--before", "2", "--after", "3", "--multiline=false"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rArgs["before"]) != "2" || string(rArgs["after"]) != "3" || string(rArgs["multiline"]) != "false" {
+		t.Fatalf("remote args unexpected: %v", rArgs)
+	}
+}
+
+func TestFindText_CountOnlyMatchingAndOffset(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	fA := filepath.Join(dir, "a.txt")
+	fB := filepath.Join(dir, "b.txt")
+	fC := filepath.Join(dir, "c.txt")
+	binPath := filepath.Join(dir, "bin.dat")
+	zipPath := filepath.Join(dir, "pkg.zip")
+
+	if err := os.WriteFile(fA, []byte("prefix needle one\nother line\nmid\nNEEDLE two\nend line\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fB, []byte("alpha needle beta\ngamma\nline three needle delta\neps\nneedle five\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fC, []byte("start\nonly needle here\ntail\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binPath, []byte("MZ\x00\x01xxneedle yyneedle\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var zbuf bytes.Buffer
+	zw := zip.NewWriter(&zbuf)
+	for _, e := range []struct {
+		name string
+		data []byte
+	}{
+		{"one.txt", []byte("needle first needle second")},
+		{"two.bin", append([]byte{0, 1}, wideBytes("needle")...)},
+	} {
+		w, err := zw.Create(e.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(e.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zipPath, zbuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Capture events helper.
+	captureEvents := func(args ...string) (machineAnswer, string, int, []Event) {
+		evFile := filepath.Join(t.TempDir(), "events.jsonl")
+		savedEM := globalEventManager
+		savedInterval := jobProgressInterval
+		jobProgressInterval = 0
+		em, err := InitEventManager(evFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ans, raw, code := runJSONDispatch(t, args...)
+		em.Close()
+		globalEventManager = savedEM
+		jobProgressInterval = savedInterval
+		data, err := os.ReadFile(evFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var evs []Event
+		for _, ln := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			if ln == "" {
+				continue
+			}
+			var ev Event
+			if err := json.Unmarshal([]byte(ln), &ev); err != nil {
+				t.Fatalf("bad event %q: %v", ln, err)
+			}
+			evs = append(evs, ev)
+		}
+		return ans, raw, code, evs
+	}
+
+	// 1. --count: single-pattern non-compact, no match objects/events, human text format.
+	ans, raw, code, evs := captureEvents("find-text", dir, "--pattern", "needle", "-i", "-c", "--name", "*.txt", "--json")
+	if code != 0 || ans.Data["countOnly"] != true || ans.Numbers["matchCount"] != float64(6) || ans.Numbers["matchedFiles"] != float64(3) {
+		t.Fatalf("--count failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	if _, hasMatches := ans.Data["matches"]; hasMatches {
+		t.Fatalf("--count must omit data.matches: %s", raw)
+	}
+	for _, ev := range evs {
+		if ev.Kind == EventKindFinding && ev.Data["type"] == "match" {
+			t.Fatalf("--count must not emit match events: %+v", ev)
+		}
+	}
+	counts := ans.Data["counts"].([]interface{})
+	if len(counts) != 3 {
+		t.Fatalf("--count expected 3 rows, got %s", raw)
+	}
+	wantCounts := []struct {
+		path  string
+		count float64
+	}{{fA, 2}, {fB, 3}, {fC, 1}}
+	for i, w := range wantCounts {
+		row := counts[i].(map[string]interface{})
+		if row["path"] != w.path || row["count"] != w.count {
+			t.Fatalf("count row %d = %v, want %+v", i, row, w)
+		}
+	}
+	// Human text output for --count.
+	savedMode := jsonOutputMode
+	savedNoHist := noHistoryFlag
+	jsonOutputMode = false
+	noHistoryFlag = true
+	humanCount := captureStdout(t, func() {
+		resetRunOutcome()
+		if err := dispatchLine([]string{"find-text", fA, "--pattern", "needle", "-i", "--count"}, NewHistoryLogger(nil), false); err != nil {
+			t.Fatalf("human --count error: %v", err)
+		}
+	})
+	jsonOutputMode = savedMode
+	noHistoryFlag = savedNoHist
+	if !strings.Contains(humanCount, fA+": 2") {
+		t.Fatalf("human --count missing %q: %s", fA+": 2", humanCount)
+	}
+
+	// --count with --regex, --multiline, multi-pattern, and --compact.
+	ans, raw, code = runJSONDispatch(t, "find-text", fA, "--pattern", `prefix.*NEEDLE`, "--regex", "--multiline", "--count", "--json")
+	if code != 0 || ans.Numbers["matchCount"] != float64(1) {
+		t.Fatalf("--count --regex --multiline failed: code=%d raw=%s", code, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "--pattern", "alpha", "-i", "--count", "--name", "*.txt", "--json")
+	if code != 0 || ans.Data["countOnly"] != true || ans.Numbers["matchCount"] != float64(7) {
+		t.Fatalf("multi-pattern --count failed: code=%d raw=%s", code, raw)
+	}
+	if _, hasTopCounts := ans.Data["counts"]; hasTopCounts {
+		t.Fatalf("multi-pattern --count should place counts inside results: %s", raw)
+	}
+	if res := ans.Data["results"].([]interface{}); len(res) != 2 || res[0].(map[string]interface{})["counts"] == nil || res[0].(map[string]interface{})["matches"] != nil {
+		t.Fatalf("multi-pattern --count results invalid: %s", raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--count", "--compact", "--name", "*.txt", "--json")
+	if code != 0 || len(ans.Data["files"].([]interface{})) != 3 {
+		t.Fatalf("--count --compact failed: code=%d raw=%s", code, raw)
+	}
+	if cf := ans.Data["files"].([]interface{})[1].(map[string]interface{}); cf["path"] != fB || cf["count"] != float64(3) {
+		t.Fatalf("--count --compact row mismatch: %s", raw)
+	}
+	if _, hasCountOnly := ans.Data["countOnly"]; hasCountOnly {
+		t.Fatalf("--compact should omit countOnly echo: %s", raw)
+	}
+
+	// --count with --binary and --in-archive (including compact archive path!entry).
+	ans, raw, code = runJSONDispatch(t, "find-text", binPath, "--pattern", "needle", "--binary", "--count", "--json")
+	if code != 0 || ans.Numbers["matchCount"] != float64(2) || ans.Data["counts"].([]interface{})[0].(map[string]interface{})["count"] != float64(2) {
+		t.Fatalf("--binary --count failed: code=%d raw=%s", code, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", zipPath, "--pattern", "needle", "--in-archive", "--count", "--json")
+	if code != 0 || ans.Numbers["matchCount"] != float64(3) || ans.Numbers["matchedFiles"] != float64(2) {
+		t.Fatalf("--in-archive --count failed: code=%d raw=%s", code, raw)
+	}
+	if e0 := ans.Data["counts"].([]interface{})[0].(map[string]interface{}); e0["entry"] != "one.txt" || e0["count"] != float64(2) {
+		t.Fatalf("--in-archive --count entry 0 mismatch: %s", raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", zipPath, "--pattern", "needle", "--in-archive", "--count", "--compact", "--json")
+	if code != 0 {
+		t.Fatalf("--in-archive --count --compact failed: code=%d raw=%s", code, raw)
+	}
+	if e1 := ans.Data["files"].([]interface{})[1].(map[string]interface{}); e1["path"] != zipPath+"!two.bin" || e1["count"] != float64(1) {
+		t.Fatalf("--in-archive --count --compact entry 1 mismatch: %s", raw)
+	}
+
+	// 2. --only-matching: JSON omits snippet, human/compact/event show match only, --max-line-chars bounds match.
+	ans, raw, code, evs = captureEvents("find-text", fA, "--pattern", "needle", "-i", "-o", "--json")
+	if code != 0 || ans.Data["onlyMatching"] != true || ans.Numbers["matchCount"] != float64(2) {
+		t.Fatalf("--only-matching failed: code=%d raw=%s", code, raw)
+	}
+	if strings.Contains(raw, `"snippet"`) {
+		t.Fatalf("--only-matching JSON must omit snippet: %s", raw)
+	}
+	if m0 := ans.Data["matches"].([]interface{})[0].(map[string]interface{}); m0["match"] != "needle" {
+		t.Fatalf("--only-matching match mismatch: %s", raw)
+	}
+	for _, ev := range evs {
+		if ev.Kind == EventKindFinding && ev.Data["type"] == "match" {
+			details, _ := ev.Data["details"].(map[string]interface{})
+			if _, hasSnip := details["snippet"]; hasSnip {
+				t.Fatalf("--only-matching event must omit snippet: %+v", ev)
+			}
+			msg, _ := ev.Data["message"].(string)
+			if !strings.HasSuffix(msg, ": needle") && !strings.HasSuffix(msg, ": NEEDLE") {
+				t.Fatalf("--only-matching event message wrong: %q", msg)
+			}
+		}
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", fA, "--pattern", "prefix needle", "--only-matching", "--max-line-chars", "6", "--compact", "--json")
+	if code != 0 {
+		t.Fatalf("--only-matching --max-line-chars --compact failed: code=%d raw=%s", code, raw)
+	}
+	if hit := ans.Data["files"].([]interface{})[0].(map[string]interface{})["hits"].([]interface{})[0]; hit != "1:1: prefix" {
+		t.Fatalf("--only-matching --compact hit = %v, want 1:1: prefix (%s)", hit, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", binPath, "--pattern", "needle", "--binary", "-o", "--compact", "--json")
+	if code != 0 {
+		t.Fatalf("--binary -o --compact failed: code=%d raw=%s", code, raw)
+	}
+	if hit := ans.Data["files"].([]interface{})[0].(map[string]interface{})["hits"].([]interface{})[0]; hit != "@6: needle" {
+		t.Fatalf("--binary -o --compact hit = %v, want @6: needle (%s)", hit, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", zipPath, "--pattern", "needle", "--in-archive", "-o", "--compact", "--json")
+	if code != 0 {
+		t.Fatalf("--in-archive -o --compact failed: code=%d raw=%s", code, raw)
+	}
+	if hit := ans.Data["files"].([]interface{})[0].(map[string]interface{})["hits"].([]interface{})[0]; hit != "@0: needle" {
+		t.Fatalf("--in-archive -o --compact hit = %v, want @0: needle (%s)", hit, raw)
+	}
+	jsonOutputMode = false
+	noHistoryFlag = true
+	humanOM := captureStdout(t, func() {
+		resetRunOutcome()
+		if err := dispatchLine([]string{"find-text", fA, "--pattern", "needle", "--only-matching"}, NewHistoryLogger(nil), false); err != nil {
+			t.Fatalf("human --only-matching error: %v", err)
+		}
+	})
+	humanBinOM := captureStdout(t, func() {
+		resetRunOutcome()
+		if err := dispatchLine([]string{"find-text", binPath, "--pattern", "needle", "--binary", "-o"}, NewHistoryLogger(nil), false); err != nil {
+			t.Fatalf("human --binary -o error: %v", err)
+		}
+	})
+	jsonOutputMode = savedMode
+	noHistoryFlag = savedNoHist
+	if !strings.Contains(humanOM, fA+":1:8: needle") || strings.Contains(humanOM, "prefix needle one") {
+		t.Fatalf("human --only-matching unexpected: %s", humanOM)
+	}
+	if !strings.Contains(humanBinOM, binPath+":@6: needle") || strings.Contains(humanBinOM, "xxneedle") {
+		t.Fatalf("human --binary -o unexpected: %s", humanBinOM)
+	}
+
+	// 3. Deterministic --offset paging across all modes.
+	// Default matches (total 6: a:1, a:4, b:1, b:3, b:5, c:2).
+	ans, raw, code, evs = captureEvents("find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--offset", "2", "--max-matches", "2", "--json")
+	if code != 0 || ans.Data["offset"] != float64(2) || ans.Data["truncated"] != true ||
+		ans.Numbers["matchCount"] != float64(2) || ans.Numbers["totalMatches"] != float64(6) || ans.Numbers["matchedFiles"] != float64(1) {
+		t.Fatalf("default --offset paging failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	ms := ans.Data["matches"].([]interface{})
+	if ms[0].(map[string]interface{})["path"] != fB || ms[0].(map[string]interface{})["line"] != float64(1) ||
+		ms[1].(map[string]interface{})["path"] != fB || ms[1].(map[string]interface{})["line"] != float64(3) {
+		t.Fatalf("default --offset slice mismatch: %s", raw)
+	}
+	evCount := 0
+	for _, ev := range evs {
+		if ev.Kind == EventKindFinding && ev.Data["type"] == "match" {
+			evCount++
+		}
+	}
+	if evCount != 2 {
+		t.Fatalf("deferred match events = %d, want 2", evCount)
+	}
+
+	// --offset 0 is the first page of the sorted whole, counted in the unit of the mode (FILEDO-1888):
+	// files with --files-only, blocks with context, matches otherwise. Without --offset the limit counts matches.
+	for _, tc := range []struct {
+		mode         []string
+		files, total float64
+	}{{nil, 1, 6}, {[]string{"--files-only"}, 2, 3}, {[]string{"--context", "1"}, 2, 6}, {[]string{"--count"}, 2, 6}} {
+		line := append([]string{"find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--offset", "0", "--max-matches", "2", "--json"}, tc.mode...)
+		ans, raw, code = runJSONDispatch(t, line...)
+		fl, _ := ans.Data["files"].([]interface{})
+		if code != 0 || ans.Data["offset"] != float64(0) || ans.Data["truncated"] != true || ans.Numbers["totalMatches"] != tc.total ||
+			ans.Numbers["matchedFiles"] != tc.files || len(fl) == 0 || fl[0] != fA {
+			t.Fatalf("--offset 0 %v failed: code=%d numbers=%v raw=%s", tc.mode, code, ans.Numbers, raw)
+		}
+	}
+
+	// Exact tail page: offset 4 + max-matches 2 on 6 total => truncated false.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--offset", "4", "--max-matches", "2", "--compact", "--json")
+	if code != 0 || ans.Data["offset"] != float64(4) || ans.Data["truncated"] != nil || ans.Numbers["matchCount"] != float64(2) || ans.Numbers["totalMatches"] != float64(6) {
+		t.Fatalf("tail --offset --compact failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+
+	// Offset past end => empty slice, not null, truncated false.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--offset", "99", "--max-matches", "2", "--json")
+	if code != 0 || ans.Data["truncated"] != false || ans.Numbers["matchCount"] != float64(0) || ans.Numbers["totalMatches"] != float64(6) || strings.Contains(raw, "null") {
+		t.Fatalf("past-end --offset failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+
+	// Context blocks paging: with --context 1, a.txt merges touching blocks 1-2 and 3-5 into 1-5;
+	// b.txt merges into 1-5; c.txt is 1-3 (3 blocks total).
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--context", "1", "-offset", "1", "--max-matches", "1", "--json")
+	if code != 0 || ans.Data["offset"] != float64(1) || ans.Data["truncated"] != true ||
+		ans.Numbers["totalMatches"] != float64(6) || ans.Numbers["matchCount"] != float64(3) || ans.Numbers["matchedFiles"] != float64(1) {
+		t.Fatalf("--context --offset failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	if bl := ans.Data["blocks"].([]interface{}); len(bl) != 1 || bl[0].(map[string]interface{})["path"] != fB {
+		t.Fatalf("--context --offset block mismatch: %s", raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--context", "1", "-offset", "1", "--max-matches", "2", "--json")
+	if code != 0 || ans.Data["offset"] != float64(1) || ans.Data["truncated"] != false ||
+		ans.Numbers["totalMatches"] != float64(6) || ans.Numbers["matchCount"] != float64(4) || ans.Numbers["matchedFiles"] != float64(2) {
+		t.Fatalf("--context --offset tail failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	if bl := ans.Data["blocks"].([]interface{}); len(bl) != 2 || bl[0].(map[string]interface{})["path"] != fB || bl[1].(map[string]interface{})["path"] != fC {
+		t.Fatalf("--context --offset tail blocks mismatch: %s", raw)
+	}
+
+	// --files-only paging: [fA, fB, fC], offset 1 max 1 => [fB], truncated true.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--files-only", "--offset", "1", "--max-matches", "1", "--json")
+	if code != 0 || ans.Data["truncated"] != true || ans.Numbers["matchCount"] != float64(1) || ans.Numbers["matchedFiles"] != float64(1) || ans.Numbers["totalMatches"] != float64(3) {
+		t.Fatalf("--files-only --offset failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	if fl := ans.Data["files"].([]interface{}); len(fl) != 1 || fl[0] != fB {
+		t.Fatalf("--files-only --offset files mismatch: %s", raw)
+	}
+
+	// --count paging: rows [(fA,2), (fB,3), (fC,1)], offset 1 max 1 => [(fB,3)], matchCount=3, totalMatches=6, truncated=true.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--count", "--offset", "1", "--max-matches", "1", "--json")
+	if code != 0 || ans.Data["truncated"] != true || ans.Numbers["matchCount"] != float64(3) || ans.Numbers["matchedFiles"] != float64(1) || ans.Numbers["totalMatches"] != float64(6) {
+		t.Fatalf("--count --offset failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+	if cs := ans.Data["counts"].([]interface{}); len(cs) != 1 || cs[0].(map[string]interface{})["path"] != fB || cs[0].(map[string]interface{})["count"] != float64(3) {
+		t.Fatalf("--count --offset counts mismatch: %s", raw)
+	}
+	// --count with --max-matches 2 and offset 0 still computes full counts per file and sets totalMatches.
+	ans, raw, code = runJSONDispatch(t, "find-text", dir, "--pattern", "needle", "-i", "--name", "*.txt", "--count", "--max-matches", "2", "--json")
+	if code != 0 || ans.Data["truncated"] != true || ans.Numbers["matchCount"] != float64(5) || ans.Numbers["totalMatches"] != float64(6) || ans.Numbers["matchedFiles"] != float64(2) {
+		t.Fatalf("--count --max-matches failed: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+
+	// 4. Refusals (exit 10).
+	for _, tc := range [][]string{
+		{"find-text", fA, "--pattern", "x", "--count", "--files-only"},
+		{"find-text", fA, "--pattern", "x", "--count", "--only-matching"},
+		{"find-text", fA, "--pattern", "x", "--count", "--context", "1"},
+		{"find-text", fA, "--pattern", "x", "--count", "--before", "1"},
+		{"find-text", fA, "--pattern", "x", "--count", "--after", "1"},
+		{"find-text", fA, "--pattern", "x", "--only-matching", "--files-only"},
+		{"find-text", fA, "--pattern", "x", "--only-matching", "--context", "1"},
+		{"find-text", fA, "--pattern", "x", "--only-matching", "--before", "1"},
+		{"find-text", fA, "--pattern", "x", "--only-matching", "--after", "1"},
+		{"find-text", fA, "--pattern", "x", "--offset", "-1"},
+		{"find-text", fA, "--pattern", "x", "--offset", "abc"},
+		{"find-text", fA, "--pattern", "x", "--count=maybe"},
+		{"find-text", fA, "--pattern", "x", "--only-matching=maybe"},
+	} {
+		if _, raw, code = runJSONDispatch(t, append(tc, "--json")...); code != 10 {
+			t.Fatalf("%v: want exit 10, got %d raw=%s", tc, code, raw)
+		}
+	}
+
+	// 5. Remote forwarding and MCP tool line + snake_case alias.
+	rArgs, _, err := remoteBuildFindTextArgs("find-text", "Box1", []string{"a", "--pattern", "x", "-c", "-o", "--offset", "5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rArgs["count"]) != "true" || string(rArgs["only-matching"]) != "true" || string(rArgs["offset"]) != "5" {
+		t.Fatalf("remote args unexpected: %v", rArgs)
+	}
+	rArgs2, _, err := remoteBuildFindTextArgs("find-text", "Box1", []string{"a", "--pattern", "x", "--count=false", "--only-matching=false", "-offset=0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rArgs2["count"]) != "false" || string(rArgs2["only-matching"]) != "false" || string(rArgs2["offset"]) != "0" {
+		t.Fatalf("remote args2 unexpected: %v", rArgs2)
+	}
+	line, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{fA}, "pattern": "needle", "only_matching": true, "offset": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLine := []string{"find-text", fA, "--pattern=needle", "--offset=2", "--only-matching", "nohist"}
+	if strings.Join(line, "\x00") != strings.Join(wantLine, "\x00") {
+		t.Fatalf("mcp find_text line = %q, want %q", line, wantLine)
+	}
+	lineC, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{fA}, "pattern": "needle", "count": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLineC := []string{"find-text", fA, "--pattern=needle", "--count", "nohist"}
+	if strings.Join(lineC, "\x00") != strings.Join(wantLineC, "\x00") {
+		t.Fatalf("mcp find_text count line = %q, want %q", lineC, wantLineC)
+	}
+	if _, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{fA}, "pattern": "needle", "only_matching": true, "only-matching": true}); err == nil || !strings.Contains(err.Error(), "conflicting") {
+		t.Fatalf("expected conflict error for only_matching + only-matching, got %v", err)
+	}
+}
+
+func TestFindText_MissingTargetContinuesOthers(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	hitDir := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(hitDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hitFile := filepath.Join(hitDir, "hit.txt")
+	missFile := filepath.Join(dir, "no_match.txt")
+	missingA := filepath.Join(dir, "missing_a.md")
+	missingB := filepath.Join(dir, "missing_b.md")
+	if err := os.WriteFile(hitFile, []byte("filedo run --lock temp/build.filedo.lock\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(missFile, []byte("nothing relevant here\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Existing file + missing path (--compact): returns hit, marks incomplete, exits 11 target-missing.
+	ans, raw, code := runJSONDispatch(t, "find-text", hitFile, missingA, "--pattern", "filedo run --lock", "--compact", "--json", "nohist")
+	if code != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" {
+		t.Fatalf("existing+missing compact: code=%d status=%q reason=%q raw=%s", code, ans.Status, ans.Reason, raw)
+	}
+	if ans.Data["incomplete"] != true || ans.Numbers["unreadableCount"] != float64(1) || ans.Numbers["matchCount"] != float64(1) || ans.Numbers["matchedFiles"] != float64(1) {
+		t.Fatalf("existing+missing compact numbers/flags unexpected: %s", raw)
+	}
+	files, _ := ans.Data["files"].([]interface{})
+	if len(files) != 1 || files[0].(map[string]interface{})["path"] != hitFile {
+		t.Fatalf("existing+missing compact files unexpected: %s", raw)
+	}
+	unreadable, _ := ans.Data["unreadable"].([]interface{})
+	if len(unreadable) != 1 {
+		t.Fatalf("existing+missing compact unreadable unexpected: %s", raw)
+	}
+	u0 := unreadable[0].(map[string]interface{})
+	if u0["path"] != missingA || !strings.Contains(fmt.Sprint(u0["reason"]), "cannot be opened") {
+		t.Fatalf("existing+missing compact unreadable[0] unexpected: %v", u0)
+	}
+
+	// 2. Reversed order (missing path first, existing file second), default JSON shape.
+	ans, raw, code = runJSONDispatch(t, "find-text", missingA, hitFile, "--pattern", "filedo run --lock", "--json", "nohist")
+	if code != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" || ans.Data["incomplete"] != true || ans.Numbers["unreadableCount"] != float64(1) || ans.Numbers["matchCount"] != float64(1) {
+		t.Fatalf("missing+existing default unexpected: code=%d raw=%s", code, raw)
+	}
+	matches, _ := ans.Data["matches"].([]interface{})
+	if len(matches) != 1 || matches[0].(map[string]interface{})["path"] != hitFile {
+		t.Fatalf("missing+existing default matches unexpected: %s", raw)
+	}
+
+	// 3. Existing folder + missing path.
+	ans, raw, code = runJSONDispatch(t, "find-text", hitDir, missingA, "--pattern", "filedo run --lock", "--json", "nohist")
+	if code != 11 || ans.Data["incomplete"] != true || ans.Numbers["unreadableCount"] != float64(1) || ans.Numbers["matchCount"] != float64(1) || ans.Numbers["matchedFiles"] != float64(1) {
+		t.Fatalf("folder+missing unexpected: code=%d raw=%s", code, raw)
+	}
+
+	// 4. Existing file with no matches + missing path: zero hits is still incomplete and exits 11.
+	ans, raw, code = runJSONDispatch(t, "find-text", missFile, missingA, "--pattern", "filedo run --lock", "--compact", "--json", "nohist")
+	if code != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" || ans.Data["incomplete"] != true || ans.Numbers["unreadableCount"] != float64(1) || ans.Numbers["matchCount"] != float64(0) || ans.Numbers["matchedFiles"] != float64(0) {
+		t.Fatalf("nomatch+missing unexpected: code=%d raw=%s", code, raw)
+	}
+	if strings.Contains(raw, `"files":null`) {
+		t.Fatalf("nomatch+missing must return empty files list, not null: %s", raw)
+	}
+
+	// 5. Two missing paths: both named under unreadable, files is empty list, exits 11.
+	ans, raw, code = runJSONDispatch(t, "find-text", missingB, missingA, "--pattern", "filedo run --lock", "--compact", "--json", "nohist")
+	if code != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" || ans.Data["incomplete"] != true || ans.Numbers["unreadableCount"] != float64(2) || ans.Numbers["matchCount"] != float64(0) {
+		t.Fatalf("two missing unexpected: code=%d raw=%s", code, raw)
+	}
+	unreadable, _ = ans.Data["unreadable"].([]interface{})
+	if len(unreadable) != 2 || unreadable[0].(map[string]interface{})["path"] != missingA || unreadable[1].(map[string]interface{})["path"] != missingB {
+		t.Fatalf("two missing unreadable list unexpected: %s", raw)
+	}
+	if strings.Contains(raw, `"files":null`) {
+		t.Fatalf("two missing must return empty files list, not null: %s", raw)
+	}
+
+	// 6. Single missing path preserves existing refusal shape.
+	ans, raw, code = runJSONDispatch(t, "find-text", missingA, "--pattern", "filedo run --lock", "--json", "nohist")
+	if code != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" || !strings.Contains(ans.Message, "cannot be opened") {
+		t.Fatalf("single missing unexpected: code=%d raw=%s", code, raw)
+	}
+	if ans.Data["incomplete"] != nil || ans.Data["unreadable"] != nil {
+		t.Fatalf("single missing should keep refusal shape without incomplete/unreadable: %s", raw)
 	}
 }

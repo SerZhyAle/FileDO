@@ -219,13 +219,30 @@ Partial Public Class CommanderWindow
             End Function, host, "exchange")
     End Sub
 
+    ' Delete prompt for a device folder: uses the Recycle Bin wording naming the device when it reports bin deletes,
+    ' otherwise keeps the permanent-delete wording.
+    Friend Shared Sub DeviceDeleteQuestion(folder As DeviceFolder, what As String, lang As String,
+                                           ByRef question As String, ByRef yesText As String)
+        If folder IsNot Nothing AndAlso folder.RecycleBin Then
+            Dim device = If(String.IsNullOrWhiteSpace(folder.DeviceName), folder.Name, folder.DeviceName.Trim())
+            question = String.Format(ExchangeTexts.T("exch.folder.ask.deleteBin", lang), what, device)
+            yesText = CommanderText.T("ask.deleteFolder.yes", lang)
+        Else
+            question = String.Format(ExchangeTexts.T("exch.folder.ask.delete", lang), what)
+            yesText = CommanderText.T("fkey.f8", lang)
+        End If
+    End Sub
+
     Private Sub DeleteOnDevice(c As ActionContext)
         Dim id As String = Nothing, inner As String = Nothing
         If Not DevicePlace.Split(c.Folder, id, inner) Then Return
         Dim chosen = c.Items.Where(Function(i) Not i.IsParent).ToList()
         If chosen.Count = 0 Then Return
         Dim what = ItemsText(chosen.Select(Function(i) i.Name).ToList())
-        If Not ConfirmPrompt.Ask(Me, TT("fkey.f8"), String.Format(ExchangeTexts.T("exch.folder.ask.delete", LanguageCode), what), TT("fkey.f8"),
+        Dim question As String = ""
+        Dim yesText As String = ""
+        DeviceDeleteQuestion(DeviceSessions.FolderOf(id), what, LanguageCode, question, yesText)
+        If Not ConfirmPrompt.Ask(Me, TT("fkey.f8"), question, yesText,
                                  LanguageCode, AddressOf Role, helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True) Then Return
         StartAddonJob(String.Format(ExchangeTexts.T("exch.folder.run.delete", LanguageCode), what), c.Folder,
             Function(job, token)

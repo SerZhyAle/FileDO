@@ -10,12 +10,13 @@ import (
 )
 
 type fakeDNSResolver struct {
-	lookupIP    func(ctx context.Context, network, host string) ([]net.IP, error)
-	lookupCNAME func(ctx context.Context, host string) (string, error)
-	lookupMX    func(ctx context.Context, name string) ([]*net.MX, error)
-	lookupNS    func(ctx context.Context, name string) ([]*net.NS, error)
-	lookupTXT   func(ctx context.Context, name string) ([]string, error)
-	lookupAddr  func(ctx context.Context, addr string) ([]string, error)
+	lookupIP          func(ctx context.Context, network, host string) ([]net.IP, error)
+	lookupCNAME       func(ctx context.Context, host string) (string, error)
+	lookupMX          func(ctx context.Context, name string) ([]*net.MX, error)
+	lookupNS          func(ctx context.Context, name string) ([]*net.NS, error)
+	lookupTXT         func(ctx context.Context, name string) ([]string, error)
+	lookupAddr        func(ctx context.Context, addr string) ([]string, error)
+	lookupPrimaryAddr func(ctx context.Context, addr string) (string, error)
 }
 
 func (f fakeDNSResolver) LookupIP(ctx context.Context, network, host string) ([]net.IP, error) {
@@ -35,6 +36,12 @@ func (f fakeDNSResolver) LookupTXT(ctx context.Context, name string) ([]string, 
 }
 func (f fakeDNSResolver) LookupAddr(ctx context.Context, addr string) ([]string, error) {
 	return f.lookupAddr(ctx, addr)
+}
+func (f fakeDNSResolver) LookupPrimaryAddr(ctx context.Context, addr string) (string, error) {
+	if f.lookupPrimaryAddr == nil {
+		return "", errors.New("primary lookup not configured")
+	}
+	return f.lookupPrimaryAddr(ctx, addr)
 }
 
 func TestLookupDNSValidation(t *testing.T) {
@@ -69,6 +76,9 @@ func TestLookupDNSAllRecordTypes(t *testing.T) {
 		},
 		lookupAddr: func(_ context.Context, _ string) ([]string, error) {
 			return []string{"b.example.test.", "a.example.test."}, nil
+		},
+		lookupPrimaryAddr: func(_ context.Context, _ string) (string, error) {
+			return "primary.example.test", nil
 		},
 	}
 
@@ -111,7 +121,7 @@ func TestLookupDNSAllRecordTypes(t *testing.T) {
 		{"ns", func(x DNSResult) bool { return len(x.NS) == 2 }},
 		{"txt", func(x DNSResult) bool { return len(x.TXT) == 1 }},
 		{"ptr", func(x DNSResult) bool {
-			return reflect.DeepEqual(x.PTR, []string{"a.example.test.", "b.example.test."})
+			return reflect.DeepEqual(x.PTR, []string{"a.example.test.", "b.example.test."}) && x.PrimaryPTR == "primary.example.test"
 		}},
 	}
 	for _, sc := range singleChecks {
@@ -123,7 +133,7 @@ func TestLookupDNSAllRecordTypes(t *testing.T) {
 
 	// "all" on an IP queries PTR.
 	ipRes, err := lookupDNSWithResolver(ctx, r, "192.0.2.1", DNSOptions{})
-	if err != nil || !reflect.DeepEqual(ipRes.PTR, []string{"a.example.test.", "b.example.test."}) {
+	if err != nil || !reflect.DeepEqual(ipRes.PTR, []string{"a.example.test.", "b.example.test."}) || ipRes.PrimaryPTR != "primary.example.test" {
 		t.Errorf("IP all lookup = (%+v, %v)", ipRes, err)
 	}
 
@@ -196,6 +206,64 @@ func TestLookupDNSLocalhostReal(t *testing.T) {
 	}
 	if res.ElapsedMs < 0 {
 		t.Fatalf("negative ElapsedMs: %d", res.ElapsedMs)
+	}
+}
+
+func TestLookupDNSPrimaryPTRFallback(t *testing.T) {
+	notFound := &net.DNSError{Err: "no such host", Name: "192.0.2.1", IsNotFound: true}
+	ctx := context.Background()
+
+	// PTR succeeds, primary fails -> PTR returned, PrimaryPTR empty, no error.
+	onlyPTR := fakeDNSResolver{
+		lookupAddr:        func(context.Context, string) ([]string, error) { return []string{"b.test.", "a.test."}, nil },
+		lookupPrimaryAddr: func(context.Context, string) (string, error) { return "", notFound },
+	}
+	res, err := lookupDNSWithResolver(ctx, onlyPTR, "192.0.2.1", DNSOptions{RecordType: "ptr"})
+	if err != nil || !reflect.DeepEqual(res.PTR, []string{"a.test.", "b.test."}) || res.PrimaryPTR != "" {
+		t.Fatalf("onlyPTR = (%+v, %v)", res, err)
+	}
+
+	// PTR fails, primary succeeds -> PrimaryPTR returned, PTR empty, no error.
+	onlyPrimary := fakeDNSResolver{
+		lookupAddr:        func(context.Context, string) ([]string, error) { return nil, notFound },
+		lookupPrimaryAddr: func(context.Context, string) (string, error) { return "box.local", nil },
+	}
+	res, err = lookupDNSWithResolver(ctx, onlyPrimary, "192.0.2.1", DNSOptions{RecordType: "ptr"})
+	if err != nil || len(res.PTR) != 0 || res.PrimaryPTR != "box.local" {
+		t.Fatalf("onlyPrimary = (%+v, %v)", res, err)
+	}
+
+	// Both fail -> returns error.
+	bothFail := fakeDNSResolver{
+		lookupAddr:        func(context.Context, string) ([]string, error) { return nil, notFound },
+		lookupPrimaryAddr: func(context.Context, string) (string, error) { return "", notFound },
+	}
+	res, err = lookupDNSWithResolver(ctx, bothFail, "192.0.2.1", DNSOptions{RecordType: "ptr"})
+	if !errors.Is(err, notFound) || res.Error == "" {
+		t.Fatalf("bothFail = (%+v, %v), want notFound", res, err)
+	}
+}
+
+func TestLookupDNSLocalhostPTRReal(t *testing.T) {
+	ctx := context.Background()
+	for _, ip := range []string{"127.0.0.1", "::1"} {
+		wantPrimary, err := lookupPrimaryAddrWindows(ctx, ip)
+		if err != nil {
+			t.Fatalf("lookupPrimaryAddrWindows(%s): %v", ip, err)
+		}
+		res, err := LookupDNS(ctx, ip, DNSOptions{
+			RecordType: "ptr",
+			Timeout:    2 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("LookupDNS(%s, ptr): %v", ip, err)
+		}
+		if res.PrimaryPTR == "" || res.PrimaryPTR != wantPrimary {
+			t.Fatalf("LookupDNS(%s, ptr) PrimaryPTR = %q, want %q", ip, res.PrimaryPTR, wantPrimary)
+		}
+		if len(res.PTR) == 0 {
+			t.Fatalf("LookupDNS(%s, ptr) PTR is empty", ip)
+		}
 	}
 }
 

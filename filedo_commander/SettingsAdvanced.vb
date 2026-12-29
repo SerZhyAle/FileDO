@@ -29,30 +29,6 @@ Public NotInheritable Class CommanderPlace
     ' The help capture names the folder of a usual installation, so no path of this PC gets into a picture.
     Friend Shared Property InstallFolderForCapture As String
 
-    ' FileDO's own programs that are on this PC: Commander, filedo.exe, the window and the service.
-    Public Shared Function OwnPrograms() As List(Of String)
-        If InstallFolderForCapture IsNot Nothing Then
-            Return {"filedo.exe", "filedo_commander.exe", "filedo_win.exe"}.Select(Function(n) Path.Combine(InstallFolderForCapture, n)).ToList()
-        End If
-        Dim found As New List(Of String) From {
-            CommandLineRun.FindFileDoCli(), Environment.ProcessPath, ServiceProgram(), CommanderWindow.FindFileDo()}
-        Return found.Where(Function(p) Not String.IsNullOrEmpty(p) AndAlso File.Exists(p)).
-                     Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-    End Function
-
-    Private Shared Function ServiceProgram() As String
-        Try
-            Using key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\filedoserv")
-                Dim line = Environment.ExpandEnvironmentVariables(If(TryCast(key?.GetValue("ImagePath"), String), "")).Trim()
-                If line.StartsWith(""""c) Then Return line.Substring(1).Split(""""c)(0)
-                Dim ending = line.IndexOf(".exe", StringComparison.OrdinalIgnoreCase)
-                Return If(ending < 0, line, line.Substring(0, ending + 4))
-            End Using
-        Catch
-            Return Nothing
-        End Try
-    End Function
-
     Public Shared Function IsElevated() As Boolean
         Try
             Using id = WindowsIdentity.GetCurrent()
@@ -220,7 +196,7 @@ Public NotInheritable Class CommanderPlace
             store.PcPart.Save()
             Directory.CreateDirectory(dest)
             For Each source In Directory.EnumerateFiles(store.Folder, "*", SearchOption.AllDirectories)
-                If Path.GetFileName(source).Contains(".writing-") Then Continue For
+                If SettingsStore.IsTempWriteFile(Path.GetFileName(source)) Then Continue For
                 Dim relative = Path.GetRelativePath(store.Folder, source)
                 Dim copy = Path.Combine(dest, relative)
                 Directory.CreateDirectory(Path.GetDirectoryName(copy))
@@ -233,7 +209,7 @@ Public NotInheritable Class CommanderPlace
             If toDefault Then
                 If File.Exists(PointerFile) Then File.Delete(PointerFile)
             Else
-                File.WriteAllText(PointerFile, dest)
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(PointerFile, New Text.UTF8Encoding(False).GetBytes(dest))
             End If
         Catch ex As Exception
             Return CommanderText.T("adv.place.copyFailed") & " " & ex.Message

@@ -1,0 +1,103 @@
+{
+  "contract": "CLIPBOARD-GUARD 0.12",
+  "section": "section 7 item J",
+  "generator": "clipboard-guard/reference/Write-ClipboardVectors.ps1",
+  "cases": [
+    {
+      "name": "sequence equal, ours=nothingPasted, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "nothingPasted",
+      "backupRestorable": true,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence equal, ours=nothingPasted, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "nothingPasted",
+      "backupRestorable": false,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence equal, ours=yes, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "yes",
+      "backupRestorable": true,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence equal, ours=yes, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "yes",
+      "backupRestorable": false,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence equal, ours=no, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "no",
+      "backupRestorable": true,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence equal, ours=no, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 100,
+      "stillOurs": "no",
+      "backupRestorable": false,
+      "expect": "unchanged"
+    },
+    {
+      "name": "sequence changed, ours=nothingPasted, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "nothingPasted",
+      "backupRestorable": true,
+      "expect": "restore"
+    },
+    {
+      "name": "sequence changed, ours=nothingPasted, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "nothingPasted",
+      "backupRestorable": false,
+      "expect": "nothingToRestore"
+    },
+    {
+      "name": "sequence changed, ours=yes, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "yes",
+      "backupRestorable": true,
+      "expect": "restore"
+    },
+    {
+      "name": "sequence changed, ours=yes, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "yes",
+      "backupRestorable": false,
+      "expect": "nothingToRestore"
+    },
+    {
+      "name": "sequence changed, ours=no, restorable=True",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "no",
+      "backupRestorable": true,
+      "expect": "takenOver"
+    },
+    {
+      "name": "sequence changed, ours=no, restorable=False",
+      "backupSequence": 100,
+      "currentSequence": 101,
+      "stillOurs": "no",
+      "backupRestorable": false,
+      "expect": "takenOver"
+    }
+  ]
+}

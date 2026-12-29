@@ -28,6 +28,7 @@ Friend Module SelfTestDevices
         Check("devices:texts-five-languages", missing.Count = 0 AndAlso failKeys.Count = 0, String.Join(", ", missing.Concat(failKeys).Take(5)))
         CheckPure()
         CheckLinked()
+        CheckRecycleDelete(root)
 
         Dim base = Path.Combine(root, "devices")
         Dim remote = Path.Combine(base, "remote")
@@ -392,10 +393,87 @@ Friend Module SelfTestDevices
                   DeviceBridge.Refusal(DevicePlace.PathOf("r-one"), list, False) = "exch.folder.copyFirst" AndAlso
                   DeviceBridge.Refusal(DevicePlace.PathOf("r-one"), DevicePlace.PathOf("r-c"), False) = "")
 
+            ' FILEDO-1863: a device without files takes no place, two of one name are told apart, no id is shown.
+            Dim twins As ExchangeCircleDeviceInfo() = {
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-pc", .Name = "MARK", .Product = "fms-windows", .Presence = "online"},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-phone", .Name = "MARK", .Product = "cyrflip-windows", .Presence = "online"},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-tab", .Name = "Atab", .Presence = "online"}}
+            LinkedDevices.Take("entry-test", twins, {"d-pc", "d-phone"})
+            Dim captions = LinkedDevices.Captions(LinkedDevices.Places())
+            Dim placed = String.Join(",", LinkedDevices.Places().Select(Function(d) captions(d.DeviceId)).OrderBy(Function(x) x, StringComparer.Ordinal))
+            Check("linked:only-offering-devices-named-apart", placed = "MARK (CyrFlip),MARK (FMS Share)" AndAlso LinkedDevices.Current().Count = 3, placed)
+            Dim shown = DevicePlace.Caption(DevicePlace.PathOf("r-d", "mp3"))
+            Check("linked:path-shows-names", shown = "MARK (FMS Share) \ D: \ mp3" AndAlso PanelTab.FolderName(DevicePlace.PathOf("r-d")) = "MARK (FMS Share) \ D:" AndAlso
+                  DevicePlace.DeviceIdOf(DevicePlace.PathOf("r-d", "mp3")) = "d-pc", shown)
+
             DeviceSessions.EntryIdForTest = "entry-other"
             Check("linked:other-sign-in-shows-none", LinkedDevices.Current().Count = 0 AndAlso DevicePlace.ListAbove(DevicePlace.PathOf("r-d"), cursor) Is Nothing)
         Finally
             LinkedDevices.ResetForTest()
+            DeviceSessions.ResetForTest()
+        End Try
+    End Sub
+
+    ' Proves FILEDO-1658: bin vs permanent delete questions naming the device, whole-folder delete, fallback, and file-by-file delete.
+    Private Sub CheckRecycleDelete(root As String)
+        Dim binFolder As New DeviceFolder With {.ResourceId = "r-bin", .DeviceId = "d-bin", .DeviceName = "Desk", .Name = "C:", .RecycleBin = True}
+        Dim permFolder As New DeviceFolder With {.ResourceId = "r-perm", .DeviceId = "d-perm", .DeviceName = "Phone", .Name = "Storage", .RecycleBin = False}
+
+        Dim binMsg As String = "", binYes As String = ""
+        CommanderWindow.DeviceDeleteQuestion(binFolder, "notes.txt", "en", binMsg, binYes)
+        Check("devices:delete-question-bin",
+              binMsg.Contains("Recycle Bin", StringComparison.Ordinal) AndAlso binMsg.Contains("Desk", StringComparison.Ordinal) AndAlso
+              binMsg.Contains("notes.txt", StringComparison.Ordinal) AndAlso binYes = CommanderText.T("ask.deleteFolder.yes", "en"),
+              binMsg & " | " & binYes)
+
+        Dim permMsg As String = "", permYes As String = ""
+        CommanderWindow.DeviceDeleteQuestion(permFolder, "notes.txt", "en", permMsg, permYes)
+        Check("devices:delete-question-permanent",
+              permMsg.Contains("cannot be undone", StringComparison.Ordinal) AndAlso permMsg.Contains("notes.txt", StringComparison.Ordinal) AndAlso
+              permYes = CommanderText.T("fkey.f8", "en"),
+              permMsg & " | " & permYes)
+
+        Dim base = Path.Combine(root, "devices-recycle")
+        Dim wholeRoot = Path.Combine(base, "whole")
+        Dim fallbackRoot = Path.Combine(base, "fallback")
+        Dim permRoot = Path.Combine(base, "perm")
+        For Each d In {wholeRoot, fallbackRoot, permRoot}
+            Directory.CreateDirectory(Path.Combine(d, "sub"))
+            File.WriteAllText(Path.Combine(d, "sub", "one.txt"), "1")
+        Next
+
+        Dim wholeClient As New FolderDeviceClient(wholeRoot) With {.DeletesFolderWhole = True}
+        Dim fallbackClient As New FolderDeviceClient(fallbackRoot) With {.DeletesFolderWhole = False}
+        Dim permClient As New FolderDeviceClient(permRoot) With {.DeletesFolderWhole = False}
+        Dim fbFolder As New DeviceFolder With {.ResourceId = "r-fb", .DeviceId = "d-fb", .DeviceName = "Desk", .Name = "D:", .RecycleBin = True}
+
+        DeviceSessions.ResetForTest()
+        DeviceSessions.EntryIdForTest = "entry-test"
+        DeviceSessions.SetFoldersForTest(New List(Of DeviceFolder) From {binFolder, fbFolder, permFolder})
+        DeviceSessions.ClientForTest = Function(f, pin)
+                                           If f.ResourceId = "r-bin" Then Return wholeClient
+                                           If f.ResourceId = "r-fb" Then Return fallbackClient
+                                           Return permClient
+                                       End Function
+        Try
+            DeviceTransfer.DeleteTree("r-bin", "sub", True, CancellationToken.None)
+            Check("devices:delete-folder-whole",
+                  Not Directory.Exists(Path.Combine(wholeRoot, "sub")) AndAlso
+                  wholeClient.DeleteCalls.SequenceEqual({"dir:sub"}),
+                  String.Join(",", wholeClient.DeleteCalls))
+
+            DeviceTransfer.DeleteTree("r-fb", "sub", True, CancellationToken.None)
+            Check("devices:delete-folder-fallback",
+                  Not Directory.Exists(Path.Combine(fallbackRoot, "sub")) AndAlso
+                  fallbackClient.DeleteCalls.SequenceEqual({"dir:sub", "file:sub/one.txt", "dir:sub"}),
+                  String.Join(",", fallbackClient.DeleteCalls))
+
+            DeviceTransfer.DeleteTree("r-perm", "sub", True, CancellationToken.None)
+            Check("devices:delete-folder-permanent-tree",
+                  Not Directory.Exists(Path.Combine(permRoot, "sub")) AndAlso
+                  permClient.DeleteCalls.SequenceEqual({"file:sub/one.txt", "dir:sub"}),
+                  String.Join(",", permClient.DeleteCalls))
+        Finally
             DeviceSessions.ResetForTest()
         End Try
     End Sub

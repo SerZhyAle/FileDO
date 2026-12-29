@@ -4,10 +4,13 @@ package supervise
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -156,15 +159,62 @@ func TestDetachedRunWaitCancelList(t *testing.T) {
 func TestPruneExpired(t *testing.T) {
 	dir := testStore(t)
 	now := time.Now().UTC()
-	external := filepath.Join(t.TempDir(), "mine.log")
+	externalDir := t.TempDir()
+	external := filepath.Join(externalDir, "mine.log")
+	externalInput := filepath.Join(externalDir, "keep.input.json")
+	externalStop := filepath.Join(externalDir, "keep.stop")
+	siblingDir := filepath.Join(filepath.Dir(dir), filepath.Base(dir)+"-sibling")
+	if err := os.MkdirAll(siblingDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	siblingInput := filepath.Join(siblingDir, "1.input.json")
+	escapedInput := filepath.Join(dir, "..", filepath.Base(siblingDir), "escaped.input.json")
+
 	finished := func(age time.Duration) func(*Record) {
 		return func(r *Record) { r.Status, r.FinishedAt = StatusPassed, now.Add(-age) }
 	}
-	old := record(t, dir, Config{Program: "x"}, finished(15*24*time.Hour))
-	oldExternal := record(t, dir, Config{Program: "x", LogPath: external}, finished(15*24*time.Hour))
-	young := record(t, dir, Config{Program: "x"}, finished(13*24*time.Hour))
-	running := record(t, dir, Config{Program: "x"}, func(r *Record) { alive(r); r.CreatedAt = now.Add(-30 * 24 * time.Hour) })
-	for _, path := range []string{old.Config.LogPath, runFile(dir, old.ID, ".stop"), external, young.Config.LogPath, running.Config.LogPath} {
+	old := record(t, dir, Config{Program: "x"}, func(r *Record) {
+		finished(15 * 24 * time.Hour)(r)
+		r.Config.ErrLogPath = runFile(dir, r.ID, ".err.log")
+		r.Config.StopFilePath = runFile(dir, r.ID, ".child.stop")
+		r.MCP = &MCPMeta{
+			Tool: "copy_batch",
+			InputFiles: []string{
+				runFile(dir, r.ID, ".input.map.json"),
+				externalInput,
+				siblingInput,
+				escapedInput,
+			},
+		}
+	})
+	oldCustomInDir := record(t, dir, Config{Program: "x"}, func(r *Record) {
+		finished(15 * 24 * time.Hour)(r)
+		r.Config.ErrLogPath = runFile(dir, r.ID, ".custom.err")
+		r.Config.StopFilePath = runFile(dir, r.ID, ".custom.stop")
+	})
+	oldExternal := record(t, dir, Config{Program: "x", LogPath: external, StopFilePath: externalStop}, finished(15*24*time.Hour))
+	young := record(t, dir, Config{Program: "x"}, func(r *Record) {
+		finished(13 * 24 * time.Hour)(r)
+		r.Config.ErrLogPath = runFile(dir, r.ID, ".err.log")
+		r.Config.StopFilePath = runFile(dir, r.ID, ".child.stop")
+		r.MCP = &MCPMeta{Tool: "copy", InputFiles: []string{runFile(dir, r.ID, ".input.json")}}
+	})
+	running := record(t, dir, Config{Program: "x"}, func(r *Record) {
+		alive(r)
+		r.CreatedAt = now.Add(-30 * 24 * time.Hour)
+		r.Config.ErrLogPath = runFile(dir, r.ID, ".err.log")
+		r.Config.StopFilePath = runFile(dir, r.ID, ".child.stop")
+		r.MCP = &MCPMeta{Tool: "copy", InputFiles: []string{runFile(dir, r.ID, ".input.json")}}
+	})
+	allFiles := []string{
+		old.Config.LogPath, old.Config.ErrLogPath, runFile(dir, old.ID, ".stop"), old.Config.StopFilePath,
+		runFile(dir, old.ID, ".input.map.json"),
+		oldCustomInDir.Config.LogPath, oldCustomInDir.Config.ErrLogPath, oldCustomInDir.Config.StopFilePath,
+		external, externalInput, externalStop, siblingInput, escapedInput,
+		young.Config.LogPath, young.Config.ErrLogPath, young.Config.StopFilePath, runFile(dir, young.ID, ".input.json"),
+		running.Config.LogPath, running.Config.ErrLogPath, running.Config.StopFilePath, runFile(dir, running.ID, ".input.json"),
+	}
+	for _, path := range allFiles {
 		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -174,18 +224,167 @@ func TestPruneExpired(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, gone := range []string{
-		runFile(dir, old.ID, ".json"), old.Config.LogPath, runFile(dir, old.ID, ".stop"), runFile(dir, oldExternal.ID, ".json"),
+		runFile(dir, old.ID, ".json"), old.Config.LogPath, old.Config.ErrLogPath,
+		runFile(dir, old.ID, ".stop"), old.Config.StopFilePath, runFile(dir, old.ID, ".input.map.json"),
+		runFile(dir, oldCustomInDir.ID, ".json"), oldCustomInDir.Config.ErrLogPath, oldCustomInDir.Config.StopFilePath,
+		runFile(dir, oldExternal.ID, ".json"),
 	} {
 		if exists(gone) {
 			t.Errorf("kept: %s", gone)
 		}
 	}
 	for _, kept := range []string{
-		external, runFile(dir, young.ID, ".json"), young.Config.LogPath,
-		runFile(dir, running.ID, ".json"), running.Config.LogPath,
+		external, externalInput, externalStop, siblingInput, escapedInput,
+		runFile(dir, young.ID, ".json"), young.Config.LogPath, young.Config.ErrLogPath, young.Config.StopFilePath, runFile(dir, young.ID, ".input.json"),
+		runFile(dir, running.ID, ".json"), running.Config.LogPath, running.Config.ErrLogPath, running.Config.StopFilePath, runFile(dir, running.ID, ".input.json"),
 	} {
 		if !exists(kept) {
 			t.Errorf("removed: %s", kept)
 		}
+	}
+}
+
+func TestLegacyRecordBackwardCompatibility(t *testing.T) {
+	dir := testStore(t)
+	created := time.Now().UTC().Add(-time.Minute).Round(time.Second)
+	finished := created.Add(5 * time.Second)
+	legacy := `{
+  "id": 1,
+  "status": "passed",
+  "config": {
+    "Program": "cmd.exe",
+    "Args": ["/c", "echo", "hi"],
+    "Dir": "C:\\",
+    "LogPath": "C:\\runs\\1.log",
+    "Timeout": 0,
+    "SilenceTimeout": 0,
+    "MaxLogBytes": 0,
+    "TailLines": 0,
+    "MaxErrorLines": 0,
+    "ErrorPatterns": null
+  },
+  "externalLog": false,
+  "supervisorPid": 123,
+  "supervisorCreatedAt": 456,
+  "createdAt": "` + created.Format(time.RFC3339) + `",
+  "finishedAt": "` + finished.Format(time.RFC3339) + `"
+}`
+	if err := os.WriteFile(runFile(dir, 1, ".json"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := LoadRun(1)
+	if err != nil {
+		t.Fatalf("LoadRun legacy: %v", err)
+	}
+	if rec.ID != 1 || rec.Status != StatusPassed || rec.MCP != nil || rec.Config.StopFilePath != "" || rec.Config.StopGrace != 0 || rec.Config.ErrLogPath != "" {
+		t.Fatalf("legacy rec = %+v", rec)
+	}
+	recs, err := ListRuns()
+	if err != nil || len(recs) != 1 || recs[0].ID != 1 {
+		t.Fatalf("ListRuns legacy = %+v, %v", recs, err)
+	}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	for _, omitted := range []string{`"mcp"`, `"ErrLogPath"`, `"StopFilePath"`, `"StopGrace"`} {
+		if strings.Contains(s, omitted) {
+			t.Errorf("marshaled legacy record unexpectedly contains %s: %s", omitted, s)
+		}
+	}
+}
+
+func TestStartDetachedMCPAndGracefulCancel(t *testing.T) {
+	dir := testStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Setup error cleans up run-owned input files and writes no record.
+	var failedInput string
+	boom := errors.New("setup failed")
+	if _, err := StartDetachedMCP(MCPMeta{Tool: "copy_batch"}, func(id int, runsDir string) (Config, []string, error) {
+		failedInput = filepath.Join(runsDir, fmt.Sprintf("%d.input.json", id))
+		if err := os.WriteFile(failedInput, []byte("[]"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Config{Program: os.Args[0]}, []string{failedInput}, boom
+	}); !errors.Is(err, boom) {
+		t.Fatalf("setup err = %v, want %v", err, boom)
+	}
+	if exists(failedInput) {
+		t.Errorf("failed setup input file left behind: %s", failedInput)
+	}
+	if ids, err := runIDs(dir); err != nil || len(ids) != 0 {
+		t.Fatalf("unexpected records after failed setup: %v, %v", ids, err)
+	}
+
+	t.Setenv(helperEnv, "graceful")
+	var allocatedID int
+	var inputPath string
+	started, err := StartDetachedMCP(MCPMeta{Tool: "copy_batch"}, func(id int, runsDir string) (Config, []string, error) {
+		allocatedID = id
+		inputPath = filepath.Join(runsDir, fmt.Sprintf("%d.input.map.json", id))
+		if err := os.WriteFile(inputPath, []byte(`[{"src":"a","dst":"b"}]`), 0o600); err != nil {
+			return Config{}, nil, err
+		}
+		stopPath := filepath.Join(runsDir, fmt.Sprintf("%d.child.stop", id))
+		return Config{
+			Program:   os.Args[0],
+			Args:      []string{stopPath},
+			StopGrace: 3 * time.Second,
+		}, []string{inputPath}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.ID != allocatedID || started.ExternalLog {
+		t.Fatalf("started = %+v", started)
+	}
+	if !samePath(started.Config.LogPath, runFile(dir, started.ID, ".log")) ||
+		!samePath(started.Config.ErrLogPath, runFile(dir, started.ID, ".err.log")) ||
+		!samePath(started.Config.StopFilePath, runFile(dir, started.ID, ".child.stop")) {
+		t.Fatalf("paths = log:%q err:%q stop:%q", started.Config.LogPath, started.Config.ErrLogPath, started.Config.StopFilePath)
+	}
+	if started.MCP == nil || started.MCP.Tool != "copy_batch" || len(started.MCP.InputFiles) != 1 || !samePath(started.MCP.InputFiles[0], inputPath) || started.MCP.Command == "" {
+		t.Fatalf("mcp meta = %+v", started.MCP)
+	}
+
+	for {
+		if data, _ := os.ReadFile(started.Config.ErrLogPath); len(data) > 0 {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("graceful helper did not write ready signal to stderr")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	rec, err := CancelRun(ctx, started.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ExitCode 16 (not TerminateJobObject's 1) and finishing well before StopGrace prove graceful stop-file exit.
+	// A detached CREATE_NO_WINDOW supervisor can leave Windows's transient conhost.exe in the job at teardown, so
+	// KilledCount is not required to be 0 here (TestRunGracefulStopFile checks KilledCount == 0 directly).
+	if rec.Status != StatusCancelled || rec.Result == nil || rec.Result.ExitCode != 16 || rec.Result.DurationMs >= 2500 {
+		t.Fatalf("cancelled = %+v (result=%+v)", rec, rec.Result)
+	}
+	stdoutData, err := os.ReadFile(rec.Config.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]bool
+	if err := json.Unmarshal(stdoutData, &payload); err != nil || !payload["ok"] {
+		t.Fatalf("stdout log not pure JSON: %q (err=%v)", string(stdoutData), err)
+	}
+	stderrData, err := os.ReadFile(rec.Config.ErrLogPath)
+	if err != nil || !strings.Contains(string(stderrData), "stderr-note") {
+		t.Fatalf("stderr log = %q, err=%v", string(stderrData), err)
+	}
+	if exists(runFile(dir, started.ID, ".stop")) {
+		t.Error(".stop file left behind")
+	}
+	if !exists(started.Config.StopFilePath) {
+		t.Error(".child.stop file was not written")
 	}
 }

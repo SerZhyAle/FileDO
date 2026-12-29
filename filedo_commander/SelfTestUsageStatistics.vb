@@ -96,6 +96,34 @@ Public Module SelfTestUsageStatistics
         IO.File.WriteAllText(file, "{""Version"":2}")
         store.Add(UsageStatistics.Start())
         SelfTest.Check("statistics:newer-file-left-alone", Not store.Flush() AndAlso IO.File.ReadAllText(file) = "{""Version"":2}")
+
+        ' Read-only target: Read succeeds, AtomicFile.WriteAllBytes fails, failure is logged, pending counts are kept, no .tmp file leaks, and next Flush writes them.
+        Dim beforeLocked As Byte()
+        Dim logged As New List(Of String)()
+        Dim savedSink = CommanderAppData.SaveFailureSink
+        Try
+            IO.File.WriteAllText(file, "{}")
+            beforeLocked = IO.File.ReadAllBytes(file)
+            CommanderAppData.SaveFailureSink = Sub(name, target, ex) logged.Add(name & ":" & ex.GetType().Name)
+            store.Add(UsageStatistics.Start())
+            IO.File.SetAttributes(file, FileAttributes.ReadOnly)
+            Dim flushedWhileReadOnly = True
+            Try
+                flushedWhileReadOnly = store.Flush()
+            Finally
+                IO.File.SetAttributes(file, FileAttributes.Normal)
+            End Try
+            Dim afterReadOnly = IO.File.ReadAllBytes(file)
+            Dim leaked = Directory.GetFiles(folder, "*.tmp")
+            Dim recovered = store.Flush()
+            SelfTest.Check("statistics:readonly-failure-logged-and-retried",
+                           Not flushedWhileReadOnly AndAlso afterReadOnly.SequenceEqual(beforeLocked) AndAlso
+                           logged.Any(Function(s) s.StartsWith("UsageStatistics:", StringComparison.Ordinal)) AndAlso
+                           leaked.Length = 0 AndAlso recovered AndAlso store.Snapshot().Totals().Starts >= 1,
+                           $"readonly={flushedWhileReadOnly} logged={logged.Count} leaked={leaked.Length} recovered={recovered}")
+        Finally
+            CommanderAppData.SaveFailureSink = savedSink
+        End Try
     End Sub
 
     ' FILEDO-1322: what the window shows and saves.

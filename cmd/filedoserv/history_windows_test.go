@@ -388,6 +388,50 @@ func TestEraseHistoryRestartAndGap(t *testing.T) {
 	}
 }
 
+// With history switched off nothing records, and what was kept still ages out.
+func TestExpireHistoryWhenOff(t *testing.T) {
+	dataDir := t.TempDir()
+	histDir := filepath.Join(dataDir, historyFolder)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	expireAt := func(now time.Time) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // one pass
+		expireHistory(ctx, dataDir, func() time.Time { return now }, time.Hour, t.Logf)
+	}
+	files := func() int {
+		entries, err := os.ReadDir(histDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+
+	expireAt(t0)
+	if _, err := os.Stat(histDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("history folder was made: %v", err)
+	}
+
+	st, err := histstore.Open(histDir, func() time.Time { return t0 }, histstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Add(histstore.Load, histstore.Line{K: histstore.KindLoad, T: t0.UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	expireAt(t0.Add(13 * 24 * time.Hour))
+	if n := files(); n != 1 {
+		t.Fatalf("after 13 days: %d files, want 1", n)
+	}
+	expireAt(t0.Add(15 * 24 * time.Hour))
+	if n := files(); n != 0 {
+		t.Fatalf("after 15 days: %d files, want 0", n)
+	}
+}
+
 func TestPrintStatusHistory(t *testing.T) {
 	kept := time.Date(2026, 12, 23, 8, 15, 0, 0, time.UTC)
 	s := &servwire.Status{

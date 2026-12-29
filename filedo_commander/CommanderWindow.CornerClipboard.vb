@@ -26,7 +26,8 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Private _clip As ClipFiles
-    Private _clipSequence As UInteger?
+    Private _clipSeqSeen As UInteger?
+    Private ReadOnly _clipCache As New BoundedClipCache(Of ClipFiles)()
     ' A cut pasted by Commander: the mark goes once none of the files is where it was.
     Private _clipPasted As Boolean
     ' CyrFlip has no command that tells it; known only from the answer to our own pause command.
@@ -36,6 +37,8 @@ Partial Public NotInheritable Class CommanderWindow
     Friend ClipSequence As Func(Of UInteger) = Function() GetClipboardSequenceNumber()
     ' Nothing: no files wait. Throws while another program holds the clipboard.
     Friend ClipReader As Func(Of ClipFiles) = AddressOf ReadClipboardFiles
+    ' CLIPBOARD-GUARD item N: abandon a silent clipboard owner after 5 s without blocking the window thread.
+    Friend ClipReadBound As TimeSpan = ExchangeClipboard.RenderBound
     Friend Property CyrFlipStartDelay As TimeSpan = TimeSpan.FromSeconds(3)
 
     Private Shared Function ReadClipboardFiles() As ClipFiles
@@ -60,19 +63,21 @@ Partial Public NotInheritable Class CommanderWindow
         Return New ClipFiles With {.Files = files.ToList(), .Cut = cut}
     End Function
 
+    Private Sub NotifyClipChanged()
+        If Dispatcher.HasShutdownStarted OrElse Dispatcher.HasShutdownFinished Then Return
+        Try
+            Dispatcher.BeginInvoke(Sub() UpdateCornerMarks(), DispatcherPriority.Background)
+        Catch ex As InvalidOperationException
+        End Try
+    End Sub
+
     Friend Function WaitingFiles() As ClipFiles
         Dim sequence = ClipSequence.Invoke()
-        If Not _clipSequence.HasValue OrElse _clipSequence.Value <> sequence Then
-            _clip = Nothing
+        If Not _clipSeqSeen.HasValue OrElse _clipSeqSeen.Value <> sequence Then
+            _clipSeqSeen = sequence
             _clipPasted = False
-            Try
-                _clip = ClipReader.Invoke()
-                _clipSequence = sequence
-            Catch
-                ' Held by another program: nothing is said, the next beat looks again.
-                _clipSequence = Nothing
-            End Try
         End If
+        _clip = _clipCache.Read(sequence, ClipReader, ClipReadBound, AddressOf NotifyClipChanged)
         If _clip IsNot Nothing AndAlso _clip.Cut AndAlso _clipPasted AndAlso
            Not _clip.Files.Any(Function(f) File.Exists(f) OrElse Directory.Exists(f)) Then
             _clip = Nothing

@@ -8,6 +8,7 @@ Imports System.Text.Json
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Media
+Imports Sza.UiKit.Help
 
 ' In-app help (SP-0168; contract CONTEXT-HELP 0.1): one resolver and one map.
 Public Class HelpSurface
@@ -34,6 +35,13 @@ Public Class HelpMap
     Public SchemaVersion As Integer = 0
     Public Product As String = ""
     Public Index As String = "index"
+    Public Kit As KitHelpMap = Nothing
+
+    Private Structure SurfaceExtras
+        Public Rail As String
+        Public Fallback As String
+        Public RawForm As String
+    End Structure
 
     Public Function ById(id As String) As HelpSurface
         Return Surfaces.FirstOrDefault(Function(s) String.Equals(s.Id, id, StringComparison.Ordinal))
@@ -45,36 +53,58 @@ Public Class HelpMap
 
     Public Shared Function Parse(json As String) As HelpMap
         If String.IsNullOrWhiteSpace(json) Then Return Nothing
+        Dim kitMap = KitHelpMap.Parse(json)
+        If Not kitMap.IsLoaded Then
+            Help.LogFailure("help map", New InvalidDataException(String.Join("; ", kitMap.Problems)))
+            Return Nothing
+        End If
         Try
-            Using doc = JsonDocument.Parse(json)
+            Dim extras As New List(Of SurfaceExtras)()
+            Dim docOpts As New JsonDocumentOptions With {
+                .CommentHandling = JsonCommentHandling.Skip,
+                .AllowTrailingCommas = True,
+                .MaxDepth = 32
+            }
+            Using doc = JsonDocument.Parse(json, docOpts)
                 Dim root = doc.RootElement
                 If root.ValueKind <> JsonValueKind.Object Then Return Nothing
-                Dim map As New HelpMap()
-                map.SchemaVersion = IntOf(root, "schemaVersion")
-                map.Product = StrOf(root, "product")
-                Dim idx = StrOf(root, "index")
-                If idx <> "" Then map.Index = idx
                 Dim rows As JsonElement
                 If Not root.TryGetProperty("surfaces", rows) OrElse rows.ValueKind <> JsonValueKind.Array Then
                     Return Nothing
                 End If
                 For Each row In rows.EnumerateArray()
                     If row.ValueKind <> JsonValueKind.Object Then Continue For
-                    map.Surfaces.Add(New HelpSurface() With {
-                        .Id = StrOf(row, "id"),
-                        .Name = StrOf(row, "name"),
-                        .NameKey = StrOf(row, "nameKey"),
-                        .Form = StrOf(row, "form"),
-                        .HelpId = StrOf(row, "help"),
-                        .Parent = StrOf(row, "parent"),
-                        .Reason = StrOf(row, "reason"),
+                    extras.Add(New SurfaceExtras() With {
                         .Rail = StrOf(row, "rail"),
-                        .ClassName = StrOf(row, "class"),
-                        .Fallback = StrOf(row, "fallback")
+                        .Fallback = StrOf(row, "fallback"),
+                        .RawForm = StrOf(row, "form")
                     })
                 Next
-                Return map
             End Using
+            Dim map As New HelpMap() With {
+                .SchemaVersion = kitMap.SchemaVersion,
+                .Product = kitMap.Product,
+                .Index = kitMap.Index,
+                .Kit = kitMap
+            }
+            Dim count = Math.Min(kitMap.Surfaces.Count, extras.Count)
+            For i = 0 To count - 1
+                Dim ks = kitMap.Surfaces(i)
+                Dim ex = extras(i)
+                map.Surfaces.Add(New HelpSurface() With {
+                    .Id = ks.Id,
+                    .Name = ks.Name,
+                    .NameKey = If(ks.NameKey, ""),
+                    .Form = ex.RawForm,
+                    .HelpId = If(ks.Help, ""),
+                    .Parent = If(ks.Parent, ""),
+                    .Reason = If(ks.Reason, ""),
+                    .Rail = ex.Rail,
+                    .ClassName = If(ks.ClassName, ""),
+                    .Fallback = ex.Fallback
+                })
+            Next
+            Return map
         Catch ex As Exception
             Help.LogFailure("help map", ex)
             Return Nothing
@@ -89,18 +119,6 @@ Public Class HelpMap
             Case JsonValueKind.Number, JsonValueKind.True, JsonValueKind.False : Return el.ToString()
             Case Else : Return ""
         End Select
-    End Function
-
-    Private Shared Function IntOf(obj As JsonElement, key As String) As Integer
-        Dim el As JsonElement
-        If Not obj.TryGetProperty(key, el) Then Return 0
-        If el.ValueKind = JsonValueKind.Number Then
-            Dim n As Integer
-            If el.TryGetInt32(n) Then Return n
-        End If
-        Dim parsed As Integer
-        If Integer.TryParse(StrOf(obj, key), parsed) Then Return parsed
-        Return 0
     End Function
 End Class
 
@@ -203,6 +221,37 @@ Public Module Help
         Return "shell"
     End Function
 
+    Public Function NormalizeAnchor(anchor As String) As String
+        If String.IsNullOrWhiteSpace(anchor) Then Return Nothing
+        Dim a = anchor.Trim()
+        If String.Equals(a, "help", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(a, "e-help", StringComparison.OrdinalIgnoreCase) Then Return Nothing
+        If a.StartsWith("e-", StringComparison.Ordinal) Then Return a.Substring(2)
+        Return a
+    End Function
+
+    Public Function Exists(surfaceId As String, anchor As String) As Boolean
+        If String.IsNullOrWhiteSpace(surfaceId) Then Return False
+        Dim element = NormalizeAnchor(anchor)
+        If Not String.IsNullOrEmpty(element) AndAlso Not KitHelpMap.IsValidAnchor(element) Then Return False
+        Dim target = Resolve(surfaceId, element)
+        If target Is Nothing OrElse String.IsNullOrEmpty(target.HelpId) Then Return False
+        Return Not String.Equals(target.HelpId, IndexId, StringComparison.OrdinalIgnoreCase) AndAlso
+               (String.IsNullOrEmpty(element) OrElse target.Anchor <> "")
+    End Function
+
+    Private Function ResolveOwner(m As HelpMap, normId As String) As HelpSurface
+        Dim s As HelpSurface = If(m Is Nothing, Nothing, m.ById(normId))
+        Dim visited As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim hops = 0
+        While s IsNot Nothing AndAlso s.Form = "inherit" AndAlso s.Parent <> "" AndAlso hops < KitHelpMap.MaximumInheritHops
+            If Not visited.Add(s.Id) Then Return Nothing
+            s = m.ById(s.Parent)
+            hops += 1
+        End While
+        Return s
+    End Function
+
     Public Function Resolve(surfaceId As String, Optional elementId As String = Nothing, Optional language As String = Nothing) As HelpTarget
         Dim normId = NormalizeSurfaceId(surfaceId)
         If String.Equals(normId, IndexId, StringComparison.OrdinalIgnoreCase) Then
@@ -210,23 +259,29 @@ Public Module Help
         End If
         If String.IsNullOrEmpty(elementId) Then elementId = CommanderHelpContent.InheritedElement(normId)
         Dim m = Map()
-        Dim s As HelpSurface = If(m Is Nothing, Nothing, m.ById(normId))
-        Dim hops = 0
-        While s IsNot Nothing AndAlso s.Form = "inherit" AndAlso s.Parent <> "" AndAlso hops < 8
-            s = m.ById(s.Parent)
-            hops += 1
-        End While
-        If s Is Nothing OrElse s.HelpId = "" OrElse s.Form = "none" OrElse s.Form = "inherit" Then
-            Return New HelpTarget() With {.SurfaceId = normId, .HelpId = IndexId}
+        Dim helpId = ""
+        Dim s As HelpSurface = Nothing
+        If m IsNot Nothing AndAlso m.Kit IsNot Nothing Then
+            Dim kitTarget = m.Kit.Resolve(normId)
+            If kitTarget Is Nothing OrElse String.IsNullOrWhiteSpace(kitTarget.HelpId) Then
+                Return New HelpTarget() With {.SurfaceId = normId, .HelpId = IndexId}
+            End If
+            helpId = kitTarget.HelpId
+            s = ResolveOwner(m, normId)
+        Else
+            s = ResolveOwner(m, normId)
+            If s Is Nothing OrElse s.HelpId = "" OrElse s.Form = "none" OrElse s.Form = "inherit" Then
+                Return New HelpTarget() With {.SurfaceId = normId, .HelpId = IndexId}
+            End If
+            helpId = s.HelpId
         End If
-        Dim helpId = s.HelpId
         Dim lang = If(language, CurrentLanguage())
-        If Not PageExists(helpId, lang) AndAlso s.Fallback <> "" Then helpId = s.Fallback
+        If s IsNot Nothing AndAlso Not PageExists(helpId, lang) AndAlso s.Fallback <> "" Then helpId = s.Fallback
         Dim anchor = ""
         If Not String.IsNullOrEmpty(elementId) AndAlso HelpContent.HasElement(helpId, elementId) Then
             anchor = HelpContent.AnchorOf(elementId)
         End If
-        Return New HelpTarget() With {.SurfaceId = s.Id, .HelpId = helpId, .Anchor = anchor}
+        Return New HelpTarget() With {.SurfaceId = If(s IsNot Nothing, s.Id, normId), .HelpId = helpId, .Anchor = anchor}
     End Function
 
     Public Function IndexTarget() As HelpTarget

@@ -7,9 +7,11 @@ Imports System.Windows
 Imports System.Windows.Media
 Imports Microsoft.Win32
 Imports Sza.UiKit.Host
+Imports Sza.UiKit.Theme
 
 ' The sole module in filedo_wpf allowed to construct System.Windows.Media.Color values.
 ' Mirrors the FileDO light, dark, high-contrast, and program.* identity tones from filedo_win_vb/Theme.vb.
+' Mode resolution, high-contrast priority, and KitPalette construction are backed by Sza.UiKit.Theme.KitPaletteBridge.
 Public Module ThemePalette
 
     Private Const DwmwaUseImmersiveDarkMode As Integer = 20
@@ -31,6 +33,14 @@ Public Module ThemePalette
         {"program.app", New Color() {Color.FromRgb(&H54, &H6E, &H7A), Color.FromRgb(&H90, &HA4, &HAE)}}
     }
 
+    Private ReadOnly LightOverrides As IReadOnlyDictionary(Of String, Color) = BuildLightOverrides()
+    Private ReadOnly DarkOverrides As IReadOnlyDictionary(Of String, Color) = BuildDarkOverrides()
+    Private ReadOnly Bridge As New KitPaletteBridge(
+        themeRoleOverrides:=New Dictionary(Of String, IReadOnlyDictionary(Of String, Color))(StringComparer.OrdinalIgnoreCase) From {
+            {"light", LightOverrides},
+            {"dark", DarkOverrides}
+        })
+
     Public Function SystemPrefersDark() As Boolean
         Try
             Using k = Registry.CurrentUser.OpenSubKey("Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
@@ -44,77 +54,107 @@ Public Module ThemePalette
         Return False
     End Function
 
+    Public Function ResolveThemeMode(Optional themeOverride As String = Nothing) As KitThemeMode
+        Dim choice As String = If(String.IsNullOrEmpty(themeOverride), SharedPrefs.ThemeChoice(), themeOverride)
+        Return KitPaletteBridge.ParseMode(choice)
+    End Function
+
+    Public Function ResolveThemeName(Optional themeOverride As String = Nothing, Optional isHighContrast As Boolean = False) As String
+        Return KitPaletteBridge.ResolveThemeName(ResolveThemeMode(themeOverride), Not SystemPrefersDark(), isHighContrast)
+    End Function
+
     Public Function ResolveIsDark(Optional themeOverride As String = Nothing) As Boolean
-        Dim choice As String = If(String.IsNullOrEmpty(themeOverride), SharedPrefs.ThemeChoice(), themeOverride.ToLowerInvariant())
-        Select Case choice
-            Case "dark" : Return True
-            Case "light" : Return False
-            Case Else : Return SystemPrefersDark()
-        End Select
+        Return String.Equals(ResolveThemeName(themeOverride, False), "dark", StringComparison.Ordinal)
+    End Function
+
+    Public Function BuildForMode(themeOverride As String, isHighContrast As Boolean) As KitPalette
+        Return BuildTheme(ResolveThemeName(themeOverride, isHighContrast))
     End Function
 
     Public Function Build(isDark As Boolean, isHighContrast As Boolean) As KitPalette
-        If isHighContrast Then
-            Dim hcWin = SystemColors.WindowColor
-            Dim hcText = SystemColors.WindowTextColor
-            Dim hcCtrl = SystemColors.ControlColor
-            Dim hcBase As New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
-                {"SurfaceWindow", hcWin},
-                {"SurfaceRaised", hcWin},
-                {"SurfaceSunken", hcWin},
-                {"SurfaceSelected", SystemColors.HighlightColor},
-                {"Control", hcCtrl},
-                {"ControlHover", hcCtrl},
-                {"ControlPressed", hcCtrl},
-                {"Border", hcText},
-                {"TextPrimary", hcText},
-                {"TextMuted", hcText},
-                {"TextDisabled", SystemColors.GrayTextColor},
-                {"Accent", SystemColors.HighlightColor},
-                {"AccentInk", SystemColors.HighlightTextColor},
-                {"Link", SystemColors.HotTrackColor},
-                {"Info", hcText},
-                {"Success", hcText},
-                {"Warning", hcText},
-                {"Danger", hcText}
-            }
-            Dim hcIsDark = RelativeLuminance(hcWin) < 0.5
-            Return New KitPalette(hcIsDark, True, KitPalette.HighContrastBase(hcBase))
-        End If
+        Return BuildTheme(If(isHighContrast, "contrast", If(isDark, "dark", "light")))
+    End Function
 
-        If isDark Then
-            Dim surfaceWindow = Color.FromRgb(10, 15, 10)
-            Dim surfaceRaised = Color.FromRgb(19, 28, 20)
-            Dim surfaceSunken = Color.FromRgb(15, 22, 16)
-            Dim border = Color.FromRgb(38, 46, 39)
-            Dim textPrimary = Color.FromRgb(241, 245, 238)
-            Dim textMuted = Color.FromRgb(148, 160, 140)
-            Dim accent = Color.FromRgb(63, 185, 80)
-            Dim accentInk = Color.FromRgb(4, 19, 12)
-            Dim control = KitPalette.Blend(textPrimary, surfaceRaised, 0.04)
-            Dim darkBase As New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
-                {"SurfaceWindow", surfaceWindow},
-                {"SurfaceRaised", surfaceRaised},
-                {"SurfaceSunken", surfaceSunken},
-                {"SurfaceSelected", KitPalette.Blend(accent, surfaceSunken, 0.22)},
-                {"Control", control},
-                {"ControlHover", KitPalette.Blend(textPrimary, control, 0.08)},
-                {"ControlPressed", KitPalette.Blend(textPrimary, control, 0.15)},
-                {"Border", border},
-                {"TextPrimary", textPrimary},
-                {"TextMuted", textMuted},
-                {"TextDisabled", KitPalette.Blend(surfaceSunken, textMuted, 0.2)},
-                {"Accent", accent},
-                {"AccentInk", accentInk},
-                {"Link", accent},
-                {"Info", Color.FromRgb(100, 181, 246)},
-                {"Success", Color.FromRgb(129, 199, 132)},
-                {"Warning", Color.FromRgb(255, 183, 77)},
-                {"Danger", Color.FromRgb(239, 83, 80)}
-            }
-            Return New KitPalette(True, False, darkBase)
-        End If
+    Public Function PaletteBridge() As KitPaletteBridge
+        Return Bridge
+    End Function
 
+    Private Function BuildTheme(themeName As String) As KitPalette
+        If String.Equals(themeName, "contrast", StringComparison.OrdinalIgnoreCase) Then
+            Dim hcIsDark As Boolean = False
+            Dim hcOverrides = BuildHighContrastOverrides(hcIsDark)
+            Dim hcBridge As New KitPaletteBridge(
+                themeRoleOverrides:=New Dictionary(Of String, IReadOnlyDictionary(Of String, Color))(StringComparer.OrdinalIgnoreCase) From {
+                    {"contrast", hcOverrides}
+                })
+            Dim pal = hcBridge.PaletteFor("contrast")
+            If pal.IsDark = hcIsDark Then Return pal
+            Return New KitPalette(hcIsDark, True, hcOverrides)
+        End If
+        Return Bridge.PaletteFor(themeName)
+    End Function
+
+    Private Function BuildHighContrastOverrides(ByRef hcIsDark As Boolean) As IReadOnlyDictionary(Of String, Color)
+        Dim hcWin = SystemColors.WindowColor
+        Dim hcText = SystemColors.WindowTextColor
+        Dim hcCtrl = SystemColors.ControlColor
+        Dim hcBase As New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
+            {"SurfaceWindow", hcWin},
+            {"SurfaceRaised", hcWin},
+            {"SurfaceSunken", hcWin},
+            {"SurfaceSelected", SystemColors.HighlightColor},
+            {"Control", hcCtrl},
+            {"ControlHover", hcCtrl},
+            {"ControlPressed", hcCtrl},
+            {"Border", hcText},
+            {"TextPrimary", hcText},
+            {"TextMuted", hcText},
+            {"TextDisabled", SystemColors.GrayTextColor},
+            {"Accent", SystemColors.HighlightColor},
+            {"AccentInk", SystemColors.HighlightTextColor},
+            {"Link", SystemColors.HotTrackColor},
+            {"Info", hcText},
+            {"Success", hcText},
+            {"Warning", hcText},
+            {"Danger", hcText}
+        }
+        hcIsDark = RelativeLuminance(hcWin) < 0.5
+        Return KitPalette.HighContrastBase(hcBase)
+    End Function
+
+    Private Function BuildDarkOverrides() As IReadOnlyDictionary(Of String, Color)
+        Dim surfaceWindow = Color.FromRgb(10, 15, 10)
+        Dim surfaceRaised = Color.FromRgb(19, 28, 20)
+        Dim surfaceSunken = Color.FromRgb(15, 22, 16)
+        Dim border = Color.FromRgb(38, 46, 39)
+        Dim textPrimary = Color.FromRgb(241, 245, 238)
+        Dim textMuted = Color.FromRgb(148, 160, 140)
+        Dim accent = Color.FromRgb(63, 185, 80)
+        Dim accentInk = Color.FromRgb(4, 19, 12)
+        Dim control = KitPalette.Blend(textPrimary, surfaceRaised, 0.04)
+        Return New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
+            {"SurfaceWindow", surfaceWindow},
+            {"SurfaceRaised", surfaceRaised},
+            {"SurfaceSunken", surfaceSunken},
+            {"SurfaceSelected", KitPalette.Blend(accent, surfaceSunken, 0.22)},
+            {"Control", control},
+            {"ControlHover", KitPalette.Blend(textPrimary, control, 0.08)},
+            {"ControlPressed", KitPalette.Blend(textPrimary, control, 0.15)},
+            {"Border", border},
+            {"TextPrimary", textPrimary},
+            {"TextMuted", textMuted},
+            {"TextDisabled", KitPalette.Blend(surfaceSunken, textMuted, 0.2)},
+            {"Accent", accent},
+            {"AccentInk", accentInk},
+            {"Link", accent},
+            {"Info", Color.FromRgb(100, 181, 246)},
+            {"Success", Color.FromRgb(129, 199, 132)},
+            {"Warning", Color.FromRgb(255, 183, 77)},
+            {"Danger", Color.FromRgb(239, 83, 80)}
+        }
+    End Function
+
+    Private Function BuildLightOverrides() As IReadOnlyDictionary(Of String, Color)
         Dim lWindow = Color.FromRgb(238, 243, 234)
         Dim lRaised = Color.FromRgb(255, 255, 255)
         Dim lSunken = Color.FromRgb(228, 236, 223)
@@ -123,7 +163,7 @@ Public Module ThemePalette
         Dim lMuted = Color.FromRgb(87, 98, 76)
         Dim lAccent = Color.FromRgb(38, 122, 48)
         Dim lAccentInk = Color.FromRgb(255, 255, 255)
-        Dim lightBase As New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
+        Return New Dictionary(Of String, Color)(18, StringComparer.Ordinal) From {
             {"SurfaceWindow", lWindow},
             {"SurfaceRaised", lRaised},
             {"SurfaceSunken", lSunken},
@@ -143,7 +183,6 @@ Public Module ThemePalette
             {"Warning", Color.FromRgb(224, 101, 0)},
             {"Danger", Color.FromRgb(211, 47, 47)}
         }
-        Return New KitPalette(False, False, lightBase)
     End Function
 
     Public Function IdentityInk(name As String, isDark As Boolean, isHighContrast As Boolean) As Color?

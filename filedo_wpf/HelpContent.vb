@@ -170,6 +170,7 @@ Public Module HelpContent
              E("st", "group-windows", "settings_windows", oneKey:="help_st_group_windows_one", locator:="settings-group:windows:header"),
              E("st", "setting-autoplay", "settings_autoplay", "nu", "help_st_setting_autoplay_one", locator:="setting:autoplay"),
              E("st", "setting-autoplay-system", "settings_autoplay_open", "n", "help_st_setting_autoplay_system_one", locator:="setting:autoplay-system"),
+             E("st", "group-defender", "settings_group_defender", oneKey:="help_st_group_defender_one", locator:="settings-group:defender:header"),
              E("st", "group-external-control", "settings_group_external_control", oneKey:="help_st_group_external_control_one", locator:="settings-group:external-control:header"),
              E("st", "setting-commands", "settings_commands_restricted", "u", "settings_commands_restricted_hint", locator:="setting:commands"),
              E("st", "group-window-positions", "settings_window_positions", oneKey:="help_st_group_window_positions_one", locator:="settings-group:window-positions:header"),

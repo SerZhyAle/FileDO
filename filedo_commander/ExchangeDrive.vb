@@ -64,14 +64,14 @@ Public NotInheritable Class CommanderDriveExchange
         If IsDeviceId(serverId) Then
             If serverId <> known Then
                 Directory.CreateDirectory(folder)
-                IO.File.WriteAllText(file, serverId)
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(file, New Text.UTF8Encoding(False).GetBytes(serverId))
             End If
             Return serverId
         End If
         If known <> "" Then Return known
         Dim id = NewDeviceId()
         Directory.CreateDirectory(folder)
-        IO.File.WriteAllText(file, id)
+        Sza.AtomicFile.AtomicFile.WriteAllBytes(file, New Text.UTF8Encoding(False).GetBytes(id))
         Return id
     End Function
 
@@ -107,7 +107,7 @@ Public NotInheritable Class CommanderDriveExchange
         If name = "" Then name = If(KeptDeviceId(folder) <> "", Environment.MachineName, ExchangeDeviceName.DefaultName())
         If name <> known Then
             Directory.CreateDirectory(folder)
-            IO.File.WriteAllText(file, name)
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(file, New Text.UTF8Encoding(False).GetBytes(name))
         End If
         Return name
     End Function

@@ -54,10 +54,24 @@ Public Module SelfTest
 End Module
 '@
 
+$atomicPkg = Join-Path $root 'filedo_wpf\packages\atomicfile\Sza.AtomicFile.26.1227.1405.nupkg'
+if (-not (Test-FileDoPath -Path $atomicPkg -PathType Leaf)) { Write-Host "check-commander-statistics: FAIL (missing $atomicPkg)"; exit 1 }
+$atomicDll = Join-Path $work 'Sza.AtomicFile.dll'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($atomicPkg)
+try {
+    $entry = $zip.GetEntry('lib/net10.0/Sza.AtomicFile.dll')
+    if (-not $entry) { Write-Host 'check-commander-statistics: FAIL (lib/net10.0/Sza.AtomicFile.dll missing in nupkg)'; exit 1 }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $atomicDll, $true)
+} finally {
+    $zip.Dispose()
+}
+
 $out = "$work\rows-$PID.dll"
 $lines = @('/nologo', '/target:library', '/nostdlib', '/vbruntime*', '/optionstrict+', '/optioninfer+',
     '/imports:Microsoft.VisualBasic,System,System.Collections.Generic,System.Linq,System.Threading.Tasks', "/out:`"$out`"")
 $lines += Get-FileDoListing -Path $refs -Name '*.dll' | Where-Object { [IO.Path]::GetFileName($_) -ne 'WindowsBase.dll' } | ForEach-Object { "/r:`"$_`"" }
+$lines += "/r:`"$atomicDll`""
 $lines += 'CommanderAppData.vb', 'UsageStatistics.vb', 'StatisticsTexts.vb', 'StatisticsView.vb', 'SelfTestUsageStatistics.vb' | ForEach-Object { "`"$root\filedo_commander\$_`"" }
 $lines += "`"$work\Stub.vb`""
 Set-Content -LiteralPath "$work\rows.rsp" -Value $lines -Encoding utf8
@@ -65,6 +79,7 @@ Set-Content -LiteralPath "$work\rows.rsp" -Value $lines -Encoding utf8
 & $dotnet $vbc "@$work\rows.rsp"
 if ($LASTEXITCODE -ne 0) { Write-Host 'check-commander-statistics: FAIL (does not compile)'; exit 1 }
 
+[Reflection.Assembly]::LoadFrom($atomicDll) | Out-Null
 $module = [Reflection.Assembly]::LoadFile($out).GetType('SelfTest')
 $module.GetMethod('RunRows').Invoke($null, $null)
 $failed = $module.GetField('Failed').GetValue($null)

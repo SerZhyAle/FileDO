@@ -7,6 +7,7 @@ Imports System.Text
 Imports System.Text.Encodings.Web
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
+Imports Sza.AtomicFile
 
 ' The files of the bars and user commands (FILEDO-0429), readable UTF-8 JSON in Commander's settings
 ' folder, so they follow that folder wherever the owner puts it (a synced folder included):
@@ -335,14 +336,27 @@ Public NotInheritable Class BarLibrary
                 If ReadChainText(filePath) = text Then Return candidate
                 Continue For
             End If
+            Dim temp As String = Nothing
             Try
                 Directory.CreateDirectory(folderPath)
-                Dim temp = filePath & ".tmp"
-                File.WriteAllText(temp, text, New UTF8Encoding(False))
+                temp = AtomicFile.NewTemporaryPath(filePath)
+                Dim bytes = New UTF8Encoding(False).GetBytes(text)
+                Using fs As New FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)
+                    fs.Write(bytes, 0, bytes.Length)
+                    fs.Flush(True)
+                End Using
                 File.Move(temp, filePath, False)
                 Return candidate
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                CommanderAppData.LogSaveFailure("BarFiles.PlaceChain", filePath, ex)
                 Return Nothing
+            Finally
+                If temp IsNot Nothing AndAlso File.Exists(temp) Then
+                    Try
+                        File.Delete(temp)
+                    Catch
+                    End Try
+                End If
             End Try
         Next
         Return Nothing

@@ -5,6 +5,7 @@ Option Infer On
 Imports System.IO
 Imports System.Text
 Imports System.Text.Json
+Imports Sza.AtomicFile
 
 ' FILEDO-0717 (M4 P11): Saved search presets persisted as readable JSON in Commander's settings folder.
 Public NotInheritable Class SavedSearchEntry
@@ -83,13 +84,17 @@ Public NotInheritable Class SavedSearchStore
         If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
         Dim opts As New JsonSerializerOptions With {.WriteIndented = True}
         Dim json = JsonSerializer.Serialize(entries, opts) & vbLf
-        Dim tmp = _filePath & ".tmp"
-        File.WriteAllText(tmp, json, Encoding.UTF8)
-        If File.Exists(_filePath) Then
-            File.Replace(tmp, _filePath, Nothing)
-        Else
-            File.Move(tmp, _filePath)
-        End If
+        Try
+            AtomicFile.Replace(_filePath,
+                Sub(stream)
+                    Using writer As New StreamWriter(stream, Encoding.UTF8, 1024, leaveOpen:=True)
+                        writer.Write(json)
+                    End Using
+                End Sub)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            CommanderAppData.LogSaveFailure("SavedSearches", _filePath, ex)
+            Throw
+        End Try
     End Sub
 
 End Class

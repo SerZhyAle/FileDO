@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -294,6 +296,215 @@ func TestRunCmd_LockBadWords(t *testing.T) {
 	} {
 		if _, err := parseRunArgs(args); err == nil {
 			t.Errorf("%q was accepted", args)
+		}
+	}
+}
+
+func runVerbStreamsForTest(t *testing.T, state string, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	cmd := exec.Command(filedoExe, append([]string{"run"}, args...)...)
+	cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+state)
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
+	err := cmd.Run()
+	if err != nil && cmd.ProcessState == nil {
+		t.Fatalf("filedo did not start: %v", err)
+	}
+	return outBuf.String(), errBuf.String(), cmd.ProcessState.ExitCode()
+}
+
+func TestRunCmd_EchoStreamsLiveAndMatchesLogAndOmitsLastLines(t *testing.T) {
+	dir := t.TempDir()
+	echoLog := filepath.Join(dir, "echo.log")
+	plainLog := filepath.Join(dir, "plain.log")
+	script := "echo first& ping -n 3 127.0.0.1 >nul& echo second"
+
+	cmd := exec.Command(filedoExe, "run", "--echo", "--log", echoLog, "--", "cmd", "/c", script)
+	cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+t.TempDir())
+	stdoutPipe, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	var firstAt, secondAt time.Time
+	var outLines []string
+	scanner := bufio.NewScanner(stdoutPipe)
+	for scanner.Scan() {
+		line := scanner.Text()
+		trimmed := strings.TrimSpace(line)
+		now := time.Now()
+		if trimmed == "first" && firstAt.IsZero() {
+			firstAt = now
+		}
+		if trimmed == "second" && secondAt.IsZero() {
+			secondAt = now
+		}
+		outLines = append(outLines, line)
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("scan stdout: %v", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("echo run failed: %v\nstdout:\n%s\nstderr:\n%s", err, strings.Join(outLines, "\n"), errBuf.String())
+	}
+	echoStdout := strings.Join(outLines, "\n")
+	if firstAt.IsZero() || secondAt.IsZero() {
+		t.Fatalf("missing live lines (first=%v, second=%v)\nstdout:\n%s", firstAt, secondAt, echoStdout)
+	}
+	if gap := secondAt.Sub(firstAt); gap < time.Second {
+		t.Fatalf("expected live gap >= 1s, got %s\nstdout:\n%s", gap, echoStdout)
+	}
+	if strings.Contains(echoStdout, "Last lines:") {
+		t.Fatalf("expected Last lines: omitted with --echo\nstdout:\n%s", echoStdout)
+	}
+	if !strings.Contains(echoStdout, "Status: passed") || !strings.Contains(echoStdout, "Log: "+echoLog) {
+		t.Fatalf("missing compact summary with --echo\nstdout:\n%s", echoStdout)
+	}
+
+	plainStdout, plainStderr, plainCode := runVerbStreamsForTest(t, t.TempDir(), "--log", plainLog, "--", "cmd", "/c", script)
+	if plainCode != 0 {
+		t.Fatalf("plain run code %d\nstdout:\n%s\nstderr:\n%s", plainCode, plainStdout, plainStderr)
+	}
+	if !strings.Contains(plainStdout, "Last lines:") {
+		t.Fatalf("expected Last lines: without --echo\nstdout:\n%s", plainStdout)
+	}
+	echoBytes, err := os.ReadFile(echoLog)
+	if err != nil {
+		t.Fatalf("read echo log: %v", err)
+	}
+	plainBytes, err := os.ReadFile(plainLog)
+	if err != nil {
+		t.Fatalf("read plain log: %v", err)
+	}
+	if !bytes.Equal(echoBytes, plainBytes) {
+		t.Fatalf("log mismatch:\necho:  %q\nplain: %q", echoBytes, plainBytes)
+	}
+}
+
+func TestRunCmd_EchoPreservesExitCodeAndErrorLines(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "fail.log")
+	stdout, stderr, code := runVerbStreamsForTest(t, t.TempDir(), "--echo", "--log", log, "--",
+		"cmd", "/c", "echo oops&echo error: boom&exit 3")
+	if code != 1 {
+		t.Fatalf("code %d, want 1\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "oops") || !strings.Contains(stdout, "error: boom") {
+		t.Fatalf("missing live output\nstdout:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "Status: failed, exit code 3") || !strings.Contains(stdout, "Error lines: 1") {
+		t.Fatalf("missing failure summary\nstdout:\n%s", stdout)
+	}
+	if strings.Contains(stdout, "Last lines:") {
+		t.Fatalf("expected Last lines: omitted with --echo\nstdout:\n%s", stdout)
+	}
+	full, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(full), "oops") || !strings.Contains(string(full), "error: boom") {
+		t.Fatalf("log %q, %v", full, err)
+	}
+}
+
+func TestRunCmd_EchoWithJSONStreamsToStderrAndKeepsSingleJSONStdout(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		name := "combined"
+		dir := t.TempDir()
+		args := []string{"--echo", "--json", "--log", filepath.Join(dir, "out.log")}
+		if split {
+			name = "split"
+			args = append(args, "--err-log", filepath.Join(dir, "err.log"))
+		}
+		args = append(args, "--", "cmd", "/c", "echo out-line&echo err-line>&2")
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr, code := runVerbStreamsForTest(t, t.TempDir(), args...)
+			if code != 0 {
+				t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			}
+			oneLine := strings.TrimSpace(stdout)
+			if strings.ContainsAny(oneLine, "\r\n") {
+				t.Fatalf("expected strictly one JSON line on stdout, got %q", stdout)
+			}
+			var ans struct {
+				Data map[string]interface{} `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(oneLine), &ans); err != nil {
+				t.Fatalf("invalid JSON on stdout: %v\n%s", err, oneLine)
+			}
+			if ans.Data["status"] != "passed" {
+				t.Fatalf("status %v, want passed", ans.Data["status"])
+			}
+			tail, _ := ans.Data["tail"].([]interface{})
+			joinedTail := make([]string, 0, len(tail))
+			for _, item := range tail {
+				joinedTail = append(joinedTail, item.(string))
+			}
+			tailText := strings.Join(joinedTail, "\n")
+			if !strings.Contains(tailText, "out-line") {
+				t.Fatalf("data.tail missing out-line: %v", tail)
+			}
+			if !split && !strings.Contains(tailText, "err-line") {
+				t.Fatalf("combined data.tail missing err-line: %v", tail)
+			}
+			if !strings.Contains(stderr, "out-line") || !strings.Contains(stderr, "err-line") {
+				t.Fatalf("stderr missing live output:\n%q", stderr)
+			}
+		})
+	}
+}
+
+func TestRunCmd_EchoWithErrLogSplitsStreams(t *testing.T) {
+	dir := t.TempDir()
+	outLog, errLog := filepath.Join(dir, "out.log"), filepath.Join(dir, "err.log")
+	stdout, stderr, code := runVerbStreamsForTest(t, t.TempDir(), "--echo", "--log", outLog, "--err-log", errLog, "--",
+		"cmd", "/c", "echo ONLY_OUT&echo ONLY_ERR>&2")
+	if code != 0 {
+		t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "ONLY_OUT") || strings.Contains(stdout, "ONLY_ERR") {
+		t.Fatalf("stdout stream mismatch:\n%q", stdout)
+	}
+	if strings.Contains(stdout, "Last lines:") {
+		t.Fatalf("expected Last lines: omitted with --echo\nstdout:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "ONLY_ERR") || strings.Contains(stderr, "ONLY_OUT") {
+		t.Fatalf("stderr stream mismatch:\n%q", stderr)
+	}
+	for path, want := range map[string]string{outLog: "ONLY_OUT", errLog: "ONLY_ERR"} {
+		raw, err := os.ReadFile(path)
+		if err != nil || strings.TrimSpace(string(raw)) != want {
+			t.Errorf("%s holds %q, want %q (%v)", path, raw, want, err)
+		}
+	}
+}
+
+func TestRunCmd_EchoBadWords(t *testing.T) {
+	cases := [][]string{
+		{"--echo", "--detach", "--", "cmd"},
+		{"--echo", "-d", "--", "cmd"},
+		{"--echo", "--detached", "--", "cmd"},
+		{"--echo=1", "--", "cmd"},
+		{"--echo=true", "--", "cmd"},
+		{"list", "--echo"},
+		{"status", "1", "--echo"},
+		{"wait", "1", "--echo"},
+		{"cancel", "1", "--echo"},
+		{"stop", "1", "--echo"},
+	}
+	for _, args := range cases {
+		_, err := parseRunArgs(args)
+		if err == nil {
+			t.Errorf("parseRunArgs(%q) succeeded, want error", args)
+			continue
+		}
+		if args[0] == "--echo" && args[1] == "--detach" && !strings.Contains(err.Error(), "run: --echo does not go with --detach") {
+			t.Errorf("unexpected detach error: %v", err)
+		}
+		if _, code := runVerbForTest(t, t.TempDir(), args...); code != 10 {
+			t.Errorf("CLI %q: code %d, want 10", args, code)
 		}
 	}
 }

@@ -8,6 +8,7 @@ Imports System.Text
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
 Imports System.Threading
+Imports Sza.AtomicFile
 
 ' File operations as FileDO runs (FILEDO-0404). Every change Commander makes to a file is one filedo.exe
 ' process: the steps of one F5, F6, F8 .. go to FileDO as one chain file, so a selection of any size is
@@ -461,9 +462,12 @@ Public NotInheritable Class RunStore
         SyncLock Gate
             Directory.CreateDirectory(Folder)
             Dim target = PathOf(record.Id, ".json")
-            Dim temp = target & ".tmp"
-            File.WriteAllText(temp, JsonSerializer.Serialize(record, Options), New UTF8Encoding(False))
-            File.Move(temp, target, True)
+            Try
+                AtomicFile.WriteAllBytes(target, New UTF8Encoding(False).GetBytes(JsonSerializer.Serialize(record, Options)))
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                CommanderAppData.LogSaveFailure("RunStore", target, ex)
+                Throw
+            End Try
         End SyncLock
     End Sub
 

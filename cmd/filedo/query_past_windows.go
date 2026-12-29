@@ -91,24 +91,34 @@ func parsePastLast(raw string) (time.Duration, error) {
 	return time.Duration(n) * per, nil
 }
 
+// parsePastClock parses a strict "HH:mm" (24-hour) clock value.
+func parsePastClock(raw string) (int, int, bool) {
+	s := strings.TrimSpace(raw)
+	if len(s) != 5 || s[2] != ':' ||
+		!isASCIIDigit(s[0]) || !isASCIIDigit(s[1]) || !isASCIIDigit(s[3]) || !isASCIIDigit(s[4]) {
+		return 0, 0, false
+	}
+	h, herr := strconv.Atoi(s[:2])
+	m, merr := strconv.Atoi(s[3:])
+	if herr != nil || merr != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
+}
+
 // parsePastTime accepts "HH:mm" (the most recent such moment at or before now)
 // or "yyyy-MM-dd HH:mm" in loc, with or without seconds and with a blank or a T
 // between, and a time with an offset, the way every JSON answer writes it.
 func parsePastTime(raw string, now time.Time, loc *time.Location) (time.Time, error) {
-	s := strings.TrimSpace(raw)
-	if len(s) == 5 && s[2] == ':' {
-		h, herr := strconv.Atoi(s[:2])
-		m, merr := strconv.Atoi(s[3:])
-		if herr == nil && merr == nil && h >= 0 && h <= 23 && m >= 0 && m <= 59 &&
-			isASCIIDigit(s[0]) && isASCIIDigit(s[1]) && isASCIIDigit(s[3]) && isASCIIDigit(s[4]) {
-			nowL := now.In(loc)
-			cand := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), h, m, 0, 0, loc)
-			if cand.After(nowL) {
-				cand = time.Date(nowL.Year(), nowL.Month(), nowL.Day()-1, h, m, 0, 0, loc)
-			}
-			return cand, nil
+	if h, m, ok := parsePastClock(raw); ok {
+		nowL := now.In(loc)
+		cand := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), h, m, 0, 0, loc)
+		if cand.After(nowL) {
+			cand = time.Date(nowL.Year(), nowL.Month(), nowL.Day()-1, h, m, 0, 0, loc)
 		}
+		return cand, nil
 	}
+	s := strings.TrimSpace(raw)
 	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02T15:04:05"} {
 		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t, nil
@@ -266,8 +276,22 @@ func parseQueryPastArgs(args []string, now time.Time, loc *time.Location) (pastQ
 			opts.from = opts.to.Add(-pastDefaultLast)
 		}
 	}
+	if opts.hasFrom && opts.hasTo && opts.to.Before(opts.from) {
+		// When --from is earlier today and a bare HH:mm --to is still ahead today,
+		// parsePastTime wrapped --to to yesterday; treat it as "until now" instead.
+		if h, m, ok := parsePastClock(toStr); ok {
+			nowL := now.In(loc)
+			fromL := opts.from.In(loc)
+			candToday := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), h, m, 0, 0, loc)
+			sameDay := fromL.Year() == nowL.Year() && fromL.Month() == nowL.Month() && fromL.Day() == nowL.Day()
+			if sameDay && candToday.After(nowL) && !fromL.After(nowL) && !fromL.After(candToday) {
+				opts.to = now
+			}
+		}
+	}
 	if opts.to.Before(opts.from) {
-		return pastQueryOpts{}, pastUsageError("--from must not be after --to.")
+		return pastQueryOpts{}, pastUsageError(fmt.Sprintf("--from must not be after --to (resolved --from %s, --to %s).",
+			opts.from.In(loc).Format("2006-01-02 15:04:05"), opts.to.In(loc).Format("2006-01-02 15:04:05")))
 	}
 	return opts, nil
 }

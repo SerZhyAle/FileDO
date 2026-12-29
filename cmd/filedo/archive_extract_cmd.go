@@ -91,17 +91,17 @@ func readArchiveEntriesFile(path string) ([]string, error) {
 
 // selectArchiveEntries picks the named entries, a folder name taking everything
 // below it, in the archive's own order. No names means the whole archive.
-func selectArchiveEntries(files []*zip.File, names []string, ignoreCase bool) (picked []*zip.File, missing []string) {
+func selectArchiveEntries(entries []archiveEntry, names []string, ignoreCase bool) (picked []archiveEntry, missing []string) {
 	if len(names) == 0 {
-		return files, nil
+		return entries, nil
 	}
 	norm := func(s string) string {
 		return strings.TrimPrefix(strings.ReplaceAll(s, `\`, "/"), "/")
 	}
 	byName := map[string][]int{}
 	below := map[string][]int{}
-	for i, f := range files {
-		n := norm(f.Name)
+	for i, e := range entries {
+		n := norm(e.Name())
 		byName[n] = append(byName[n], i)
 		for j := 0; j < len(n); j++ {
 			if n[j] == '/' {
@@ -121,7 +121,7 @@ func selectArchiveEntries(files []*zip.File, names []string, ignoreCase bool) (p
 		return out
 	}
 	foldName, foldBelow := fold(byName), fold(below)
-	take := make([]bool, len(files))
+	take := make([]bool, len(entries))
 	for _, raw := range names {
 		n := norm(raw)
 		folder := strings.TrimSuffix(n, "/") + "/"
@@ -144,28 +144,30 @@ func selectArchiveEntries(files []*zip.File, names []string, ignoreCase bool) (p
 			take[i] = true
 		}
 	}
-	for i, f := range files {
+	for i, e := range entries {
 		if take[i] {
-			picked = append(picked, f)
+			picked = append(picked, e)
 		}
 	}
 	return picked, missing
 }
 
 type archiveExtractItem struct {
-	f   *zip.File
-	dst string
-	old fs.FileInfo // the file a --replace run sends to the Recycle Bin
-	dir bool
+	entry archiveEntry
+	dst   string
+	old   fs.FileInfo // the file a --replace run sends to the Recycle Bin
+	dir   bool
 }
 
 type archiveExtractRun struct {
 	zipPath, dest string
+	ar            archiveReadCloser  // optional; enables archiveStreamReader in write()
 	journal       *undoJournalWriter // nil on a --no-undo run
 	seq           int
 	stop          func() bool
 	progress      *jobProgress
-	made          map[string]bool // folders this run created
+	made          map[string]bool     // folders this run created
+	ratioBudget   *archiveRatioBudget // non-nil when --max-ratio is active
 
 	files, folders, replaced, skipped, refused, broken int
 	writtenBytes, displaced, doneItems, doneBytes      int64
@@ -198,12 +200,12 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-	zr, err := openZipForExtract(zipPath)
+	ar, err := openArchiveForExtract(zipPath)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
-	picked, missing := selectArchiveEntries(zr.File, names, o.ignoreCase)
+	defer ar.Close()
+	picked, missing := selectArchiveEntries(ar.Entries(), names, o.ignoreCase)
 	if len(missing) > 0 {
 		for _, m := range missing {
 			runItem("missing", m, "not in the archive")
@@ -211,7 +213,8 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 		return &jsonRefusalError{code: 11, reason: reasonEntryMissing,
 			err: fmt.Errorf("archive extract: %d entr(ies) are not in %s, the first is %q; nothing was written", len(missing), o.zipPath, missing[0])}
 	}
-	if err := checkArchiveSafety(o, zipPath, picked); err != nil {
+	budget, err := checkArchiveSafety(o, ar, zipPath, picked)
+	if err != nil {
 		return err
 	}
 	dest, err := fsx.Abs(o.to)
@@ -232,7 +235,7 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 		return preRunError(err)
 	}
 
-	r := &archiveExtractRun{zipPath: zipPath, dest: dest, stop: guardBudgetStop(), made: map[string]bool{}}
+	r := &archiveExtractRun{zipPath: zipPath, dest: dest, ar: ar, stop: guardBudgetStop(), made: map[string]bool{}, ratioBudget: budget}
 	var items []archiveExtractItem
 	var totalBytes int64
 	seen := map[string]bool{}
@@ -248,45 +251,46 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 		runItem("skipped", name, why)
 		fmt.Printf("Skipped: %s - %s\n", name, why)
 	}
-	for _, f := range picked {
-		rel, why := archiveSafeRel(f.Name)
+	for _, e := range picked {
+		name := e.Name()
+		rel, why := archiveSafeRel(name)
 		if why != "" {
-			refuse(f.Name, why)
+			refuse(name, why)
 			continue
 		}
-		it := archiveExtractItem{f: f, dst: filepath.Join(dest, rel)}
+		it := archiveExtractItem{entry: e, dst: filepath.Join(dest, rel)}
 		if underReparsePoint(dest, it.dst) {
-			refuse(f.Name, "a path through a junction or a link in the target folder")
+			refuse(name, "a path through a junction or a link in the target folder")
 			continue
 		}
 		it.dst = fsx.Exact(it.dst)
-		it.dir = strings.HasSuffix(strings.ReplaceAll(f.Name, `\`, "/"), "/")
+		it.dir = e.IsDir() || strings.HasSuffix(strings.ReplaceAll(name, `\`, "/"), "/")
 		folder := it.dst
 		if !it.dir {
 			folder = filepath.Dir(it.dst)
 		}
 		if inTheWay.file(folder) != "" {
-			skip(f.Name, errArchiveFileInTheWay.Error())
+			skip(name, errArchiveFileInTheWay.Error())
 			continue
 		}
 		if !it.dir {
 			key := strings.Map(unicode.ToUpper, rel)
 			// The partial name of one entry must not be the final name of another.
 			if seen[key] || seen[key+strings.ToUpper(fsx.PartialSuffix)] {
-				refuse(f.Name, "a second entry with a name Windows treats as the same")
+				refuse(name, "a second entry with a name Windows treats as the same")
 				continue
 			}
 			seen[key] = true
 			if st, serr := os.Lstat(it.dst); serr == nil {
 				switch {
 				case st.IsDir():
-					skip(f.Name, "a folder has that name at the target")
+					skip(name, "a folder has that name at the target")
 					continue
 				case os.SameFile(st, zipInfo):
-					skip(f.Name, "the target is the archive itself")
+					skip(name, "the target is the archive itself")
 					continue
 				case !o.replace:
-					skip(f.Name, "already exists at the target")
+					skip(name, "already exists at the target")
 					continue
 				}
 				it.old = st
@@ -298,7 +302,7 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 					byVol[vol] += st.Size()
 				}
 			}
-			totalBytes = min(totalBytes+zipEntrySize(f), 1<<61)
+			totalBytes = min(totalBytes+archiveEntrySize(e), 1<<61)
 		}
 		items = append(items, it)
 	}
@@ -390,6 +394,13 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 			return guardBudgetErr(fmt.Sprintf("%d file(s) were written", r.files))
 		}
 		return backupStopped(fmt.Sprintf("%d of %d file(s) were written, each one whole", r.files, fileItems))
+	case isRatioExceededErr(runErr):
+		if r.ratioBudget != nil && r.ratioBudget.refusedEntry != "" {
+			runItemWithReasonCode("refused", r.ratioBudget.refusedEntry, fmt.Sprintf("expanding more than %d times (--max-ratio)", o.maxRatio), reasonRatioExceeded)
+			fmt.Printf("Refused: %s is expanding more than %d times (--max-ratio)\n", r.ratioBudget.refusedEntry, o.maxRatio)
+		}
+		runNumber("refusedEntries", r.refused+1)
+		return runErr
 	case runErr != nil:
 		return fmt.Errorf("archive extract: %w (%d file(s) were written)", runErr, r.files)
 	case r.broken > 0:
@@ -402,26 +413,80 @@ func runArchiveExtractMany(o *archiveEntryOpts, hl *HistoryLogger) error {
 
 func (r *archiveExtractRun) write(items []archiveExtractItem) error {
 	var dirs []archiveExtractItem
-	for _, it := range items {
-		if r.stop() {
-			return errRunStopped
-		}
-		if it.dir {
-			if err := r.mkdirs(it.dst); errors.Is(err, errArchiveFileInTheWay) {
-				r.skipped++
-				runItem("skipped", it.f.Name, errArchiveFileInTheWay.Error())
-			} else if err != nil {
-				return err
-			} else {
-				dirs = append(dirs, it)
-			}
-			continue
-		}
-		if err := r.writeFile(it); err != nil {
+	if sr, ok := r.ar.(archiveStreamReader); ok && len(items) > 0 {
+		st, err := sr.OpenStream()
+		if err != nil {
 			return err
 		}
-		r.doneItems++
-		r.progress.Step(r.doneItems, r.doneBytes)
+		defer st.Close()
+		wanted := make(map[archiveEntry]archiveExtractItem, len(items))
+		for _, it := range items {
+			wanted[it.entry] = it
+		}
+		sc, hasSolid := r.ar.(interface{ IsSolid() bool })
+		isSolid := hasSolid && sc.IsSolid()
+		drainRun := &archiveExtractRun{stop: r.stop, ratioBudget: r.ratioBudget}
+		remaining := len(wanted)
+		for remaining > 0 {
+			if r.stop() {
+				return errRunStopped
+			}
+			e, rd, nerr := st.Next()
+			if errors.Is(nerr, io.EOF) {
+				break
+			}
+			if nerr != nil {
+				return nerr
+			}
+			it, pick := wanted[e]
+			if !pick {
+				if isSolid && rd != nil && !e.IsDir() && !e.Encrypted() {
+					if _, derr := io.Copy(io.Discard, archiveReader{rd, drainRun, e.Name()}); derr != nil {
+						return derr
+					}
+				}
+				continue
+			}
+			remaining--
+			if it.dir {
+				if err := r.mkdirs(it.dst); errors.Is(err, errArchiveFileInTheWay) {
+					r.skipped++
+					runItem("skipped", it.entry.Name(), errArchiveFileInTheWay.Error())
+				} else if err != nil {
+					return err
+				} else {
+					dirs = append(dirs, it)
+				}
+				continue
+			}
+			if err := r.writeFileFrom(it, rd); err != nil {
+				return err
+			}
+			r.doneItems++
+			r.progress.Step(r.doneItems, r.doneBytes)
+		}
+	} else {
+		for _, it := range items {
+			if r.stop() {
+				return errRunStopped
+			}
+			if it.dir {
+				if err := r.mkdirs(it.dst); errors.Is(err, errArchiveFileInTheWay) {
+					r.skipped++
+					runItem("skipped", it.entry.Name(), errArchiveFileInTheWay.Error())
+				} else if err != nil {
+					return err
+				} else {
+					dirs = append(dirs, it)
+				}
+				continue
+			}
+			if err := r.writeFile(it); err != nil {
+				return err
+			}
+			r.doneItems++
+			r.progress.Step(r.doneItems, r.doneBytes)
+		}
 	}
 	// A folder's date is set last, deepest first: writing into it changes it.
 	sort.SliceStable(dirs, func(i, j int) bool { return len(dirs[i].dst) > len(dirs[j].dst) })
@@ -429,10 +494,10 @@ func (r *archiveExtractRun) write(items []archiveExtractItem) error {
 		if !r.made[strings.ToLower(d.dst)] {
 			continue
 		}
-		if !d.f.Modified.IsZero() {
-			_ = fsx.SetFileTimes(d.dst, d.f.Modified, d.f.Modified)
+		if mod := d.entry.Modified(); !mod.IsZero() {
+			_ = fsx.SetFileTimes(d.dst, mod, mod)
 		}
-		if err := fsx.AddAttrs(d.dst, backupzip.EntryAttrs(d.f)); err != nil {
+		if err := fsx.AddAttrs(d.dst, d.entry.WindowsAttrs()); err != nil {
 			return err
 		}
 	}
@@ -486,29 +551,52 @@ func (r *archiveExtractRun) mkdirs(dir string) error {
 
 var errArchiveFileInTheWay = errors.New("a file stands where a folder is needed")
 
-// archiveReader stops a copy mid-file and counts the bytes for the progress.
+// archiveReader stops a copy mid-file, enforces the streaming --max-ratio
+// unpacked-byte ceiling when active, and counts the bytes for progress.
 type archiveReader struct {
-	r   io.Reader
-	run *archiveExtractRun
+	r         io.Reader
+	run       *archiveExtractRun
+	entryName string
 }
 
 func (a archiveReader) Read(p []byte) (int, error) {
-	if a.run.stop() {
+	if a.run != nil && a.run.stop != nil && a.run.stop() {
 		return 0, errRunStopped
 	}
 	n, err := a.r.Read(p)
-	a.run.doneBytes += int64(n)
-	a.run.progress.Step(a.run.doneItems, a.run.doneBytes)
+	if n > 0 && a.run != nil && a.run.ratioBudget != nil {
+		if rerr := a.run.ratioBudget.consume(a.entryName, n); rerr != nil {
+			return 0, rerr
+		}
+	}
+	if a.run != nil {
+		a.run.doneBytes += int64(n)
+		if a.run.progress != nil {
+			a.run.progress.Step(a.run.doneItems, a.run.doneBytes)
+		}
+	}
 	return n, err
 }
 
 // writeFile writes one entry. A broken entry is recorded and the run goes on;
 // an error it returns ends the run.
 func (r *archiveExtractRun) writeFile(it archiveExtractItem) error {
+	return r.writeFileFrom(it, nil)
+}
+
+func (r *archiveExtractRun) writeFileFrom(it archiveExtractItem, streamReader io.Reader) error {
+	name := it.entry.Name()
+	if it.entry.Encrypted() {
+		return &jsonRefusalError{
+			code:   2,
+			reason: reasonUnsupported,
+			err:    fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported),
+		}
+	}
 	if err := r.mkdirs(filepath.Dir(it.dst)); err != nil {
 		if errors.Is(err, errArchiveFileInTheWay) {
 			r.skipped++
-			runItem("skipped", it.f.Name, errArchiveFileInTheWay.Error())
+			runItem("skipped", name, errArchiveFileInTheWay.Error())
 			return nil
 		}
 		return err
@@ -519,20 +607,25 @@ func (r *archiveExtractRun) writeFile(it archiveExtractItem) error {
 	}
 	defer pf.Abort() // a no-op once committed
 	sum := sha256.New()
-	rc, err := it.f.Open()
-	if err == nil {
-		_, err = copyZipEntry(io.MultiWriter(pf, sum), archiveReader{rc, r}, it.f)
-		rc.Close()
+	if streamReader != nil {
+		_, err = copyArchiveEntry(io.MultiWriter(pf, sum), archiveReader{streamReader, r, name}, it.entry)
+	} else {
+		var rc io.ReadCloser
+		rc, err = it.entry.Open()
+		if err == nil {
+			_, err = copyArchiveEntry(io.MultiWriter(pf, sum), archiveReader{rc, r, name}, it.entry)
+			rc.Close()
+		}
 	}
 	if err != nil {
-		if errors.Is(err, errRunStopped) || !archiveEntryBroken(err) {
+		if errors.Is(err, errRunStopped) || isRatioExceededErr(err) || !archiveEntryBroken(err) {
 			return err
 		}
 		r.broken++
-		runDefect("corrupt-entry", fmt.Sprintf("%s: the entry %s is broken: %v", r.zipPath, it.f.Name, err), map[string]interface{}{"entry": it.f.Name})
+		runDefect("corrupt-entry", fmt.Sprintf("%s: the entry %s is broken: %v", r.zipPath, name, err), map[string]interface{}{"entry": name})
 		return nil
 	}
-	if err := pf.SyncAndClose(it.f.Modified); err != nil {
+	if err := pf.SyncAndClose(it.entry.Modified()); err != nil {
 		return err
 	}
 
@@ -581,12 +674,12 @@ func (r *archiveExtractRun) writeFile(it archiveExtractItem) error {
 				_ = r.record(line)
 			}
 			r.skipped++
-			runItem("skipped", it.f.Name, "already exists at the target")
+			runItem("skipped", name, "already exists at the target")
 			return nil
 		}
 		return err
 	}
-	if err := fsx.AddAttrs(it.dst, backupzip.EntryAttrs(it.f)); err != nil {
+	if err := fsx.AddAttrs(it.dst, it.entry.WindowsAttrs()); err != nil {
 		return err
 	}
 	st, err := os.Lstat(it.dst)
@@ -608,88 +701,185 @@ func (r *archiveExtractRun) writeFile(it archiveExtractItem) error {
 
 var errArchiveContent = errors.New("the content does not match the archive's record")
 
-// zipEntrySize is the unpacked size the archive names, without the overflow a
-// forged header could cause.
-func zipEntrySize(f *zip.File) int64 { return int64(min(f.UncompressedSize64, 1<<60)) }
+// zipEntrySize is kept as a zip-typed wrapper for archive_session.go.
+func zipEntrySize(f *zip.File) int64 { return archiveEntrySize(&zipArchiveEntry{f: f}) }
 
-// copyZipEntry copies one entry and holds it to its recorded size and CRC-32.
-// The check is made here: the zip reader skips it for a stored CRC of zero.
-func copyZipEntry(w io.Writer, rc io.Reader, f *zip.File) (int64, error) {
-	crc := crc32.NewIEEE()
-	// Never more than the size the archive names, which --max-bytes counted.
-	n, err := io.Copy(io.MultiWriter(w, crc), io.LimitReader(rc, zipEntrySize(f)+1))
+// copyArchiveEntry copies one entry and holds it to its recorded size and CRC-32
+// when those fields are present. The check is made here: the zip reader skips
+// it for a stored CRC of zero.
+func copyArchiveEntry(w io.Writer, rc io.Reader, e archiveEntry) (int64, error) {
+	src := rc
+	if e.HasUncompressedSize() {
+		// Never more than the size the archive names, which --max-bytes counted.
+		src = io.LimitReader(rc, archiveEntrySize(e)+1)
+	}
+	hasCRC := e.HasCRC32()
+	var n int64
+	var err error
+	var gotCRC uint32
+	if hasCRC {
+		crc := crc32.NewIEEE()
+		n, err = io.Copy(io.MultiWriter(w, crc), src)
+		gotCRC = crc.Sum32()
+	} else {
+		n, err = io.Copy(w, src)
+	}
 	if err != nil {
 		return n, err
 	}
-	if uint64(n) != f.UncompressedSize64 || crc.Sum32() != f.CRC32 {
-		return n, fmt.Errorf("%w: %d B, CRC %08x; recorded %d B, CRC %08x", errArchiveContent, n, crc.Sum32(), f.UncompressedSize64, f.CRC32)
+	sizeBad := e.HasUncompressedSize() && uint64(n) != e.UncompressedSize()
+	crcBad := hasCRC && gotCRC != e.CRC32()
+	if sizeBad || crcBad {
+		switch {
+		case e.HasUncompressedSize() && hasCRC:
+			return n, fmt.Errorf("%w: %d B, CRC %08x; recorded %d B, CRC %08x", errArchiveContent, n, gotCRC, e.UncompressedSize(), e.CRC32())
+		case sizeBad:
+			return n, fmt.Errorf("%w: %d B; recorded %d B", errArchiveContent, n, e.UncompressedSize())
+		default:
+			return n, fmt.Errorf("%w: CRC %08x; recorded CRC %08x", errArchiveContent, gotCRC, e.CRC32())
+		}
 	}
 	return n, nil
+}
+
+// copyZipEntry is kept as a zip-typed wrapper for archive_session_test.go.
+func copyZipEntry(w io.Writer, rc io.Reader, f *zip.File) (int64, error) {
+	return copyArchiveEntry(w, rc, &zipArchiveEntry{f: f})
 }
 
 // archiveEntryBroken tells damage in the archive from a failure of the machine
 // (a disk that cannot be read or written) or a form this program cannot read.
 func archiveEntryBroken(err error) bool {
 	var pathErr *fs.PathError
-	return !errors.As(err, &pathErr) && !errors.Is(err, zip.ErrAlgorithm)
+	return !errors.As(err, &pathErr) && !isArchiveUnsupported(err)
 }
 
 func runArchiveTest(o *archiveEntryOpts, hl *HistoryLogger) error {
-	zr, err := openZipRead(o.zipPath)
+	ar, err := openArchiveRead(o.zipPath)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
+	defer ar.Close()
+	entries := ar.Entries()
 	var total, done int64
-	for _, f := range zr.File {
-		total += int64(f.UncompressedSize64)
+	for _, e := range entries {
+		total = min(total+archiveEntrySize(e), 1<<61)
 	}
 	runData("archive", o.zipPath)
-	progress := startJobProgress("Testing", int64(len(zr.File)), total)
+	progress := startJobProgress("Testing", int64(len(entries)), total)
 	stop := guardBudgetStop()
 	var broken, unread, tested int
 	var firstUnread error
 	reading := &archiveExtractRun{stop: stop, progress: progress}
-	for i, f := range zr.File {
-		reading.doneItems, reading.doneBytes = int64(i), done
-		if stop() {
-			if guardTimeBudgetExpired() && !runStopRequested() {
-				return guardBudgetErr(fmt.Sprintf("%d entr(ies) were tested", tested))
-			}
-			return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(zr.File)))
+	if sr, ok := ar.(archiveStreamReader); ok {
+		st, serr := sr.OpenStream()
+		if serr != nil {
+			return serr
 		}
-		var err error
-		if f.Flags&1 != 0 {
-			err = fmt.Errorf("%w: the entry is encrypted", zip.ErrAlgorithm)
-		} else {
-			var rc io.ReadCloser
-			if rc, err = f.Open(); err == nil {
-				_, err = copyZipEntry(io.Discard, archiveReader{rc, reading}, f)
-				rc.Close()
+		defer st.Close()
+		for i := 0; ; i++ {
+			reading.doneItems, reading.doneBytes = int64(i), done
+			if stop() {
+				if guardTimeBudgetExpired() && !runStopRequested() {
+					return guardBudgetErr(fmt.Sprintf("%d entr(ies) were tested", tested))
+				}
+				return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(entries)))
 			}
-		}
-		switch {
-		case errors.Is(err, errRunStopped):
-			return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(zr.File)))
-		case err == nil:
-			tested++
-		case archiveEntryBroken(err):
-			broken++
-			runItem("broken", f.Name, err.Error())
-			runDefect("corrupt-entry", fmt.Sprintf("%s: the entry %s is broken: %v", o.zipPath, f.Name, err), map[string]interface{}{"entry": f.Name})
-			fmt.Printf("Broken: %s - %v\n", f.Name, err)
-		default:
-			unread++
-			if firstUnread == nil {
-				firstUnread = fmt.Errorf("%s: %w", f.Name, err)
+			e, rd, nerr := st.Next()
+			if errors.Is(nerr, io.EOF) {
+				break
 			}
-			runItem("unreadable", f.Name, err.Error())
+			if nerr != nil {
+				if archiveEntryBroken(nerr) {
+					broken++
+					runItem("broken", o.zipPath, nerr.Error())
+					runDefect("corrupt-entry", fmt.Sprintf("%s: %v", o.zipPath, nerr), nil)
+					fmt.Printf("Broken: %s - %v\n", o.zipPath, nerr)
+				} else {
+					unread++
+					if firstUnread == nil {
+						firstUnread = nerr
+					}
+					runItem("unreadable", o.zipPath, nerr.Error())
+				}
+				break
+			}
+			name := e.Name()
+			var err error
+			if e.Encrypted() {
+				err = fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
+			} else if rd != nil {
+				_, err = copyArchiveEntry(io.Discard, archiveReader{rd, reading, name}, e)
+			} else {
+				var rc io.ReadCloser
+				if rc, err = e.Open(); err == nil {
+					_, err = copyArchiveEntry(io.Discard, archiveReader{rc, reading, name}, e)
+					rc.Close()
+				}
+			}
+			switch {
+			case errors.Is(err, errRunStopped):
+				return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(entries)))
+			case err == nil:
+				tested++
+			case archiveEntryBroken(err):
+				broken++
+				runItem("broken", name, err.Error())
+				runDefect("corrupt-entry", fmt.Sprintf("%s: the entry %s is broken: %v", o.zipPath, name, err), map[string]interface{}{"entry": name})
+				fmt.Printf("Broken: %s - %v\n", name, err)
+			default:
+				unread++
+				if firstUnread == nil {
+					firstUnread = fmt.Errorf("%s: %w", name, err)
+				}
+				runItem("unreadable", name, err.Error())
+			}
+			done = min(done+archiveEntrySize(e), 1<<61)
+			progress.Step(int64(i+1), done)
 		}
-		done += int64(f.UncompressedSize64)
-		progress.Step(int64(i+1), done)
+	} else {
+		for i, e := range entries {
+			name := e.Name()
+			reading.doneItems, reading.doneBytes = int64(i), done
+			if stop() {
+				if guardTimeBudgetExpired() && !runStopRequested() {
+					return guardBudgetErr(fmt.Sprintf("%d entr(ies) were tested", tested))
+				}
+				return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(entries)))
+			}
+			var err error
+			if e.Encrypted() {
+				err = fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
+			} else {
+				var rc io.ReadCloser
+				if rc, err = e.Open(); err == nil {
+					_, err = copyArchiveEntry(io.Discard, archiveReader{rc, reading, name}, e)
+					rc.Close()
+				}
+			}
+			switch {
+			case errors.Is(err, errRunStopped):
+				return backupStopped(fmt.Sprintf("%d of %d entr(ies) were tested", i, len(entries)))
+			case err == nil:
+				tested++
+			case archiveEntryBroken(err):
+				broken++
+				runItem("broken", name, err.Error())
+				runDefect("corrupt-entry", fmt.Sprintf("%s: the entry %s is broken: %v", o.zipPath, name, err), map[string]interface{}{"entry": name})
+				fmt.Printf("Broken: %s - %v\n", name, err)
+			default:
+				unread++
+				if firstUnread == nil {
+					firstUnread = fmt.Errorf("%s: %w", name, err)
+				}
+				runItem("unreadable", name, err.Error())
+			}
+			done = min(done+archiveEntrySize(e), 1<<61)
+			progress.Step(int64(i+1), done)
+		}
 	}
-	progress.Finish(int64(len(zr.File)), done)
-	runNumber("entryCount", len(zr.File))
+	progress.Finish(int64(len(entries)), done)
+	runNumber("entryCount", len(entries))
 	runNumber("testedEntries", tested)
 	runNumber("brokenEntries", broken)
 	runNumber("unreadableEntries", unread)
@@ -698,6 +888,13 @@ func runArchiveTest(o *archiveEntryOpts, hl *HistoryLogger) error {
 	case broken > 0:
 		return defectf("archive test: %d broken entr(ies) in %s", broken, o.zipPath)
 	case unread > 0:
+		if isArchiveUnsupported(firstUnread) {
+			return &jsonRefusalError{
+				code:   2,
+				reason: reasonUnsupported,
+				err:    fmt.Errorf("archive test: could not verify %d entr(ies) of %s; the first: %w", unread, o.zipPath, firstUnread),
+			}
+		}
 		return preRunError(fmt.Errorf("archive test: could not verify %d entr(ies) of %s; the first: %w", unread, o.zipPath, firstUnread))
 	}
 	fmt.Printf("OK %s: %d entr(ies) read, every CRC-32 matches\n", o.zipPath, tested)
@@ -712,52 +909,70 @@ func archiveTextMaxBytes(o *archiveEntryOpts) int64 {
 	return min(maxBytes, hardReadTextMaxBytes)
 }
 
-func readArchiveTextEntry(f *zip.File, encoding string, maxBytes, left int64) (string, textEncoding, bool, textBrokenSummary, error) {
-	if strings.HasSuffix(f.Name, "/") {
-		return "", textEncoding{}, false, textBrokenSummary{}, exitClassf(10, "archive extract: %q is a folder entry, not a file", f.Name)
+func readArchiveTextEntry(e archiveEntry, encoding string, maxBytes, left int64) (string, textEncoding, bool, textBrokenSummary, error) {
+	name := e.Name()
+	if e.IsDir() {
+		return "", textEncoding{}, false, textBrokenSummary{}, exitClassf(10, "archive extract: %q is a folder entry, not a file", name)
 	}
-	if f.Flags&1 != 0 {
-		return "", textEncoding{}, false, textBrokenSummary{}, fmt.Errorf("%w: the entry is encrypted", zip.ErrAlgorithm)
+	if e.Encrypted() {
+		return "", textEncoding{}, false, textBrokenSummary{}, fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
 	}
-	rawSize := zipEntrySize(f)
-	if rawSize > hardReadTextMaxBytes {
-		return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
-			code:   10,
-			reason: reasonFileTooLarge,
-			err: fmt.Errorf("archive extract refused %q: entry size %s exceeds maximum readable limit %s",
-				f.Name, formatBytesInt64(rawSize), formatBytesInt64(hardReadTextMaxBytes)),
+	rawLimit := min(maxBytes, hardReadTextMaxBytes)
+	rawSize := archiveEntrySize(e)
+	if e.HasUncompressedSize() {
+		if rawSize > hardReadTextMaxBytes {
+			return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
+				code:   10,
+				reason: reasonFileTooLarge,
+				err: fmt.Errorf("archive extract refused %q: entry size %s exceeds maximum readable limit %s",
+					name, formatBytesInt64(rawSize), formatBytesInt64(hardReadTextMaxBytes)),
+			}
+		}
+		if rawSize > maxBytes {
+			return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
+				code:        10,
+				reason:      reasonFileTooLarge,
+				allowOption: "--max-bytes <size>",
+				err: fmt.Errorf("archive extract refused %q: entry size %s exceeds limit %s (pass --max-bytes <size>)",
+					name, formatBytesInt64(rawSize), formatBytesInt64(maxBytes)),
+			}
 		}
 	}
-	if rawSize > maxBytes {
-		return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
-			code:        10,
-			reason:      reasonFileTooLarge,
-			allowOption: "--max-bytes <size>",
-			err: fmt.Errorf("archive extract refused %q: entry size %s exceeds limit %s (pass --max-bytes <size>)",
-				f.Name, formatBytesInt64(rawSize), formatBytesInt64(maxBytes)),
-		}
-	}
-	rc, err := f.Open()
+	rc, err := e.Open()
 	if err != nil {
 		return "", textEncoding{}, false, textBrokenSummary{}, err
 	}
 	defer rc.Close()
 
 	var buf bytes.Buffer
-	buf.Grow(int(rawSize) + bytes.MinRead)
+	var src io.Reader = rc
+	if e.HasUncompressedSize() {
+		buf.Grow(int(rawSize) + bytes.MinRead)
+	} else {
+		src = io.LimitReader(rc, rawLimit+1)
+	}
 	// Verify size and CRC-32 before decoding or classifying content so a damaged entry is never misreported as binary.
-	if _, err := copyZipEntry(&buf, rc, f); err != nil {
+	if _, err := copyArchiveEntry(&buf, src, e); err != nil {
 		return "", textEncoding{}, false, textBrokenSummary{}, err
 	}
+	if !e.HasUncompressedSize() && int64(buf.Len()) > rawLimit {
+		return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
+			code:        10,
+			reason:      reasonFileTooLarge,
+			allowOption: "--max-bytes <size>",
+			err: fmt.Errorf("archive extract refused %q: entry size exceeds limit %s (pass --max-bytes <size>)",
+				name, formatBytesInt64(rawLimit)),
+		}
+	}
 	raw := buf.Bytes()
-	if bin, reason := detectReadTextBinary(f.Name, nil, raw, encoding); bin {
+	if bin, reason := detectReadTextBinary(name, nil, raw, encoding); bin {
 		return "", textEncoding{}, false, textBrokenSummary{}, &jsonRefusalError{
 			code:   10,
 			reason: reasonBinaryFile,
-			err:    fmt.Errorf("archive extract refused %q: binary entry (%s)", f.Name, reason),
+			err:    fmt.Errorf("archive extract refused %q: binary entry (%s)", name, reason),
 		}
 	}
-	decoded, enc, detected, brokenChars, err := decodeReadTextBytes(f.Name, raw, encoding)
+	decoded, enc, detected, brokenChars, err := decodeReadTextBytes(name, raw, encoding)
 	if err != nil {
 		return "", textEncoding{}, false, textBrokenSummary{}, err
 	}
@@ -772,36 +987,44 @@ func readArchiveTextEntry(f *zip.File, encoding string, maxBytes, left int64) (s
 			reason:      reasonFileTooLarge,
 			allowOption: "--max-bytes <size>",
 			err: fmt.Errorf("archive extract refused %q: UTF-8 output size %s exceeds limit %s (raise --max-bytes <size>)",
-				f.Name, formatBytesInt64(int64(len(text))), limit),
+				name, formatBytesInt64(int64(len(text))), limit),
 		}
 	}
 	return text, enc, detected, brokenChars, nil
 }
 
-// readArchiveRow reads one entry as the command returns it in data.files, as
+// readArchiveEntryRow reads one entry as the command returns it in data.files, as
 // text or, with --base64, as its exact bytes. used counts against --max-bytes,
 // output is what the answer grew by. It holds no run state.
-func readArchiveRow(f *zip.File, o *archiveEntryOpts, maxBytes, left int64) (row map[string]interface{}, used int64, output int, err error) {
+func readArchiveEntryRow(e archiveEntry, o *archiveEntryOpts, maxBytes, left int64) (row map[string]interface{}, used int64, output int, err error) {
 	if o.base64 {
-		raw, b64, shaHex, err := readArchiveBase64Entry(f, maxBytes, left)
+		raw, b64, shaHex, err := readArchiveBase64Entry(e, maxBytes, left)
 		if err != nil {
 			return nil, 0, 0, err
 		}
+		crcStr := ""
+		if e.HasCRC32() {
+			crcStr = fmt.Sprintf("%08x", e.CRC32())
+		}
 		return map[string]interface{}{
-			"entry":     f.Name,
+			"entry":     e.Name(),
 			"sizeBytes": int64(len(raw)),
-			"crc32":     fmt.Sprintf("%08x", f.CRC32),
+			"crc32":     crcStr,
 			"sha256":    shaHex,
 			"base64":    b64,
 		}, int64(len(raw)), len(b64), nil
 	}
-	text, enc, detected, brokenChars, err := readArchiveTextEntry(f, o.encoding, maxBytes, left)
+	text, enc, detected, brokenChars, err := readArchiveTextEntry(e, o.encoding, maxBytes, left)
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	sizeBytes := archiveEntrySize(e)
+	if !e.HasUncompressedSize() {
+		sizeBytes = int64(len(text))
+	}
 	row = map[string]interface{}{
-		"entry":            f.Name,
-		"sizeBytes":        zipEntrySize(f),
+		"entry":            e.Name(),
+		"sizeBytes":        sizeBytes,
 		"encoding":         enc,
 		"encodingDetected": detected,
 		"outputEncoding":   "utf-8",
@@ -812,6 +1035,11 @@ func readArchiveRow(f *zip.File, o *archiveEntryOpts, maxBytes, left int64) (row
 		row["broken"] = brokenChars
 	}
 	return row, int64(len(text)), len(text), nil
+}
+
+// readArchiveRow is kept as a zip-typed wrapper for archive_session.go.
+func readArchiveRow(f *zip.File, o *archiveEntryOpts, maxBytes, left int64) (row map[string]interface{}, used int64, output int, err error) {
+	return readArchiveEntryRow(&zipArchiveEntry{f: f}, o, maxBytes, left)
 }
 
 // archiveReadAnswer builds the numbers and the data of `archive extract` with
@@ -857,11 +1085,12 @@ func runArchiveExtractRead(o *archiveEntryOpts, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-	zr, err := openZipForExtract(zipPath)
+	ar, err := openArchiveForExtract(zipPath)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
+	defer ar.Close()
+	entries := ar.Entries()
 
 	total := len(names)
 	files := make([]map[string]interface{}, 0, total)
@@ -909,7 +1138,7 @@ func runArchiveExtractRead(o *archiveEntryOpts, hl *HistoryLogger) error {
 			}
 			return backupStopped(fmt.Sprintf("%d of %d entr(ies) were read", read, total))
 		}
-		hit, merr := matchArchiveEntry(zr.File, req, o.ignoreCase)
+		hit, merr := matchArchiveEntryItem(entries, req, o.ignoreCase)
 		if merr != nil {
 			fail(req, merr, jsonRefusalReason(merr), failureExitCode(merr))
 			continue
@@ -919,13 +1148,13 @@ func runArchiveExtractRead(o *archiveEntryOpts, hl *HistoryLogger) error {
 				err: fmt.Errorf("archive extract: entry %q is not in %s (filedo archive list shows the names)", req, zipPath)}, reasonEntryMissing, 11)
 			continue
 		}
-		row, used, output, rerr := readArchiveRow(hit, o, maxBytes, left)
+		row, used, output, rerr := readArchiveEntryRow(hit, o, maxBytes, left)
 		if rerr != nil {
 			err, reason, code, broken := archiveReadFailure(zipPath, hit, rerr)
 			if broken {
 				brokenEntries++
 			}
-			fail(hit.Name, err, reason, code)
+			fail(hit.Name(), err, reason, code)
 			continue
 		}
 		left -= used
@@ -952,23 +1181,56 @@ func runArchiveExtractRead(o *archiveEntryOpts, hl *HistoryLogger) error {
 	return nil
 }
 
-func readArchiveBase64Entry(f *zip.File, maxBytes, left int64) (raw []byte, b64 string, shaHex string, err error) {
-	if strings.HasSuffix(f.Name, "/") {
-		return nil, "", "", exitClassf(10, "archive extract: %q is a folder entry, not a file", f.Name)
+func readArchiveBase64Entry(e archiveEntry, maxBytes, left int64) (raw []byte, b64 string, shaHex string, err error) {
+	name := e.Name()
+	if e.IsDir() {
+		return nil, "", "", exitClassf(10, "archive extract: %q is a folder entry, not a file", name)
 	}
-	if f.Flags&1 != 0 {
-		return nil, "", "", fmt.Errorf("%w: the entry is encrypted", zip.ErrAlgorithm)
+	if e.Encrypted() {
+		return nil, "", "", fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
 	}
-	rawSize := zipEntrySize(f)
-	if rawSize > hardReadTextMaxBytes {
-		return nil, "", "", &jsonRefusalError{
-			code:   10,
-			reason: reasonFileTooLarge,
-			err: fmt.Errorf("archive extract refused %q: entry size %s exceeds maximum readable limit %s",
-				f.Name, formatBytesInt64(rawSize), formatBytesInt64(hardReadTextMaxBytes)),
+	rawLimit := min(left, hardReadTextMaxBytes)
+	rawSize := archiveEntrySize(e)
+	if e.HasUncompressedSize() {
+		if rawSize > hardReadTextMaxBytes {
+			return nil, "", "", &jsonRefusalError{
+				code:   10,
+				reason: reasonFileTooLarge,
+				err: fmt.Errorf("archive extract refused %q: entry size %s exceeds maximum readable limit %s",
+					name, formatBytesInt64(rawSize), formatBytesInt64(hardReadTextMaxBytes)),
+			}
+		}
+		if rawSize > left {
+			limit := formatBytesInt64(maxBytes)
+			if left < maxBytes {
+				limit = fmt.Sprintf("%s (%s left)", limit, formatBytesInt64(left))
+			}
+			return nil, "", "", &jsonRefusalError{
+				code:        10,
+				reason:      reasonFileTooLarge,
+				allowOption: "--max-bytes <size>",
+				err: fmt.Errorf("archive extract refused %q: entry size %s exceeds limit %s (pass --max-bytes <size>)",
+					name, formatBytesInt64(rawSize), limit),
+			}
 		}
 	}
-	if rawSize > left {
+	rc, err := e.Open()
+	if err != nil {
+		return nil, "", "", err
+	}
+	defer rc.Close()
+
+	var buf bytes.Buffer
+	var src io.Reader = rc
+	if e.HasUncompressedSize() {
+		buf.Grow(int(rawSize) + bytes.MinRead)
+	} else {
+		src = io.LimitReader(rc, rawLimit+1)
+	}
+	if _, err := copyArchiveEntry(&buf, src, e); err != nil {
+		return nil, "", "", err
+	}
+	if !e.HasUncompressedSize() && int64(buf.Len()) > rawLimit {
 		limit := formatBytesInt64(maxBytes)
 		if left < maxBytes {
 			limit = fmt.Sprintf("%s (%s left)", limit, formatBytesInt64(left))
@@ -977,20 +1239,9 @@ func readArchiveBase64Entry(f *zip.File, maxBytes, left int64) (raw []byte, b64 
 			code:        10,
 			reason:      reasonFileTooLarge,
 			allowOption: "--max-bytes <size>",
-			err: fmt.Errorf("archive extract refused %q: entry size %s exceeds limit %s (pass --max-bytes <size>)",
-				f.Name, formatBytesInt64(rawSize), limit),
+			err: fmt.Errorf("archive extract refused %q: entry size exceeds limit %s (pass --max-bytes <size>)",
+				name, limit),
 		}
-	}
-	rc, err := f.Open()
-	if err != nil {
-		return nil, "", "", err
-	}
-	defer rc.Close()
-
-	var buf bytes.Buffer
-	buf.Grow(int(rawSize) + bytes.MinRead)
-	if _, err := copyZipEntry(&buf, rc, f); err != nil {
-		return nil, "", "", err
 	}
 	raw = buf.Bytes()
 	sum := sha256.Sum256(raw)

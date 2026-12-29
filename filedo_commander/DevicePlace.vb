@@ -119,17 +119,45 @@ Public NotInheritable Class DevicePlace
         Return New FolderReader.Result(folder, items, 0, watch.Elapsed)
     End Function
 
-    ' The device's name and the folder's, for the panel's path line and the job lines.
+    ' The device's name and the folder's, as every line shows them (FILEDO-1863): never an internal id.
     Public Shared Function Caption(folder As String) As String
+        If Not IsListPath(folder) AndAlso Not IsDevicePath(folder) Then Return If(folder, "")
+        Return String.Join(" \ ", Parts(folder).Select(Function(p) p.Item1))
+    End Function
+
+    ' The path line's parts of a device place: what each shows and where it leads.
+    Public Shared Function Parts(folder As String) As List(Of Tuple(Of String, String))
+        Dim result As New List(Of Tuple(Of String, String))()
+        Dim unknown = ExchangeTexts.T("exch.devices")
         If IsListPath(folder) Then
             Dim deviceId = DeviceOfList(folder)
-            Return If(LinkedDevices.Find(deviceId)?.Name, If(DeviceSessions.FoldersOf(deviceId).FirstOrDefault()?.DeviceName, deviceId))
+            result.Add(Tuple.Create(If(LinkedDevices.CaptionOf(deviceId), If(DeviceSessions.FoldersOf(deviceId).FirstOrDefault()?.DeviceName, unknown)), folder))
+            Return result
         End If
         Dim id As String = Nothing, inner As String = Nothing
-        If Not Split(folder, id, inner) Then Return If(folder, "")
+        If Not Split(folder, id, inner) Then Return result
         Dim f = DeviceSessions.FolderOf(id)
-        Dim top = If(f Is Nothing, id, f.DeviceName & " - " & f.Name)
-        Return If(inner.Length = 0, top, top & "\" & inner.Replace("/"c, "\"c))
+        If f Is Nothing Then
+            result.Add(Tuple.Create(unknown, PathOf(id)))
+        Else
+            Dim linked = LinkedDevices.CaptionOf(f.DeviceId)
+            result.Add(Tuple.Create(If(linked, f.DeviceName), If(linked Is Nothing, PathOf(id), ListPath(f.DeviceId))))
+            result.Add(Tuple.Create(f.Name.TrimEnd("\"c, "/"c), PathOf(id)))
+        End If
+        Dim at = ""
+        For Each segment In inner.Split({"/"c}, StringSplitOptions.RemoveEmptyEntries)
+            at = If(at.Length = 0, segment, at & "/" & segment)
+            result.Add(Tuple.Create(segment, PathOf(id, at)))
+        Next
+        Return result
+    End Function
+
+    ' The linked device a place belongs to; Nothing when it is no device place or the folder is not known.
+    Public Shared Function DeviceIdOf(folder As String) As String
+        If IsListPath(folder) Then Return DeviceOfList(folder)
+        Dim id As String = Nothing, inner As String = Nothing
+        If Not Split(folder, id, inner) Then Return Nothing
+        Return DeviceSessions.FolderOf(id)?.DeviceId
     End Function
 
     Public Shared Function Read(folder As String, token As CancellationToken) As FolderReader.Result
@@ -548,10 +576,20 @@ Public NotInheritable Class DeviceTransfer
         End Try
     End Sub
 
-    ' F8 and a moved folder's source: what a folder holds goes first, then the folder.
+    ' F8 and a moved folder's source: when the device deletes to its Recycle Bin, try sending a folder as one item first;
+    ' if the server refuses a non-empty folder (Failed), or when deletes are permanent, remove children first then the folder.
     Public Shared Sub DeleteTree(resourceId As String, entry As String, isFolder As Boolean, token As CancellationToken)
         If DevicePaths.Clean(entry).Length = 0 Then Throw New DeviceFailure(DeviceFailureKind.Denied, "the folder's top")
         If isFolder Then
+            Dim folder = DeviceSessions.FolderOf(resourceId)
+            If folder IsNot Nothing AndAlso folder.RecycleBin Then
+                Try
+                    DeleteOne(resourceId, entry, True, token)
+                    Return
+                Catch ex As DeviceFailure When ex.Kind = DeviceFailureKind.Failed
+                    ' The server cannot remove a non-empty folder as one item; fall back to child-by-child.
+                End Try
+            End If
             For Each r In DeviceSessions.Run(resourceId, Function(c) c.List(entry), token)
                 token.ThrowIfCancellationRequested()
                 If r.Name.Contains("\"c) OrElse r.Name.Contains("/"c) Then Throw New DeviceFailure(DeviceFailureKind.Denied)
@@ -614,6 +652,10 @@ Public NotInheritable Class FolderDeviceClient
     Public Property DropAfterBytes As Long = -1
     ' True: every change answers "the folder does not allow this".
     Public Property ReadOnlyFolder As Boolean
+    ' True: deleting a folder removes it with its contents as one call.
+    Public Property DeletesFolderWhole As Boolean
+    ' Records each Delete call as "dir:<clean>" or "file:<clean>" for self-test checks.
+    Public ReadOnly Property DeleteCalls As New List(Of String)()
 
     Public Sub New(root As String)
         _root = Path.GetFullPath(root)
@@ -698,9 +740,18 @@ Public NotInheritable Class FolderDeviceClient
 
     Public Sub Delete(inner As String, isFolder As Boolean) Implements IDeviceFolderClient.Delete
         Writable()
-        If DevicePaths.Clean(inner).Length = 0 Then Throw New DeviceFailure(DeviceFailureKind.Denied)
+        Dim clean = DevicePaths.Clean(inner)
+        If clean.Length = 0 Then Throw New DeviceFailure(DeviceFailureKind.Denied)
+        DeleteCalls.Add(If(isFolder, "dir:", "file:") & clean)
         Dim full = FullOf(inner)
-        If isFolder Then Directory.Delete(full, False) Else File.Delete(full)
+        If isFolder Then
+            If Not DeletesFolderWhole AndAlso Directory.Exists(full) AndAlso Directory.EnumerateFileSystemEntries(full).Any() Then
+                Throw New DeviceFailure(DeviceFailureKind.Failed, "folder is not empty")
+            End If
+            Directory.Delete(full, DeletesFolderWhole)
+        Else
+            File.Delete(full)
+        End If
     End Sub
 
     Public Sub Rename(fromInner As String, toInner As String) Implements IDeviceFolderClient.Rename

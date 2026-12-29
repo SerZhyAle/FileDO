@@ -59,7 +59,9 @@
     { "verb": "open", "reason": "Not a FileDO call: Commander passes 'open <folder>' to Fast Media Sorter and the slideshow program (CommanderWindow.Programs.vb, ProgramFunctions.vb); SelfTestPrograms records the hand-off." },
     { "verb": "status", "reason": "Not a FileDO call: the risk probe asks another found program for its 'status' (CommanderWindow.Programs.vb); SelfTestPrograms drives a fake program." },
     { "verb": "apply", "reason": "Synchronize hands FileDO 'apply <plan> --yes' (CommanderWindow.Sync.vb, FILEDO-0912). The stage run would need a live two-folder sync; SelfTestSync.vb sync:one-job checks the hand-off and the Go tests cmd/filedo/dryrun_apply_sync_test.go prove the engine (both directions, one undo, stale plan writes nothing)." },
-    { "verb": "exchange", "reason": "Not a FileDO call: Commander passes 'exchange devices' to Share Manager (CommanderWindow.DeviceSources.vb, CommanderWindow.ProgramsExtra.vb); cmd/filedo/exchange_cmd_test.go proves the FileDO exchange bridge." }
+    { "verb": "exchange", "reason": "Not a FileDO call: Commander passes 'exchange devices' to Share Manager (CommanderWindow.DeviceSources.vb, CommanderWindow.ProgramsExtra.vb); cmd/filedo/exchange_cmd_test.go proves the FileDO exchange bridge." },
+    { "verb": "show", "reason": "Not a FileDO call: Commander passes 'show --page offered-folders' to Share Manager (OfferedFolders.vb, CommanderWindow.Exchange.vb); SelfTestOfferedFolders.vb records the hand-off." },
+    { "verb": "antivirus", "reason": "Changing Microsoft Defender exclusions needs administrator rights and alters machine-wide antivirus policy; cmd/filedo/antivirus_cmd_windows_test.go proves the CLI verbs (FILEDO-1870) and SelfTestAdvanced.vb advanced:defender-paths proves the Commander settings hand-off (FILEDO-1871)." }
   ],
   "sweep": {
     "skipActions": [

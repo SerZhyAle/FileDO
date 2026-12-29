@@ -24,9 +24,10 @@ import (
 // testdata/engine_compat_baseline.json; every baseline line must still be
 // produced by the current tree. New lines are free.
 //
-// To protect new names, run this test with FILEDO_UPDATE_COMPAT=1. The update
-// only adds lines; a line leaves the baseline by a hand edit, or when the
-// cliVersion MAJOR is raised.
+// release.ps1 runs this test with FILEDO_UPDATE_COMPAT=1 at step 9, so the
+// names of a release are protected from then on (FILEDO-1568). The update only
+// adds lines; a line leaves the baseline by a hand edit, or when the cliVersion
+// MAJOR is raised.
 
 const (
 	engineCompatBaselinePath = "testdata/engine_compat_baseline.json"

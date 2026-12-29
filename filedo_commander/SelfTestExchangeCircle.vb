@@ -257,7 +257,44 @@ Friend Module SelfTestExchangeCircle
         CheckOwnershipGuardAndOffUiThread()
         CheckEntryReplacementAndLateEvent()
         CheckServerWithoutFeatureAndSecretHygiene()
+        CheckEarlierOwnRecords(root)
         SelfTestPersonalCommands.Run(root)
+    End Sub
+
+    ' FILEDO-1866: only a record whose id this PC kept, listed as an offline Commander record that is not this
+    ' device, is this PC's earlier one.
+    Private Sub CheckEarlierOwnRecords(root As String)
+        Dim mine = New String("a"c, 22)
+        Dim joined = New String("b"c, 22)
+        Dim driveOnly = New String("c"c, 22)
+        Dim running = New String("d"c, 22)
+        Dim otherProgram = New String("e"c, 22)
+        Dim stranger = New String("f"c, 22)
+        Dim store = Path.Combine(root, "earlier-own-records")
+        Dim entry = Path.Combine(store, "entries", New String("1"c, 32))
+        Directory.CreateDirectory(entry)
+        For Each id In {mine, joined, running, otherProgram}
+            File.WriteAllText(Path.Combine(entry, "device-key-" & id & ".dat"), "")
+        Next
+        File.WriteAllText(Path.Combine(entry, "device-key-short.dat"), "")
+        File.WriteAllText(Path.Combine(store, CommanderDriveExchange.DeviceIdFileName), driveOnly)
+
+        Dim kept = ExchangeOwnRecords.KeptDeviceIds(store)
+        Dim offline = ExchangeKitMyDeviceStatus.UnlinkedAccountDevice
+        Dim other = Dev(otherProgram, "MARK", "offline", offline)
+        other.Product = "fms-windows"
+        Dim listed = {
+            Dev(mine, "MARK", "offline", offline),
+            Dev(joined, "MARK (FileDO)", "offline", offline),
+            Dev(driveOnly, "MARK", "offline", offline),
+            Dev(running, "MARK", "online", offline),
+            other,
+            Dev(stranger, "MARK", "offline", offline)
+        }
+        Dim picked = ExchangeOwnRecords.Earlier(kept, listed, joined)
+        Dim ok = kept.Count = 5 AndAlso picked.SequenceEqual({mine, driveOnly}) AndAlso
+                 ExchangeOwnRecords.KeptDeviceIds(Path.Combine(root, "no-such-store")).Count = 0
+        Check("circle:earlier-own-records", ok, $"kept={kept.Count} picked={picked.Count}")
     End Sub
 
     Private Sub CheckUnlinkedPcCreatesNothing(root As String)

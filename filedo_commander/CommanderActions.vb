@@ -294,6 +294,7 @@ Public NotInheritable Class ActionRegistry
         "prog.cyrflip.sendFile|1|File|OwnerProgram|cyrflip", "prog.cyrflip.keepAwake|1|Panel|OwnerProgram|cyrflip",
         "prog.cyrflip.history|1|Panel|OwnerProgram|cyrflip", "prog.cyrflip.notes|1|Panel|OwnerProgram|cyrflip",
         "prog.cyrflip.symbols|1|Panel|OwnerProgram|cyrflip",
+        "prog.cyrflip.startup|1|Panel|OwnerProgram|cyrflip",
         "prog.sharemanager.open|1|Panel|OwnerProgram|sharemanager", "prog.sharemanager.send|1|File|OwnerProgram|sharemanager",
         "prog.sharemanager.shareFolder|1|Panel|OwnerProgram|sharemanager", "prog.sharemanager.nightlyBackup|1|Panel|OwnerProgram|sharemanager",
         "prog.sharemanager.broadcast|1|Panel|OwnerProgram|sharemanager", "prog.ipmanager.open|1|Panel|OwnerProgram|ipmanager",

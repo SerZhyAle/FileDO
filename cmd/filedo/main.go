@@ -261,6 +261,8 @@ type HistoryEntry struct {
 	RunID  string `json:"runId,omitempty"`
 	Link   string `json:"link,omitempty"`
 	Origin string `json:"origin,omitempty"`
+	// Remote computer name when a call ran on another host (FILEDO-1796).
+	Host string `json:"host,omitempty"`
 }
 
 type HistoryLogger struct {
@@ -327,6 +329,19 @@ func (hl *HistoryLogger) SetTargetKind(kind string) {
 		return
 	}
 	hl.entry.TargetKind = kind
+}
+
+// SetHost records the configured remote computer name on the history entry
+// without marking an untouched run as worth logging (FILEDO-1796).
+func (hl *HistoryLogger) SetHost(host string) {
+	if !hl.enabled {
+		return
+	}
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return
+	}
+	hl.entry.Host = h
 }
 
 func (hl *HistoryLogger) SetOutcome(command, verdict string, exitCode int, reason, errMsg string) {
@@ -674,11 +689,13 @@ var list_of_flags_for_find_text = []string{"find-text", "search-text", "findtext
 var list_of_flags_for_data = []string{"data", "struct", "sdata"}
 var list_of_flags_for_wait = []string{"wait", "wait-for", "waitfor"}
 var list_of_flags_for_probe = []string{"probe", "probe-port"}
+var list_of_flags_for_ping = []string{"ping"}
 var list_of_flags_for_fetch = []string{"fetch"}
 var list_of_flags_for_run = []string{"run"}
 var list_of_flags_for_apply = []string{"apply", "apply-plan"}
 var list_of_flags_for_receipt = []string{"receipt"}
 var list_of_flags_for_vm = []string{"vm"}
+var list_of_flags_for_power = []string{"power"}
 var list_of_flags_for_mkdir = []string{"mkdir", "md"}
 var list_of_flags_for_link = []string{"link"}
 var list_of_flags_for_split = []string{"split"}
@@ -696,10 +713,11 @@ var list_of_flags_for_lock = []string{"lock"}
 var list_of_flags_for_watch = []string{"watch"}
 var list_of_flags_for_tail = []string{"tail"}
 var list_of_flags_for_process = []string{"process", "proc"}
+var list_of_flags_for_android = []string{"android"}
 var list_fo_flags_for_help = []string{"?", "/?", "-?", "--help", "help", "h", "/help"}
 var list_fo_flags_for_short_help = []string{"?", "/?", "-?", "--help"}
 var list_fo_flags_for_full_help = []string{"help", "h", "/help"}
-var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_write_text...), list_of_flags_for_find_text...), list_of_flags_for_data...), list_of_flags_for_wait...), list_of_flags_for_probe...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...), list_of_flags_for_attrib...), list_of_flags_for_touch...), list_of_flags_for_assistant...), list_of_flags_for_holders...), list_of_flags_for_process...), list_of_flags_for_link...), list_of_flags_for_unblock...), list_of_flags_for_run...), list_of_flags_for_prune...), list_of_flags_for_fetch...), list_of_flags_for_lock...), list_of_flags_for_split...), list_of_flags_for_combine...), list_of_flags_for_eject...)
+var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_write_text...), list_of_flags_for_find_text...), list_of_flags_for_data...), list_of_flags_for_wait...), list_of_flags_for_probe...), list_of_flags_for_ping...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...), list_of_flags_for_attrib...), list_of_flags_for_touch...), list_of_flags_for_assistant...), list_of_flags_for_holders...), list_of_flags_for_process...), list_of_flags_for_android...), list_of_flags_for_link...), list_of_flags_for_unblock...), list_of_flags_for_run...), list_of_flags_for_prune...), list_of_flags_for_fetch...), list_of_flags_for_lock...), list_of_flags_for_split...), list_of_flags_for_combine...), list_of_flags_for_eject...), list_of_flags_for_power...)
 
 func contains(slice []string, item string) bool {
 	for _, s := range slice {
@@ -907,6 +925,9 @@ func ShowLastHistory(count int) error {
 		if entry.DetailFile != "" {
 			fmt.Printf("    Detail file: %s\n", entry.DetailFile)
 		}
+		if entry.Host != "" {
+			fmt.Printf("    Host: %s\n", entry.Host)
+		}
 		if entry.Origin != "" {
 			fmt.Printf("    Origin: %s\n", entry.Origin)
 		}
@@ -950,6 +971,11 @@ func main() {
 	// The supervisor of a detached run (run_supervisor_windows.go) is internal too.
 	if isRunInternal(os.Args) {
 		os.Exit(runInternalMain(os.Args[3:]))
+	}
+	// The framed binary SSH transfer helper (remote_xfer_proto_windows.go) owns
+	// binary stdin and stdout: no banner, no history, no events.
+	if isXferInternal(os.Args) {
+		os.Exit(xferInternalMain())
 	}
 	// The MCP server for agent programs (mcp_server.go) owns stdin and stdout: not a run either. Only the bare
 	// word, so a folder of this name stays reachable as `.\mcp` or `mcp info`.
@@ -1041,6 +1067,7 @@ func main() {
 		// and never holds the console for --pause (FILEDO-0297).
 		pause = false
 		jsonAnswerOut = os.Stdout
+		jsonAnswerErr = os.Stderr
 		if devNull, derr := os.OpenFile(os.DevNull, os.O_WRONLY, 0); derr == nil {
 			origOut, origErr := os.Stdout, os.Stderr
 			os.Stdout = devNull

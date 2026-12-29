@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/guides/filedoserv.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
+    <meta property="og:title" content="FileDO Service: the optional disk index (filedoserv)" />
+    <meta property="og:description" content="What the optional filedoserv Windows service does, how to install it from GitHub, what it stores, who may ask it and how to remove it." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "FileDO Service: the optional disk index (filedoserv)",
+        "headline": "FileDO Service: the optional disk index (filedoserv)",
+        "description": "What the optional filedoserv Windows service does, how to install it from GitHub, what it stores, who may ask it and how to remove it.",
+        "url": "https://serzhyale.github.io/FileDO/guides/filedoserv.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/social-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <title>FileDO Service: the optional disk index (filedoserv)</title>
+    <meta
+      name="description"
+      content="What the optional filedoserv Windows service does, how to install it from GitHub, what it stores, who may ask it and how to remove it."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l =
+              n.indexOf("ru") === 0
+                ? "ru"
+                : n.indexOf("uk") === 0
+                  ? "ua"
+                  : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Language">
+        <button data-set-lang="ru">RU</button
+        ><button data-set-lang="en">EN</button
+        ><button data-set-lang="ua">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="en">Install</span
+        ><span data-l="ru">Установить</span><span data-l="ua">Встановити</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/guides/filedoserv.html" hreflang="de" lang="de">DE</a><a href="../fr/guides/filedoserv.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <section class="hero">
+        <p class="kicker">
+          <span data-l="en">Guide · Optional service</span
+          ><span data-l="ru">Руководство · Необязательная служба</span
+          ><span data-l="ua">Посібник · Необов'язкова служба</span>
+        </p>
+        <h1>
+          <span data-l="en">FileDO Service: an optional index of your disks</span
+          ><span data-l="ru">Служба FileDO: необязательный индекс ваших дисков</span
+          ><span data-l="ua">Служба FileDO: необов'язковий індекс ваших дисків</span>
+        </h1>
+        <p class="lead">
+          <span data-l="en"
+            ><code>filedoserv</code> is a separate Windows service that keeps an
+            index of the local disks, so that <code>filedo list</code> and
+            <code>filedo sizes</code> answer from the index instead of walking
+            the disk. FileDO works without it: the same commands then walk the
+            disk. The service has its own installer on GitHub. It is not part of
+            the FileDO installers, the portable ZIP, winget, the Microsoft
+            Store, Chocolatey or Scoop.</span
+          ><span data-l="ru"
+            ><code>filedoserv</code> - отдельная служба Windows, которая держит
+            индекс локальных дисков, чтобы <code>filedo list</code> и
+            <code>filedo sizes</code> отвечали из индекса и не обходили диск.
+            FileDO работает и без неё: тогда те же команды обходят диск. У
+            службы свой установщик на GitHub. Она не входит в установщики
+            FileDO, переносимый ZIP, winget, Microsoft Store, Chocolatey и
+            Scoop.</span
+          ><span data-l="ua"
+            ><code>filedoserv</code> - окрема служба Windows, яка тримає індекс
+            локальних дисків, щоб <code>filedo list</code> і
+            <code>filedo sizes</code> відповідали з індексу й не обходили диск.
+            FileDO працює і без неї: тоді ті самі команди обходять диск. Служба
+            має власний інсталятор на GitHub. Вона не входить до інсталяторів
+            FileDO, переносного ZIP, winget, Microsoft Store, Chocolatey та
+            Scoop.</span
+          >
+        </p>
+      </section>
+
+      <section class="section" id="what">
+        <h2>
+          <span data-l="en">1. What it does</span
+          ><span data-l="ru">1. Что она делает</span
+          ><span data-l="ua">1. Що вона робить</span>
+        </h2>
+        <ul>
+          <li>
+            <span data-l="en"
+              ><b>Indexes the local disks.</b> Only fixed NTFS and ReFS volumes
+              on an internal bus. Removable, network and substituted drives and
+              mounted disk images are left out.</span
+            ><span data-l="ru"
+              ><b>Индексирует локальные диски.</b> Только несъёмные тома NTFS и
+              ReFS на внутренней шине. Съёмные, сетевые и подставленные
+              (<code>subst</code>) диски и подключённые образы дисков не
+              входят.</span
+            ><span data-l="ua"
+              ><b>Індексує локальні диски.</b> Лише незнімні томи NTFS і ReFS на
+              внутрішній шині. Знімні, мережеві та підставлені
+              (<code>subst</code>) диски й підключені образи дисків не
+              входять.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Answers two commands.</b> <code>filedo list</code> and
+              <code>filedo sizes</code> take their answer from the index; with no
+              service they walk the disk. With history recording on,
+              <code>filedo past</code> can also say what happened earlier. The
+              commands are described in the
+              <a href="commands.html">guide for scripts and agents</a>.</span
+            ><span data-l="ru"
+              ><b>Отвечает двум командам.</b> <code>filedo list</code> и
+              <code>filedo sizes</code> берут ответ из индекса; без службы они
+              обходят диск. Если включена запись истории,
+              <code>filedo past</code> может ещё сказать, что происходило раньше.
+              Команды описаны в
+              <a href="commands.html">руководстве для скриптов и агентов</a>.</span
+            ><span data-l="ua"
+              ><b>Відповідає двом командам.</b> <code>filedo list</code> і
+              <code>filedo sizes</code> беруть відповідь з індексу; без служби
+              вони обходять диск. Якщо ввімкнено запис історії,
+              <code>filedo past</code> може ще сказати, що відбувалося раніше.
+              Команди описано в
+              <a href="commands.html">посібнику для скриптів і агентів</a>.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Runs as <code>LocalSystem</code></b> and starts with Windows.
+              It listens on no network port and sends no telemetry; FileDO talks
+              to it over a local pipe on this computer.</span
+            ><span data-l="ru"
+              ><b>Работает от имени <code>LocalSystem</code></b> и запускается
+              вместе с Windows. Сетевых портов не открывает и телеметрию не
+              отправляет; FileDO говорит с ней по локальному каналу на этом
+              компьютере.</span
+            ><span data-l="ua"
+              ><b>Працює від імені <code>LocalSystem</code></b> і запускається
+              разом із Windows. Мережевих портів не відкриває і телеметрію не
+              надсилає; FileDO говорить із нею через локальний канал на цьому
+              комп'ютері.</span
+            >
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" id="install">
+        <h2>
+          <span data-l="en">2. Install it from GitHub</span
+          ><span data-l="ru">2. Установка с GitHub</span
+          ><span data-l="ua">2. Встановлення з GitHub</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"
+            >Windows x64 only. The installer asks for administrator rights and
+            installs for the whole computer.</span
+          ><span data-l="ru"
+            >Только Windows x64. Установщик просит права администратора и ставит
+            службу для всего компьютера.</span
+          ><span data-l="ua"
+            >Лише Windows x64. Інсталятор просить права адміністратора й
+            встановлює службу для всього комп'ютера.</span
+          >
+        </p>
+        <ol class="steps">
+          <li>
+            <span data-l="en"
+              ><b>Download two files</b> from the
+              <a href="https://github.com/SerZhyAle/FileDO/releases/latest" target="_blank" rel="noopener">latest release</a>:
+              <code>FileDOServ-&lt;version&gt;-x64.msi</code> and
+              <code>FileDOServ-&lt;version&gt;-x64.msi.sha256</code>.</span
+            ><span data-l="ru"
+              ><b>Скачайте два файла</b> из
+              <a href="https://github.com/SerZhyAle/FileDO/releases/latest" target="_blank" rel="noopener">последнего релиза</a>:
+              <code>FileDOServ-&lt;version&gt;-x64.msi</code> и
+              <code>FileDOServ-&lt;version&gt;-x64.msi.sha256</code>.</span
+            ><span data-l="ua"
+              ><b>Завантажте два файли</b> з
+              <a href="https://github.com/SerZhyAle/FileDO/releases/latest" target="_blank" rel="noopener">останнього релізу</a>:
+              <code>FileDOServ-&lt;version&gt;-x64.msi</code> і
+              <code>FileDOServ-&lt;version&gt;-x64.msi.sha256</code>.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Check the file.</b> In PowerShell,
+              <code>Get-FileHash .\FileDOServ-&lt;version&gt;-x64.msi</code> must
+              print the same SHA-256 value that the <code>.sha256</code> file
+              holds.</span
+            ><span data-l="ru"
+              ><b>Проверьте файл.</b> В PowerShell команда
+              <code>Get-FileHash .\FileDOServ-&lt;version&gt;-x64.msi</code>
+              должна напечатать то же значение SHA-256, что записано в файле
+              <code>.sha256</code>.</span
+            ><span data-l="ua"
+              ><b>Перевірте файл.</b> У PowerShell команда
+              <code>Get-FileHash .\FileDOServ-&lt;version&gt;-x64.msi</code> має
+              надрукувати те саме значення SHA-256, яке записано у файлі
+              <code>.sha256</code>.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Run the installer.</b> The file is not code-signed, so Windows
+              warns before it starts.
+              <a href="install-trust.html#what-to-click">What to click</a>.</span
+            ><span data-l="ru"
+              ><b>Запустите установщик.</b> Файл не подписан, поэтому Windows
+              предупреждает перед запуском.
+              <a href="install-trust.html#what-to-click">Что нажимать</a>.</span
+            ><span data-l="ua"
+              ><b>Запустіть інсталятор.</b> Файл не підписаний, тому Windows
+              попереджає перед запуском.
+              <a href="install-trust.html#what-to-click">Що натискати</a>.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Choose the optional features</b> in the installer's feature
+              tree, or leave them off: history recording and administrator
+              queries. Both are off by default.</span
+            ><span data-l="ru"
+              ><b>Выберите дополнительные функции</b> в дереве компонентов
+              установщика или оставьте их выключенными: запись истории и запросы
+              с правами администратора. Обе по умолчанию выключены.</span
+            ><span data-l="ua"
+              ><b>Виберіть додаткові функції</b> в дереві компонентів інсталятора
+              або залиште їх вимкненими: запис історії та запити з правами
+              адміністратора. Обидві типово вимкнені.</span
+            >
+          </li>
+        </ol>
+        <ul>
+          <li>
+            <span data-l="en"
+              >The program goes to
+              <code>%ProgramFiles%\FileDO Service\</code> and appears in Windows
+              as "FileDO Service".</span
+            ><span data-l="ru"
+              >Программа ставится в <code>%ProgramFiles%\FileDO Service\</code>
+              и видна в Windows как «FileDO Service».</span
+            ><span data-l="ua"
+              >Програма встановлюється в
+              <code>%ProgramFiles%\FileDO Service\</code> і видна у Windows як
+              «FileDO Service».</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              >Installing raises the change journal of every indexed volume to at
+              least 128 MB.</span
+            ><span data-l="ru"
+              >При установке журнал изменений каждого индексируемого тома
+              увеличивается не меньше чем до 128 МБ.</span
+            ><span data-l="ua"
+              >Під час встановлення журнал змін кожного індексованого тому
+              збільшується щонайменше до 128 МБ.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              >To change the features later, open Settings &gt; Apps &gt;
+              Installed apps, find "FileDO Service" and choose Modify. A newer
+              installer updates the service and keeps its settings and
+              history.</span
+            ><span data-l="ru"
+              >Чтобы потом изменить функции, откройте Параметры &gt; Приложения
+              &gt; Установленные приложения, найдите «FileDO Service» и выберите
+              «Изменить». Новый установщик обновляет службу и сохраняет её
+              настройки и историю.</span
+            ><span data-l="ua"
+              >Щоб згодом змінити функції, відкрийте Параметри &gt; Програми
+              &gt; Інстальовані програми, знайдіть «FileDO Service» і виберіть
+              «Змінити». Новий інсталятор оновлює службу й зберігає її
+              налаштування та історію.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              >To see what the service holds, run
+              <code>&amp; "$env:ProgramFiles\FileDO Service\filedoserv.exe" status</code>
+              in PowerShell from the allowed account.</span
+            ><span data-l="ru"
+              >Чтобы увидеть, что держит служба, выполните в PowerShell от
+              разрешённой учётной записи
+              <code>&amp; "$env:ProgramFiles\FileDO Service\filedoserv.exe" status</code>.</span
+            ><span data-l="ua"
+              >Щоб побачити, що тримає служба, виконайте в PowerShell від
+              дозволеного облікового запису
+              <code>&amp; "$env:ProgramFiles\FileDO Service\filedoserv.exe" status</code>.</span
+            >
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" id="stored">
+        <h2>
+          <span data-l="en">3. What it stores</span
+          ><span data-l="ru">3. Что она хранит</span
+          ><span data-l="ua">3. Що вона зберігає</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"
+            >Everything stays on this computer, in
+            <code>%ProgramData%\FileDO Service\</code>. Only
+            <code>SYSTEM</code> and administrators can read that folder.</span
+          ><span data-l="ru"
+            >Всё остаётся на этом компьютере, в
+            <code>%ProgramData%\FileDO Service\</code>. Читать эту папку могут
+            только <code>SYSTEM</code> и администраторы.</span
+          ><span data-l="ua"
+            >Усе залишається на цьому комп'ютері, у
+            <code>%ProgramData%\FileDO Service\</code>. Читати цю теку можуть
+            лише <code>SYSTEM</code> та адміністратори.</span
+          >
+        </p>
+        <div class="grid guide-grid">
+          <article class="card">
+            <h3>
+              <span data-l="en">Always</span
+              ><span data-l="ru">Всегда</span
+              ><span data-l="ua">Завжди</span>
+            </h3>
+            <p>
+              <span data-l="en"
+                >Its settings; the saved index - names of folders and files with
+                their sizes; and <code>service.log</code>, at most 5 MB, which
+                holds no program, folder or file names.</span
+              ><span data-l="ru"
+                >Настройки; сохранённый индекс - имена папок и файлов с их
+                размерами; и <code>service.log</code> не больше 5 МБ, в котором
+                нет имён программ, папок и файлов.</span
+              ><span data-l="ua"
+                >Налаштування; збережений індекс - назви тек і файлів з їхніми
+                розмірами; та <code>service.log</code> щонайбільше 5 МБ, у якому
+                немає назв програм, тек і файлів.</span
+              >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">History recording - off by default</span
+              ><span data-l="ru">Запись истории - по умолчанию выключена</span
+              ><span data-l="ua">Запис історії - типово вимкнений</span>
+            </h3>
+            <p>
+              <span data-l="en"
+                >Starts and ends of processes with their command lines, where
+                recognised passwords, tokens and keys are replaced by
+                <code>***</code>; the system load and the heaviest processes;
+                how much changed in each folder. Kept for 14 days, at most 500
+                MB. <code>filedoserv erase-history</code>, run by an
+                administrator, erases it.</span
+              ><span data-l="ru"
+                >Запуски и завершения процессов с их командными строками, где
+                распознанные пароли, токены и ключи заменены на
+                <code>***</code>; нагрузка системы и самые тяжёлые процессы;
+                сколько изменилось в каждой папке. Хранится 14 дней, не больше
+                500 МБ. Команда <code>filedoserv erase-history</code> от
+                администратора стирает историю.</span
+              ><span data-l="ua"
+                >Запуски й завершення процесів з їхніми командними рядками, де
+                розпізнані паролі, токени та ключі замінено на
+                <code>***</code>; навантаження системи та найважчі процеси;
+                скільки змінилося в кожній теці. Зберігається 14 днів,
+                щонайбільше 500 МБ. Команда
+                <code>filedoserv erase-history</code> від адміністратора стирає
+                історію.</span
+              >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">Administrator queries - off by default</span
+              ><span data-l="ru">Запросы администратора - по умолчанию выключены</span
+              ><span data-l="ua">Запити адміністратора - типово вимкнені</span>
+            </h3>
+            <p>
+              <span data-l="en"
+                >Lets the one allowed account ask what otherwise needs
+                administrator rights: disk health, processes, who holds a file,
+                system events, reading a locked file and Hyper-V guests.
+                Changing the state of a guest also needs your own switch in the
+                Settings of the FileDO window: "Let other programs ask FileDO to
+                work with my files, screen, clipboard or the network". Each
+                query is noted in a log kept for 14 days, with no paths or file
+                names; <code>filedoserv questions</code>, run by an
+                administrator, shows it.</span
+              ><span data-l="ru"
+                >Позволяет одной разрешённой учётной записи спрашивать то, для
+                чего иначе нужны права администратора: состояние дисков,
+                процессы, кто держит файл, системные события, чтение
+                заблокированного файла и гости Hyper-V. Чтобы менять состояние
+                гостя, нужен ещё ваш переключатель в настройках окна FileDO:
+                «Разрешить другим программам просить FileDO работать с моими
+                файлами, экраном, буфером обмена или сетью». Каждый запрос
+                записывается в журнал, который хранится 14 дней и не содержит
+                путей и имён файлов; показывает его
+                <code>filedoserv questions</code> от администратора.</span
+              ><span data-l="ua"
+                >Дозволяє одному дозволеному обліковому запису запитувати те,
+                для чого інакше потрібні права адміністратора: стан дисків,
+                процеси, хто тримає файл, системні події, читання заблокованого
+                файлу та гості Hyper-V. Щоб змінювати стан гостя, потрібен ще
+                ваш перемикач у налаштуваннях вікна FileDO: «Дозволити іншим
+                програмам просити FileDO працювати з моїми файлами, екраном,
+                буфером обміну або мережею». Кожен запит записується в журнал,
+                який зберігається 14 днів і не містить шляхів та назв файлів;
+                показує його <code>filedoserv questions</code> від
+                адміністратора.</span
+              >
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="access">
+        <h2>
+          <span data-l="en">4. Who may ask it</span
+          ><span data-l="ru">4. Кто может её спрашивать</span
+          ><span data-l="ua">4. Хто може її запитувати</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"
+            >One account only, and <code>SYSTEM</code>. By default it is the
+            account that installs the service; an installation from the command
+            line can name another one:
+            <code>msiexec /i FileDOServ-&lt;version&gt;-x64.msi ACCOUNT="PC\name"</code>.
+            Other administrators are not on the list, and access over the
+            network is denied.</span
+          ><span data-l="ru"
+            >Только одна учётная запись и <code>SYSTEM</code>. По умолчанию это
+            та запись, что ставит службу; при установке из командной строки
+            можно назвать другую:
+            <code>msiexec /i FileDOServ-&lt;version&gt;-x64.msi ACCOUNT="PC\name"</code>.
+            Другие администраторы в список не входят, а доступ по сети
+            запрещён.</span
+          ><span data-l="ua"
+            >Лише один обліковий запис і <code>SYSTEM</code>. Типово це той
+            запис, що встановлює службу; під час встановлення з командного рядка
+            можна назвати інший:
+            <code>msiexec /i FileDOServ-&lt;version&gt;-x64.msi ACCOUNT="PC\name"</code>.
+            Інші адміністратори до списку не входять, а доступ через мережу
+            заборонено.</span
+          >
+        </p>
+      </section>
+
+      <section class="section" id="remove">
+        <h2>
+          <span data-l="en">5. Remove it</span
+          ><span data-l="ru">5. Как удалить</span
+          ><span data-l="ua">5. Як видалити</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"
+            >Open Settings &gt; Apps &gt; Installed apps, find "FileDO Service"
+            and choose Uninstall. The service, its program folder and its data
+            folder, history included, are removed. The change journals of the
+            disks stay as they are. FileDO itself is not touched:
+            <code>list</code> and <code>sizes</code> walk the disk again.</span
+          ><span data-l="ru"
+            >Откройте Параметры &gt; Приложения &gt; Установленные приложения,
+            найдите «FileDO Service» и выберите «Удалить». Служба, папка
+            программы и папка данных вместе с историей удаляются. Журналы
+            изменений дисков остаются как есть. Сам FileDO не затрагивается:
+            <code>list</code> и <code>sizes</code> снова обходят диск.</span
+          ><span data-l="ua"
+            >Відкрийте Параметри &gt; Програми &gt; Інстальовані програми,
+            знайдіть «FileDO Service» і виберіть «Видалити». Служба, тека
+            програми та тека даних разом з історією видаляються. Журнали змін
+            дисків залишаються як є. Сам FileDO не зачіпається:
+            <code>list</code> і <code>sizes</code> знову обходять диск.</span
+          >
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span><a href="index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        ru: {
+          title: "Служба FileDO: необязательный индекс дисков (filedoserv)",
+          description:
+            "Что делает необязательная служба filedoserv, как поставить её с GitHub, что она хранит, кто может её спрашивать и как её удалить.",
+        },
+        en: {
+          title: "FileDO Service: the optional disk index (filedoserv)",
+          description:
+            "What the optional filedoserv Windows service does, how to install it from GitHub, what it stores, who may ask it and how to remove it.",
+        },
+        ua: {
+          title: "Служба FileDO: необов'язковий індекс дисків (filedoserv)",
+          description:
+            "Що робить необов'язкова служба filedoserv, як встановити її з GitHub, що вона зберігає, хто може її запитувати та як її видалити.",
+        },
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+  <script src="guide.js"></script>
+  </body>
+</html>

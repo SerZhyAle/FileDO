@@ -30,17 +30,24 @@ type namePattern struct {
 func NewMatcher(patterns []string) *Matcher {
 	m := &Matcher{all: len(patterns) == 0}
 	for _, p := range patterns {
-		if strings.Contains(p, "/") {
-			m.paths = append(m.paths, p)
-			continue
+		m.add(p)
+		for _, simple := range spelledOut(p) {
+			m.add(simple)
 		}
-		n := namePattern{pattern: p}
-		n.literal, n.head = strings.CutPrefix(p, "*")
-		n.literal, n.tail = strings.CutSuffix(n.literal, "*")
-		n.plain = !strings.ContainsAny(n.literal, `*?[\`)
-		m.names = append(m.names, n)
 	}
 	return m
+}
+
+func (m *Matcher) add(p string) {
+	if strings.Contains(p, "/") {
+		m.paths = append(m.paths, p)
+		return
+	}
+	n := namePattern{pattern: p}
+	n.literal, n.head = strings.CutPrefix(p, "*")
+	n.literal, n.tail = strings.CutSuffix(n.literal, "*")
+	n.plain = !strings.ContainsAny(n.literal, `*?[\`)
+	m.names = append(m.names, n)
 }
 
 // Name reports whether there is no pattern, or the base name of an entry matches

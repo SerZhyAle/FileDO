@@ -76,6 +76,7 @@ Friend Module SelfTestProgramsExtra
             "{""name"":""clipboard-history show"",""risk"":""safe"",""args"":[{""name"":""json""}]}," &
             "{""name"":""note show"",""risk"":""safe"",""args"":[{""name"":""json""}]}," &
             "{""name"":""symbols show"",""risk"":""safe"",""args"":[{""name"":""json""}]}," &
+            "{""name"":""startup show"",""risk"":""safe"",""args"":[{""name"":""json""}]}," &
             "{""name"":""keepawake set"",""risk"":""safe"",""args"":[{""name"":""json""}]}," &
             "{""name"":""scenario run"",""risk"":""writes-user-data"",""args"":[{""name"":""json""}]}]}", p)
         Return p
@@ -450,10 +451,12 @@ Friend Module SelfTestProgramsExtra
             w.RunAction(w.Actions.Find("prog.cyrflip.history"), ActionContext.ForSelection(work, Array.Empty(Of PanelItem)(), Nothing))
             w.RunAction(w.Actions.Find("prog.cyrflip.notes"), ActionContext.ForSelection(work, Array.Empty(Of PanelItem)(), Nothing))
             w.RunAction(w.Actions.Find("prog.cyrflip.symbols"), ActionContext.ForSelection(work, Array.Empty(Of PanelItem)(), Nothing))
+            w.RunAction(w.Actions.Find("prog.cyrflip.startup"), ActionContext.ForSelection(work, Array.Empty(Of PanelItem)(), Nothing))
             Check("programs1295:cyrflip-history-notes-symbols",
                   calls.Any(Function(c) c.StartsWith("clipboard-history show", StringComparison.Ordinal)) AndAlso
                   calls.Any(Function(c) c.StartsWith("note show", StringComparison.Ordinal)) AndAlso
-                  calls.Any(Function(c) c.StartsWith("symbols show", StringComparison.Ordinal)))
+                  calls.Any(Function(c) c.StartsWith("symbols show", StringComparison.Ordinal)) AndAlso
+                  calls.Any(Function(c) c.StartsWith("startup show", StringComparison.Ordinal)))
         Finally
             w.Close()
         End Try

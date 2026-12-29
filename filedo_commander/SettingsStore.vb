@@ -6,6 +6,7 @@ Imports System.IO
 Imports System.Text
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
+Imports Sza.AtomicFile
 
 ' Commander's settings: readable JSON files in one settings folder (FILEDO-0399).
 '
@@ -77,10 +78,17 @@ Public NotInheritable Class SettingsStore
         Return If(sb.Length = 0, "this-pc", sb.ToString())
     End Function
 
+    ' True when fileName is a temporary file of an atomic write (legacy .writing-* or Sza.AtomicFile .tmp).
+    Friend Shared Function IsTempWriteFile(fileName As String) As Boolean
+        If String.IsNullOrEmpty(fileName) Then Return False
+        Return fileName.Contains(TempMarker, StringComparison.OrdinalIgnoreCase) OrElse
+               fileName.EndsWith(AtomicFile.TemporaryExtension, StringComparison.OrdinalIgnoreCase)
+    End Function
+
     ' True when a temporary file of an atomic write is left in the folder (a crash between write and move).
     Public Function HasLeftoverWrites() As Boolean
         If Not Directory.Exists(Folder) Then Return False
-        Return Directory.EnumerateFiles(Folder, "*" & TempMarker & "*").Any()
+        Return Directory.EnumerateFiles(Folder).Any(Function(f) IsTempWriteFile(Path.GetFileName(f)))
     End Function
 
     ' One JSON file of the store: a flat object of named values, loaded on first use.
@@ -197,43 +205,11 @@ Public NotInheritable Class SettingsStore
     End Class
 
     ' A file of the settings folder, written whole or not at all: a temporary file in the same folder,
-    ' flushed to the disk, then moved over the target.
+    ' flushed to the disk, then moved over the target via Sza.AtomicFile.
     Friend Shared Sub WriteAtomic(filePath As String, bytes As Byte())
         Dim folder = Path.GetDirectoryName(filePath)
-        Directory.CreateDirectory(folder)
-        Dim temp = Path.Combine(folder, Path.GetFileName(filePath) & TempMarker & Guid.NewGuid().ToString("N"))
-        Try
-            Using fs As New FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                fs.Write(bytes, 0, bytes.Length)
-                fs.Flush(True)
-            End Using
-            ReplaceFile(temp, filePath)
-        Finally
-            If File.Exists(temp) Then
-                Try
-                    File.Delete(temp)
-                Catch
-                End Try
-            End If
-        End Try
-    End Sub
-
-    ' A virus scanner, the indexer or a sync client may hold a just written target open without delete
-    ' sharing for a moment, and the move over it is then refused (FILEDO-1364). The move is repeated for
-    ' about 1.3 s so the write is not lost; a read-only target is the user's choice and fails at once.
-    Private Shared Sub ReplaceFile(temp As String, target As String)
-        Dim pause = 20
-        Do
-            Try
-                File.Move(temp, target, True)
-                Return
-            Catch ex As Exception When pause <= 640 AndAlso
-                    (TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException) AndAlso
-                    Not (File.Exists(target) AndAlso (File.GetAttributes(target) And FileAttributes.ReadOnly) <> 0)
-                Threading.Thread.Sleep(pause)
-                pause *= 2
-            End Try
-        Loop
+        If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+        AtomicFile.WriteAllBytes(filePath, bytes)
     End Sub
 
 End Class

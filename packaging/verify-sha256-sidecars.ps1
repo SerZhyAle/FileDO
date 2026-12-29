@@ -21,11 +21,11 @@
   The directory holding the assets and their sidecars. Default: dist.
 
 .PARAMETER Expect
-  How many sidecars must be there. The release publishes three (setup exe, zip, msi); a
+  How many sidecars must be there. The release publishes four (setup exe, zip, msi, service msi); a
   missing one is a silently broken download button, so the count is checked, not assumed.
 
 .EXAMPLE
-  pwsh -NoProfile -File .\packaging\verify-sha256-sidecars.ps1 -Path dist -Expect 3
+  pwsh -NoProfile -File .\packaging\verify-sha256-sidecars.ps1 -Path dist -Expect 4
 #>
 [CmdletBinding()]
 param(

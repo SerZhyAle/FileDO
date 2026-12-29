@@ -69,11 +69,11 @@ func parseTextInfoArgsMode(args []string, allowTargets bool) (*textInfoOpts, err
 				if strings.TrimSpace(v) == "" {
 					return nil, exitClassf(10, "%s pattern cannot be empty", key)
 				}
-				normPat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
-				if _, err := filepath.Match(normPat, "test"); err != nil {
-					return nil, exitClassf(10, "invalid %s pattern %q: %v", key, v, err)
+				patterns, err := parseNameGlob(key, v)
+				if err != nil {
+					return nil, err
 				}
-				o.names = append(o.names, normPat)
+				o.names = append(o.names, patterns...)
 				continue
 
 			case "--depth", "-depth", "--max-depth", "-max-depth":

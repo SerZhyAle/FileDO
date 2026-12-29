@@ -16,6 +16,7 @@ Public NotInheritable Class SettingsPageFontList
             .Rows = {
                 Choice(context, "panel-font", "row.font.panel", SchemeLibrary.PanelFontSetting, "", Function() FontChoices("font.scheme")),
                 New ChoiceSetting("panel-font-size", CommanderText.T("row.font.size")) With {
+                    .Description = CommanderText.T("row.font.size.hint"),
                     .HelpAnchor = "panel-font-size",
                     .Keywords = SettingsTexts.Words("kw.font"),
                     .Choices = Function() {New ChoiceItem("0", CommanderText.T("font.windows"))}.Concat(

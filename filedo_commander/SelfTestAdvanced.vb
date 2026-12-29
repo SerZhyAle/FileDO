@@ -103,22 +103,136 @@ Friend Module SelfTestAdvanced
         Check("advanced:temp-back-to-windows", CommanderTemp.Base = Path.GetTempPath())
     End Sub
 
-    ' FILEDO-1088: Commander opens Windows' page and gives the paths; it never changes the antivirus itself.
+    ' FILEDO-1871 (APP-COMMANDS section 22): Microsoft Defender group shows current state, previews exact
+    ' CLI targets before elevation, runs add (--yes) and remove without touching Defender when declined,
+    ' reports verified results, explains scanning loss and Store updates, and keeps Windows Security fallback.
     Private Sub CheckDefender(context As SettingsContext)
-        Dim rows = CommanderSettings.AllRows(CommanderSettings.Entry("startup-windows").Build(context)).OfType(Of ActionSetting)().
-                       Where(Function(r) r.Id.StartsWith("defender-", StringComparison.Ordinal)).ToList()
-        Dim paths = CommanderPlace.OwnPrograms()
-        Dim copied As New List(Of String)()
-        SettingsPageAdvanced.CopyPathForTest = Sub(p) copied.Add(p)
+        Dim savedStatusRunner = CommanderAntivirus.StatusRunnerForTest
+        Dim savedActionRunner = CommanderAntivirus.ActionRunnerForTest
+        Dim savedElevated = CommanderAntivirus.IsElevatedOverride
+        Dim savedCli = CommanderAntivirus.FindCliOverride
+        Dim savedConfirm = SettingsPageAdvanced.ConfirmDefenderOverride
+        Dim savedPackaged = PackagingInfo.OverrideForTest
         Try
-            For Each row In rows.Skip(1)
-                row.Commands(0).Run(Nothing).GetAwaiter().GetResult()
-            Next
+            CommanderAntivirus.FindCliOverride = Function() "C:\Program Files\FileDO\filedo.exe"
+            CommanderAntivirus.IsElevatedOverride = Function() False
+            PackagingInfo.OverrideForTest = False
+            Dim statusJson = "{""schemaVersion"":1,""status"":""done"",""exitCode"":0,""data"":{""state"":""unknown"",""paths"":[""C:\\Program Files\\FileDO""],""processes"":[""C:\\Program Files\\FileDO\\filedo.exe"",""C:\\Program Files\\FileDO\\filedo_commander.exe""]}}"
+            Dim activeStatus = New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson}
+            CommanderAntivirus.StatusRunnerForTest = Function(exe, args) activeStatus
+
+            ' All four CLI states plus inactive parse cleanly.
+            Dim parsedStates = {
+                CommanderAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """excluded""")).State,
+                CommanderAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """partial""")).State,
+                CommanderAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """not-excluded""")).State,
+                CommanderAntivirus.ParseStatusOutput(0, statusJson).State
+            }
+            Dim inactive = CommanderAntivirus.ParseStatusOutput(11, "{""status"":""failed"",""exitCode"":11,""reason"":""target-missing"",""data"":{""state"":""unknown"",""paths"":[],""processes"":[]}}")
+
+            Dim page = CommanderSettings.Entry("startup-windows").Build(context)
+            Dim rows = CommanderSettings.AllRows(page).Where(Function(r) r.Id.StartsWith("defender-", StringComparison.Ordinal)).ToList()
+            Dim stateRow = rows.OfType(Of InfoSetting)().FirstOrDefault(Function(r) r.Id = "defender-state")
+            Dim actionRow = rows.OfType(Of ActionSetting)().FirstOrDefault(Function(r) r.Id = "defender-open")
+            Dim storeRow = rows.OfType(Of InfoSetting)().FirstOrDefault(Function(r) r.Id = "defender-store-note")
+            Dim addCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-add")
+            Dim removeCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-remove")
+            Dim openCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-open-run")
+
+            Dim hintClean = Not CommanderText.T("row.adv.defender.hint", "en").Contains("Only you can add an exclusion", StringComparison.OrdinalIgnoreCase) AndAlso
+                            Not CommanderText.T("row.adv.defender.hint", "ru").Contains("можете только вы", StringComparison.OrdinalIgnoreCase)
+            Dim storeHiddenDesktop = storeRow IsNot Nothing AndAlso Not storeRow.VisibleWhen.Invoke()
+            PackagingInfo.OverrideForTest = True
+            Dim storeShownPackaged = storeRow IsNot Nothing AndAlso storeRow.VisibleWhen.Invoke()
+            Dim storeConfirm = CommanderAntivirus.BuildConfirmText(True, CommanderAntivirus.ParseStatusOutput(0, statusJson), True, False)
+            Dim storeNoteInConfirm = storeConfirm.Contains(CommanderText.T("adv.defender.storeNote"), StringComparison.Ordinal)
+            PackagingInfo.OverrideForTest = False
+
+            ' Decline confirmation: CLI action must not run.
+            Dim calls As New List(Of String)()
+            CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                         calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                         Return New AntivirusExecOutput With {.ExitCode = 0}
+                                                     End Function
+            Dim seenConfirm As String = ""
+            SettingsPageAdvanced.ConfirmDefenderOverride = Function(isAdd, q)
+                                                               seenConfirm = q
+                                                               Return False
+                                                           End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim declinedNoOp = calls.Count = 0 AndAlso
+                               seenConfirm.Contains("C:\Program Files\FileDO", StringComparison.Ordinal) AndAlso
+                               seenConfirm.Contains("filedo_commander.exe", StringComparison.Ordinal)
+
+            ' Confirmed add, UAC declined (1223): state stays unknown, cancelled notice shown.
+            SettingsPageAdvanced.ConfirmDefenderOverride = Function(isAdd, q) True
+            CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                         calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                         Return New AntivirusExecOutput With {.Cancelled = True}
+                                                     End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim uacCancelledOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
+                                 stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.unknown") AndAlso
+                                 SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.cancelled")
+
+            ' Confirmed add, exit 0: verified excluded state.
+            calls.Clear()
+            CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                         calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                         Return New AntivirusExecOutput With {.ExitCode = 0}
+                                                     End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim addedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
+                          stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.excluded") AndAlso
+                          SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.doneAdd")
+
+            ' Confirmed remove, exit 0: no --yes, stale note shown, verified not-excluded state.
+            calls.Clear()
+            Dim seenRemoveConfirm As String = ""
+            SettingsPageAdvanced.ConfirmDefenderOverride = Function(isAdd, q)
+                                                               seenRemoveConfirm = q
+                                                               Return True
+                                                           End Function
+            removeCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim removedOk = calls.Count = 1 AndAlso calls(0) = "antivirus remove --json|elev=True" AndAlso
+                            seenRemoveConfirm.Contains(CommanderText.T("adv.defender.confirmRemoveStale"), StringComparison.Ordinal) AndAlso
+                            stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.notExcluded") AndAlso
+                            SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.doneRemove")
+
+            ' Read-back mismatch (exit 1): failure notice mentions Windows Security, open command stays present.
+            calls.Clear()
+            CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev) New AntivirusExecOutput With {.ExitCode = 1}
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim failFallbackOk = SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.err.notVerified") AndAlso
+                                 openCmd IsNot Nothing
+
+            ' Already elevated: runs directly (elev=False) and reads JSON state.
+            calls.Clear()
+            CommanderAntivirus.IsElevatedOverride = Function() True
+            CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                         calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                         Return New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson.Replace("""unknown""", """excluded""")}
+                                                     End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim directElevatedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=False" AndAlso
+                                   stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.excluded")
+
+            Check("advanced:defender-paths",
+                  parsedStates.SequenceEqual({"excluded", "partial", "not-excluded", "unknown"}) AndAlso inactive.DefenderInactive AndAlso
+                  stateRow IsNot Nothing AndAlso actionRow IsNot Nothing AndAlso addCmd IsNot Nothing AndAlso removeCmd IsNot Nothing AndAlso openCmd IsNot Nothing AndAlso
+                  rows.All(Function(r) r.HelpAnchor = "defender-open") AndAlso
+                  hintClean AndAlso storeHiddenDesktop AndAlso storeShownPackaged AndAlso storeNoteInConfirm AndAlso
+                  declinedNoOp AndAlso uacCancelledOk AndAlso addedOk AndAlso removedOk AndAlso failFallbackOk AndAlso directElevatedOk,
+                  $"declined={declinedNoOp} uacCancel={uacCancelledOk} add={addedOk} remove={removedOk} fail={failFallbackOk} direct={directElevatedOk}")
         Finally
-            SettingsPageAdvanced.CopyPathForTest = Nothing
+            CommanderAntivirus.StatusRunnerForTest = savedStatusRunner
+            CommanderAntivirus.ActionRunnerForTest = savedActionRunner
+            CommanderAntivirus.IsElevatedOverride = savedElevated
+            CommanderAntivirus.FindCliOverride = savedCli
+            SettingsPageAdvanced.ConfirmDefenderOverride = savedConfirm
+            SettingsPageAdvanced.LastDefenderNoticeForTest = Nothing
+            PackagingInfo.OverrideForTest = savedPackaged
         End Try
-        Check("advanced:defender-paths", rows.Count = paths.Count + 1 AndAlso paths.Count >= 1 AndAlso copied.SequenceEqual(paths) AndAlso
-              paths.All(Function(p) File.Exists(p)), String.Join(" | ", copied))
     End Sub
 
     Private Sub CheckAdmin(scratch As String)

@@ -153,8 +153,8 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
             # check 9: F5 then F2
             $qd = "$data\qdst"; $null = New-Item -ItemType Directory -Force $qd; Stop-StageCommander $s; $s2 = Start-Cmd $cs $cd; $ok = Copy-Row $s2 1 0 -dest $qd -F2 -shot '6-f2'
             $done = Wait-For { @(Get-ChildItem $qd -File).Count -gt 0 } 15; $list = & $cli job list --json 2>$null | Out-String; [IO.File]::WriteAllText("$out\job-list.json", $list)
-            $said = @(Get-ChildItem "$env:LOCALAPPDATA\FileDO" -Filter 'filedo_wpf.session-*.log' | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content | Where-Object { $_ -match 'job run .*outcome=accepted.*--place queue --queue NAS .*' -and $_ -match [regex]::Escape($qd) }).Count
-            Judge 'check9-f2-queue' ($ok -and $done -and $said -gt 0) "prompt=$ok copied=$done the host took it into the queue NAS=$($said -gt 0)"
+            $queuedNas = @(Get-ChildItem "$env:FILEDO_STATE_DIR\run-cards" -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { try { Get-Content $_ -Raw | ConvertFrom-Json } catch {} } | Where-Object { $_.place -eq 'queue' -and $_.queue -eq 'NAS' -and (($_.args -join ' ') -match [regex]::Escape($qd)) }).Count
+            Judge 'check9-f2-queue' ($ok -and $done -and $queuedNas -gt 0) "prompt=$ok copied=$done the host took it into the queue NAS=$($queuedNas -gt 0)"
             Stop-StageCommander $s2
         } elseif ($Part -eq 'tools') {
             if (-not ('FdStageInput' -as [type])) {

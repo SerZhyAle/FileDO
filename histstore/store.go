@@ -78,15 +78,7 @@ func (s *Store) path(g segment) string {
 
 // Open opens or makes the folder, repairs what a stop left behind and applies the limits.
 func Open(dir string, now func() time.Time, opt Options) (*Store, error) {
-	if opt.SegmentBytes <= 0 {
-		opt.SegmentBytes = 16 << 20
-	}
-	if opt.MaxBytes <= 0 {
-		opt.MaxBytes = 500 << 20
-	}
-	if opt.MaxAge <= 0 {
-		opt.MaxAge = 14 * 24 * time.Hour
-	}
+	opt = opt.withDefaults()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -98,7 +90,32 @@ func Open(dir string, now func() time.Time, opt Options) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) repair() error {
+func (o Options) withDefaults() Options {
+	if o.SegmentBytes <= 0 {
+		o.SegmentBytes = 16 << 20
+	}
+	if o.MaxBytes <= 0 {
+		o.MaxBytes = 500 << 20
+	}
+	if o.MaxAge <= 0 {
+		o.MaxAge = 14 * 24 * time.Hour
+	}
+	return o
+}
+
+// Expire applies the age and size limits to a folder nobody records into. It
+// writes nothing, and a folder that is not there is not made.
+func Expire(dir string, now func() time.Time, opt Options) error {
+	s := &Store{dir: dir, now: now, opt: opt.withDefaults(), current: map[string]int64{}}
+	err := s.removeTemp()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return errors.Join(err, s.limit())
+}
+
+// removeTemp removes the half-packed files a stop left behind.
+func (s *Store) removeTemp() error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return err
@@ -109,6 +126,13 @@ func (s *Store) repair() error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func (s *Store) repair() error {
+	if err := s.removeTemp(); err != nil {
+		return err
 	}
 	all, err := s.list()
 	if err != nil {

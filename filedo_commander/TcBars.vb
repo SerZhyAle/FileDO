@@ -817,6 +817,7 @@ Public NotInheritable Class TcBarTakeIn
                 TryDeleteFile(undoPath)
             End If
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            CommanderAppData.LogSaveFailure("TcBars.RestoreUndo", undoPath, ex)
         End Try
     End Sub
 

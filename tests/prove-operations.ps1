@@ -1402,6 +1402,12 @@ function Invoke-Tier1 {
         if ($answer['command'] -cne 'vm stop' -or $answer['exitCode'] -ne $r.Code) { 'vm stop JSON command or exit code disagrees with the run' }
         if ($r.Code -eq 12 -and $answer['reason'] -cnotin @('switch-off', 'permission')) { 'vm stop exit 12 carries an unexpected reason' }
     })
+    [void](Op 'power status: read only' @('--json', 'power', 'status') -Budget 15 -Code @(0) -Verdict @('Done') -NoSig -Verify {
+        param($r)
+        $answer = Read-QueryAnswer $r
+        if ($answer -isnot [System.Collections.IDictionary]) { 'power status did not return one JSON object'; return }
+        if ($answer['data']['wakeTimers'] -cnotin @('allowed', 'blocked', 'unknown')) { 'power status does not say whether wake timers work' }
+    })
     foreach ($topic in 'system', 'cpu', 'processes', 'drives', 'devices') {
         $samples = @($script:Rows | Where-Object Name -like "query ${topic}: *" | Select-Object -First 3 -ExpandProperty Ms | Sort-Object)
         Write-Host ('  query {0}: median {1} ms, maximum {2} ms' -f $topic, $samples[1], $samples[-1])
@@ -1537,6 +1543,9 @@ function Invoke-Tier1 {
         Remove-Scratch $webFile
     } finally { $web.Stop(); $webJob | Wait-Job -Timeout 5 | Out-Null; Remove-Job $webJob -Force }
     [void](Op 'probe-port: a closed port' @('probe', "127.0.0.1:$webPort", '--timeout', '3s', '--json') -Code @(1) -Verdict @('Failed'))
+    [void](Op 'ping: loopback answers' @('ping', '127.0.0.1', '--count', '1', '--timeout', '2s', '--json') -Verdict @('Passed') -Verify {
+        param($r) if ((N $r 'received') -ne 1) { "received = $(N $r 'received'), want 1" }
+    })
 
     # -- data: validate, read a value, patch it, refuse a broken file
     $dataFile = Join-Path $Work 'data-ops.json'
@@ -2711,7 +2720,7 @@ $Inventory = @(
     E 'query' '^query: discover the topics$'
     E 'query:system' '^query system: '; E 'query:cpu' '^query cpu: '; E 'query:firmware' '^query firmware: '; E 'query:processes' '^query processes: '; E 'query:memory' '^query memory: '
     E 'query:drives' '^query drives: '; E 'query:devices' '^query devices: '; E 'query:git' '^query git: '
-    E 'query:vm' '^query vm: '; E 'vm' '^vm stop: '
+    E 'query:vm' '^query vm: '; E 'vm' '^vm stop: '; E 'power' '^power status: '
     E 'query:past' -exempt 'answers only where the FileDO service keeps history; proven by cmd\filedo\query_past_windows_test.go'
     E 'query:certificates' '^query certificates: '; E 'query:path' '^query path: '; E 'query:env' '^query env: '; E 'query:apps' '^query apps: '; E 'query:registry' '^query registry: '
     E 'query:services' '^query services: '; E 'query:tasks' '^query tasks: '; E 'query:events' '^query events: '; E 'task' '^task (show|register): '
@@ -2731,7 +2740,7 @@ $Inventory = @(
     E 'vd:format' '^vd: format ' -tier 2
     E 'vd:chkdsk' '^vd: chkdsk scan$' -tier 2
     E 'prune' '^prune: '; E 'split' '^split: '; E 'combine' '^combine: '; E 'exists' '^exists: '; E 'tempdir' '^tempdir: '; E 'assistant' '^assistant: '; E 'eject' '^eject: '
-    E 'can' '^can: '; E 'copies' '^copies: '; E 'mcp' '^mcp: '; E 'probe-port' '^probe-port: '; E 'fetch' '^fetch: '; E 'data' '^data: '
+    E 'can' '^can: '; E 'copies' '^copies: '; E 'mcp' '^mcp: '; E 'probe-port' '^probe-port: '; E 'ping' '^ping: '; E 'fetch' '^fetch: '; E 'data' '^data: '
     E 'checkup' '^device: checkup, full$' -tier 2; E 'vd:autorepair' '^vd: autorepair status$'
     E 'vd:compact' -batch 'compact'; E 'vd:grow' -batch 'grow'; E 'vd:seal' -batch 'seal'; E 'vd:clone' -batch 'clone'; E 'vd:pass' -batch 'pass'
     E 'vd:auto' -exempt 'installs the logon task: it changes the machine'

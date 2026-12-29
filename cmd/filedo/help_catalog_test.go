@@ -240,6 +240,106 @@ func TestHelpCatalog_EventsSharedOptionRefs(t *testing.T) {
 	}
 }
 
+// FILEDO-1839: every supervised command (everything that passes extractGlobalFlags and WatchStopFile in main.go)
+// declares stop-file in sharedOptionRefs, --stop-file in the manifest's options[] (commands --json), and --stop-file
+// in synopsis (WINDOWS-FILE-ENGINE rule 3). Non-supervised commands exit earlier and must not declare it.
+func TestHelpCatalog_StopFileDeclared(t *testing.T) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		t.Fatalf("loadHelpCatalog failed: %v", err)
+	}
+	manifest, err := loadAppCmdManifest()
+	if err != nil {
+		t.Fatalf("loadAppCmdManifest failed: %v", err)
+	}
+	manifestOps := make(map[string]appCmdFamilyOp)
+	for _, fam := range manifest.Families {
+		for _, op := range fam.Operations {
+			manifestOps[op.Name] = op
+		}
+	}
+	nonSupervised := map[string]bool{
+		"can":          true,
+		"copies":       true,
+		"mcp":          true,
+		"engine serve": true,
+	}
+	keyOps := map[string]bool{
+		"archive":         false,
+		"archive list":    false,
+		"archive extract": false,
+		"hash":            false,
+		"copy":            false,
+		"move":            false,
+		"delete":          false,
+	}
+	var supervisedCount, excludedCount int
+	for _, cmd := range cat.Commands {
+		wantStop := cmd.Family != "app" && cmd.Family != "developer" && !nonSupervised[cmd.Name]
+		hasShared := false
+		for _, ref := range cmd.SharedOptionRefs {
+			if ref == "stop-file" {
+				hasShared = true
+				break
+			}
+		}
+		if hasShared != wantStop {
+			t.Errorf("%s (family=%s): sharedOptionRefs has stop-file=%v, want %v", cmd.Name, cmd.Family, hasShared, wantStop)
+		}
+		if wantStop {
+			supervisedCount++
+			card, ok := renderHelpForQuery(strings.Fields(cmd.Name))
+			if !ok {
+				t.Fatalf("renderHelpForQuery(%q) returned false", cmd.Name)
+			}
+			if !strings.Contains(card, "SHARED OPTIONS:") || !strings.Contains(card, "--stop-file") {
+				t.Errorf("%s help card must list --stop-file under SHARED OPTIONS:\n%s", cmd.Name, card)
+			}
+			op, ok := manifestOps[cmd.Name]
+			if !ok {
+				t.Errorf("%s missing from manifest families[].operations[]", cmd.Name)
+				continue
+			}
+			hasOpt := false
+			for _, opt := range op.Options {
+				if opt == "--stop-file" {
+					hasOpt = true
+					break
+				}
+			}
+			if !hasOpt {
+				t.Errorf("%s: manifest options[] missing --stop-file", cmd.Name)
+			}
+			if !strings.Contains(op.Synopsis, "--stop-file") {
+				t.Errorf("%s: manifest synopsis missing --stop-file", cmd.Name)
+			}
+			if _, tracked := keyOps[cmd.Name]; tracked {
+				keyOps[cmd.Name] = true
+			}
+		} else {
+			excludedCount++
+			if op, ok := manifestOps[cmd.Name]; ok {
+				for _, opt := range op.Options {
+					if opt == "--stop-file" {
+						t.Errorf("non-supervised %s must not list --stop-file in manifest options[]", cmd.Name)
+					}
+				}
+				if strings.Contains(op.Synopsis, "--stop-file") {
+					t.Errorf("non-supervised %s must not list --stop-file in manifest synopsis", cmd.Name)
+				}
+			}
+		}
+	}
+	if supervisedCount == 0 || excludedCount == 0 {
+		t.Fatalf("unexpected command counts: supervised=%d excluded=%d", supervisedCount, excludedCount)
+	}
+	for name, seen := range keyOps {
+		if !seen {
+			t.Errorf("key operation %q was not checked", name)
+		}
+	}
+}
+
 func TestHelpCatalog_CapabilityTablesMatchCatalog(t *testing.T) {
 	cat, err := loadHelpCatalog()
 	if err != nil {

@@ -21,10 +21,12 @@
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
-    <UiKitPackageFile>packages\uikit\Sza.UiKit.0.19.2.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c</UiKitPackageSha256>
+    <UiKitPackageFile>packages\uikit\Sza.UiKit.26.1227.1748.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>884c04dc8cf75dea1cc09f8909ac5fa8aba701fa44ad4faba248ae5fb9797442</UiKitPackageSha256>
     <ActivationKitPackageFile>packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg</ActivationKitPackageFile>
     <ActivationKitPackageSha256>33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8</ActivationKitPackageSha256>
+    <DiagnosticsKitPackageFile>packages\diagnosticskit\Sza.DiagnosticsKit.26.1227.1529.nupkg</DiagnosticsKitPackageFile>
+    <DiagnosticsKitPackageSha256>1ccfee2572ff013c51afba1168b76fddbfde28cfd9ed1b35eb4b0049a8341bab</DiagnosticsKitPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,8 +43,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.19.2" />
+    <PackageReference Include="Sza.UiKit" Version="26.1227.1748" />
     <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
+    <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
   </ItemGroup>
 
   <ItemGroup>
@@ -51,7 +54,13 @@
       <LogicalName>FileDOWpf.icon.ico</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\assets\glyphs\*.svg;..\assets\glyphs\palette.json;..\assets\glyphs\PROVENANCE.txt">
+    <EmbeddedResource Include="..\assets\identity\identity-manifest.json">
+      <Link>identity\identity-manifest.json</Link>
+      <LogicalName>FileDOWpf.identity-manifest.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <!-- Standard ICON-SET mono SVGs come from Sza.UiKit.Glyphs.KitGlyphPack.Default; keep palette.json and PROVENANCE.txt embedded. -->
+    <EmbeddedResource Include="..\assets\glyphs\palette.json;..\assets\glyphs\PROVENANCE.txt">
       <Link>glyphs\%(Filename)%(Extension)</Link>
       <LogicalName>FileDOWpf.glyphs.%(Filename)%(Extension)</LogicalName>
       <WithCulture>false</WithCulture>
@@ -114,7 +123,7 @@
     </EmbeddedResource>
   </ItemGroup>
 
-  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild">
+  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild;CollectPackageReferences">
     <Error Condition="!Exists('$(UiKitPackageFile)')" Text="Vendored Sza.UiKit package is missing: $(UiKitPackageFile)" />
     <GetFileHash Files="$(UiKitPackageFile)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="ActualUiKitPackageSha256" />
@@ -127,5 +136,11 @@
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualActivationKitPackageSha256)', '$(ActivationKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(ActivationKitPackageFile): expected $(ActivationKitPackageSha256), actual $(ActualActivationKitPackageSha256)." />
+    <Error Condition="!Exists('$(DiagnosticsKitPackageFile)')" Text="Vendored Sza.DiagnosticsKit package is missing: $(DiagnosticsKitPackageFile)" />
+    <GetFileHash Files="$(DiagnosticsKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualDiagnosticsKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualDiagnosticsKitPackageSha256)', '$(DiagnosticsKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(DiagnosticsKitPackageFile): expected $(DiagnosticsKitPackageSha256), actual $(ActualDiagnosticsKitPackageSha256)." />
   </Target>
 </Project>

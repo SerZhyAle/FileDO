@@ -6,9 +6,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
-	"os"
+	"math"
 )
 
 // Link, encryption and split facts of a zip, and the --reject-links and
@@ -65,11 +66,72 @@ func zipIsSplit(path string) bool {
 	return false
 }
 
-// checkArchiveSafety refuses the whole run when a picked entry breaks
-// --reject-links or --max-ratio. It runs before anything is written.
-func checkArchiveSafety(o *archiveEntryOpts, zipPath string, picked []*zip.File) error {
-	if !o.rejectLinks && o.maxRatio == 0 {
+// archiveRatioBudget enforces a streaming unpacked-byte ceiling during
+// extraction when --max-ratio is active, preventing forged headers or
+// unknown-size solid entries from writing past limit * totalArchiveBytes.
+type archiveRatioBudget struct {
+	limit        int64
+	archiveBytes int64
+	maxBytes     uint64
+	used         uint64
+	archivePath  string
+	refusedEntry string
+}
+
+func newArchiveRatioBudget(limit int64, archivePath string, archiveBytes int64) *archiveRatioBudget {
+	if limit <= 0 {
 		return nil
+	}
+	if archiveBytes < 0 {
+		archiveBytes = 0
+	}
+	var maxBytes uint64
+	if archiveBytes > 0 {
+		uLimit := uint64(limit)
+		uBytes := uint64(archiveBytes)
+		if uLimit > math.MaxUint64/uBytes {
+			maxBytes = math.MaxUint64
+		} else {
+			maxBytes = uLimit * uBytes
+		}
+	}
+	return &archiveRatioBudget{
+		limit:        limit,
+		archiveBytes: archiveBytes,
+		maxBytes:     maxBytes,
+		archivePath:  archivePath,
+	}
+}
+
+func (b *archiveRatioBudget) consume(entryName string, n int) error {
+	if b == nil || n <= 0 {
+		return nil
+	}
+	add := uint64(n)
+	if add > b.maxBytes-b.used {
+		b.refusedEntry = entryName
+		return &jsonRefusalError{
+			code:   12,
+			reason: reasonRatioExceeded,
+			err: fmt.Errorf("archive extract: %d entr(ies) were refused, the first: %q is expanding more than %d times (--max-ratio); nothing past the limit was written",
+				1, entryName, b.limit),
+		}
+	}
+	b.used += add
+	return nil
+}
+
+func isRatioExceededErr(err error) bool {
+	var jr *jsonRefusalError
+	return errors.As(err, &jr) && jr.reason == reasonRatioExceeded
+}
+
+// checkArchiveSafety refuses the whole run when a picked entry breaks
+// --reject-links or --max-ratio. It runs before anything is written and returns
+// a streaming unpacked-byte budget when --max-ratio is active.
+func checkArchiveSafety(o *archiveEntryOpts, ar archiveReadCloser, archivePath string, picked []archiveEntry) (*archiveRatioBudget, error) {
+	if !o.rejectLinks && o.maxRatio == 0 {
+		return nil, nil
 	}
 	var links, ratios int
 	var first string
@@ -80,40 +142,50 @@ func checkArchiveSafety(o *archiveEntryOpts, zipPath string, picked []*zip.File)
 		runItemWithReasonCode("refused", name, why, code)
 		fmt.Printf("Refused: %s is %s\n", name, why)
 	}
-	var unpacked float64
-	for _, f := range picked {
-		unpacked += float64(f.UncompressedSize64)
+	var knownUnpacked uint64
+	var knownOverflow bool
+	for _, e := range picked {
+		if e.HasUncompressedSize() {
+			sz := e.UncompressedSize()
+			if sz > math.MaxUint64-knownUnpacked {
+				knownOverflow = true
+			} else {
+				knownUnpacked += sz
+			}
+		}
 		switch {
-		case o.rejectLinks && zipEntryIsLink(f):
+		case o.rejectLinks && e.IsLink():
 			links++
-			refuse(f.Name, "a link entry (--reject-links)", reasonLinkEntry)
+			refuse(e.Name(), "a link entry (--reject-links)", reasonLinkEntry)
 		// Divided, not multiplied: a forged header must not overflow the test.
-		case o.maxRatio > 0 && ratioExceeds(f.UncompressedSize64, f.CompressedSize64, o.maxRatio):
+		case o.maxRatio > 0 && e.HasUncompressedSize() && e.HasCompressedSize() && ratioExceeds(e.UncompressedSize(), e.CompressedSize(), o.maxRatio):
 			ratios++
-			refuse(f.Name, fmt.Sprintf("expanding more than %d times (--max-ratio)", o.maxRatio), reasonRatioExceeded)
+			refuse(e.Name(), fmt.Sprintf("expanding more than %d times (--max-ratio)", o.maxRatio), reasonRatioExceeded)
 		}
 	}
 	// Forged or overlapping packed sizes pass the test per entry; no honest
 	// entries hold more packed bytes together than the archive file has.
-	if o.maxRatio > 0 && ratios == 0 {
-		st, err := os.Stat(zipPath)
+	var budget *archiveRatioBudget
+	if o.maxRatio > 0 {
+		archiveBytes, err := ar.TotalArchiveBytes()
 		if err != nil {
-			return preRunError(err)
+			return nil, preRunError(err)
 		}
-		if unpacked > float64(o.maxRatio)*float64(st.Size()) {
+		budget = newArchiveRatioBudget(o.maxRatio, archivePath, archiveBytes)
+		if ratios == 0 && (knownOverflow || knownUnpacked > budget.maxBytes) {
 			ratios++
-			refuse(zipPath, fmt.Sprintf("expanding more than %d times as a whole (--max-ratio)", o.maxRatio), reasonRatioExceeded)
+			refuse(archivePath, fmt.Sprintf("expanding more than %d times as a whole (--max-ratio)", o.maxRatio), reasonRatioExceeded)
 		}
 	}
 	if links+ratios == 0 {
-		return nil
+		return budget, nil
 	}
 	runNumber("refusedEntries", links+ratios)
 	reason := reasonLinkEntry
 	if links == 0 {
 		reason = reasonRatioExceeded
 	}
-	return &jsonRefusalError{code: 12, reason: reason,
+	return nil, &jsonRefusalError{code: 12, reason: reason,
 		err: fmt.Errorf("archive extract: %d entr(ies) were refused, the first: %s; nothing was written", links+ratios, first)}
 }
 

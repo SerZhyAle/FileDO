@@ -265,11 +265,14 @@ Public NotInheritable Class ArchivePlace
                 size = CLng(row("uncompressedSize").GetValue(Of Double)())
             Catch
             End Try
-            ' A zip keeps the time without a zone: it is shown as written.
+            ' archive list reports UTC instants ("...Z"); show them in local time like Explorer does.
             Dim modified = DateTime.MinValue
             Dim stamp = row?("modified")?.ToString()
             If Not String.IsNullOrEmpty(stamp) Then
-                DateTime.TryParse(stamp.TrimEnd("Z"c), CultureInfo.InvariantCulture, DateTimeStyles.None, modified)
+                Dim parsed As DateTimeOffset
+                If DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsed) Then
+                    modified = If(parsed.Year <= 1, DateTime.MinValue, parsed.LocalDateTime)
+                End If
             End If
             list.Add(New ArchiveEntry() With {.Path = name, .IsFolder = isDir, .Size = size, .Modified = modified})
         Next

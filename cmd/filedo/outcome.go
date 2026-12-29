@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"filedo/callstat"
 	"filedo/fdsec"
 	"filedo/fileduplicates"
 	"filedo/vdisk"
@@ -105,6 +106,7 @@ type runOutcome struct {
 	// answer after a later container line overwrote fdsecExitCode.
 	containerNo      bool
 	command          string
+	host             string
 	defectReason     string
 	failureReason    string
 	failureMessage   string
@@ -1120,6 +1122,13 @@ func setRunReceiptPath(path string) {
 	currentRun.mu.Unlock()
 }
 
+// setRunHost records the remote computer name for top-level JSON attribution.
+func setRunHost(name string) {
+	currentRun.mu.Lock()
+	currentRun.host = strings.TrimSpace(name)
+	currentRun.mu.Unlock()
+}
+
 // setRunRawArgs records the outer command's unstripped arguments for proof
 // receipt attestation (redacted at receipt-write time).
 func setRunRawArgs(args []string) {
@@ -1480,6 +1489,7 @@ func (ro *runOutcome) snapshotExtrasLocked(now time.Time) machineAnswerExtras {
 		extras.next = &n
 	}
 	extras.detailFile = ro.detailFile
+	extras.host = ro.host
 	return extras
 }
 
@@ -1810,6 +1820,9 @@ func finishRun() {
 	setExitCode(finalCode)
 
 	_, reason := machineStatusAndReason(v, finalCode, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	if finalCode != 0 && reason != "" {
+		callstat.SetReason(reason)
+	}
 	finishRunCard(string(v), finalCode, reason)
 	if activeHistoryLogger != nil {
 		histSnap.command = command
@@ -1865,6 +1878,9 @@ func finishForcedRun() int {
 
 	EmitResultEvent(string(v), numbers, filesLeft, reports)
 	_, reason := machineStatusAndReason(v, code, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	if code != 0 && reason != "" {
+		callstat.SetReason(reason)
+	}
 	finishRunCard(string(v), code, reason)
 	if activeHistoryLogger != nil {
 		histSnap.command = command

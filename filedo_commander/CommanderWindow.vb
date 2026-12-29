@@ -498,7 +498,8 @@ Partial Public NotInheritable Class CommanderWindow
         host.View.ShowHidden = _showHidden
         WirePanelColumns(host)
         WirePanelChoices(host)
-        host.View.List.IconSource = If(Icons.Mode = IconMode.None, Nothing, Function(item As PanelItem) Icons.IconFor(host.View.Folder, item))
+        host.View.List.IconSource = If(Icons.Mode = IconMode.None, Nothing, Function(item As PanelItem) Icons.IconFor(host.View.Folder, item, host.View.List.WantsLargeIcons))
+        AddHandler host.View.List.FontStepRequested, Sub(sender, direction) StepPanelFont(direction)
         AddHandler host.StateChanged, Sub() MarkSharedDrive()
         AddHandler host.StateChanged, Sub() ShowCommandPrompt()
         AddHandler Icons.IconArrived, Sub() host.View.List.Redraw()
@@ -568,7 +569,10 @@ Partial Public NotInheritable Class CommanderWindow
     ' FILEDO-0931: the prompt names the active panel's folder. Its UI Automation name is that text,
     ' so no AutomationProperties.Name is set on it.
     Private Sub ShowCommandPrompt()
-        Dim text = If(ActiveHost.View.Folder, "") & ">"
+        Dim folder = If(ActiveHost.View.Folder, "")
+        ' FILEDO-1863: a device place is named, not spelled with its internal id.
+        If DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) Then folder = DevicePlace.Caption(folder)
+        Dim text = folder & ">"
         CommandPrompt.Text = text
         CommandPrompt.ToolTip = text
     End Sub
@@ -653,7 +657,7 @@ Partial Public NotInheritable Class CommanderWindow
         Icons.Mode = mode
         For Each host In {LeftHost, RightHost}
             Dim h = host
-            h.View.List.IconSource = If(mode = IconMode.None, Nothing, Function(item As PanelItem) Icons.IconFor(h.View.Folder, item))
+            h.View.List.IconSource = If(mode = IconMode.None, Nothing, Function(item As PanelItem) Icons.IconFor(h.View.Folder, item, h.View.List.WantsLargeIcons))
             h.View.List.Redraw()
         Next
         _store.SharedPart.SetString(IconsSetting, mode.ToString().ToLowerInvariant())

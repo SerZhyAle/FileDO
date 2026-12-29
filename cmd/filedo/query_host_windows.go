@@ -31,8 +31,9 @@ var (
 )
 
 const (
-	queryCentralProcessorKey = `HARDWARE\DESCRIPTION\System\CentralProcessor\0`
-	relationProcessorCore    = 0
+	queryCentralProcessorKey      = `HARDWARE\DESCRIPTION\System\CentralProcessor\0`
+	queryWindowsCurrentVersionKey = `SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+	relationProcessorCore         = 0
 )
 
 type queryProcessorIdentity struct {
@@ -171,6 +172,69 @@ func windowsCaption() string {
 	return "Microsoft " + strings.TrimPrefix(name, "Microsoft ")
 }
 
+type queryWindowsEdition struct {
+	editionId        string
+	installationType string
+	ubr              uint32
+	hasUBR           bool
+}
+
+func readWindowsEdition() queryWindowsEdition {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, queryWindowsCurrentVersionKey, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return queryWindowsEdition{}
+	}
+	defer k.Close()
+	return readWindowsEditionFromKey(k)
+}
+
+func readWindowsEditionFromKey(k registry.Key) queryWindowsEdition {
+	var ed queryWindowsEdition
+	if raw, _, err := k.GetStringValue("EditionID"); err == nil {
+		ed.editionId = strings.TrimSpace(raw)
+	}
+	if raw, _, err := k.GetStringValue("InstallationType"); err == nil {
+		ed.installationType = strings.TrimSpace(raw)
+	}
+	if ubr, _, err := k.GetIntegerValue("UBR"); err == nil && ubr <= math.MaxUint32 {
+		ed.ubr = uint32(ubr)
+		ed.hasUBR = true
+	}
+	return ed
+}
+
+func applyWindowsEdition(data map[string]any, ed queryWindowsEdition) {
+	if ed.editionId != "" {
+		data["editionId"] = ed.editionId
+	}
+	if ed.installationType != "" {
+		data["installationType"] = ed.installationType
+	}
+	if ed.hasUBR {
+		data["ubr"] = ed.ubr
+	}
+}
+
+func formatWindowsEditionLine(ed queryWindowsEdition) string {
+	var details []string
+	if ed.installationType != "" {
+		details = append(details, ed.installationType)
+	}
+	if ed.hasUBR {
+		details = append(details, fmt.Sprintf("UBR %d", ed.ubr))
+	}
+	if ed.editionId != "" && len(details) > 0 {
+		return fmt.Sprintf("Edition: %s (%s)", ed.editionId, strings.Join(details, ", "))
+	}
+	if ed.editionId != "" {
+		return "Edition: " + ed.editionId
+	}
+	if len(details) > 0 {
+		return "Edition: " + strings.Join(details, ", ")
+	}
+	return ""
+}
+
 func querySystem(_ context.Context, _ []string) (map[string]any, []string, error) {
 	version := windows.RtlGetVersion()
 	build := fmt.Sprintf("%d.%d.%d", version.MajorVersion, version.MinorVersion, version.BuildNumber)
@@ -188,6 +252,11 @@ func querySystem(_ context.Context, _ []string) (map[string]any, []string, error
 	lines := []string{
 		title,
 		fmt.Sprintf("Uptime %s, logical processors %d", uptime, cpus),
+	}
+	ed := readWindowsEdition()
+	applyWindowsEdition(data, ed)
+	if edLine := formatWindowsEditionLine(ed); edLine != "" {
+		lines = append(lines, edLine)
 	}
 	procID := readProcessorIdentity()
 	applyProcessorIdentity(data, procID)

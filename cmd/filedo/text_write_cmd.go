@@ -28,6 +28,7 @@ import (
 //
 //	filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append]
 //	                  [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64]
+//	                  [--fill <size> | --set-length <size>]
 //	                  [--max-bytes <size>] [--retry-locked <duration>] [--json] [nohist]
 //
 // The batch form, --writes-from <manifest>, is in text_write_batch.go.
@@ -57,8 +58,14 @@ type writeTextOpts struct {
 	bom       bool
 	base64    bool
 
+	hasFill      bool
+	fill         int64 // --fill: the size the input is repeated to
+	hasSetLength bool
+	setLength    int64 // --set-length: the length of the file
+
 	createParents bool // make the missing folders of the target
 	ifChanged     bool // leave a file that already has these bytes alone
+	noFlush       bool // skip per-file FlushFileBuffers and write-through rename
 
 	writesFrom string // the manifest of the batch form; "-": stdin
 }
@@ -125,6 +132,13 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 				o.ifChanged = true
 				continue
 
+			case "--no-flush", "-no-flush":
+				if hasEq {
+					return nil, exitClassf(10, "--no-flush does not take a value")
+				}
+				o.noFlush = true
+				continue
+
 			case "--stdin", "-stdin":
 				if hasEq {
 					return nil, exitClassf(10, "--stdin does not take a value")
@@ -158,6 +172,22 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 					return nil, exitClassf(10, "--base64 does not take a value")
 				}
 				o.base64 = true
+				continue
+
+			case "--fill", "-fill", "--set-length", "-set-length":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := parseByteSize(v)
+				if err != nil {
+					return nil, err
+				}
+				if strings.HasSuffix(key, "fill") {
+					o.hasFill, o.fill = true, n
+				} else {
+					o.hasSetLength, o.setLength = true, n
+				}
 				continue
 
 			case "--at", "-at":
@@ -235,7 +265,7 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 	if o.hasText && o.fromStdin {
 		return nil, exitClassf(10, "write-text: --text and --stdin cannot be combined")
 	}
-	if !o.hasText && !o.fromStdin {
+	if !o.hasText && !o.fromStdin && !o.sized() {
 		return nil, exitClassf(10, "write-text requires either --text <string> or --stdin")
 	}
 	if err := o.checkForms(); err != nil {
@@ -383,13 +413,59 @@ func normalizeWriteTextTarget(raw string) (string, error) {
 	return abs, nil
 }
 
+// withCreateParentsHint names the way out when a write stops on a missing parent
+// folder, in the CLI and the MCP spelling. Other errors pass unchanged.
+func withCreateParentsHint(err error) error {
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return fmt.Errorf("%w; to make the folder pass --create-parents (MCP: create-parents: true)", err)
+}
+
 // validateWriteTextTarget enforces path-safety rules on abs, its parent folder
 // and ancestors, and any existing entry at abs.
 func validateWriteTextTarget(raw, abs string, replace bool) (existingRegular bool, err error) {
 	return validateWriteTextTargetWith(nil, raw, abs, replace)
 }
 
+// writeParentCache remembers parent folders already validated within a single
+// batch run so ancestor walks and volume/identity queries run once per parent.
+type writeParentCache struct {
+	validated map[string]bool
+	canonical map[string]string
+}
+
+func newWriteParentCache() *writeParentCache {
+	return &writeParentCache{
+		validated: map[string]bool{},
+		canonical: map[string]string{},
+	}
+}
+
+func (c *writeParentCache) canonicalParent(parent string) string {
+	if c == nil {
+		if canon, err := resolvedPath(parent); err == nil {
+			return canon
+		}
+		return parent
+	}
+	key := strings.ToUpper(parent)
+	if canon, ok := c.canonical[key]; ok {
+		return canon
+	}
+	canon := parent
+	if resolved, err := resolvedPath(parent); err == nil {
+		canon = resolved
+	}
+	c.canonical[key] = canon
+	return canon
+}
+
 func validateWriteTextTargetWith(protection *wipeProtection, raw, abs string, replace bool) (existingRegular bool, err error) {
+	return validateWriteTextTargetWithCache(protection, nil, raw, abs, replace)
+}
+
+func validateWriteTextTargetWithCache(protection *wipeProtection, cache *writeParentCache, raw, abs string, replace bool) (existingRegular bool, err error) {
 	if protection == nil {
 		var local wipeProtection
 		protection = &local
@@ -399,51 +475,57 @@ func validateWriteTextTargetWith(protection *wipeProtection, raw, abs string, re
 	}
 
 	parent := filepath.Dir(abs)
-	pInfo, perr := os.Lstat(parent)
-	if perr != nil {
-		if errors.Is(perr, os.ErrNotExist) {
-			return false, preRunError(fmt.Errorf("write-text: parent folder %q does not exist: %w", parent, perr))
+	parentKey := strings.ToUpper(parent)
+	if cache == nil || !cache.validated[parentKey] {
+		pInfo, perr := os.Lstat(parent)
+		if perr != nil {
+			if errors.Is(perr, os.ErrNotExist) {
+				return false, preRunError(fmt.Errorf("write-text: parent folder %q does not exist: %w", parent, perr))
+			}
+			return false, preRunError(fmt.Errorf("write-text: cannot access parent folder %q: %w", parent, perr))
 		}
-		return false, preRunError(fmt.Errorf("write-text: cannot access parent folder %q: %w", parent, perr))
-	}
-	if isInspectReparseLink(parent, pInfo) {
-		return false, &jsonRefusalError{
-			code:   12,
-			reason: reasonProtectedTarget,
-			err:    fmt.Errorf("refusing path %q: parent folder %q is a reparse point (junction/symlink/mount point)", abs, parent),
-		}
-	}
-	if !pInfo.IsDir() {
-		return false, &jsonRefusalError{
-			code:   10,
-			reason: reasonConflict,
-			err:    fmt.Errorf("write-text refused %q: parent path %q is not a folder", abs, parent),
-		}
-	}
-
-	// Refuse any reparse point higher up in the existing ancestor chain.
-	for anc := filepath.Dir(parent); anc != parent; {
-		next := filepath.Dir(anc)
-		if next == anc {
-			// Volume / share root reached.
-			break
-		}
-		if info, lerr := os.Lstat(anc); lerr == nil && isInspectReparseLink(anc, info) {
+		if isInspectReparseLink(parent, pInfo) {
 			return false, &jsonRefusalError{
 				code:   12,
 				reason: reasonProtectedTarget,
-				err:    fmt.Errorf("refusing path %q: traverses reparse point %q (junction/symlink/mount point)", abs, anc),
+				err:    fmt.Errorf("refusing path %q: parent folder %q is a reparse point (junction/symlink/mount point)", abs, parent),
 			}
 		}
-		anc = next
-	}
+		if !pInfo.IsDir() {
+			return false, &jsonRefusalError{
+				code:   10,
+				reason: reasonConflict,
+				err:    fmt.Errorf("write-text refused %q: parent path %q is not a folder", abs, parent),
+			}
+		}
 
-	// Refuse targets inside recursively protected system/product trees.
-	// Kept even when the canonical test above ran, because classify skips
-	// the inside test when the target's own identity read fails.
-	if parentRes, parentFound, rerr := resolveIdentityOf(parent); rerr == nil {
-		if r := protection.insideProtected(parentRes, parentFound); r != "" {
-			return false, protectedTargetError(abs, r)
+		// Refuse any reparse point higher up in the existing ancestor chain.
+		for anc := filepath.Dir(parent); anc != parent; {
+			next := filepath.Dir(anc)
+			if next == anc {
+				// Volume / share root reached.
+				break
+			}
+			if info, lerr := os.Lstat(anc); lerr == nil && isInspectReparseLink(anc, info) {
+				return false, &jsonRefusalError{
+					code:   12,
+					reason: reasonProtectedTarget,
+					err:    fmt.Errorf("refusing path %q: traverses reparse point %q (junction/symlink/mount point)", abs, anc),
+				}
+			}
+			anc = next
+		}
+
+		// Refuse targets inside recursively protected system/product trees.
+		// Kept even when the canonical test above ran, because classify skips
+		// the inside test when the target's own identity read fails.
+		if parentRes, parentFound, rerr := resolveIdentityOf(parent); rerr == nil {
+			if r := protection.insideProtected(parentRes, parentFound); r != "" {
+				return false, protectedTargetError(abs, r)
+			}
+		}
+		if cache != nil {
+			cache.validated[parentKey] = true
 		}
 	}
 
@@ -556,26 +638,50 @@ func readWriteTextPayload(o *writeTextOpts, maxBytes int64) ([]byte, string, err
 }
 
 func writeTextAtomic(abs string, payload []byte, replace bool) error {
-	retry := func(fn func() error) error {
+	return writeTextAtomicMode(abs, payload, replace, false)
+}
+
+func writeTextAtomicMode(abs string, payload []byte, replace, noFlush bool) error {
+	return writeTextStagedMode(abs, payload, replace, noFlush, writeTextBeforeCommit, writeTextRetry(abs, replace))
+}
+
+// writeTextRetry runs the commit of one staged file of a run.
+func writeTextRetry(abs string, replace bool) func(func() error) error {
+	return func(fn func() error) error {
 		if replace {
 			rename := fn
 			fn = func() error { return renamePastOpenTarget(inspectContext(), abs, rename) }
 		}
 		return withLockRetry(inspectContext(), abs, fn)
 	}
-	return writeTextStaged(abs, payload, replace, writeTextBeforeCommit, retry)
 }
 
 // writeTextStaged is the atomic write without the state of a run: verify sees the
 // staged file before the rename, retry runs the rename. An error means that abs
 // was not renamed over.
 func writeTextStaged(abs string, payload []byte, replace bool, verify func(string) error, retry func(func() error) error) error {
+	return writeTextStagedMode(abs, payload, replace, false, verify, retry)
+}
+
+func writeTextStagedMode(abs string, payload []byte, replace, noFlush bool, verify func(string) error, retry func(func() error) error) error {
+	write := func(partial *fsx.PartialFile) error {
+		_, err := writeAllBytes(partial, payload)
+		return err
+	}
+	return writeTextStagedFunc(abs, write, replace, noFlush, verify, retry)
+}
+
+// writeTextStagedFunc is writeTextStagedMode with the content written by write.
+func writeTextStagedFunc(abs string, write func(*fsx.PartialFile) error, replace, noFlush bool, verify func(string) error, retry func(func() error) error) error {
 	partial, err := fsx.CreatePartialUnique(abs)
 	if err != nil {
 		return fmt.Errorf("write-text: cannot stage partial file for %q: %w", abs, err)
 	}
+	if noFlush {
+		partial.SkipFlush()
+	}
 	defer partial.Abort() // nothing after the commit; also ends a panic
-	if _, werr := writeAllBytes(partial, payload); werr != nil {
+	if werr := write(partial); werr != nil {
 		partial.Abort()
 		return fmt.Errorf("write-text: cannot write partial file for %q: %w", abs, werr)
 	}
@@ -749,6 +855,9 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
+	if o.sized() && stream != "" {
+		return exitClassf(10, "write-text: --fill and --set-length cannot be used on a stream")
+	}
 	inPlace := stream != "" || o.appendTo || o.hasAt
 	if o.ifChanged && stream != "" {
 		return exitClassf(10, "write-text: --if-changed compares a whole file and cannot be used on a stream")
@@ -764,19 +873,28 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	if len(missing) == 0 {
 		// --if-changed may meet an identical file without --replace.
 		if existed, err = validateWriteTextTarget(o.target, file, o.replace || inPlace || o.ifChanged); err != nil {
-			return err
+			return withCreateParentsHint(err)
 		}
 	}
 	if stream != "" && !existed {
 		return preRunError(fmt.Errorf("write-text: %q is not there, so it cannot get the stream %q: %w", file, stream, os.ErrNotExist))
 	}
-	input, sourceName, err := readWriteTextPayload(o, maxBytes)
-	if err != nil {
-		return err
+	var input, payload []byte
+	sourceName := "none"
+	if o.hasText || o.fromStdin {
+		if input, sourceName, err = readWriteTextPayload(o, maxBytes); err != nil {
+			return err
+		}
+		if payload, err = o.bytesToWrite(input); err != nil {
+			return err
+		}
+	} else if o.hasFill {
+		sourceName = "zero"
 	}
-	payload, err := o.bytesToWrite(input)
-	if err != nil {
-		return err
+	if o.sized() {
+		if payload, err = o.sizedContent(payload); err != nil {
+			return err
+		}
 	}
 	if inspectStopped() {
 		return errRunStopped
@@ -815,6 +933,10 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 		return nil
 	}
 
+	if o.sized() {
+		return o.writeSized(abs, payload, sourceName, existed)
+	}
+
 	enc := o.textEncoding()
 	runStep("write", fmt.Sprintf("Writing text file %s", abs))
 	size := int64(len(payload))
@@ -822,7 +944,7 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 		if size, existed, err = o.writeInPlace(abs, payload); err != nil {
 			return err
 		}
-	} else if werr := writeTextAtomic(abs, payload, o.replace); werr != nil {
+	} else if werr := writeTextAtomicMode(abs, payload, o.replace, o.noFlush); werr != nil {
 		return werr
 	}
 	replaced := existed && !o.appendTo && !o.hasAt

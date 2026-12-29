@@ -42,4 +42,42 @@ Friend Module CommanderAppData
         Return Path.Combine(AppDataDir(), "reveal")
     End Function
 
+    ' Test hook invoked by LogSaveFailure so checks can observe absorbed save failures directly.
+    Friend SaveFailureSink As Action(Of String, String, Exception)
+
+    ' Records a persistence failure so no failed save is ever swallowed silently.
+    ' Zero WPF dependencies so standalone vbc checks continue to compile this file.
+    Friend Sub LogSaveFailure(storeName As String, targetPath As String, ex As Exception)
+        Dim exType = If(ex Is Nothing, "Exception", ex.GetType().Name)
+        Dim exMsg = If(ex Is Nothing, "", ex.Message)
+        Dim line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Globalization.CultureInfo.InvariantCulture) &
+                   " [save-failed] " & If(storeName, "") & " " & If(targetPath, "") & ": " & exType & " - " & exMsg
+        Try
+            Diagnostics.Trace.TraceWarning(line)
+        Catch
+        End Try
+        Dim sink = SaveFailureSink
+        If sink IsNot Nothing Then
+            Try
+                sink(storeName, targetPath, ex)
+            Catch
+            End Try
+        End If
+        ' Un-isolated temp runs (no FILEDO_APP_DATA_DIR override) must not pollute the owner's %LOCALAPPDATA%.
+        If OverrideDir() Is Nothing AndAlso Not String.IsNullOrEmpty(targetPath) Then
+            Try
+                Dim full = Path.GetFullPath(targetPath)
+                If full.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) Then Return
+            Catch
+            End Try
+        End If
+        Try
+            Dim logFile = Path.Combine(CommanderRoot(), "filedo_commander_errors.log")
+            Dim logDir = Path.GetDirectoryName(logFile)
+            If Not String.IsNullOrEmpty(logDir) Then Directory.CreateDirectory(logDir)
+            File.AppendAllText(logFile, line & Environment.NewLine, New Text.UTF8Encoding(False))
+        Catch
+        End Try
+    End Sub
+
 End Module

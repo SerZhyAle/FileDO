@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "product": "FileDO",
   "exe": "filedo.exe",
-  "cliVersion": "1.2",
+  "cliVersion": "1.3",
   "families": [
     {
       "name": "target-first",
@@ -22,7 +22,7 @@
             "health"
           ],
           "summary": "Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files).",
-          "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json] | filedo info (<path>.. | --items-from <file|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--json]",
+          "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--stop-file <path>] [--json] | filedo info (<path>.. | --items-from <file|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--stop-file <path>] [--json]",
           "options": [
             "--hash",
             "--checksum",
@@ -30,6 +30,7 @@
             "--text-info",
             "--acl",
             "--also",
+            "--stop-file",
             "--json",
             "short",
             "health",
@@ -54,7 +55,7 @@
             "cp"
           ],
           "summary": "Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from.",
-          "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -80,6 +81,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist",
             "--dry-run",
@@ -106,7 +108,7 @@
             "fc"
           ],
           "summary": "Copy files or folders using the fast multi-threaded strategy.",
-          "synopsis": "filedo fastcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo fastcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -128,6 +130,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -152,7 +155,7 @@
             "sc"
           ],
           "summary": "Copy files or folders with synchronized I/O.",
-          "synopsis": "filedo synccopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo synccopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -174,6 +177,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -198,7 +202,7 @@
             "bc"
           ],
           "summary": "Copy files or folders with balanced HDD-to-HDD I/O.",
-          "synopsis": "filedo balanced (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo balanced (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -220,6 +224,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -245,7 +250,7 @@
             "turbo"
           ],
           "summary": "Copy files or folders with maximum parallel workers.",
-          "synopsis": "filedo maxcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo maxcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -267,6 +272,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -291,7 +297,7 @@
             "auto"
           ],
           "summary": "Analyze source and target drives and run the selected copy strategy.",
-          "synopsis": "filedo smartcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo smartcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -313,6 +319,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -338,7 +345,7 @@
             "damaged"
           ],
           "summary": "Copy from failing or damaged media with stalled-file skipping and retry.",
-          "synopsis": "filedo safecopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo safecopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -360,6 +367,7 @@
             "--keep-folder-dates",
             "--keep-tree",
             "--base-root",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -383,7 +391,7 @@
             "cmp"
           ],
           "summary": "Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file.",
-          "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash [--skip-online-only]] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash [--skip-online-only]] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--strict",
             "--by-hash",
@@ -399,6 +407,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -420,7 +429,7 @@
           "name": "check",
           "aliases": [],
           "summary": "Read-sweep files to detect slow or unreadable media sectors.",
-          "synopsis": "filedo check <path> [--resume] [--reset] [--dry-run] [--max-files <N>] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo check <path> [--resume] [--reset] [--dry-run] [--max-files <N>] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--resume",
             "--reset",
@@ -431,6 +440,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -455,7 +465,7 @@
             "duplicate"
           ],
           "summary": "Find duplicate files and optionally delete or move them.",
-          "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "delete",
             "move",
@@ -468,6 +478,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -491,7 +502,7 @@
             "-backup"
           ],
           "summary": "Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup.",
-          "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
+          "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--stop-file <path>] [--json]",
           "options": [
             "to",
             "level",
@@ -513,6 +524,7 @@
             "--verified",
             "--verify-write",
             "--hash",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -537,7 +549,7 @@
           "name": "backup verify",
           "aliases": [],
           "summary": "Verifies a saved backup zip or sealed backup on demand without unpacking or changing it.",
-          "synopsis": "filedo backup verify <backup.zip|backup.fd-sec> [pe:<VAR>|pf:<file>|k:<keyfile>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo backup verify <backup.zip|backup.fd-sec> [pe:<VAR>|pf:<file>|k:<keyfile>] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
@@ -546,6 +558,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -646,9 +659,10 @@
             "pack"
           ],
           "summary": "Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof.",
-          "synopsis": "filedo archive (<source>.. | --items-from <file|->) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
+          "synopsis": "filedo archive (<source>.. | --items-from <file|->) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--stop-file <path>] [--json]",
           "options": [
             "to",
+            "mtime",
             "level",
             "sec",
             "keep-zip",
@@ -673,6 +687,7 @@
             "--verify-write",
             "--hash",
             "--items-from",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -696,9 +711,10 @@
         {
           "name": "archive list",
           "aliases": [],
-          "summary": "Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed.",
-          "synopsis": "filedo archive list <zip> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive list <file>.tar.gz [--json]",
+          "summary": "Lists the entries of a zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar, .cbr or .tar.gz archive with their sizes and checksum; the archive is not changed.",
+          "synopsis": "filedo archive list <zip|7z|rar|cbr> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--stop-file <path>] [--json] | filedo archive list <file>.tar.gz [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "--hash",
             "--read-entry",
@@ -723,8 +739,8 @@
         {
           "name": "archive extract",
           "aliases": [],
-          "summary": "Extracts one entry, a selection or a whole zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) and verifies every CRC-32.",
-          "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> --ignore-case (with --entry or --entries-from, any zip form) | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo]",
+          "summary": "Extracts one entry, a selection or a whole zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar, .cbr or .tar.gz archive and verifies every entry.",
+          "synopsis": "filedo archive extract <file>.gz to <folder-or-file> [--replace] | filedo archive extract <zip|7z|rar|cbr> --entry <path> --out <file> [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--stop-file <path>] [--json] | filedo archive extract <zip|7z|rar|cbr> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--stop-file <path>] [--json] | filedo archive extract <zip|7z|rar|cbr> --ignore-case (with --entry or --entries-from, any zip, 7z, RAR or CBR form) | filedo archive extract <zip|7z|rar|cbr> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--stop-file <path>] [--json] | filedo archive extract <zip|7z|rar|cbr> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--stop-file <path>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo] [--stop-file <path>]",
           "options": [
             "--reject-links",
             "--max-ratio",
@@ -742,6 +758,7 @@
             "--dry-run",
             "--max-files",
             "--max-bytes",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -762,9 +779,10 @@
         {
           "name": "archive test",
           "aliases": [],
-          "summary": "Tests a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx): reads every entry and checks its CRC-32.",
-          "synopsis": "filedo archive test <zip> [--json]",
+          "summary": "Tests a zip-family (.zip, .apk, .apks, .aab, .jar, .msix, .appx), .7z, .rar or .cbr archive: reads every entry and verifies its size and checksum.",
+          "synopsis": "filedo archive test <zip|7z|rar|cbr> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -786,7 +804,7 @@
           "name": "archive add",
           "aliases": [],
           "summary": "Adds files to an existing zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) in the order given, a folder with everything below it; every other entry keeps its stored bytes.",
-          "synopsis": "filedo archive add <zip> (<file|folder>.. [--name-in-archive <path>] | --names-from <list> | --from <other.zip> (--entry <path>.. | --entries-from <list>) [--name-in-archive <path>]) [--create] [--replace] [--dry-run] [--json]",
+          "synopsis": "filedo archive add <zip> (<file|folder>.. [--name-in-archive <path>] | --names-from <list> | --from <other.zip> (--entry <path>.. | --entries-from <list>) [--name-in-archive <path>] | --stdin --name-in-archive <path>) [--create] [--replace] [--dry-run] [--stop-file <path>] [--json]",
           "options": [
             "--name-in-archive",
             "--replace",
@@ -795,7 +813,9 @@
             "--from",
             "--entry",
             "--entries-from",
+            "--stdin",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -817,7 +837,7 @@
           "name": "offload",
           "aliases": [],
           "summary": "Copy or merge a file or folder into a destination, verify SHA-256 read-back, and recycle verified sources.",
-          "synopsis": "filedo offload <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--reclaim] [--keep-empty-dirs] [--permanent] [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo offload <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--reclaim] [--keep-empty-dirs] [--permanent] [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "to",
             "--strategy",
@@ -832,6 +852,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -853,7 +874,7 @@
           "name": "mirror",
           "aliases": [],
           "summary": "Mirror a source folder to a destination with empty-source protection, optional SHA-256 verification and undoable pruning.",
-          "synopsis": "filedo mirror <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--prune|--no-prune] [--verify] [--by-hash] [--allow-empty-source] [--keep-empty-dirs] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo mirror <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--prune|--no-prune] [--verify] [--by-hash] [--allow-empty-source] [--keep-empty-dirs] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "to",
             "--strategy",
@@ -871,6 +892,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -894,7 +916,7 @@
             "-restore"
           ],
           "summary": "Unpack a backup zip or sealed backup into a fresh folder without overwriting existing files.",
-          "synopsis": "filedo restore <archive> [to <dst> [into-existing]] [suffix] [del] [--permanent] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo restore <archive> [to <dst> [into-existing]] [suffix] [del] [--permanent] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "to",
             "suffix",
@@ -909,6 +931,7 @@
             "--verify-write",
             "--permanent",
             "--no-undo",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -935,7 +958,7 @@
             "w"
           ],
           "summary": "Overwrite and remove files or empty folders. A selection uses one typed WIPE confirmation and refuses protected targets.",
-          "synopsis": "filedo (<target> wipe | wipe --items-from <file|->) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo (<target> wipe | wipe --items-from <file|->) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--force",
@@ -946,6 +969,7 @@
             "--verified",
             "--verify-write",
             "--items-from",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -970,7 +994,7 @@
             "rm"
           ],
           "summary": "Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run.",
-          "synopsis": "filedo delete (<target>.. | --items-from <file|->) [--empty-only] [--allow-missing] [--contents-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo delete (<target>.. | --items-from <file|->) [--empty-only] [--allow-missing] [--contents-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--force",
@@ -986,6 +1010,7 @@
             "--if-exists",
             "--ignore-missing",
             "--contents-only",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1008,7 +1033,7 @@
             "retention"
           ],
           "summary": "Preview and apply age, keep-newest and size-cap retention rules to one folder.",
-          "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name|mtime>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]",
+          "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name|mtime>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--stop-file <path>] [--json]",
           "options": [
             "--older",
             "--keep-newest",
@@ -1025,6 +1050,7 @@
             "--permanent",
             "--yes",
             "--force",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1047,7 +1073,7 @@
             "md"
           ],
           "summary": "Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets.",
-          "synopsis": "filedo mkdir (<path>.. | --items-from <file|->) [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo mkdir (<path>.. | --items-from <file|->) [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--dry-run",
             "--plan-out",
@@ -1059,6 +1085,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1079,13 +1106,14 @@
           "name": "link",
           "aliases": [],
           "summary": "Make a junction or a symbolic link to a folder or file; undo removes the link only.",
-          "synopsis": "filedo link <new-link> <target> [--symlink|--junction] [--dry-run] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo link <new-link> <target> [--symlink|--junction] [--dry-run] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--symlink",
             "--junction",
             "--dry-run",
             "--permanent",
             "--no-undo",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1106,7 +1134,7 @@
           "name": "split",
           "aliases": [],
           "summary": "Split a large file into numbered parts of a chosen size with a checksum list; the original stays as it is.",
-          "synopsis": "filedo split <file> [<folder>] --size <fat32|dvd|100MB|2GB|..> [--no-checksum] [--verified] [--dry-run] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo split <file> [<folder>] --size <fat32|dvd|100MB|2GB|..> [--no-checksum] [--verified] [--dry-run] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--size",
             "--no-checksum",
@@ -1115,6 +1143,7 @@
             "--dry-run",
             "--permanent",
             "--no-undo",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1136,13 +1165,14 @@
           "name": "combine",
           "aliases": [],
           "summary": "Combine numbered parts into the original file, checked against the checksum list; the parts stay as they are.",
-          "synopsis": "filedo combine <first part or checksum list> [<folder or file>] [--verified] [--dry-run] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo combine <first part or checksum list> [<folder or file>] [--verified] [--dry-run] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--verified",
             "--verify-write",
             "--dry-run",
             "--permanent",
             "--no-undo",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1164,10 +1194,11 @@
           "name": "eject",
           "aliases": [],
           "summary": "Safely remove a USB drive; when Windows keeps it, name the programs that still use it.",
-          "synopsis": "filedo eject <drive> [--retry-locked <duration>] [--dry-run] [--json]",
+          "synopsis": "filedo eject <drive> [--retry-locked <duration>] [--dry-run] [--stop-file <path>] [--json]",
           "options": [
             "--retry-locked",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1187,7 +1218,7 @@
             "attr"
           ],
           "summary": "Set or clear read-only, hidden, system and archive attributes on files, folders and masks; undo restores the old attributes.",
-          "synopsis": "filedo attrib <path|mask>.. +r|-r +h|-h +s|-s +a|-a [--recurse] [--dry-run] [--max-files <N>] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo attrib <path|mask>.. +r|-r +h|-h +s|-s +a|-a [--recurse] [--dry-run] [--max-files <N>] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "+r",
             "-r",
@@ -1207,6 +1238,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1227,7 +1259,7 @@
           "name": "touch",
           "aliases": [],
           "summary": "Set the modified, created and accessed dates of files and folders to a date or to another file's dates; undo restores them.",
-          "synopsis": "filedo touch <path|mask>.. [--create] [--date <YYYY-MM-DD[ HH:MM[:SS]]>|--from <file>] [--modified] [--created] [--accessed] [--all] [--recurse] [--dry-run] [--max-files <N>] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo touch <path|mask>.. [--create] [--date <YYYY-MM-DD[ HH:MM[:SS[.frac]]]|YYYY-MM-DDTHH:MM:SS[.frac](Z|+-HH:MM)>|--from <file>] [--modified] [--created] [--accessed] [--all] [--recurse] [--dry-run] [--max-files <N>] [--permanent|--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--date",
             "--from",
@@ -1246,6 +1278,7 @@
             "--background",
             "--bg",
             "--create",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1266,7 +1299,7 @@
           "name": "unblock",
           "aliases": [],
           "summary": "Remove the mark Windows puts on downloaded files; content, dates and attributes stay, and undo puts the mark back.",
-          "synopsis": "filedo unblock <file|mask>.. [--recurse] [--dry-run] [--max-files <N>] [--no-undo] [--yes] [--json]",
+          "synopsis": "filedo unblock <file|mask>.. [--recurse] [--dry-run] [--max-files <N>] [--no-undo] [--yes] [--stop-file <path>] [--json]",
           "options": [
             "--recurse",
             "--dry-run",
@@ -1279,6 +1312,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1299,13 +1333,14 @@
           "name": "assistant",
           "aliases": [],
           "summary": "Open an existing folder in an installed AI assistant; with --list, list the installed assistants instead.",
-          "synopsis": "filedo assistant <folder> [--use <key>] [--list]",
+          "synopsis": "filedo assistant <folder> [--use <key>] [--list] [--stop-file <path>]",
           "options": [
             "--use",
             "-use",
             "--list",
             "-list",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1328,7 +1363,7 @@
             "mv"
           ],
           "summary": "Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin.",
-          "synopsis": "filedo move (<src>.. | --items-from <file|->) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo move (<src>.. | --items-from <file|->) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--replace",
             "replace",
@@ -1351,6 +1386,7 @@
             "--keep-folder-dates",
             "--exact",
             "--no-nest",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1372,7 +1408,7 @@
           "name": "undo",
           "aliases": [],
           "summary": "List recent undoable runs or restore a run by its number without overwriting newer conflicting files.",
-          "synopsis": "filedo undo [list [--limit <N>] [--all] | <run-id>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo undo [list [--limit <N>] [--all] | <run-id>] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "list",
             "--limit",
@@ -1381,6 +1417,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1403,7 +1440,7 @@
             "re-hash"
           ],
           "summary": "Rewrite eligible files in place with a new SHA-256 and bounded size delta (to compute or verify checksums without modifying files, use hash).",
-          "synopsis": "filedo rehash <path> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo rehash <path> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--turbo",
             "--fastest",
@@ -1411,6 +1448,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1434,7 +1472,7 @@
             "ls"
           ],
           "summary": "List files by name pattern, modification age and size with sorting, limits and full totals.",
-          "synopsis": "filedo list (<path>.. | --items-from <file|-> | --queries-from <manifest.json|->) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint] [--links] [--exclude-hidden] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
+          "synopsis": "filedo list (<path>.. | --items-from <file|-> | --queries-from <manifest.json|->) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint] [--links] [--exclude-hidden] [--gitignore] [--turbo|--fastest|--background|--bg] [--full-walk] [--stop-file <path>] [--json]",
           "options": [
             "--items-from",
             "--queries-from",
@@ -1460,11 +1498,13 @@
             "--hash",
             "--fingerprint",
             "--exclude-hidden",
+            "--gitignore",
             "--recursive",
             "--turbo",
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1484,7 +1524,7 @@
           "name": "select",
           "aliases": [],
           "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text, read-text, text-info).",
-          "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text|read-text|text-info> [<action-args..>]",
+          "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text|read-text|text-info> [<action-args..>] [--stop-file <path>]",
           "options": [
             "--name",
             "--newer",
@@ -1509,6 +1549,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1533,7 +1574,7 @@
             "du"
           ],
           "summary": "Sum subfolder sizes and file counts, sorted largest first, with grand totals.",
-          "synopsis": "filedo sizes <path> [--depth <N>] [--limit <N>] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
+          "synopsis": "filedo sizes <path> [--depth <N>] [--limit <N>] [--turbo|--fastest|--background|--bg] [--full-walk] [--stop-file <path>] [--json]",
           "options": [
             "--full-walk",
             "--depth",
@@ -1542,6 +1583,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1561,10 +1603,11 @@
           "name": "exists",
           "aliases": [],
           "summary": "Say whether files and folders exist.",
-          "synopsis": "filedo exists (<path>.. | --items-from <file|->) [--resolve] [--json]",
+          "synopsis": "filedo exists (<path>.. | --items-from <file|->) [--resolve] [--stop-file <path>] [--json]",
           "options": [
             "--items-from",
             "--resolve",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1584,11 +1627,12 @@
           "name": "lock acquire",
           "aliases": [],
           "summary": "Take a coordination lock file.",
-          "synopsis": "filedo lock acquire <file> [--reason <text>] [--wait <dur>] [--owner-pid <N>] [--json]",
+          "synopsis": "filedo lock acquire <file> [--reason <text>] [--wait <dur>] [--owner-pid <N>] [--stop-file <path>] [--json]",
           "options": [
             "--reason",
             "--wait",
             "--owner-pid",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1609,8 +1653,9 @@
           "name": "lock status",
           "aliases": [],
           "summary": "Show the state and the holder of a lock file.",
-          "synopsis": "filedo lock status <file> [--json]",
+          "synopsis": "filedo lock status <file> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1630,9 +1675,10 @@
           "name": "lock release",
           "aliases": [],
           "summary": "Release a coordination lock file.",
-          "synopsis": "filedo lock release <file> [--token <t>] [--json]",
+          "synopsis": "filedo lock release <file> [--token <t>] [--stop-file <path>] [--json]",
           "options": [
             "--token",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1653,7 +1699,7 @@
           "name": "watch",
           "aliases": [],
           "summary": "Watch a folder for changes.",
-          "synopsis": "filedo watch <folder> [--recursive] [--include <mask>].. [--exclude <mask>].. [--debounce <dur>] [--duration <dur>] [--jsonl] [--json]",
+          "synopsis": "filedo watch <folder> [--recursive] [--include <mask>].. [--exclude <mask>].. [--debounce <dur>] [--duration <dur>] [--jsonl] [--stop-file <path>] [--json]",
           "options": [
             "--recursive",
             "--include",
@@ -1661,6 +1707,7 @@
             "--debounce",
             "--duration",
             "--jsonl",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1680,13 +1727,14 @@
           "name": "tail",
           "aliases": [],
           "summary": "Follow a growing log file.",
-          "synopsis": "filedo tail <file> [--contains <text>].. [--pattern <regex>].. [--from-start] [--duration <dur>] [--jsonl] [--json]",
+          "synopsis": "filedo tail <file> [--contains <text>].. [--pattern <regex>].. [--from-start] [--duration <dur>] [--jsonl] [--stop-file <path>] [--json]",
           "options": [
             "--contains",
             "--pattern",
             "--from-start",
             "--duration",
             "--jsonl",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1706,8 +1754,9 @@
           "name": "tempdir",
           "aliases": [],
           "summary": "Show where the TEMP folder is.",
-          "synopsis": "filedo tempdir [--json]",
+          "synopsis": "filedo tempdir [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1722,10 +1771,11 @@
           "name": "tempdir set",
           "aliases": [],
           "summary": "Move the TEMP folder.",
-          "synopsis": "filedo tempdir set <folder> [--yes] [--dry-run] [--json]",
+          "synopsis": "filedo tempdir set <folder> [--yes] [--dry-run] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1746,10 +1796,11 @@
           "name": "tempdir restore",
           "aliases": [],
           "summary": "Restore the TEMP folder.",
-          "synopsis": "filedo tempdir restore [--yes] [--dry-run] [--json]",
+          "synopsis": "filedo tempdir restore [--yes] [--dry-run] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1766,9 +1817,10 @@
           "name": "holders",
           "aliases": [],
           "summary": "Name the programs that hold a file or the files of a folder.",
-          "synopsis": "filedo holders <file|folder> [--max-files <N>] [--json]",
+          "synopsis": "filedo holders <file|folder> [--max-files <N>] [--stop-file <path>] [--json]",
           "options": [
             "--max-files",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1788,7 +1840,7 @@
           "name": "process stop",
           "aliases": [],
           "summary": "Stop one or more verified local processes (or their descendant trees with --tree) after pinning each handle and checking identity and safety guards.",
-          "synopsis": "filedo process stop --pid <N>.. (--name <exe>.. | --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--json]",
+          "synopsis": "filedo process stop --pid <N>.. (--name <exe>.. | --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--stop-file <path>] [--json]",
           "options": [
             "--pid",
             "--name",
@@ -1801,6 +1853,7 @@
             "--settle",
             "--allow-missing",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1819,7 +1872,7 @@
           "name": "process watch",
           "aliases": [],
           "summary": "Sample one local process or its tree for a while and give a pass or fail verdict against optional budgets.",
-          "synopsis": "filedo process watch (--pid <N> | --name <exe>) [--tree] [--interval <dur>] [--duration <dur>] [--max-working-set <size>] [--max-private <size>] [--max-handles <N>] [--max-growth <size>/<time>] [--samples <file.csv|file.jsonl>] [--json]",
+          "synopsis": "filedo process watch (--pid <N> | --name <exe>) [--tree] [--interval <dur>] [--duration <dur>] [--max-working-set <size>] [--max-private <size>] [--max-handles <N>] [--max-growth <size>/<time>] [--samples <file.csv|file.jsonl>] [--stop-file <path>] [--json]",
           "options": [
             "--pid",
             "--name",
@@ -1831,6 +1884,7 @@
             "--max-handles",
             "--max-growth",
             "--samples",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1849,7 +1903,7 @@
             "checksum"
           ],
           "summary": "Compute SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash).",
-          "synopsis": "filedo hash (<path>.. | --items-from <file|->) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --expect-from <file|-> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--resume] [--json]",
+          "synopsis": "filedo hash (<path>.. | --items-from <file|->) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --expect-from <file|-> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--resume] [--stop-file <path>] [--json]",
           "options": [
             "--algo",
             "--sha256",
@@ -1873,6 +1927,7 @@
             "--verify-write",
             "--items-from",
             "--resume",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1897,7 +1952,7 @@
             "treplace"
           ],
           "summary": "Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes.",
-          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--json]",
+          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--old-file",
             "--new-file",
@@ -1923,6 +1978,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1947,7 +2003,7 @@
             "tinfo"
           ],
           "summary": "Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only).",
-          "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--name",
             "--depth",
@@ -1962,6 +2018,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -1984,7 +2041,7 @@
             "rtext"
           ],
           "summary": "Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only).",
-          "synopsis": "filedo read-text (<file>.. | --items-from <file|->) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--json]",
+          "synopsis": "filedo read-text (<file>.. | --items-from <file|->) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--max-line-chars <N>] [--include-line <pattern>].. [--exclude-line <pattern>].. [--regex] [--ignore-case] [--ranges-stdin] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--stop-file <path>] [--json]",
           "options": [
             "--items-from",
             "--lines",
@@ -1997,6 +2054,12 @@
             "--only",
             "--if-exists",
             "--include-stat",
+            "--max-line-chars",
+            "--include-line",
+            "--exclude-line",
+            "--regex",
+            "--ignore-case",
+            "--ranges-stdin",
             "--from-dir",
             "--name",
             "--exclude-dir",
@@ -2007,6 +2070,7 @@
             "--max-files",
             "--max-bytes",
             "--encoding",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2029,7 +2093,7 @@
             "wtext"
           ],
           "summary": "Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it.",
-          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--max-bytes <size>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--json]",
+          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--fill <size> | --set-length <size>] [--no-flush] [--max-bytes <size>] [--stop-file <path>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--no-flush] [--stop-file <path>] [--json]",
           "options": [
             "--text",
             "--stdin",
@@ -2043,8 +2107,11 @@
             "--writes-from",
             "--create-parents",
             "--if-changed",
+            "--fill",
+            "--set-length",
             "--max-bytes",
             "--retry-locked",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2069,12 +2136,16 @@
             "ftext"
           ],
           "summary": "Search literal text or .NET regex across a folder tree with encoding detection, filters, streaming events, cooperative stop and optional found-files list export (read-only).",
-          "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--before <N>] [--after <N>] [--regex] [--ignore-case] [--multiline] [--type <name>] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--offset <N>] [--max-file-bytes <size>] [--files-only] [--count] [--only-matching] [--max-line-chars <N>] [--exclude-line <pattern>].. [--binary] [--in-archive] [--gitignore] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--pattern",
             "--context",
+            "--before",
+            "--after",
             "--regex",
             "--ignore-case",
+            "--multiline",
+            "--type",
             "--name",
             "--exclude",
             "--exclude-dir",
@@ -2087,9 +2158,14 @@
             "--older",
             "--encoding",
             "--max-matches",
+            "--offset",
             "--max-file-bytes",
             "--files-only",
+            "--count",
+            "--only-matching",
             "--binary",
+            "--in-archive",
+            "--gitignore",
             "--include-git",
             "--list-out",
             "--overwrite",
@@ -2098,6 +2174,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2120,7 +2197,7 @@
             "waitfor"
           ],
           "summary": "Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only).",
-          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] | filedo wait --for <dur> [--json]",
+          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--stop-file <path>] [--json] | filedo wait --for <dur> [--stop-file <path>] [--json]",
           "options": [
             "--exists",
             "--absent",
@@ -2148,6 +2225,7 @@
             "--timeout",
             "--poll",
             "--for",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2168,7 +2246,7 @@
           "name": "run",
           "aliases": [],
           "summary": "Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number.",
-          "synopsis": "filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--json] -- <program> [args..] | filedo run (status <id> | wait <id> [--timeout <dur>] | cancel <id> | list [--running] [--limit <N>]) [--json]",
+          "synopsis": "filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--echo] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--stop-file <path>] [--json] -- <program> [args..] | filedo run (status <id> | wait <id> [--timeout <dur>] | cancel <id> | list [--running] [--limit <N>]) [--stop-file <path>] [--json]",
           "options": [
             "--timeout",
             "--silence-timeout",
@@ -2180,12 +2258,14 @@
             "--error-pattern",
             "--cwd",
             "--keep-descendants",
+            "--echo",
             "--detach",
             "--lock",
             "--lock-wait",
             "--lock-reason",
             "--running",
             "--limit",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2204,12 +2284,13 @@
           "name": "speed",
           "aliases": [],
           "summary": "Measure sequential write and read speed on a drive, folder or share.",
-          "synopsis": "filedo <target> speed [size|max] [nodel] [short] [--json]",
+          "synopsis": "filedo <target> speed [size|max] [nodel] [short] [--stop-file <path>] [--json]",
           "options": [
             "size",
             "max",
             "nodel",
             "short",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2232,7 +2313,7 @@
             "f"
           ],
           "summary": "Fill free space with verifiable FileDO test files.",
-          "synopsis": "filedo <target> fill [size] [del] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo <target> fill [size] [del] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "size",
             "del",
@@ -2242,6 +2323,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2265,10 +2347,11 @@
             "f v"
           ],
           "summary": "Verify FileDO fill test files on a target.",
-          "synopsis": "filedo <target> fill verify [--background|--bg] [--json]",
+          "synopsis": "filedo <target> fill verify [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2293,11 +2376,12 @@
             "c"
           ],
           "summary": "Delete FileDO test files (FILL_*.tmp, speedtest_*.txt) verified by name and content.",
-          "synopsis": "filedo <target> clean [--yes] [--background|--bg] [--json]",
+          "synopsis": "filedo <target> clean [--yes] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2318,11 +2402,12 @@
           "name": "checkup",
           "aliases": [],
           "summary": "Check a drive in one run (drive information and health counters, speed, fake-capacity test) and answer with one verdict: Trustworthy, Fake capacity, Worn or failing, or Could not verify.",
-          "synopsis": "filedo checkup <drive> [quick|full] [report <file>] [--json]",
+          "synopsis": "filedo checkup <drive> [quick|full] [report <file>] [--stop-file <path>] [--json]",
           "options": [
             "quick",
             "full",
             "report",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2343,12 +2428,13 @@
           "name": "test",
           "aliases": [],
           "summary": "Run the fake-capacity detection test on a drive, folder or share.",
-          "synopsis": "filedo <target> test [count] [del] [--background|--bg] [--json]",
+          "synopsis": "filedo <target> test [count] [del] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "count",
             "del",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2370,10 +2456,11 @@
           "name": "probe",
           "aliases": [],
           "summary": "Fast raw-sector fake-capacity probe on a local drive (requires administrator).",
-          "synopsis": "filedo <drive> probe [yes] [fix] [--json]",
+          "synopsis": "filedo <drive> probe [yes] [fix] [--stop-file <path>] [--json]",
           "options": [
             "yes",
             "fix",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2395,10 +2482,33 @@
           "name": "probe-port",
           "aliases": [],
           "summary": "Probe up to 64 TCP host:port targets in parallel and report open, refused, timeout or dns-error with timings (read-only).",
-          "synopsis": "filedo probe <host:port>.. [--timeout <dur>] [--concurrency <N>] [--json]",
+          "synopsis": "filedo probe <host:port>.. [--timeout <dur>] [--concurrency <N>] [--stop-file <path>] [--json]",
           "options": [
             "--timeout",
             "--concurrency",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            1,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "ping",
+          "aliases": [],
+          "summary": "Send ICMPv4 or ICMPv6 echo requests to one host without elevation and report reachable or not reachable with round-trip time (read-only).",
+          "synopsis": "filedo ping <host> [--count <N>] [--timeout <dur>] [--stop-file <path>] [--json]",
+          "options": [
+            "--count",
+            "--timeout",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2416,13 +2526,14 @@
           "name": "fetch check",
           "aliases": [],
           "summary": "Check a web address: status, final URL, redirects, content type and length, response time and TLS certificate expiry (read-only).",
-          "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--fingerprint <pin>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]",
+          "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--fingerprint <pin>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--stop-file <path>] [--json]",
           "options": [
             "--method",
             "--fingerprint",
             "--timeout",
             "--max-redirects",
             "--no-follow",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2440,7 +2551,7 @@
           "name": "fetch get",
           "aliases": [],
           "summary": "Download one file over HTTP or HTTPS, atomically, with checksum verification and resume.",
-          "synopsis": "filedo fetch get <url> <dst> [--expect <hex>|--sha256 <hex>|--sha384 <hex>|--sha512 <hex>|--sha1 <hex>|--md5 <hex>|--crc32 <hex>] [--algo <name>] [--header \"<Name>: <Value>\"].. [--resume] [--replace] [--timeout <dur>] [--max-redirects <N>] [--max-bytes <size>] [--json]",
+          "synopsis": "filedo fetch get <url> <dst> [--expect <hex>|--sha256 <hex>|--sha384 <hex>|--sha512 <hex>|--sha1 <hex>|--md5 <hex>|--crc32 <hex>] [--algo <name>] [--header \"<Name>: <Value>\"].. [--resume] [--replace] [--timeout <dur>] [--max-redirects <N>] [--max-bytes <size>] [--stop-file <path>] [--json]",
           "options": [
             "--expect",
             "--sha256",
@@ -2456,6 +2567,7 @@
             "--timeout",
             "--max-redirects",
             "--max-bytes",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2479,10 +2591,11 @@
             "repair"
           ],
           "summary": "Attempt chkdsk and optional quick format recovery on a local drive (requires administrator).",
-          "synopsis": "filedo <drive> recover [yes] [format] [--json]",
+          "synopsis": "filedo <drive> recover [yes] [format] [--stop-file <path>] [--json]",
           "options": [
             "yes",
             "format",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2506,7 +2619,7 @@
             "script"
           ],
           "summary": "Run a .lst batch file of FileDO commands in sequence.",
-          "synopsis": "filedo from <list.lst> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo from <list.lst> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--turbo",
             "--fastest",
@@ -2514,6 +2627,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2535,7 +2649,7 @@
           "name": "chain",
           "aliases": [],
           "summary": "Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates.",
-          "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path> | --jsonl <file|->) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--max-step-data <size>] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path> | --jsonl <file|->) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--max-step-data <size>] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--step",
             "--as",
@@ -2559,6 +2673,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2582,7 +2697,7 @@
             "apply-plan"
           ],
           "summary": "Apply a previously saved --plan-out JSON plan after verifying pre-apply file identity snapshots match disk; each clashing item follows its own decision field (keep, skip, replace to the Recycle Bin, newer, rename).",
-          "synopsis": "filedo apply <plan.json> [del|move <dir>] [--on-conflict <keep|replace|newer|rename|fail>] [--yes] [--permanent] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo apply <plan.json> [del|move <dir>] [--on-conflict <keep|replace|newer|rename|fail>] [--yes] [--permanent] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--on-conflict",
             "del",
@@ -2597,6 +2712,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2618,11 +2734,12 @@
           "name": "receipt verify",
           "aliases": [],
           "summary": "Validate a --receipt JSON integrity seal and optionally verify recorded output file sizes and SHA-256 digests on disk.",
-          "synopsis": "filedo receipt verify <proof.json> [--check-files] [--background|--bg] [--json]",
+          "synopsis": "filedo receipt verify <proof.json> [--check-files] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "--check-files",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2646,9 +2763,10 @@
             "history"
           ],
           "summary": "Show recent FileDO command history entries.",
-          "synopsis": "filedo hist [count] [--json]",
+          "synopsis": "filedo hist [count] [--stop-file <path>] [--json]",
           "options": [
             "count",
+            "--stop-file",
             "--json"
           ],
           "supportsJson": true,
@@ -2667,7 +2785,7 @@
           "name": "task register",
           "aliases": [],
           "summary": "Register a scheduled task that starts a program daily or at your logon, with a preview.",
-          "synopsis": "filedo task register <name> (--daily <HH:mm> [--days <day>[,<day>..]] | --logon) [--start-in <folder>] [--start-when-available] [--time-limit <dur>] [--priority <0-10>] [--description <text>] [--run-level <limited|highest>] [--run-only-if-idle] [--idle-duration <dur>] [--idle-wait <dur>] [--stop-on-idle-end | --no-stop-on-idle-end] [--restart-on-idle | --no-restart-on-idle] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]",
+          "synopsis": "filedo task register <name> (--daily <HH:mm> [--days <day>[,<day>..]] | --logon) [--start-in <folder>] [--start-when-available] [--time-limit <dur>] [--priority <0-10>] [--description <text>] [--run-level <limited|highest>] [--run-only-if-idle] [--idle-duration <dur>] [--idle-wait <dur>] [--stop-on-idle-end | --no-stop-on-idle-end] [--restart-on-idle | --no-restart-on-idle] [--replace] [--permanent] [--dry-run] [--stop-file <path>] [--json] -- <program> [args..]",
           "options": [
             "--daily",
             "--days",
@@ -2689,6 +2807,7 @@
             "--permanent",
             "--no-undo",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2705,13 +2824,14 @@
           "name": "task remove",
           "aliases": [],
           "summary": "Remove one scheduled task, with a preview and undo.",
-          "synopsis": "filedo task remove <name> [--yes] [--dry-run] [--permanent] [--json]",
+          "synopsis": "filedo task remove <name> [--yes] [--dry-run] [--permanent] [--stop-file <path>] [--json]",
           "options": [
             "--yes",
             "--force",
             "--permanent",
             "--no-undo",
             "--dry-run",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2729,8 +2849,9 @@
           "name": "task show",
           "aliases": [],
           "summary": "Show one scheduled task: state, last and next run, registration XML, actions and triggers.",
-          "synopsis": "filedo task show <name> [--json]",
+          "synopsis": "filedo task show <name> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2745,12 +2866,41 @@
           ]
         },
         {
+          "name": "power",
+          "aliases": [],
+          "summary": "Shut down, restart, put to sleep, hibernate or wake a computer, or switch its screen off.",
+          "synopsis": "filedo power status|shutdown|restart|sleep|hibernate|screen-off|screen-on|wake|cancel [--delay <dur>] [--force] [--reopen-apps] [--wake-after <dur>] [--no-wait] [--mac <address>] [--yes] [--host <name>] [--stop-file <path>] [--json]",
+          "options": [
+            "--delay",
+            "--wake-after",
+            "--mac",
+            "--reopen-apps",
+            "--force",
+            "--no-wait",
+            "--yes",
+            "--host",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            12,
+            15,
+            16
+          ]
+        },
+        {
           "name": "vm start",
           "aliases": [],
           "summary": "Start one Hyper-V guest by name and wait for it to run.",
-          "synopsis": "filedo vm start <guest> [--wait <dur>] [--json]",
+          "synopsis": "filedo vm start <guest> [--wait <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--wait",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2768,9 +2918,10 @@
           "name": "vm stop",
           "aliases": [],
           "summary": "Shut one Hyper-V guest down through its own shutdown and wait for it to be off.",
-          "synopsis": "filedo vm stop <guest> [--wait <dur>] [--json]",
+          "synopsis": "filedo vm stop <guest> [--wait <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--wait",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2788,9 +2939,10 @@
           "name": "vm save",
           "aliases": [],
           "summary": "Put one Hyper-V guest to sleep by saving its state.",
-          "synopsis": "filedo vm save <guest> [--wait <dur>] [--json]",
+          "synopsis": "filedo vm save <guest> [--wait <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--wait",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2808,10 +2960,11 @@
           "name": "vm restart",
           "aliases": [],
           "summary": "Restart one Hyper-V guest.",
-          "synopsis": "filedo vm restart <guest> [--force] [--wait <dur>] [--json]",
+          "synopsis": "filedo vm restart <guest> [--force] [--wait <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--force",
             "--wait",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2829,9 +2982,10 @@
           "name": "vm resume",
           "aliases": [],
           "summary": "Wake one paused or saved Hyper-V guest.",
-          "synopsis": "filedo vm resume <guest> [--wait <dur>] [--json]",
+          "synopsis": "filedo vm resume <guest> [--wait <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--wait",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2906,12 +3060,13 @@
           "name": "data validate",
           "aliases": [],
           "summary": "Validate a JSON, JSONL, XML, INI or CSV file and report line-numbered syntax errors or damaged JSONL lines (read-only).",
-          "synopsis": "filedo data validate <file> [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--json] [nohist]",
+          "synopsis": "filedo data validate <file> [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--stop-file <path>] [--json] [nohist]",
           "options": [
             "--format",
             "--encoding",
             "--delimiter",
             "--no-header",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2932,12 +3087,13 @@
           "name": "data get",
           "aliases": [],
           "summary": "Read a field, array item, XML attribute/text or INI key by path, listing sibling keys when missing (read-only).",
-          "synopsis": "filedo data get <file> <path> [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--json] [nohist]",
+          "synopsis": "filedo data get <file> <path> [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--stop-file <path>] [--json] [nohist]",
           "options": [
             "--format",
             "--encoding",
             "--delimiter",
             "--no-header",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2957,7 +3113,7 @@
           "name": "data query",
           "aliases": [],
           "summary": "Query structured rows with filters, column projection, sorting, limit, tail or count, tolerating damaged JSONL lines (read-only).",
-          "synopsis": "filedo data query <file> [--path <path>] [--where \"<field> <op> <value>\"].. [--columns <f1,f2>] [--sort <field[:asc|:desc]>] [--limit <N>|--all] [--tail <N>] [--count] [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--json] [nohist]",
+          "synopsis": "filedo data query <file> [--path <path>] [--where \"<field> <op> <value>\"].. [--columns <f1,f2>] [--sort <field[:asc|:desc]>] [--limit <N>|--all] [--tail <N>] [--count] [--format json|jsonl|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--stop-file <path>] [--json] [nohist]",
           "options": [
             "--path",
             "--where",
@@ -2971,6 +3127,7 @@
             "--encoding",
             "--delimiter",
             "--no-header",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -2990,7 +3147,7 @@
           "name": "data append",
           "aliases": [],
           "summary": "Validate and append compact JSON lines to a JSONL journal under an exclusive Windows file lock, preserving encoding and line endings.",
-          "synopsis": "filedo data append <file.jsonl> (--record <json> | --stdin | --record-file <path>) [--lines] [--retry-locked <dur>] [--encoding <name>] [--json] [nohist]",
+          "synopsis": "filedo data append <file.jsonl> (--record <json> | --stdin | --record-file <path>) [--lines] [--retry-locked <dur>] [--encoding <name>] [--stop-file <path>] [--json] [nohist]",
           "options": [
             "--record",
             "--stdin",
@@ -2999,6 +3156,7 @@
             "--format",
             "--encoding",
             "--retry-locked",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3019,7 +3177,7 @@
           "name": "data patch",
           "aliases": [],
           "summary": "Apply targeted field updates or deletions to a JSON, XML, INI or CSV file atomically, with --dry-run diff preview and undo journal restore.",
-          "synopsis": "filedo data patch <file> (--set <path>=<value> | --delete <path> | --ops <json|@file>).. [--string] [--create] [--dry-run] [--no-undo] [--format json|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--retry-locked <dur>] [--json] [nohist]",
+          "synopsis": "filedo data patch <file> (--set <path>=<value> | --delete <path> | --ops <json|@file>).. [--string] [--create] [--dry-run] [--no-undo] [--format json|xml|ini|csv] [--encoding <name>] [--delimiter <char|tab>] [--no-header] [--retry-locked <dur>] [--stop-file <path>] [--json] [nohist]",
           "options": [
             "--set",
             "--delete",
@@ -3033,6 +3191,7 @@
             "--delimiter",
             "--no-header",
             "--retry-locked",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3063,7 +3222,7 @@
           "name": "secure",
           "aliases": [],
           "summary": "Pack files or folders into individual password-protected .fd-sec containers.",
-          "synopsis": "filedo (<target> secure | secure --items-from <file|->) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo (<target> secure | secure --items-from <file|->) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "to",
             "rename",
@@ -3081,6 +3240,7 @@
             "--verified",
             "--verify-write",
             "--items-from",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3105,7 +3265,7 @@
           "name": "unsecure",
           "aliases": [],
           "summary": "Restore the original file or folder from a .fd-sec container.",
-          "synopsis": "filedo <container> unsecure [here|to <dst>] [rename] [start] [del] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo <container> unsecure [here|to <dst>] [rename] [start] [del] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "here",
             "to",
@@ -3122,6 +3282,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3180,11 +3341,12 @@
             "fds info"
           ],
           "summary": "Read authenticated container suite, format version and size metadata.",
-          "synopsis": "filedo fdsec info <container> [pe:<VAR>|pf:<file>|k:<key>] [--json]",
+          "synopsis": "filedo fdsec info <container> [pe:<VAR>|pf:<file>|k:<key>] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
             "k:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3210,13 +3372,14 @@
             "fds verify"
           ],
           "summary": "Verify every chunk and digest of a .fd-sec container without writing plaintext.",
-          "synopsis": "filedo fdsec verify <container> [pe:<VAR>|pf:<file>|k:<key>] [--background|--bg] [--json]",
+          "synopsis": "filedo fdsec verify <container> [pe:<VAR>|pf:<file>|k:<key>] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
             "k:",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3242,11 +3405,12 @@
             "fds list"
           ],
           "summary": "List a container's entries with sizes and dates without writing anything.",
-          "synopsis": "filedo fdsec list <container> [pe:<VAR>|pf:<file>|k:<key>] [--json]",
+          "synopsis": "filedo fdsec list <container> [pe:<VAR>|pf:<file>|k:<key>] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
             "k:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3310,9 +3474,10 @@
             "fds register"
           ],
           "summary": "Register the File DO.. Explorer menu and .fd-sec file type.",
-          "synopsis": "filedo fdsec register [-all-users] [--json]",
+          "synopsis": "filedo fdsec register [-all-users] [--stop-file <path>] [--json]",
           "options": [
             "-all-users",
+            "--stop-file",
             "--json"
           ],
           "supportsJson": true,
@@ -3333,9 +3498,10 @@
             "fds unregister"
           ],
           "summary": "Remove FileDO-marked Explorer menu entries and .fd-sec file association.",
-          "synopsis": "filedo fdsec unregister [-all-users] [--json]",
+          "synopsis": "filedo fdsec unregister [-all-users] [--stop-file <path>] [--json]",
           "options": [
             "-all-users",
+            "--stop-file",
             "--json"
           ],
           "supportsJson": true,
@@ -3366,7 +3532,7 @@
             "create"
           ],
           "summary": "Create a new .fdd virtual disk container or partition disk.",
-          "synopsis": "filedo vd new <file.fdd> <size> [plain|fast|ram|vault] [label <text>] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo vd new part <disk> size <N|max> [at <offset>] [plain|fast|ram|vault] [as <name>] [label <text>] [force] [--json]",
+          "synopsis": "filedo vd new <file.fdd> <size> [plain|fast|ram|vault] [label <text>] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json] | filedo vd new part <disk> size <N|max> [at <offset>] [plain|fast|ram|vault] [as <name>] [label <text>] [force] [--stop-file <path>] [--json]",
           "options": [
             "label",
             "part",
@@ -3380,6 +3546,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3409,13 +3576,14 @@
             "attach"
           ],
           "summary": "Mount a .fdd container or registered disk as a drive letter.",
-          "synopsis": "filedo vd mount <container|name> [as <X:>] [ro] [norepair] [pe:<VAR>|pf:<file>] [--json]",
+          "synopsis": "filedo vd mount <container|name> [as <X:>] [ro] [norepair] [pe:<VAR>|pf:<file>] [--stop-file <path>] [--json]",
           "options": [
             "letter",
             "ro",
             "pe:",
             "pf:",
             "norepair",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3441,7 +3609,7 @@
           "name": "vd run",
           "aliases": [],
           "summary": "Mount a .fdd virtual disk container, run one FileDO command or chain with {root}/{drive} placeholders, save on success and unmount.",
-          "synopsis": "filedo vd run <container|name> (<step-cmd>.. | --step <cmd> | - | --file <path>) [as <X:>] [ro|rw] [nosave] [verify] [norepair] [--unmount-retry <dur>] [pe:<VAR>|pf:<file>] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo vd run <container|name> (<step-cmd>.. | --step <cmd> | - | --file <path>) [as <X:>] [ro|rw] [nosave] [verify] [norepair] [--unmount-retry <dur>] [pe:<VAR>|pf:<file>] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "letter",
             "ro",
@@ -3460,6 +3628,7 @@
             "--verified",
             "--verify-write",
             "norepair",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3489,10 +3658,11 @@
             "detach"
           ],
           "summary": "Unmount a mounted virtual disk.",
-          "synopsis": "filedo vd unmount <container|name|letter> [nosave] [force] [--json]",
+          "synopsis": "filedo vd unmount <container|name|letter> [nosave] [force] [--stop-file <path>] [--json]",
           "options": [
             "nosave",
             "force",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3520,8 +3690,9 @@
             "i"
           ],
           "summary": "Show header metadata for a .fdd container or partition disk.",
-          "synopsis": "filedo vd info <container|name> [--json]",
+          "synopsis": "filedo vd info <container|name> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3549,12 +3720,13 @@
             "vfy"
           ],
           "summary": "Verify container structure and data integrity.",
-          "synopsis": "filedo vd verify <container|name> [pe:<VAR>|pf:<file>] [--background|--bg] [--json]",
+          "synopsis": "filedo vd verify <container|name> [pe:<VAR>|pf:<file>] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3583,7 +3755,7 @@
             "ext"
           ],
           "summary": "Export a virtual disk's raw volume image.",
-          "synopsis": "filedo vd export <container|name> <out.img> [raw|vhd] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo vd export <container|name> <out.img> [raw|vhd] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "raw",
             "vhd",
@@ -3595,6 +3767,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3621,8 +3794,9 @@
           "name": "vd save",
           "aliases": [],
           "summary": "Flush and save dirty RAM-profile disk blocks to its container.",
-          "synopsis": "filedo vd save <container|name|letter> [--json]",
+          "synopsis": "filedo vd save <container|name|letter> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3650,7 +3824,7 @@
             "shrink"
           ],
           "summary": "Reclaim unused space inside a .fdd container.",
-          "synopsis": "filedo vd compact <container|name> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo vd compact <container|name> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
@@ -3658,6 +3832,7 @@
             "--fastest",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3685,12 +3860,13 @@
             "resize"
           ],
           "summary": "Increase the logical size of a .fdd container.",
-          "synopsis": "filedo vd grow <container|name> <size> [pe:<VAR>|pf:<file>] [--background|--bg] [--json]",
+          "synopsis": "filedo vd grow <container|name> <size> [pe:<VAR>|pf:<file>] [--background|--bg] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
             "--background",
             "--bg",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3716,13 +3892,14 @@
           "name": "vd format",
           "aliases": [],
           "summary": "Format the volume inside a virtual disk container.",
-          "synopsis": "filedo vd format <container|name> [fs ntfs|exfat] [label <text>] [force] [pe:<VAR>|pf:<file>] [--json]",
+          "synopsis": "filedo vd format <container|name> [fs ntfs|exfat] [label <text>] [force] [pe:<VAR>|pf:<file>] [--stop-file <path>] [--json]",
           "options": [
             "label",
             "fs",
             "force",
             "pe:",
             "pf:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3748,12 +3925,13 @@
           "name": "vd chkdsk",
           "aliases": [],
           "summary": "Check or repair the filesystem inside a virtual disk.",
-          "synopsis": "filedo vd chkdsk <container|name> [fix] [force] [pe:<VAR>|pf:<file>] [--json]",
+          "synopsis": "filedo vd chkdsk <container|name> [fix] [force] [pe:<VAR>|pf:<file>] [--stop-file <path>] [--json]",
           "options": [
             "fix",
             "force",
             "pe:",
             "pf:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3779,7 +3957,7 @@
           "name": "vd seal",
           "aliases": [],
           "summary": "Seal a virtual disk into an encrypted copy.",
-          "synopsis": "filedo vd seal <container|name> <out.fdd> [nopass] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo vd seal <container|name> <out.fdd> [nopass] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "nopass",
             "pe:",
@@ -3790,6 +3968,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3816,7 +3995,7 @@
           "name": "vd clone",
           "aliases": [],
           "summary": "Clone a virtual disk into a new container with a fresh id.",
-          "synopsis": "filedo vd clone <container|name> <out.fdd> [nopass] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo vd clone <container|name> <out.fdd> [nopass] [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "nopass",
             "pe:",
@@ -3827,6 +4006,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3853,11 +4033,12 @@
           "name": "vd pass",
           "aliases": [],
           "summary": "Change the password or key of a virtual disk.",
-          "synopsis": "filedo vd pass <container|name> [pe:<VAR>|pf:<file>] [new pe:<VAR>|pf:<file>] [--json]",
+          "synopsis": "filedo vd pass <container|name> [pe:<VAR>|pf:<file>] [new pe:<VAR>|pf:<file>] [--stop-file <path>] [--json]",
           "options": [
             "new",
             "pe:",
             "pf:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3885,10 +4066,11 @@
             "erase"
           ],
           "summary": "Permanently destroy a virtual disk container or partition.",
-          "synopsis": "filedo vd destroy <container|name> [wipe] [force] [--json]",
+          "synopsis": "filedo vd destroy <container|name> [wipe] [force] [--stop-file <path>] [--json]",
           "options": [
             "wipe",
             "force",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3916,8 +4098,9 @@
             "ls"
           ],
           "summary": "List registered virtual disk containers.",
-          "synopsis": "filedo vd list [--json]",
+          "synopsis": "filedo vd list [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3943,9 +4126,10 @@
           "name": "vd status",
           "aliases": [],
           "summary": "Show mounted virtual disks, transport state and shutdown guard status.",
-          "synopsis": "filedo vd status [json|--json]",
+          "synopsis": "filedo vd status [--stop-file <path>] [json|--json]",
           "options": [
             "json",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3971,9 +4155,10 @@
           "name": "vd add",
           "aliases": [],
           "summary": "Register an existing .fdd container by name.",
-          "synopsis": "filedo vd add <file.fdd> [as <name>] [--json]",
+          "synopsis": "filedo vd add <file.fdd> [as <name>] [--stop-file <path>] [--json]",
           "options": [
             "as",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -3999,8 +4184,9 @@
           "name": "vd forget",
           "aliases": [],
           "summary": "Remove a container from the registry without deleting its file.",
-          "synopsis": "filedo vd forget <name|file.fdd> [--json]",
+          "synopsis": "filedo vd forget <name|file.fdd> [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4026,10 +4212,11 @@
           "name": "vd auto",
           "aliases": [],
           "summary": "Enable or disable automatic mount at logon for a registered disk.",
-          "synopsis": "filedo vd auto <name> logon [--json] | filedo vd auto off <name> [--json]",
+          "synopsis": "filedo vd auto <name> logon [--stop-file <path>] [--json] | filedo vd auto off <name> [--stop-file <path>] [--json]",
           "options": [
             "logon",
             "off",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4055,12 +4242,13 @@
           "name": "vd share",
           "aliases": [],
           "summary": "Configure sharing of a virtual disk through FMS for Windows.",
-          "synopsis": "filedo vd share <name> <on|off> [ro] [as <name>] [--json]",
+          "synopsis": "filedo vd share <name> <on|off> [ro] [as <name>] [--stop-file <path>] [--json]",
           "options": [
             "as",
             "on",
             "off",
             "ro",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4086,10 +4274,11 @@
           "name": "vd open",
           "aliases": [],
           "summary": "Open a shared virtual disk in FMS for Windows.",
-          "synopsis": "filedo vd open <name> [pe:<VAR>|pf:<file>] [--json]",
+          "synopsis": "filedo vd open <name> [pe:<VAR>|pf:<file>] [--stop-file <path>] [--json]",
           "options": [
             "pe:",
             "pf:",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4115,9 +4304,10 @@
           "name": "vd close",
           "aliases": [],
           "summary": "Close a shared virtual disk in FMS for Windows.",
-          "synopsis": "filedo vd close <name> [force] [--json]",
+          "synopsis": "filedo vd close <name> [force] [--stop-file <path>] [--json]",
           "options": [
             "force",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4143,10 +4333,11 @@
           "name": "vd autostart",
           "aliases": [],
           "summary": "Toggle shared-disk autostart in FMS for Windows.",
-          "synopsis": "filedo vd autostart <name> <on|off> [--json]",
+          "synopsis": "filedo vd autostart <name> <on|off> [--stop-file <path>] [--json]",
           "options": [
             "on",
             "off",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4172,8 +4363,9 @@
           "name": "vd stop",
           "aliases": [],
           "summary": "Stop idle virtual disk block servers when nothing is mounted.",
-          "synopsis": "filedo vd stop [--json]",
+          "synopsis": "filedo vd stop [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4199,11 +4391,12 @@
           "name": "vd autorepair",
           "aliases": [],
           "summary": "Read or set the automatic repair settings of virtual disks.",
-          "synopsis": "filedo vd autorepair [status] [mount on|off] [sight on|off] [--json]",
+          "synopsis": "filedo vd autorepair [status] [mount on|off] [sight on|off] [--stop-file <path>] [--json]",
           "options": [
             "status",
             "mount",
             "sight",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4229,9 +4422,10 @@
           "name": "vd disks",
           "aliases": [],
           "summary": "List physical disks and free GPT space for partition containers.",
-          "synopsis": "filedo vd disks [json|--json]",
+          "synopsis": "filedo vd disks [--stop-file <path>] [json|--json]",
           "options": [
             "json",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4257,7 +4451,7 @@
           "name": "vd image",
           "aliases": [],
           "summary": "Export a raw image of a partition virtual disk.",
-          "synopsis": "filedo vd image <name> [to] <new.fdd> [force] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo vd image <name> [to] <new.fdd> [force] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
             "--turbo",
             "--fastest",
@@ -4265,6 +4459,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4291,9 +4486,10 @@
           "name": "vd adopt",
           "aliases": [],
           "summary": "Adopt an existing FileDO GPT partition into the registry.",
-          "synopsis": "filedo vd adopt fdpart:{GUID} [as <name>] [--json]",
+          "synopsis": "filedo vd adopt fdpart:{GUID} [as <name>] [--stop-file <path>] [--json]",
           "options": [
             "as",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4319,12 +4515,13 @@
           "name": "vd guard",
           "aliases": [],
           "summary": "Turn on, turn off or inspect the shutdown save guard.",
-          "synopsis": "filedo vd guard <on|off|run|status> [--json]",
+          "synopsis": "filedo vd guard <on|off|run|status> [--stop-file <path>] [--json]",
           "options": [
             "on",
             "off",
             "run",
             "status",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4350,9 +4547,10 @@
           "name": "vd register",
           "aliases": [],
           "summary": "Register the .fdd file association and Explorer verbs.",
-          "synopsis": "filedo vd register [-all-users] [--json]",
+          "synopsis": "filedo vd register [-all-users] [--stop-file <path>] [--json]",
           "options": [
             "-all-users",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4378,9 +4576,10 @@
           "name": "vd unregister",
           "aliases": [],
           "summary": "Remove the .fdd file association and Explorer verbs.",
-          "synopsis": "filedo vd unregister [-all-users] [--json]",
+          "synopsis": "filedo vd unregister [-all-users] [--stop-file <path>] [--json]",
           "options": [
             "-all-users",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4416,8 +4615,9 @@
           "name": "query system",
           "aliases": [],
           "summary": "Show the Windows build, native architecture, uptime, logical processor count and physical memory.",
-          "synopsis": "filedo query system [--json]",
+          "synopsis": "filedo query system [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4438,8 +4638,9 @@
           "name": "query cpu",
           "aliases": [],
           "summary": "Sample overall Windows CPU utilization over a short interval.",
-          "synopsis": "filedo query cpu [--json]",
+          "synopsis": "filedo query cpu [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4460,8 +4661,9 @@
           "name": "query firmware",
           "aliases": [],
           "summary": "Show the motherboard vendor and model, BIOS version and release date, and CPU microcode revision.",
-          "synopsis": "filedo query firmware [--json]",
+          "synopsis": "filedo query firmware [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4482,10 +4684,11 @@
           "name": "query memory",
           "aliases": [],
           "summary": "Show physical and commit memory, page files, kernel pools and the heaviest programs.",
-          "synopsis": "filedo query memory [--limit <N>] [--group <name|tree|none>] [--json]",
+          "synopsis": "filedo query memory [--limit <N>] [--group <name|tree|none>] [--stop-file <path>] [--json]",
           "options": [
             "--limit",
             "--group",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4506,7 +4709,7 @@
           "name": "query processes",
           "aliases": [],
           "summary": "List running executables with PID, parent PID/name, path, memory and start time, search command lines, show process trees, or rank top memory/CPU consumers.",
-          "synopsis": "filedo query processes [--name <exe>].. [--pid <N>].. [--details] [--cmdline <text>] [--tree] [--top <memory|cpu>] [--limit <N>] [--sample <dur>] [--no-group] [--modules] [--threads] [--json]",
+          "synopsis": "filedo query processes [--name <exe>].. [--pid <N>].. [--details] [--cmdline <text>] [--tree] [--top <memory|cpu>] [--limit <N>] [--sample <dur>] [--no-group] [--modules] [--threads] [--stop-file <path>] [--json]",
           "options": [
             "--name",
             "--pid",
@@ -4519,6 +4722,7 @@
             "--no-group",
             "--modules",
             "--threads",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4539,7 +4743,7 @@
           "name": "query ports",
           "aliases": [],
           "summary": "List TCP and UDP ports with addresses, state, PID, program name, path and command line, or return one unused local port.",
-          "synopsis": "filedo query ports [--listen] [--protocol <tcp|udp|all>] [--port <N>] [--pid <N>] [--name <exe>] [--address <ip>] [--free [--range <min-max>] [--host <ip>]] [--json]",
+          "synopsis": "filedo query ports [--listen] [--protocol <tcp|udp|all>] [--port <N>] [--pid <N>] [--name <exe>] [--address <ip>] [--free [--range <min-max>] [--host <ip>]] [--stop-file <path>] [--json]",
           "options": [
             "--listen",
             "--protocol",
@@ -4550,6 +4754,7 @@
             "--free",
             "--range",
             "--host",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4570,10 +4775,11 @@
           "name": "query adapters",
           "aliases": [],
           "summary": "List network adapters with status, type, MAC, MTU, IPv4 and IPv6 addresses, gateways and DNS servers.",
-          "synopsis": "filedo query adapters [--all] [--match <text>] [--json]",
+          "synopsis": "filedo query adapters [--all] [--match <text>] [--stop-file <path>] [--json]",
           "options": [
             "--all",
             "--match",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4594,8 +4800,9 @@
           "name": "query neighbors",
           "aliases": [],
           "summary": "List the operating system's IPv4 and IPv6 neighbor (ARP/ND) table: address, MAC, state and interface, optionally filtered by IP address.",
-          "synopsis": "filedo query neighbors [<ip>..] [--json]",
+          "synopsis": "filedo query neighbors [<ip>..] [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4616,10 +4823,11 @@
           "name": "query dns",
           "aliases": [],
           "summary": "Resolve A, AAAA, CNAME, MX, NS, TXT and PTR records with the time the lookup took.",
-          "synopsis": "filedo query dns <host> [--type <a|aaaa|cname|mx|ns|txt|ptr|all>] [--timeout <dur>] [--json]",
+          "synopsis": "filedo query dns <host> [--type <a|aaaa|cname|mx|ns|txt|ptr|all>] [--timeout <dur>] [--stop-file <path>] [--json]",
           "options": [
             "--type",
             "--timeout",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4640,8 +4848,9 @@
           "name": "query drives",
           "aliases": [],
           "summary": "List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.",
-          "synopsis": "filedo query drives [--json]",
+          "synopsis": "filedo query drives [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4662,10 +4871,11 @@
           "name": "query devices",
           "aliases": [],
           "summary": "List present Windows devices with hardware and instance identifiers and problem status, or filter by setup class or by text.",
-          "synopsis": "filedo query devices [--class <name>] [--match <text>] [--json]",
+          "synopsis": "filedo query devices [--class <name>] [--match <text>] [--stop-file <path>] [--json]",
           "options": [
             "--class",
             "--match",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4686,9 +4896,10 @@
           "name": "query git",
           "aliases": [],
           "summary": "Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.",
-          "synopsis": "filedo query git [--limit <N>] [--json] [--] <file>",
+          "synopsis": "filedo query git [--limit <N>] [--stop-file <path>] [--json] [--] <file>",
           "options": [
             "--limit",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4709,9 +4920,10 @@
           "name": "query vm",
           "aliases": [],
           "summary": "List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.",
-          "synopsis": "filedo query vm [--name <guest>] [--json]",
+          "synopsis": "filedo query vm [--name <guest>] [--stop-file <path>] [--json]",
           "options": [
             "--name",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4730,7 +4942,7 @@
           "name": "query past",
           "aliases": [],
           "summary": "Query recorded processes, load or folder changes from the FileDO service; shows gaps first.",
-          "synopsis": "filedo query past processes|load|folders [--last <time>] [--from <time>] [--to <time>] [--name <exe>] [--text <part>] [--path <folder>] [--limit <n>] [--json]",
+          "synopsis": "filedo query past processes|load|folders [--last <time>] [--from <time>] [--to <time>] [--name <exe>] [--text <part>] [--path <folder>] [--limit <n>] [--stop-file <path>] [--json]",
           "options": [
             "--last",
             "--from",
@@ -4739,6 +4951,7 @@
             "--text",
             "--path",
             "--limit",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4756,8 +4969,9 @@
           "name": "query path",
           "aliases": [],
           "summary": "Resolve a program name over the search path: every match in order, the one that runs, shadowed copies and broken folders.",
-          "synopsis": "filedo query path [<program>..] [--json]",
+          "synopsis": "filedo query path [<program>..] [--stop-file <path>] [--json]",
           "options": [
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4778,11 +4992,12 @@
           "name": "query certificates",
           "aliases": [],
           "summary": "List a certificate store of this user or the computer: subject, issuer, thumbprint and validity; never a private key.",
-          "synopsis": "filedo query certificates [--store <name>] [--subject <text>] [--scope user|machine] [--json]",
+          "synopsis": "filedo query certificates [--store <name>] [--subject <text>] [--scope user|machine] [--stop-file <path>] [--json]",
           "options": [
             "--store",
             "--subject",
             "--scope",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4803,11 +5018,12 @@
           "name": "query env",
           "aliases": [],
           "summary": "List environment variables of this process, the user or the computer; values that look like secrets are masked.",
-          "synopsis": "filedo query env [<name>] [--match <text>] [--scope process|user|machine] [--reveal] [--json]",
+          "synopsis": "filedo query env [<name>] [--match <text>] [--scope process|user|machine] [--reveal] [--stop-file <path>] [--json]",
           "options": [
             "--match",
             "--scope",
             "--reveal",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4828,11 +5044,12 @@
           "name": "query apps",
           "aliases": [],
           "summary": "List installed desktop programs, Store packages and winget, Scoop and Chocolatey entries with version, publisher and scope.",
-          "synopsis": "filedo query apps [--match <text>] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]",
+          "synopsis": "filedo query apps [--match <text>] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--stop-file <path>] [--json]",
           "options": [
             "--match",
             "--source",
             "--all-entries",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4853,12 +5070,13 @@
           "name": "query registry",
           "aliases": [],
           "summary": "Read one registry key: its subkeys and values with their types, or one value; missing and access denied are told apart.",
-          "synopsis": "filedo query registry <key> [--value <name>] [--limit <n>] [--reveal] [--recurse] [--json]",
+          "synopsis": "filedo query registry <key> [--value <name>] [--limit <n>] [--reveal] [--recurse] [--stop-file <path>] [--json]",
           "options": [
             "--value",
             "--limit",
             "--reveal",
             "--recurse",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4879,10 +5097,11 @@
           "name": "query services",
           "aliases": [],
           "summary": "List Windows services with state, startup mode, process id, account and owning executable, or filter them.",
-          "synopsis": "filedo query services [--match <text>] [--state <state>] [--json]",
+          "synopsis": "filedo query services [--match <text>] [--state <state>] [--stop-file <path>] [--json]",
           "options": [
             "--match",
             "--state",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4903,10 +5122,11 @@
           "name": "query tasks",
           "aliases": [],
           "summary": "List scheduled tasks of every folder with state, last run time and result, next run time and missed runs, or filter them.",
-          "synopsis": "filedo query tasks [--match <text>] [--state <state>] [--json]",
+          "synopsis": "filedo query tasks [--match <text>] [--state <state>] [--stop-file <path>] [--json]",
           "options": [
             "--match",
             "--state",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4927,7 +5147,7 @@
           "name": "query events",
           "aliases": [],
           "summary": "Read recent Windows event log entries by log, source, level, event id and time, newest first and never more than the limit.",
-          "synopsis": "filedo query events [--log <name>] [--source <name>] [--level <levels>] [--id <numbers>] [--last <time>] [--from <time>] [--to <time>] [--limit <n>] [--json]",
+          "synopsis": "filedo query events [--log <name>] [--source <name>] [--level <levels>] [--id <numbers>] [--last <time>] [--from <time>] [--to <time>] [--limit <n>] [--stop-file <path>] [--json]",
           "options": [
             "--log",
             "--source",
@@ -4937,6 +5157,7 @@
             "--from",
             "--to",
             "--limit",
+            "--stop-file",
             "--json",
             "nohist"
           ],
@@ -4952,6 +5173,82 @@
             16
           ],
           "since": "1.2"
+        }
+      ]
+    },
+    {
+      "name": "android",
+      "summary": "Android device logcat and package operations over the system adb client (android log, android packages). Requires --host naming an Android device; never kills or restarts the shared adb server.",
+      "exe": "filedo.exe",
+      "help": "filedo help",
+      "exitContract": "CLI-EVENT-STREAM",
+      "eventContract": "CLI-EVENT-STREAM",
+      "operations": [
+        {
+          "name": "android log",
+          "aliases": [],
+          "summary": "Read Android logcat over adb with a time limit, app, tag and level filters, and a line cap, or wait until text appears. Never clears logcat unless --clear is passed.",
+          "synopsis": "filedo android log --host <android> [--app <pkg>] [--tag <tag>].. [--level <lvl>] [--limit <N>] [--timeout <dur>] [--contains <text>].. [--from-start] [--all] [--clear] [--stop-file <path>] [--json]",
+          "options": [
+            "--app",
+            "--tag",
+            "--level",
+            "--limit",
+            "--timeout",
+            "--contains",
+            "--from-start",
+            "--all",
+            "--clear",
+            "--host",
+            "--stop-file",
+            "--json",
+            "--quiet",
+            "--events",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "android packages",
+          "aliases": [],
+          "summary": "List installed Android packages with versionName and versionCode over adb, or install a local .apk as an update that keeps app data. Never uninstalls or clears data.",
+          "synopsis": "filedo android packages --host <android> [--name <text>] [--third-party|--system] [--limit <N>] [--stop-file <path>] [--json] | filedo android packages --host <android> --install <apk-path> [--stop-file <path>] [--json]",
+          "options": [
+            "--name",
+            "--third-party",
+            "--system",
+            "--limit",
+            "--install",
+            "--host",
+            "--stop-file",
+            "--json",
+            "--quiet",
+            "--events",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            1,
+            2,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
         }
       ]
     }
@@ -6857,6 +7154,221 @@
         }
       ],
       "since": "1.2"
+    },
+    {
+      "name": "antivirus status",
+      "aliases": [],
+      "summary": "Say whether FileDO's own files are in the Microsoft Defender exclusions.",
+      "synopsis": "filedo antivirus status [--json]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown (Windows shows the list to administrators only)"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions FileDO chooses from its own installation"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions: FileDO's own executables that are present"
+        }
+      ],
+      "risk": "safe",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 120000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered; the state is unknown for a caller that is not an administrator"
+        },
+        {
+          "code": 1,
+          "meaning": "Defender could not be asked"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo antivirus status",
+          "expect": "exit 0; the state, or unknown without administrator rights"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo antivirus status --json",
+          "expect": "exit 0; data holds state, paths and processes"
+        }
+      ],
+      "since": "1.3"
+    },
+    {
+      "name": "antivirus add",
+      "aliases": [],
+      "summary": "Add FileDO's own files and processes to the Microsoft Defender exclusions.",
+      "synopsis": "filedo antivirus add --yes [--json]",
+      "args": [
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "default": false,
+          "description": "Confirm the change of the Microsoft Defender exclusions."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown (Windows shows the list to administrators only)"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions FileDO chooses from its own installation"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions: FileDO's own executables that are present"
+        }
+      ],
+      "risk": "writes-user-data",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 120000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "every target is in Defender's list"
+        },
+        {
+          "code": 1,
+          "meaning": "Defender does not show the change, or could not be asked"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option, or --yes was not given"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus"
+        },
+        {
+          "code": 12,
+          "meaning": "the caller is not an administrator; no elevation prompt is shown"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo antivirus add --yes",
+          "expect": "as administrator: exit 0 and state excluded; otherwise exit 12"
+        }
+      ],
+      "since": "1.3"
+    },
+    {
+      "name": "antivirus remove",
+      "aliases": [],
+      "summary": "Remove FileDO's own files and processes from the Microsoft Defender exclusions.",
+      "synopsis": "filedo antivirus remove [--json]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown (Windows shows the list to administrators only)"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions FileDO chooses from its own installation"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions: FileDO's own executables that are present"
+        }
+      ],
+      "risk": "writes-user-data",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 120000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "none of the targets is in Defender's list"
+        },
+        {
+          "code": 1,
+          "meaning": "Defender does not show the change, or could not be asked"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus"
+        },
+        {
+          "code": 12,
+          "meaning": "the caller is not an administrator; no elevation prompt is shown"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo antivirus remove",
+          "expect": "as administrator: exit 0 and state not-excluded; otherwise exit 12"
+        }
+      ],
+      "since": "1.3"
     },
     {
       "name": "open",

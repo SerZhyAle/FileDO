@@ -10,7 +10,7 @@
   without a matching section ships without its license, and nothing else would notice
   (SP-0030 REL-18).
 
-  For each of the four Go modules that produce a shipped executable:
+  For each shipped executable built from source here:
     * `go list -m all` must succeed. A module whose graph does not resolve cannot be
       audited, verified or scanned for vulnerabilities either (REL-13 was one).
     * `go list -deps` of the main package, as windows/amd64 with cgo off - the release build
@@ -56,7 +56,9 @@ $shipped = @(
     @{ Exe = 'filedo.exe';       Dir = $root;                                   Pkg = './cmd/filedo' },
     @{ Exe = 'filedo_check.exe'; Dir = (Join-Path $root 'cmd\filedo-check');    Pkg = '.' },
     @{ Exe = 'filedo_fill.exe';  Dir = (Join-Path $root 'cmd\filedo-fill');     Pkg = '.' },
-    @{ Exe = 'filedo_test.exe';  Dir = (Join-Path $root 'cmd\filedo-test');     Pkg = '.' }
+    @{ Exe = 'filedo_test.exe';  Dir = (Join-Path $root 'cmd\filedo-test');     Pkg = '.' },
+    # Ships only in FileDOServ-<version>-x64.msi, which installs the notices beside it.
+    @{ Exe = 'filedoserv.exe';   Dir = $root;                                   Pkg = './cmd/filedoserv' }
 )
 
 # Errors that are a defect of the repository rather than of this machine.
@@ -138,8 +140,8 @@ $noticed = @{}
 for ($i = 1; $i -lt $lines.Count - 1; $i++) {
     if ($lines[$i - 1] -notmatch '^={20,}\s*$' -or $lines[$i + 1] -notmatch '^={20,}\s*$') { continue }
     $header = $lines[$i].Trim()
-    # A Go module path starts with a host name (a dot before the first slash).
-    if ($header -notmatch '^(?<path>[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+(?:/\S+)+)\s+(?<vers>v\S+(?:\s*,\s*v\S+)*)\s+\((?<lic>[^)]+)\)$') { continue }
+    # A Go module path starts with a host name (with optional /path segments, e.g. go4.org).
+    if ($header -notmatch '^(?<path>[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+(?:/\S+)*)\s+(?<vers>v\S+(?:\s*,\s*v\S+)*)\s+\((?<lic>[^)]+)\)$') { continue }
     foreach ($v in ($Matches['vers'] -split '\s*,\s*')) {
         $noticed["$($Matches['path']) $v"] = $true
     }

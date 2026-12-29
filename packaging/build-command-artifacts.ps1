@@ -641,16 +641,31 @@ $goLines.Add('const catalogShortUsageTemplate = `' + $shortUsageBody + '`')
 # catalogWordList (FILEDO-1683): every text between two adjacent quote bytes of command-help.json, which is
 # exactly the set of words the old byte scan `"w"` accepted. Piece 0 and the last piece are not between two quotes.
 # Sorted by UTF-8 bytes (hex keys, ordinal) so that catalogWord can binary-search it with sort.SearchStrings.
-$wordSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 $wordPieces = $helpJsonText.Split([char]'"')
-for ($wi = 1; $wi -lt $wordPieces.Count - 1; $wi++) { [void]$wordSeen.Add($wordPieces[$wi]) }
-$wordKeys = [string[]]@($wordSeen | ForEach-Object { -join ([System.Text.Encoding]::UTF8.GetBytes($_) | ForEach-Object { $_.ToString('x2') }) })
-$wordTexts = [string[]]@($wordSeen)
+$wordSeen = if ($wordPieces.Count -gt 2) {
+    $wordSlice = [System.ArraySegment[string]]::new($wordPieces, 1, $wordPieces.Count - 2)
+    [System.Collections.Generic.HashSet[string]]::new($wordSlice, [System.StringComparer]::Ordinal)
+} else {
+    [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+}
+$wordKeys = [string[]]::new($wordSeen.Count)
+$wordTexts = [string[]]::new($wordSeen.Count)
+$wi = 0
+foreach ($ws in $wordSeen) {
+    $wordKeys[$wi] = [Convert]::ToHexString($utf8NoBom.GetBytes($ws)).ToLowerInvariant()
+    $wordTexts[$wi] = $ws
+    $wi++
+}
 [Array]::Sort($wordKeys, $wordTexts, [System.StringComparer]::Ordinal)
 $goLines.Add('// catalogWordList: every word the statistics may record, sorted by UTF-8 bytes. It is each text between two')
 $goLines.Add('// adjacent quote bytes of command-help.json, the words the old byte scan accepted. catalogWord binary-searches it.')
 $goLines.Add('var catalogWordList = []string{')
+$wordEscChars = [char[]]@((0..31) + 92)
 foreach ($wt in $wordTexts) {
+    if ($wt.IndexOfAny($wordEscChars) -lt 0) {
+        $goLines.Add("`t`"" + $wt + "`",")
+        continue
+    }
     $wsb = [System.Text.StringBuilder]::new()
     foreach ($wc in $wt.ToCharArray()) {
         if ($wc -eq [char]92) { [void]$wsb.Append('\\') }

@@ -37,7 +37,16 @@ $exe = Join-Path $out 'filedo.exe'
 $scratch = Join-Path $out 'scratch.fdd'
 $stateDir = Join-Path $env:LOCALAPPDATA 'FileDO\state'
 $results = [System.Collections.Generic.List[object]]::new()
+$logBuf = [System.Collections.Generic.List[string]]::new()
 $stopped = ''
+
+function Flush-Log {
+  if ($log -and $logBuf -and $logBuf.Count -gt 0) {
+    $text = $logBuf -join "`n"
+    $logBuf.Clear()
+    try { Add-FileDoLine $log $text } catch { }
+  }
+}
 
 # CHECK-VERDICT 0.14 item A: the run ends in one test verdict line, with no timestamp before the subject.
 function Verdict([int]$code, [string]$why = '') {
@@ -45,11 +54,12 @@ function Verdict([int]$code, [string]$why = '') {
   $word = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
   $line = "keep-proof: $word (run=$($results.Count) skipped=0$(if ($code -eq 1) { " failed=$failedN" })$(if ($code -eq 2 -and $why) { ", $why" }))"
   Write-Host $line
-  try { Add-FileDoLine $log $line } catch { }
+  if ($logBuf) { $logBuf.Add($line) }
+  Flush-Log
   exit $code
 }
 
-function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-FileDoLine $log $l }
+function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; $logBuf.Add($l) }
 function Step([string]$name, [bool]$ok, [string]$detail = '') {
   $results.Add([pscustomobject]@{ Step = $name; Pass = $ok; Detail = $detail })
   Say ('{0}: {1} {2}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $name, $detail)
@@ -58,7 +68,7 @@ function Filedo([string[]]$a) {
   Say ("filedo " + ($a -join ' '))
   $o = & $exe --no-history @a 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Add-FileDoLine $log $o
+  $logBuf.Add($o)
   [pscustomobject]@{ Code = $code; Text = $o }
 }
 function Rows { try { (Get-Content (Join-Path $stateDir 'vdisk-state.json') -Raw | ConvertFrom-Json).mounts } catch { @() } }
@@ -74,14 +84,13 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { Write-Host 'Run this from an elevated PowerShell.'; Verdict 2 'not elevated' }
 
 Say "run $run, evidence in $out"
-Push-Location $root
+Flush-Log
+$oldArch = $env:GOARCH
+$env:GOARCH = 'amd64'
 try {
-  $oldArch = $env:GOARCH
-  $env:GOARCH = 'amd64'
-  & go build -o $exe ./cmd/filedo 2>&1 | Tee-Object -Append $log
-  $env:GOARCH = $oldArch
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Verdict 2 'the build failed' }
-} finally { Pop-Location }
+  $buildCode = Invoke-FileDoRun -Program 'go' -Arguments @('build', '-o', $exe, './cmd/filedo') -LogPath $log -Append -WorkingDirectory $root -Step 'build-filedo'
+} finally { $env:GOARCH = $oldArch }
+if ($buildCode -ne 0 -or -not (Test-Path $exe)) { Verdict 2 'the build failed' }
 Say "built $exe"
 
 $watcher = $null

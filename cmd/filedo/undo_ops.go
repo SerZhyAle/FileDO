@@ -1810,7 +1810,11 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 	// however many items are left after the refused and missing ones.
 	multiIntoDir := len(srcItems) > 1 || dstIsExistingDir || dstTrailingSep || activeListSelection != nil
 	if multiIntoDir && dstStatErr == nil && !dstInfo.IsDir() {
-		return exitClassf(10, "move destination %q is an existing file, expected a folder", dstNorm)
+		return &jsonRefusalError{
+			code:   10,
+			reason: reasonConflict,
+			err:    fmt.Errorf("move destination %q is an existing file, expected a folder", dstNorm),
+		}
 	}
 
 	type pendingMoveSpec struct {
@@ -1992,7 +1996,11 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				switch policy {
 				case ConflictDefault:
 					if pl.src.IsDir {
-						return exitClassf(10, "cannot replace existing %q with folder %q", pl.dst, pl.src.Path)
+						return &jsonRefusalError{
+							code:   10,
+							reason: reasonConflict,
+							err:    fmt.Errorf("cannot replace existing %q with folder %q", pl.dst, pl.src.Path),
+						}
 					}
 					conflicts++
 					preview.add(pl.src.Path, pl.dst, "conflict", "")
@@ -2041,7 +2049,11 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 						continue
 					}
 					if pl.src.IsDir || pl.dstIsDir {
-						return exitClassf(10, "cannot replace existing %q with folder %q", pl.dst, pl.src.Path)
+						return &jsonRefusalError{
+							code:   10,
+							reason: reasonConflict,
+							err:    fmt.Errorf("cannot replace existing %q with folder %q", pl.dst, pl.src.Path),
+						}
 					}
 					pl.conflictPolicy = string(ConflictNewer)
 					dryReplace = true
@@ -2051,7 +2063,11 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					runConflictItem("replaced", pl.dst, "", string(ConflictNewer), "would replace older destination")
 				default: // ConflictReplace
 					if pl.src.IsDir || pl.dstIsDir {
-						return exitClassf(10, "cannot replace existing %q with folder %q", pl.dst, pl.src.Path)
+						return &jsonRefusalError{
+							code:   10,
+							reason: reasonConflict,
+							err:    fmt.Errorf("cannot replace existing %q with folder %q", pl.dst, pl.src.Path),
+						}
 					}
 					pl.conflictPolicy = string(ConflictReplace)
 					dryReplace = true
@@ -2215,11 +2231,16 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 			}
 			switch policy {
 			case ConflictDefault:
+				runConflictItem("conflict", pl.dst, "", string(ConflictFail), "destination already exists")
 				if exactFlag {
-					runConflictItem("conflict", pl.dst, "", string(ConflictFail), "destination already exists")
 					return conflictError(pl.dst, "")
 				}
-				return exitClassf(10, "destination %q already exists; pass --replace to replace existing targets", pl.dst)
+				return &jsonRefusalError{
+					code:        10,
+					reason:      reasonConflict,
+					allowOption: "--replace",
+					err:         fmt.Errorf("destination %q already exists; pass --replace to replace existing targets", pl.dst),
+				}
 			case ConflictFail:
 				runConflictItem("conflict", pl.dst, "", string(ConflictFail), "destination already exists")
 				runData("conflictPolicy", string(policy))
@@ -2255,14 +2276,22 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					continue
 				}
 				if pl.src.IsDir || pl.dstIsDir {
-					return exitClassf(10, "cannot replace existing %q with folder %q", pl.dst, pl.src.Path)
+					return &jsonRefusalError{
+						code:   10,
+						reason: reasonConflict,
+						err:    fmt.Errorf("cannot replace existing %q with folder %q", pl.dst, pl.src.Path),
+					}
 				}
 				pl.conflictPolicy = string(ConflictNewer)
 				anyReplace = true
 				rbByVol[pl.dstVolRoot] += pl.dstSize
 			default: // ConflictReplace
 				if pl.src.IsDir || pl.dstIsDir {
-					return exitClassf(10, "cannot replace existing %q with folder %q", pl.dst, pl.src.Path)
+					return &jsonRefusalError{
+						code:   10,
+						reason: reasonConflict,
+						err:    fmt.Errorf("cannot replace existing %q with folder %q", pl.dst, pl.src.Path),
+					}
 				}
 				pl.conflictPolicy = string(ConflictReplace)
 				anyReplace = true
@@ -2611,11 +2640,13 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpMove, Phase: undoPhaseAborted})
 					listed.ended(pl.src.Path, "failed", pl.src.Size)
 					if opErr == nil {
-						runItem("failed", pl.src.Path, renErrs[i].Error())
-						opErr = renErrs[i]
 						// Another claimer took the name after the check above.
-						if exactFlag && errors.Is(renErrs[i], fsx.ErrDestinationExists) {
+						if errors.Is(renErrs[i], fsx.ErrDestinationExists) && (exactFlag || policy == ConflictDefault || policy == ConflictFail) {
+							runConflictItem("conflict", pl.dst, "", string(ConflictFail), "destination already exists")
 							opErr = conflictError(pl.dst, "")
+						} else {
+							runItem("failed", pl.src.Path, renErrs[i].Error())
+							opErr = renErrs[i]
 						}
 					}
 					continue
@@ -3053,8 +3084,13 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					}
 					endMoved(waveFiles, i, "failed")
 					if opErr == nil {
-						runItem("failed", pl.dst, commitErrs[i].Error())
-						opErr = commitErrs[i]
+						if errors.Is(commitErrs[i], errDestinationExists) && (exactFlag || policy == ConflictDefault || policy == ConflictFail) {
+							runConflictItem("conflict", pl.dst, "", string(ConflictFail), "destination already exists")
+							opErr = conflictError(pl.dst, "")
+						} else {
+							runItem("failed", pl.dst, commitErrs[i].Error())
+							opErr = commitErrs[i]
+						}
 					}
 					continue
 				}
@@ -3371,7 +3407,11 @@ func copyReplaceNeedsUpdate(srcPath string, srcInfo os.FileInfo, dstPath string)
 		return false, false, nil, serr
 	}
 	if di.IsDir() || !di.Mode().IsRegular() {
-		return true, false, di, exitClassf(10, "cannot replace non-file destination %q", dstPath)
+		return true, false, di, &jsonRefusalError{
+			code:   10,
+			reason: reasonConflict,
+			err:    fmt.Errorf("cannot replace non-file destination %q", dstPath),
+		}
 	}
 	if di.Size() != srcInfo.Size() {
 		return true, true, di, nil
@@ -3517,7 +3557,11 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				})
 				return nil
 			default:
-				return exitClassf(10, "cannot replace non-file destination %q", d)
+				return &jsonRefusalError{
+					code:   10,
+					reason: reasonConflict,
+					err:    fmt.Errorf("cannot replace non-file destination %q", d),
+				}
 			}
 		}
 
@@ -3735,7 +3779,11 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				policyData()
 				return conflictError(d, "destination already exists as a file where source has a folder")
 			}
-			return exitClassf(10, "cannot create folder %q: destination already exists and is not a directory", d)
+			return &jsonRefusalError{
+				code:   10,
+				reason: reasonConflict,
+				err:    fmt.Errorf("cannot create folder %q: destination already exists and is not a directory", d),
+			}
 		}
 	}
 

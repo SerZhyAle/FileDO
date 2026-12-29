@@ -4,19 +4,28 @@
   Fails when filedoserv (the FileDO index service) reaches a package, a staged folder or an archive.
 
 .DESCRIPTION
-  filedoserv is for the owner's own computers and is never part of a shipped package (FILEDO-1011). The build
-  proves that instead of trusting that nobody adds it. Two parts:
+  filedoserv may be shipped only as the separate GitHub Release installer FileDOServ-<version>-x64.msi
+  (FILEDO-1777, narrowing FILEDO-1011); it is never part of dist\bin\, the main MSI, setup EXE, portable ZIP,
+  winget, Microsoft Store (MSIX), Chocolatey, or Scoop. The build proves that instead of trusting that nobody
+  adds it. Two parts:
     * Sources (always): the packaging sources must not name the program - packaging\wix\, msix\, winget\,
-      packaging\chocolatey\, packaging\release-binary-manifest.ps1, build.ps1 and .github\workflows\release.yml.
+      packaging\chocolatey\, packaging\update-scoop-bucket.ps1, packaging\release-binary-manifest.ps1,
+      build.ps1 and .github\workflows\release.yml.
       The name check-no-filedoserv itself (this script and its callers) does not count. In build.ps1 and
-      .github\workflows\release.yml only, exact unit-test-gate lines running `go test ./cmd/filedoserv/`
-      (required by packaging\check-gated-packages.ps1) are allowed; any other mention fails.
-    * Staged files (-Path <folder or .zip>, repeatable): no file named filedoserv*, and no .exe, .dll, .com or .scr
-      that carries the product name "FileDO Service" or the Go main package path "filedo/cmd/filedoserv", so a
-      renamed copy is found too. A zip is read entry by entry; nothing is extracted.
-  -Fixtures plants a file, a renamed copy, a zipped renamed copy, source mentions (including forbidden packaging
-  lines alongside allowed go test lines, a chained build, a go test line in WiX, and "FileDO Service" on a
-  go test line), allowed test-gate lines, and a clean set in a scratch folder and checks every expected exit
+      .github\workflows\release.yml only, exact whole-line allowlists permit (a) unit-test-gate lines running
+      `go test ./cmd/filedoserv/` (required by packaging\check-gated-packages.ps1) and (b) separate-installer
+      build/sidecar/output/upload lines for FileDOServ-<version>-x64.msi and the govulncheck scan of the built service; any other mention (main stage, zip,
+      main MSI, setup EXE, or chained build) fails. All other packaging sources have zero exemptions.
+    * Staged files (-Path <folder, .zip, or single file>, repeatable): no file named filedoserv*, and no .exe,
+      .dll, .com or .scr that carries the product name "FileDO Service" or the Go main package path
+      "filedo/cmd/filedoserv", so a renamed copy is found too. A zip is read entry by entry; nothing is
+      extracted. A direct -Path pointing at a standalone FileDOServ-<yyMMddHHmm>-x64.msi (or its .sha256
+      sidecar) passes; the same filename planted inside a folder or .zip still fails.
+  -Fixtures plants a file, a renamed copy, a zipped renamed copy, source mentions (including Scoop, forbidden
+  packaging lines alongside allowed go test and separate-installer lines, chained builds, a go test line in
+  WiX, a separate-installer line in Scoop, and "FileDO Service" on allowed lines), allowed test-gate and
+  separate-installer lines, standalone MSI and .sha256 pass cases, wrong-name/case standalone rejections,
+  MSI planted in a folder and in a .zip, and a clean set in a scratch folder and checks every expected exit
   code (0, 1, or 2 for a path that does not exist).
 
   Exit code (CHECK-VERDICT): 0 = pass, 1 = filedoserv found, 2 = could not verify (a -Path cannot be read).
@@ -42,7 +51,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # Packaging sources: folders are read recursively, files whole. Keep in step with the gates that pack the
 # payload (build.ps1 stage, release.yml package and MSI steps, msix\build-msix.ps1).
 $sourceFolders = @('packaging/wix', 'msix', 'winget', 'packaging/chocolatey')
-$sourceFiles   = @('packaging/release-binary-manifest.ps1', 'build.ps1', '.github/workflows/release.yml')
+$sourceFiles   = @('packaging/release-binary-manifest.ps1', 'packaging/update-scoop-bucket.ps1', 'build.ps1', '.github/workflows/release.yml')
 # The program's name in text; the check's own name check-no-filedoserv is excluded by the look-behind.
 $sourcePattern = '(?i)(?<!check-no-)filedoserv|FileDO Service'
 # Narrow whole-line allowlist for the two runners that execute `go test ./cmd/filedoserv/` (required by
@@ -61,9 +70,34 @@ $testGateLinePatterns = @{
         '^Write-Host\s+"go test gate:\s*PASS\s*\([A-Za-z0-9_\\/\s,-]+\)"$'
     )
 }
+# Narrow whole-line allowlist for the separate GitHub Release MSI (FILEDO-1777) in build.ps1 and
+# .github/workflows/release.yml only. Zero exemptions for packaging/wix/, msix/, winget/,
+# packaging/chocolatey/, packaging/update-scoop-bucket.ps1, and packaging/release-binary-manifest.ps1.
+$separateMsiLinePatterns = @{
+    'build.ps1' = @(
+        '^foreach\s*\(\$stale\s+in\s+@\(Get-FileDoListing\s+-Path\s+\$dist\s+-Name\s+''FileDOServ-\*''\s*\|$'
+        '^Where-Object\s*\{\s*\(Split-Path\s+\$_\s+-Leaf\)\s+-notlike\s+"FileDOServ-\$version\*"\s*\}\)\)\s*\{$'
+        '^&\s+"\$root[\\/]scripts[\\/]build-filedoserv-installer\.ps1"\s+-Version\s+\$version(?:\s+-OutDir\s+\$dist)?$'
+        '^\$servMsiPath\s*=\s*"\$dist[\\/]FileDOServ-\$version-x64\.msi"$'
+        '^Write-Host\s+"FileDOServ-\$version-x64\.msi\s+(?:->\s+\$dist|\.\.\.)"(?:\s+-NoNewline)?$'
+        '^if\s*\(\$LASTEXITCODE\s+-ne\s+0\)\s*\{\s*Exit-Gate\s+[12]\s+[''"]installer:\s*filedoserv\s+msi[''"]\s*\}$'
+    )
+    '.github/workflows/release.yml' = @(
+        '^-\s+name:\s+Build filedoserv MSI$'
+        '^(?:pwsh\s+-NoProfile\s+-File\s+|&\s+\.[\\/])scripts[\\/]build-filedoserv-installer\.ps1\s+-Version\s+\$env:VERSION(?:\s+-OutDir\s+(?:dist|\$distDir))?$'
+        '^if\s*\(\$LASTEXITCODE\s+-ne\s+0\)\s*\{\s*throw\s+"(?:build-filedoserv-installer\.ps1|filedoserv MSI build)\s+failed(?:\s+\(exit\s+\$LASTEXITCODE\))?"\s*\}$'
+        '^&\s+\(Join-Path\s+\(go env GOPATH\)\s+''bin\\govulncheck\.exe''\)\s+-mode=binary\s+dist\\filedoserv\\filedoserv\.exe$'
+        '^if\s*\(\$LASTEXITCODE\s+-ne\s+0\)\s*\{\s*throw\s+"govulncheck reports a vulnerability in filedoserv\.exe - nothing is published"\s*\}$'
+        '^\$servMsiName\s*=\s*"FileDOServ-\$env:VERSION-x64\.msi"$'
+        '^Write-Host\s+"FileDOServ\s+MSI\s+SHA256:\s+\$sha"$'
+        '^dist/FileDOServ-\$\{\{\s*(?:steps\.ver|needs\.build)\.outputs\.version\s*\}\}-x64\.msi(?:\.sha256)?$'
+        '^\*\*SHA256\*\*\s+\(`FileDOServ-\$\{\{\s*needs\.build\.outputs\.version\s*\}\}-x64\.msi`\):$'
+    )
+}
 # File names and bytes that name the program. The product name is compared with its case: the service spells
 # it "FileDO Service", while filedo.exe, its client, talks about "the FileDO service" in messages and help.
-$namePattern   = '(?i)^filedoserv'
+$namePattern          = '(?i)^filedoserv'
+$standaloneMsiPattern = '^FileDOServ-\d{10}-x64\.msi(\.sha256)?$'
 $binaryExts    = @('.exe', '.dll', '.com', '.scr')
 # The kinds of source whose text is read for the name; other files are checked by their name only.
 $sourceTextExts = @('.ps1', '.psm1', '.psd1', '.wxs', '.wxl', '.wxi', '.xml', '.yml', '.yaml', '.json', '.jsonl',
@@ -90,12 +124,14 @@ function Test-BinaryNamesProgram([byte[]]$Bytes) {
     return $false
 }
 
-function Test-AllowedTestGateLine([string]$RelNorm, [string]$Line) {
-    if (-not $testGateLinePatterns.ContainsKey($RelNorm)) { return $false }
+function Test-AllowedSourceLine([string]$RelNorm, [string]$Line) {
     $trimmed = $Line.Trim()
     if ($trimmed -match '(?i)FileDO Service') { return $false }
-    foreach ($pat in $testGateLinePatterns[$RelNorm]) {
-        if ($trimmed -match $pat) { return $true }
+    foreach ($table in $testGateLinePatterns, $separateMsiLinePatterns) {
+        if (-not $table.ContainsKey($RelNorm)) { continue }
+        foreach ($pat in $table[$RelNorm]) {
+            if ($trimmed -match $pat) { return $true }
+        }
     }
     return $false
 }
@@ -123,7 +159,7 @@ function Get-SourceDefects([string]$Base, [System.Collections.Generic.List[strin
             $lineNo = 0
             foreach ($line in [IO.File]::ReadLines($file)) {
                 $lineNo++
-                if ($line -match $sourcePattern -and -not (Test-AllowedTestGateLine $relNorm $line)) {
+                if ($line -match $sourcePattern -and -not (Test-AllowedSourceLine $relNorm $line)) {
                     $Defects.Add("${rel}:$lineNo names filedoserv in a packaging source")
                 }
             }
@@ -166,6 +202,7 @@ function Get-PathDefects([string]$Target, [System.Collections.Generic.List[strin
         return
     }
     $leaf = [IO.Path]::GetFileName($Target)
+    if ($leaf -cmatch $standaloneMsiPattern) { return }
     if ($leaf -match $namePattern) { $Defects.Add("$leaf is named filedoserv*"); return }
     if ([IO.Path]::GetExtension($leaf).ToLowerInvariant() -in $binaryExts -and
         (Test-BinaryNamesProgram ([IO.File]::ReadAllBytes($Target)))) {
@@ -206,6 +243,7 @@ function Invoke-Fixtures {
             New-FileDoDirectory -Path (Join-Path $clean $d)
         }
         [IO.File]::WriteAllText((Join-Path $clean 'msix/build-msix.ps1'), "# runs packaging/check-no-filedoserv.ps1 first`n")
+        [IO.File]::WriteAllText((Join-Path $clean 'packaging/update-scoop-bucket.ps1'), "# clean scoop updater`n")
         [IO.File]::WriteAllText((Join-Path $clean 'build.ps1'), "# clean`n")
         # A tree whose WiX source names the program.
         $dirty = Join-Path $scratch 'dirty-root'
@@ -260,6 +298,75 @@ function Invoke-Fixtures {
         [IO.File]::WriteAllText((Join-Path $serviceOnPass '.github/workflows/release.yml'),
             "          Write-Host `"go test gate: PASS (FileDO Service)`"`n")
 
+        # Scoop bucket updater must have zero exemptions (plain mention and separate-MSI line both fail).
+        $dirtyScoop = Join-Path $scratch 'dirty-scoop'
+        New-FileDoDirectory -Path (Join-Path $dirtyScoop 'packaging')
+        [IO.File]::WriteAllText((Join-Path $dirtyScoop 'packaging/update-scoop-bucket.ps1'),
+            "`$servAsset = 'FileDOServ-2612271900-x64.msi'`n")
+        $scoopMsiLine = Join-Path $scratch 'scoop-msiline'
+        New-FileDoDirectory -Path (Join-Path $scoopMsiLine 'packaging')
+        [IO.File]::WriteAllText((Join-Path $scoopMsiLine 'packaging/update-scoop-bucket.ps1'),
+            "dist/FileDOServ-`${{ needs.build.outputs.version }}-x64.msi`n")
+
+        # Allowed separate-installer lines in build.ps1 and release.yml alongside allowed test-gate lines.
+        $separateMsiRoot = Join-Path $scratch 'separate-msi-root'
+        New-FileDoDirectory -Path (Join-Path $separateMsiRoot '.github/workflows')
+        $allowedBuildMsi = $allowedBuild + @"
+
+    foreach (`$stale in @(Get-FileDoListing -Path `$dist -Name 'FileDOServ-*' |
+                         Where-Object { (Split-Path `$_ -Leaf) -notlike "FileDOServ-`$version*" })) {
+        Remove-FileDoItem -Path `$stale -Permanent
+    }
+    `$servMsiPath = "`$dist\FileDOServ-`$version-x64.msi"
+    Write-Host "FileDOServ-`$version-x64.msi -> `$dist" -NoNewline
+    & "`$root\scripts\build-filedoserv-installer.ps1" -Version `$version -OutDir `$dist
+    if (`$LASTEXITCODE -ne 0) { Exit-Gate 1 'installer: filedoserv msi' }
+"@
+        $allowedWorkflowMsi = $allowedWorkflow + @"
+
+      - name: Build filedoserv MSI
+        id: serv_msi
+        run: |
+          pwsh -NoProfile -File scripts\build-filedoserv-installer.ps1 -Version `$env:VERSION -OutDir dist
+          if (`$LASTEXITCODE -ne 0) { throw "build-filedoserv-installer.ps1 failed (exit `$LASTEXITCODE)" }
+          & (Join-Path (go env GOPATH) 'bin\govulncheck.exe') -mode=binary dist\filedoserv\filedoserv.exe
+          if (`$LASTEXITCODE -ne 0) { throw "govulncheck reports a vulnerability in filedoserv.exe - nothing is published" }
+          `$servMsiName = "FileDOServ-`$env:VERSION-x64.msi"
+          Write-Host "FileDOServ MSI SHA256: `$sha"
+          dist/FileDOServ-`${{ steps.ver.outputs.version }}-x64.msi
+          dist/FileDOServ-`${{ needs.build.outputs.version }}-x64.msi.sha256
+          **SHA256** (``FileDOServ-`${{ needs.build.outputs.version }}-x64.msi``):
+"@
+        [IO.File]::WriteAllText((Join-Path $separateMsiRoot 'build.ps1'), $allowedBuildMsi)
+        [IO.File]::WriteAllText((Join-Path $separateMsiRoot '.github/workflows/release.yml'), $allowedWorkflowMsi)
+
+        # Forbidden chained build and main-stage copy in build.ps1.
+        $chainedBuildMsi = Join-Path $scratch 'chained-build-msi'
+        New-FileDoDirectory -Path $chainedBuildMsi
+        [IO.File]::WriteAllText((Join-Path $chainedBuildMsi 'build.ps1'),
+            "    & `"`$root\scripts\build-filedoserv-installer.ps1`" -Version `$version -OutDir `$dist; Copy-Item dist\filedoserv\filedoserv.exe `$stage`n")
+
+        $stageCopyMsi = Join-Path $scratch 'stage-copy-msi'
+        New-FileDoDirectory -Path $stageCopyMsi
+        [IO.File]::WriteAllText((Join-Path $stageCopyMsi 'build.ps1'),
+            "    Copy-Item `"`$dist\FileDOServ-`$version-x64.msi`" `$stage`n")
+
+        $serviceOnMsiLine = Join-Path $scratch 'service-on-msi-line'
+        New-FileDoDirectory -Path $serviceOnMsiLine
+        [IO.File]::WriteAllText((Join-Path $serviceOnMsiLine 'build.ps1'),
+            "    Write-Host `"FileDOServ-`$version-x64.msi FileDO Service`"`n")
+
+        # Forbidden main-MSI suffix and chained build in release.yml.
+        $wrongSuffixWorkflow = Join-Path $scratch 'wrong-suffix-workflow'
+        New-FileDoDirectory -Path (Join-Path $wrongSuffixWorkflow '.github/workflows')
+        [IO.File]::WriteAllText((Join-Path $wrongSuffixWorkflow '.github/workflows/release.yml'),
+            "          dist/FileDOServ-`${{ needs.build.outputs.version }}-windows-x64.msi`n")
+
+        $chainedWorkflowMsi = Join-Path $scratch 'chained-workflow-msi'
+        New-FileDoDirectory -Path (Join-Path $chainedWorkflowMsi '.github/workflows')
+        [IO.File]::WriteAllText((Join-Path $chainedWorkflowMsi '.github/workflows/release.yml'),
+            "          pwsh -NoProfile -File scripts\build-filedoserv-installer.ps1 -Version `$env:VERSION -OutDir dist; Copy-Item dist\FileDOServ-`$env:VERSION-x64.msi dist\FileDO`n")
+
         # A clean folder: the program's own filedo.exe with its own name.
         $cleanDir = Join-Path $scratch 'clean-set'
         New-FileDoDirectory -Path $cleanDir
@@ -275,6 +382,23 @@ function Invoke-Fixtures {
         $planted = Join-Path $scratch 'planted'
         New-FileDoDirectory -Path $planted
         [IO.File]::WriteAllBytes((Join-Path $planted 'filedoserv.exe'), [Text.Encoding]::ASCII.GetBytes('x'))
+
+        # Standalone separate MSI and sidecar files (pass only when given directly as -Path).
+        $standaloneDir = Join-Path $scratch 'standalone'
+        New-FileDoDirectory -Path $standaloneDir
+        $standaloneMsi = Join-Path $standaloneDir 'FileDOServ-2612271900-x64.msi'
+        $standaloneSha = Join-Path $standaloneDir 'FileDOServ-2612271900-x64.msi.sha256'
+        $wrongCaseMsi  = Join-Path $standaloneDir 'filedoserv-2612271900-x64.msi'
+        $wrongNameMsi  = Join-Path $standaloneDir 'FileDOServ-2612271900-windows-x64.msi'
+        [IO.File]::WriteAllBytes($standaloneMsi, [Text.Encoding]::ASCII.GetBytes('msi'))
+        [IO.File]::WriteAllText($standaloneSha, "0000  FileDOServ-2612271900-x64.msi`n")
+        [IO.File]::WriteAllBytes($wrongCaseMsi, [Text.Encoding]::ASCII.GetBytes('msi'))
+        [IO.File]::WriteAllBytes($wrongNameMsi, [Text.Encoding]::ASCII.GetBytes('msi'))
+
+        # The separate MSI planted inside a staged folder must still fail.
+        $msiInFolder = Join-Path $scratch 'msi-in-folder'
+        New-FileDoDirectory -Path $msiInFolder
+        [IO.File]::WriteAllBytes((Join-Path $msiInFolder 'FileDOServ-2612271900-x64.msi'), [Text.Encoding]::ASCII.GetBytes('msi'))
 
         # A renamed copy: the product name inside a file called tool.exe.
         $renamed = Join-Path $scratch 'renamed'
@@ -294,20 +418,47 @@ function Invoke-Fixtures {
             } finally { $stream.Dispose() }
         } finally { $zip.Dispose() }
 
+        # A zipped separate MSI must still fail.
+        $zipMsiPath = Join-Path $scratch 'zipped-msi.zip'
+        $zipMsi = [IO.Compression.ZipFile]::Open($zipMsiPath, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $entry = $zipMsi.CreateEntry('FileDOServ-2612271900-x64.msi')
+            $stream = $entry.Open()
+            try {
+                $bytes = [Text.Encoding]::ASCII.GetBytes('msi')
+                $stream.Write($bytes, 0, $bytes.Length)
+            } finally { $stream.Dispose() }
+        } finally { $zipMsi.Dispose() }
+
         $cases = @(
-            @{ Name = 'clean set';                              Root = $clean;           Paths = @($cleanDir);                      Expect = 0 }
-            @{ Name = 'client message naming the service';      Root = $clean;           Paths = @($clientSet);                     Expect = 0 }
-            @{ Name = 'allowed test-gate lines';                Root = $testGateRoot;    Paths = @($cleanDir);                      Expect = 0 }
-            @{ Name = 'planted filedoserv.exe';                 Root = $clean;           Paths = @($planted);                       Expect = 1 }
-            @{ Name = 'renamed copy (product name)';            Root = $clean;           Paths = @($renamed);                       Expect = 1 }
-            @{ Name = 'zipped copy (main package path)';        Root = $clean;           Paths = @($zipPath);                       Expect = 1 }
-            @{ Name = 'source mention';                         Root = $dirty;           Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'forbidden packaging line in build.ps1';  Root = $dirtyBuild;      Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'forbidden packaging line in release.yml';Root = $dirtyWorkflow;   Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'chained build on go test line';          Root = $chainedWorkflow; Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'go test line in packaging/wix';          Root = $wixTestLine;     Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'FileDO Service on go test PASS line';    Root = $serviceOnPass;   Paths = @($cleanDir);                      Expect = 1 }
-            @{ Name = 'unreadable path';                        Root = $clean;           Paths = @((Join-Path $scratch 'missing')); Expect = 2 }
+            @{ Name = 'clean set';                                      Root = $clean;               Paths = @($cleanDir);                                               Expect = 0 }
+            @{ Name = 'client message naming the service';              Root = $clean;               Paths = @($clientSet);                                              Expect = 0 }
+            @{ Name = 'allowed test-gate lines';                        Root = $testGateRoot;        Paths = @($cleanDir);                                               Expect = 0 }
+            @{ Name = 'allowed separate-installer lines';               Root = $separateMsiRoot;     Paths = @($cleanDir);                                               Expect = 0 }
+            @{ Name = 'standalone FileDOServ MSI';                      Root = $clean;               Paths = @($standaloneMsi);                                          Expect = 0 }
+            @{ Name = 'standalone FileDOServ MSI sidecar';              Root = $clean;               Paths = @($standaloneSha);                                          Expect = 0 }
+            @{ Name = 'planted filedoserv.exe';                         Root = $clean;               Paths = @($planted);                                                Expect = 1 }
+            @{ Name = 'renamed copy (product name)';                    Root = $clean;               Paths = @($renamed);                                                Expect = 1 }
+            @{ Name = 'zipped copy (main package path)';                Root = $clean;               Paths = @($zipPath);                                                Expect = 1 }
+            @{ Name = 'separate MSI planted in folder';                 Root = $clean;               Paths = @($msiInFolder);                                            Expect = 1 }
+            @{ Name = 'separate MSI planted in zip';                    Root = $clean;               Paths = @($zipMsiPath);                                             Expect = 1 }
+            @{ Name = 'wrong-case standalone MSI';                      Root = $clean;               Paths = @($wrongCaseMsi);                                           Expect = 1 }
+            @{ Name = 'wrong-suffix standalone MSI';                    Root = $clean;               Paths = @($wrongNameMsi);                                           Expect = 1 }
+            @{ Name = 'source mention';                                 Root = $dirty;               Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'Scoop mention';                                  Root = $dirtyScoop;          Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'separate-MSI line in Scoop';                     Root = $scoopMsiLine;        Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'forbidden packaging line in build.ps1';          Root = $dirtyBuild;          Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'forbidden packaging line in release.yml';        Root = $dirtyWorkflow;       Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'chained build on go test line';                  Root = $chainedWorkflow;     Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'chained build on separate-MSI line (build.ps1)'; Root = $chainedBuildMsi;     Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'main-stage copy of separate MSI in build.ps1';   Root = $stageCopyMsi;        Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'FileDO Service on separate-MSI line';            Root = $serviceOnMsiLine;    Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'main-MSI suffix in release.yml';                 Root = $wrongSuffixWorkflow; Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'chained build on separate-MSI line (workflow)';  Root = $chainedWorkflowMsi;  Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'go test line in packaging/wix';                  Root = $wixTestLine;         Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'FileDO Service on go test PASS line';            Root = $serviceOnPass;       Paths = @($cleanDir);                                               Expect = 1 }
+            @{ Name = 'unreadable path';                                Root = $clean;               Paths = @((Join-Path $scratch 'missing'));                         Expect = 2 }
+            @{ Name = 'missing standalone MSI';                         Root = $clean;               Paths = @((Join-Path $scratch 'FileDOServ-2612271900-x64.msi'));   Expect = 2 }
         )
         $failed = 0
         foreach ($case in $cases) {

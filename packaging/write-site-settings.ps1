@@ -13,7 +13,7 @@
     * SettingsWindow.vb   M1Order (the rail) and Pages (the function that builds each page);
     * SettingsPage*.vb    the groups and rows; a helper that returns a row is read through its
                           parameters, so Flag(context, "id", "key", ..) reads as the row it builds;
-    * *Texts.vb, CommanderText.vb, CommanderKitStrings.Settings.vb   the words, in five languages;
+    * *Texts.vb, CommanderText.vb   the words, in five languages;
     * *.vb Const and ReadOnly arrays   the defaults and ranges the rows name;
     * schemes\*.json      the name of the default colour scheme.
   Nothing is built and Commander is not run, so a source change fails -Check at once. The head, hero,
@@ -61,6 +61,9 @@ function Read-Source([string]$name) {
 $words = @{
     setting  = @{ en = 'Setting'; ru = 'Настройка'; uk = 'Налаштування'; de = 'Einstellung'; fr = 'Paramètre' }
     default  = @{ en = 'Default'; ru = 'По умолчанию'; uk = 'Типово'; de = 'Standard'; fr = 'Par défaut' }
+    # Commander delegates ValueOn and ValueOff to UiKit's KitDefaultStrings.
+    on       = @{ en = 'On'; ru = 'Включено'; uk = 'Увімкнено'; de = 'Ein'; fr = 'Activé' }
+    off      = @{ en = 'Off'; ru = 'Выключено'; uk = 'Вимкнено'; de = 'Aus'; fr = 'Désactivé' }
     empty    = @{ en = 'empty'; ru = 'пусто'; uk = 'порожньо'; de = 'leer'; fr = 'vide' }
     button   = @{ en = 'button'; ru = 'кнопка'; uk = 'кнопка'; de = 'Schaltfläche'; fr = 'bouton' }
     info     = @{ en = 'shown, not set'; ru = 'только показ'; uk = 'лише показ'; de = 'nur Anzeige'; fr = 'affichage seul' }
@@ -73,7 +76,6 @@ $words = @{
     programs = @{ en = 'Each program Commander finds gets a group of its own here: the copy it starts, a switch to show or hide its functions and, where the program has them, a button for its own settings.'; ru = 'Каждая найденная программа получает здесь свою группу: копия, которую запускает Commander, переключатель показа её функций и, если они есть у программы, кнопка её собственных настроек.'; uk = 'Кожна знайдена програма отримує тут свою групу: копія, яку запускає Commander, перемикач показу її функцій і, якщо вони є в програми, кнопка її власних налаштувань.'; de = 'Jedes gefundene Programm erhält hier eine eigene Gruppe: die Kopie, die Commander startet, ein Schalter zum Zeigen oder Ausblenden seiner Funktionen und, wo das Programm sie hat, eine Schaltfläche für seine eigenen Einstellungen.'; fr = 'Chaque programme trouvé a ici son propre groupe : la copie que Commander lance, une case pour afficher ou masquer ses fonctions et, si le programme en a, un bouton pour ses propres paramètres.' }
     columnViews = @{ en = 'One switch for each of the 14 built-in column views shows or hides it in the column menu; Folder sizes and dates, and Photo date taken and size, are on at first. The list below them edits the columns of a view and resets its widths and sorting.'; ru = 'Для каждого из 14 встроенных наборов столбцов есть переключатель, который показывает его в меню столбцов или скрывает; «Размеры папок и даты» и «Дата съемки и размер фото» включены сразу. В списке под ними правят столбцы набора и сбрасывают его ширину и сортировку.'; uk = 'Для кожного з 14 вбудованих наборів стовпців є перемикач, який показує його в меню стовпців або ховає; «Розміри тек і дати» та «Дата зйомки й розмір фото» увімкнені одразу. У списку під ними редагують стовпці набору та скидають його ширину й сортування.'; de = 'Für jede der 14 eingebauten Spaltenansichten gibt es einen Schalter, der sie im Spaltenmenü zeigt oder ausblendet; „Ordnergrößen und Datum“ sowie „Aufnahmedatum und Fotogröße“ sind von Anfang an an. In der Liste darunter bearbeiten Sie die Spalten einer Ansicht und setzen ihre Breiten und Sortierung zurück.'; fr = 'Chacune des 14 vues de colonnes intégrées a une case qui l''affiche ou la masque dans le menu des colonnes ; « Tailles de dossiers et dates » et « Date de prise de vue et taille » sont cochées au départ. La liste en dessous modifie les colonnes d''une vue et réinitialise ses largeurs et son tri.' }
     addonList = @{ en = 'Below these rows the page lists the add-ons: switch each on or off, set its time limit, from 1 to 300 seconds (15 by default), or remove an add-on you installed. See <a href="add-ons.html">Write an add-on</a>.'; ru = 'Под этими строками - список дополнений: включите или выключите каждое, задайте лимит времени от 1 до 300 секунд (по умолчанию 15) или удалите установленное вами. См. <a href="add-ons.html">«Написать дополнение»</a>.'; uk = 'Під цими рядками - список доповнень: увімкніть або вимкніть кожне, задайте ліміт часу від 1 до 300 секунд (типово 15) або видаліть установлене вами. Див. <a href="add-ons.html">«Написати доповнення»</a>.'; de = 'Unter diesen Zeilen stehen die Erweiterungen: jede ein- oder ausschalten, ihr Zeitlimit von 1 bis 300 Sekunden festlegen (standardmäßig 15) oder eine selbst installierte entfernen. Siehe <a href="add-ons.html">Eine Erweiterung schreiben</a>.'; fr = 'Sous ces lignes, la page liste les extensions : activez ou désactivez chacune, fixez son délai de 1 à 300 secondes (15 par défaut) ou supprimez celle que vous avez installée. Voir <a href="add-ons.html">Écrire une extension</a>.' }
-    ownPaths = @{ en ='Each of FileDO''s programs has a row of its own here with its path and a button that copies it.'; ru = 'У каждой программы FileDO здесь своя строка: её путь и кнопка, которая его копирует.'; uk = 'Кожна програма FileDO має тут свій рядок: її шлях і кнопка, яка його копіює.'; de = 'Jedes Programm von FileDO hat hier eine eigene Zeile mit seinem Pfad und einer Schaltfläche, die ihn kopiert.'; fr = 'Chaque programme de FileDO a ici sa propre ligne avec son chemin et un bouton qui le copie.' }
     scheme   = @{ en = 'as the colour scheme has it'; ru = 'как в цветовой схеме'; uk = 'як у колірній схемі'; de = 'wie im Farbschema'; fr = 'comme dans le jeu de couleurs' }
     sevenzip = @{ en = 'the copy found on this PC'; ru = 'копия, найденная на этом ПК'; uk = 'копія, знайдена на цьому ПК'; de = 'die auf diesem PC gefundene Kopie'; fr = 'la copie trouvée sur ce PC' }
     hotlist  = @{ en = 'the folders you add'; ru = 'добавленные вами папки'; uk = 'додані вами теки'; de = 'die Ordner, die Sie hinzufügen'; fr = 'les dossiers que vous ajoutez' }
@@ -99,9 +101,7 @@ $wordOf = @{
 }
 
 # Rows built in a loop over what this PC has: the start of their id, and the sentence that stands for them.
-$rowsOfThisPc = @{
-    'defender-path-' = 'ownPaths'
-}
+$rowsOfThisPc = @{}
 
 # ---- Words of the program ------------------------------------------------------------
 $literal = '"(?:[^"]|"")*"'
@@ -140,7 +140,7 @@ foreach ($file in 'CommanderText.vb', 'PanelTexts.vb') {
         if (-not $texts.ContainsKey($keys[$i])) { $texts[$keys[$i]] = @(foreach ($lang in $order) { $tables[$lang][$i] }) }
     }
 }
-$textFiles = @(@(Get-FileDoListing -Path $source -Name '*Texts.vb' | ForEach-Object { [IO.FileInfo]$_ }) | Sort-Object Name) + @(Get-Item -LiteralPath (Join-Path $source 'CommanderKitStrings.Settings.vb'))
+$textFiles = Get-FileDoListing -Path $source -Name '*Texts.vb' | ForEach-Object { [IO.FileInfo]$_ } | Sort-Object Name
 foreach ($f in $textFiles) {
     foreach ($m in [regex]::Matches((Join-Literals ([IO.File]::ReadAllText($f.FullName))), "\{\s*""([^""]+)""\s*,\s*$list\s*\}")) {
         $values = Get-Strings $m.Groups[2].Value
@@ -315,6 +315,78 @@ foreach ($name in @($all.Keys | Where-Object { $_ -like 'SettingsPage*.vb' })) {
     }
 }
 
+# ---- The About page's model ----------------------------------------------------------
+# SettingsPageAbout.Build takes its captions and link rows from BuildModel (a KitAboutModel). They are
+# written out in Build's body, so that Read-Rows sees rows like those of any other page. A form this does
+# not handle stays in the body and is a defect, never a silent gap.
+function Get-Members([string]$text, [int]$open) {
+    $members = @{}
+    $close = Find-Close $text $open
+    if ($close -lt 0) { return $members }
+    foreach ($a in (Split-Args $text.Substring($open + 1, $close - $open - 1))) {
+        if ($a -match '(?s)^\.(\w+)\s*=\s*(.+)$') { $members[$Matches[1]] = $Matches[2] }
+    }
+    return $members
+}
+# The items of a "{ a, b }" initializer.
+function Get-Items([string]$list, [string]$where) {
+    if ($list -notmatch '(?s)^\{.*\}$') { Stop-Defect "$where has '$list' where packaging\write-site-settings.ps1 expects a list" }
+    return , (Split-Args $list.Substring(1, $list.Length - 2))
+}
+# New KitAboutLink(label, address, id) [With {..}]
+function Read-Link([string]$expr, [string]$where) {
+    $m = [regex]::Match($expr, '^New KitAboutLink\(')
+    $close = if ($m.Success) { Find-Close $expr ($m.Length - 1) } else { -1 }
+    $linkArgs = if ($close -ge 0) { Split-Args $expr.Substring($m.Length, $close - $m.Length) }
+    if ($close -lt 0 -or $linkArgs.Count -ne 3) { Stop-Defect "$where has the link '$expr', which packaging\write-site-settings.ps1 cannot read" }
+    $with = [regex]::Match($expr.Substring($close + 1), '^\s*With\s*\{')
+    $extra = if ($with.Success) { Get-Members $expr ($close + $with.Length) } else { @{} }
+    $note = if ($extra.ContainsKey('Description')) { $extra['Description'] } else { 'Nothing' }
+    $anchor = if ($extra.ContainsKey('HelpAnchor')) { $extra['HelpAnchor'] } else { $linkArgs[2] }
+    return @{ Label = $linkArgs[0]; Id = $linkArgs[2]; HelpAnchor = $anchor; Call = "LinkRow($($linkArgs[2]), $($linkArgs[0]), $($linkArgs[1]), $note)" }
+}
+function Expand-Model([string]$body, [string]$class, [string]$where) {
+    if ($body -notmatch '\bDim\s+model\s*=\s*BuildModel\(context\)') { return $body }
+    if (-not $helpers.ContainsKey("$class.BuildModel")) { Stop-Defect "$where calls BuildModel, which $class does not declare" }
+    $made = $helpers["$class.BuildModel"].Body -replace "(?m)^\s*'.*$", ''
+    $m = [regex]::Match($made, 'New KitAboutModel With\s*\{')
+    if (-not $m.Success) { Stop-Defect "$where builds no KitAboutModel in BuildModel" }
+    $model = Get-Members $made ($m.Index + $m.Length - 1)
+    foreach ($need in 'Labels', 'WebsiteLink', 'HelpLinks', 'Links', 'Companions') {
+        if (-not $model.ContainsKey($need)) { Stop-Defect "$where has no $need in BuildModel" }
+    }
+    $maps = @{
+        model    = $model
+        labels   = Get-Members $model['Labels'] $model['Labels'].IndexOf('{')
+        helpLink = Read-Link (Get-Items $model['HelpLinks'] $where)[0] $where
+    }
+    $body = [regex]::Replace($body, '(?<![\w.])(model|labels|helpLink)\.(\w+)\b(?!\()', {
+            param($f)
+            $v = $maps[$f.Groups[1].Value][$f.Groups[2].Value]
+            if ($v -and $v -match '^(CommanderText\.T\("[^"]*"\)|"[^"]*"|\w+)$') { $v } else { $f.Value }
+        })
+    $body = $body.Replace('LinkRow(model.WebsiteLink)', (Read-Link $model['WebsiteLink'] $where).Call)
+    $companions = @(foreach ($item in (Get-Items $model['Companions'] $where)) { (Read-Link $item $where).Call }) -join ", "
+    $body = [regex]::Replace($body, 'model\.Companions\.Select\(Function\(c\)\s*DirectCast\(LinkRow\(c\),\s*SettingBase\)\)\.ToArray\(\)', { "{ $companions }" })
+    # The rows gathered before their group is named: they move into the group's .Rows.
+    $list = [regex]::Match($body, 'Dim\s+linkRows\s+As\s+New\s+List\(Of SettingBase\)\s+From\s*\{')
+    if ($list.Success) {
+        $open = $list.Index + $list.Length - 1
+        $close = Find-Close $body $open
+        if ($close -lt 0) { Stop-Defect "$where has an unbalanced bracket" }
+        $rows = $body.Substring($open + 1, $close - $open - 1).TrimEnd()
+        $body = $body.Remove($list.Index, $close - $list.Index + 1)
+        $loop = 'For Each link In model\.Links\s+linkRows\.Add\(LinkRow\(link\)\)\s+Next'
+        if ($body -match $loop) {
+            foreach ($item in (Get-Items $model['Links'] $where)) { $rows += ",`n" + (Read-Link $item $where).Call }
+            $body = $body -replace $loop, ''
+        }
+        $body = $body.Replace('linkRows.ToArray()', "{ $rows }")
+    }
+    if ($body -match '\blinkRows\b|\bmodel\.(Links|Companions|WebsiteLink)\b') { Stop-Defect "$where adds rows from BuildModel in a form packaging\write-site-settings.ps1 cannot read" }
+    return $body
+}
+
 # The default of a row in the words of each language.
 function Get-Default([string]$kind, [string]$block, [string]$class, [string]$where) {
     if ($kind -in 'Action', 'Link', 'Info', 'KeyTester') {
@@ -337,7 +409,7 @@ function Get-Default([string]$kind, [string]$block, [string]$class, [string]$whe
     if ($null -eq $value) { Stop-Defect "$where has the default '$expr': add it to `$computed or `$wordOf in packaging\write-site-settings.ps1" }
     if ($kind -eq 'Bool' -or ($kind -eq 'CustomValue' -and $value -in 'True', 'False')) {
         if ($value -notin 'True', 'False') { Stop-Defect "$where is on / off with the default '$expr'" }
-        return , (Get-Text $(if ($value -eq 'True') { 'value_on' } else { 'value_off' }) $where)
+        return , (Get-Words $(if ($value -eq 'True') { 'on' } else { 'off' }))
     }
     if ($kind -eq 'Number') {
         $low = Get-Value ([regex]::Match($block, '\.(?:Minimum|Min)\s*=\s*([\w.]+)').Groups[1].Value)
@@ -512,6 +584,7 @@ foreach ($pageId in $rail) {
     if (-not $helpers.ContainsKey($builder)) { Stop-Unverified "the builder $builder of page $pageId is not in filedo_commander\SettingsPage*.vb" }
     $h = $helpers[$builder]
     $body = $h.Body -replace "(?m)^\s*'.*$", ''
+    $body = Expand-Model $body $h.Class "page $pageId"
     # A loop over rows the user creates at run time (the user colour rules, FILEDO-1541): no shipped default, so no row here.
     $body = [regex]::Replace($body, '(?s)For Each (\w+) In UserRoles\(context\)\s+rows\.Add\(\w+\(context, \1\)\)\s+Next', '')
     # One switch per built-in column view, named and described at run time (FILEDO-1535): a note stands for them.

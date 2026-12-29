@@ -8,11 +8,13 @@ Imports System.IO
 Imports System.Windows
 Imports System.Windows.Media
 Imports Microsoft.Win32
+Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
+Imports Sza.UiKit.Theme
 
-' IKitHost implementation for FileDO's WPF shell over Localization, ThemePalette, ShellSettings, and GlyphProvenance.
+' IKitHost implementation for FileDO's WPF shell over Localization, ThemePalette, ShellSettings, GlyphProvenance, and KitGlyphPack.Default.
 Public NotInheritable Class FileDoKitHost
     Implements IKitHost
     Implements IDisposable
@@ -88,8 +90,7 @@ Public NotInheritable Class FileDoKitHost
     Public Event LanguageChanged As EventHandler Implements IKitHost.LanguageChanged
 
     Public Function Palette() As KitPalette Implements IKitHost.Palette
-        Dim isDark = ThemePalette.ResolveIsDark(ThemeOverride)
-        Return ThemePalette.Build(isDark, IsHighContrast)
+        Return ThemePalette.BuildForMode(ThemeOverride, IsHighContrast)
     End Function
 
     Public ReadOnly Property IsHighContrast As Boolean Implements IKitHost.IsHighContrast
@@ -122,7 +123,17 @@ Public NotInheritable Class FileDoKitHost
     Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
 
     Public Function OpenAsset(logicalName As String) As Stream Implements IKitHost.OpenAsset
-        Return GlyphProvenance.OpenAsset(logicalName)
+        If String.IsNullOrWhiteSpace(logicalName) Then Return Nothing
+        Dim norm = logicalName.Replace("\"c, "/"c).TrimStart("/"c)
+        If norm.StartsWith("glyphs/", StringComparison.OrdinalIgnoreCase) AndAlso
+           norm.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) Then
+            Dim id = norm.Substring("glyphs/".Length, norm.Length - "glyphs/".Length - ".svg".Length)
+            Dim hostStream = GlyphProvenance.OpenAsset(norm)
+            If hostStream IsNot Nothing Then Return hostStream
+            If Not GlyphProvenance.IsRecordedGlyph(id) Then Return KitGlyphPack.Default.OpenStream(id)
+            Return Nothing
+        End If
+        Return GlyphProvenance.OpenAsset(norm)
     End Function
 
     Public Shared HelpIndexOpenerForTest As Action(Of String) = Nothing
@@ -144,12 +155,7 @@ Public NotInheritable Class FileDoKitHost
     End Function
 
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
-        If String.IsNullOrWhiteSpace(surfaceId) Then Return False
-        Dim element = NormalizeAnchor(anchor)
-        Dim target = Help.Resolve(surfaceId, element)
-        If target Is Nothing OrElse String.IsNullOrEmpty(target.HelpId) Then Return False
-        Return Not String.Equals(target.HelpId, Help.IndexId, StringComparison.OrdinalIgnoreCase) AndAlso
-               (String.IsNullOrEmpty(element) OrElse target.Anchor <> "")
+        Return Help.Exists(surfaceId, anchor)
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp
@@ -158,7 +164,7 @@ Public NotInheritable Class FileDoKitHost
             OpenHelpIndex()
             Return
         End If
-        Help.Open(IntPtr.Zero, norm, NormalizeAnchor(anchor))
+        Help.Open(IntPtr.Zero, norm, Help.NormalizeAnchor(anchor))
     End Sub
 
     Public Sub OpenHelpIndex()
@@ -169,15 +175,6 @@ Public NotInheritable Class FileDoKitHost
         End If
         Help.OpenIndex(IntPtr.Zero)
     End Sub
-
-    Private Shared Function NormalizeAnchor(anchor As String) As String
-        If String.IsNullOrWhiteSpace(anchor) Then Return Nothing
-        Dim a = anchor.Trim()
-        If String.Equals(a, "help", StringComparison.OrdinalIgnoreCase) OrElse
-           String.Equals(a, "e-help", StringComparison.OrdinalIgnoreCase) Then Return Nothing
-        If a.StartsWith("e-", StringComparison.Ordinal) Then Return a.Substring(2)
-        Return a
-    End Function
 
     Public Function LoadNavState(contextKey As String) As NavState Implements IKitHost.LoadNavState
         Dim result As New NavState With {
@@ -330,7 +327,7 @@ Public NotInheritable Class FileDoKitHost
         If hcNow <> _lastHighContrast Then
             _lastHighContrast = hcNow
             RaiseEvent ThemeChanged(Me, EventArgs.Empty)
-        ElseIf String.Equals(ShellSettings.ThemeChoice(), "auto", StringComparison.OrdinalIgnoreCase) Then
+        ElseIf ThemePalette.ResolveThemeMode(ThemeOverride) = KitThemeMode.System Then
             RaiseEvent ThemeChanged(Me, EventArgs.Empty)
         End If
         Dim tsNow = ReadTextScaleFactor()

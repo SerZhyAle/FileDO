@@ -1132,7 +1132,8 @@ Public NotInheritable Class PanelHost
 
         ' Drive bar: a button per drive, then the current drive's kind, label and space.
         Dim driveRow As New DockPanel() With {.Background = role("SurfaceSunken")}
-        DriveButtons = New WrapPanel() With {.Orientation = Orientation.Horizontal}
+        ' FILEDO-1863: a wrapped bar keeps clear of the tabs below it.
+        DriveButtons = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 2)}
         DriveText = New TextBlock() With {.Foreground = role("TextMuted"), .VerticalAlignment = VerticalAlignment.Center,
                                           .Margin = New Thickness(6, 0, 4, 0), .TextTrimming = TextTrimming.CharacterEllipsis}
         AutomationProperties.SetName(DriveButtons, CommanderText.T("drive.bar", languageCode))
@@ -1693,7 +1694,7 @@ Public NotInheritable Class PanelHost
             Dim crumb As New Button() With {
                 .Content = New TextBlock() With {.Text = part.Item1, .VerticalAlignment = VerticalAlignment.Center}, .Padding = New Thickness(3, 0, 3, 0), .Focusable = False,
                 .Background = Brushes.Transparent, .BorderThickness = New Thickness(0), .Foreground = crumbFore,
-                .ToolTip = target
+                .ToolTip = If(DevicePlace.IsDevicePath(target) OrElse DevicePlace.IsListPath(target), DevicePlace.Caption(target), target)
             }
             AddHandler crumb.Click, Sub() NavigateTo(target)
             OpensWindowsMenu(crumb, Function() target)
@@ -1736,10 +1737,7 @@ Public NotInheritable Class PanelHost
             parts.Add(Tuple.Create(WorkingListStore.NameOfPlace(folder), WorkingListStore.NormalizePlace(folder)))
             Return parts
         End If
-        If DevicePlace.IsListPath(folder) Then
-            parts.Add(Tuple.Create(DevicePlace.Caption(folder), folder))
-            Return parts
-        End If
+        If DevicePlace.IsListPath(folder) OrElse DevicePlace.IsDevicePath(folder) Then Return DevicePlace.Parts(folder)
         ' FILEDO-0448: the device list is named, not spelled as its path.
         If NetworkDevices.IsDevicesPath(folder) Then
             parts.Add(Tuple.Create(CommanderText.T("net.place"), NetworkDevices.Root))
@@ -1893,6 +1891,12 @@ Public NotInheritable Class PanelHost
 
     Private _choices As New PanelOptions()
 
+    ' FILEDO-1863: the account's device and folder names arrived or changed; tabs and the path line say them.
+    Friend Sub RefreshPlaceNames()
+        RebuildTabs()
+        UpdatePath()
+    End Sub
+
     Public Sub ApplyPanelOptions(choices As PanelOptions)
         _choices = choices
         RebuildTabs()
@@ -1912,10 +1916,14 @@ Public NotInheritable Class PanelHost
     Private Sub MarkDriveButtons()
         Dim root = DriveProbe.RootOf(If(View.Folder, ""))
         Dim entry = _drives.FirstOrDefault(Function(d) String.Equals(d.Root, root, StringComparison.OrdinalIgnoreCase))
+        ' FILEDO-1863: a linked device's button carries its id and is marked the same way.
+        Dim deviceId = DevicePlace.DeviceIdOf(View.Folder)
         For Each driveButton In DriveButtons.Children.OfType(Of Button)()
+            Dim linkedId = TryCast(driveButton.Tag, String)
             Dim captionBlock = TryCast(driveButton.Content, TextBlock)
             Dim label = If(captionBlock IsNot Nothing, captionBlock.Text, TryCast(driveButton.Content, String))
-            Dim isCurrent = entry IsNot Nothing AndAlso label IsNot Nothing AndAlso String.Equals(label & ":", entry.Letter, StringComparison.OrdinalIgnoreCase)
+            Dim isCurrent = If(linkedId IsNot Nothing, String.Equals(linkedId, deviceId, StringComparison.Ordinal),
+                               entry IsNot Nothing AndAlso label IsNot Nothing AndAlso String.Equals(label & ":", entry.Letter, StringComparison.OrdinalIgnoreCase))
             If _scheme IsNot Nothing Then
                 driveButton.Background = _scheme.Brush(If(isCurrent, "cursor.bar", "keybar.surface"))
                 driveButton.Foreground = _scheme.Brush(If(isCurrent, "cursor.text", "keybar.text"))
@@ -1939,7 +1947,7 @@ Public NotInheritable Class PanelHost
         Dim root = DriveProbe.RootOf(If(View.Folder, ""))
         Dim entry = _drives.FirstOrDefault(Function(d) String.Equals(d.Root, root, StringComparison.OrdinalIgnoreCase))
         MarkDriveButtons()
-        If DevicePlace.IsListPath(View.Folder) Then
+        If DevicePlace.IsListPath(View.Folder) OrElse DevicePlace.IsDevicePath(View.Folder) Then
             DriveText.Text = DevicePlace.Caption(View.Folder)
             Return
         End If

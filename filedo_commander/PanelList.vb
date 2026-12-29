@@ -342,6 +342,8 @@ Partial Public NotInheritable Class PanelList
             Dim family = _regular.FontFamily
             _regular = New Typeface(family, FontStyles.Normal, If(_bold, FontWeights.Bold, FontWeights.Normal), FontStretches.Normal)
             _heavy = New Typeface(family, FontStyles.Normal, If(_bold, FontWeights.Bold, FontWeights.SemiBold), FontStretches.Normal)
+            ' Large icons are drawn scaled down; at the small size nothing is scaled.
+            RenderOptions.SetBitmapScalingMode(Me, If(WantsLargeIcons, BitmapScalingMode.HighQuality, BitmapScalingMode.Unspecified))
             Redraw()
             InvalidateMeasure()
             EnsureCursorVisible()
@@ -541,10 +543,20 @@ Partial Public NotInheritable Class PanelList
         End Get
     End Property
 
+    ' 16 up to the Windows text size, then in proportion to the panel font, never above the row (FILEDO-1887).
     Public ReadOnly Property IconSize As Double
         Get
             Dim ppd = PixelsPerDip
-            Return Math.Min(RowHeight - 2 / ppd, Math.Round(16 * ppd) / ppd)
+            Dim wanted = Math.Max(16.0, 16.0 * _fontSize / SystemFonts.MessageFontSize)
+            Return Math.Min(RowHeight - 2 / ppd, Math.Round(wanted * ppd) / ppd)
+        End Get
+    End Property
+
+    ' True when the rows draw icons above the small size, so the icon source is asked for large ones.
+    Friend ReadOnly Property WantsLargeIcons As Boolean
+        Get
+            Dim ppd = PixelsPerDip
+            Return IconSize > Math.Round(16 * ppd) / ppd
         End Get
     End Property
 
@@ -573,6 +585,21 @@ Partial Public NotInheritable Class PanelList
         Return width
     End Function
 
+    ' Horizontal room inside the Name column used by padding, the mark bar and the icon (matches TextFor).
+    Friend Function NameColumnOverhead() As Double
+        Dim ppd = PixelsPerDip
+        Dim pad = Math.Round(_fontSize * 0.4)
+        Dim barW = Math.Max(2 / ppd, Math.Round(3 * ppd) / ppd)
+        Dim iconRoom = If(IconSource Is Nothing, 0.0, IconSize + pad)
+        Return 2 * pad + barW + iconRoom
+    End Function
+
+    ' Minimum Name column width when the panel is tight: room for the icon, padding and ~6 em of text,
+    ' capped at 45% of the panel so very narrow views keep the other columns visible (FILEDO-1893).
+    Private Function MinNameWidth(panelWidth As Double) As Double
+        Return Math.Min(NameColumnOverhead() + _fontSize * 6, Math.Round(panelWidth * 0.45))
+    End Function
+
     ' Column edges: Name takes what the other three leave.
     Friend Function ColumnRects() As Rect()
         If IsCustomColumnsActive Then Return CustomColumnRects()
@@ -581,7 +608,7 @@ Partial Public NotInheritable Class PanelList
         Dim extW = If(Not _options.ExtColumn, 0.0, If(Double.IsNaN(_widths(0)), Math.Round(em * 4.5), _widths(0)))
         Dim sizeW = If(Double.IsNaN(_widths(1)), Math.Round(em * 9.5), _widths(1))
         Dim dateW = If(Double.IsNaN(_widths(2)), DefaultDateColumnWidth(), _widths(2))
-        Dim minName = em * 4
+        Dim minName = MinNameWidth(w)
         Dim avail = Math.Max(0.0, w - minName)
         Dim nonName = extW + sizeW + dateW
         If nonName > avail AndAlso nonName > 0 Then
@@ -924,7 +951,9 @@ Partial Public NotInheritable Class PanelList
     Friend Function OnIcon(p As Point, index As Integer) As Boolean
         If _viewMode = PanelViewMode.Thumbnails OrElse IconSource Is Nothing OrElse index < 0 OrElse index >= _items.Count Then Return False
         Dim x = If(_viewMode = PanelViewMode.Brief, Math.Floor(p.X / BriefColumnWidth) * BriefColumnWidth, 0.0)
-        Return p.X >= x AndAlso p.X <= x + IconSize + 4
+        ' A large icon starts further in (its row padding grows with the font): the zone reaches its far edge.
+        Dim reach = If(WantsLargeIcons, Math.Round(_fontSize * 0.4) + 3 + IconSize, IconSize + 4)
+        Return p.X >= x AndAlso p.X <= x + reach
     End Function
 
     ' A left press on a row; True when the press marked the row and nothing else is to happen.
@@ -982,8 +1011,32 @@ Partial Public NotInheritable Class PanelList
         MoveCursor(index)
     End Sub
 
+    ' Ctrl + wheel asks for the next or the previous panel font size (+1 or -1); the window keeps it.
+    Public Event FontStepRequested As EventHandler(Of Integer)
+    Private _fontWheel As Integer
+
+    ' True when the turn was taken as a font size step: Ctrl held, outside the thumbnail view. A touchpad's
+    ' small deltas add up to one step per notch.
+    Friend Function WheelTurned(delta As Integer, modifiers As ModifierKeys) As Boolean
+        If (modifiers And ModifierKeys.Control) = 0 OrElse _viewMode = PanelViewMode.Thumbnails Then
+            _fontWheel = 0
+            Return False
+        End If
+        _fontWheel += delta
+        While Math.Abs(_fontWheel) >= Mouse.MouseWheelDeltaForOneLine
+            Dim direction = Math.Sign(_fontWheel)
+            _fontWheel -= direction * Mouse.MouseWheelDeltaForOneLine
+            RaiseEvent FontStepRequested(Me, direction)
+        End While
+        Return True
+    End Function
+
     Protected Overrides Sub OnMouseWheel(e As MouseWheelEventArgs)
         MyBase.OnMouseWheel(e)
+        If WheelTurned(e.Delta, Keyboard.Modifiers) Then
+            e.Handled = True
+            Return
+        End If
         Dim lines = Math.Max(1, SystemParameters.WheelScrollLines)
         If _viewMode = PanelViewMode.Thumbnails Then
             lines = ThumbnailColumns
@@ -1021,7 +1074,7 @@ Partial Public NotInheritable Class PanelList
             Dim width = If(leftResize, _dragStartWidth - dx, _dragStartWidth + dx)
             Dim cols = ColumnRects()
             Dim otherW = cols(1).Width + cols(2).Width + cols(3).Width - cols(target).Width
-            Dim maxW = Math.Max(_fontSize * 2, Math.Min(ActualWidth * 0.6, ActualWidth - _fontSize * 4 - otherW))
+            Dim maxW = Math.Max(_fontSize * 2, Math.Min(ActualWidth * 0.6, ActualWidth - MinNameWidth(ActualWidth) - otherW))
             _widths(target - 1) = Math.Round(Math.Max(_fontSize * 2, Math.Min(maxW, width)))
             _textCache.Clear()
             InvalidateVisual()

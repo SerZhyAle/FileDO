@@ -101,7 +101,7 @@ func toLowerASCII(c byte) byte {
 	return c
 }
 
-// parseTouchDate reads a local date and time; seconds and the time are optional.
+// parseTouchDate reads a local date/time (optional fraction on seconds) or an ISO 8601 / RFC 3339 instant with Z or offset.
 func parseTouchDate(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"} {
@@ -116,7 +116,7 @@ func parseTouchDate(s string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("cannot read date %q (use YYYY-MM-DD, YYYY-MM-DD HH:MM or YYYY-MM-DD HH:MM:SS)", s)
+	return time.Time{}, fmt.Errorf("cannot read date %q (use YYYY-MM-DD[ HH:MM[:SS[.frac]]], YYYY-MM-DDTHH:MM[:SS[.frac]], or ISO 8601 YYYY-MM-DDTHH:MM:SS[.frac](Z|+-HH:MM))", s)
 }
 
 func parseMetaArgs(verb string, args []string) (metaOptions, error) {

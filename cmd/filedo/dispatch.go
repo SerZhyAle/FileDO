@@ -75,6 +75,7 @@ func verbOf(word string) string {
 		{"data", list_of_flags_for_data},
 		{"wait", list_of_flags_for_wait},
 		{"probe", list_of_flags_for_probe},
+		{"ping", list_of_flags_for_ping},
 		{"checkup", list_of_flags_for_checkup},
 		{"fetch", list_of_flags_for_fetch},
 		{"run", list_of_flags_for_run},
@@ -82,6 +83,7 @@ func verbOf(word string) string {
 		{"apply", list_of_flags_for_apply},
 		{"receipt", list_of_flags_for_receipt},
 		{"vm", list_of_flags_for_vm},
+		{"power", list_of_flags_for_power},
 		{"mkdir", list_of_flags_for_mkdir},
 		{"link", list_of_flags_for_link},
 		{"split", list_of_flags_for_split},
@@ -98,6 +100,7 @@ func verbOf(word string) string {
 		{"exists", list_of_flags_for_exists},
 		{"tempdir", list_of_flags_for_tempdir},
 		{"process", list_of_flags_for_process},
+		{"android", list_of_flags_for_android},
 	} {
 		if contains(v.aliases, w) {
 			return v.name
@@ -407,6 +410,23 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		setRunReceiptPath(cleanReceipt)
 	}
 	args = filteredReceipt
+
+	// Extract --from-host / --to-host (always) and --host (except on `query ports`,
+	// which owns --host for bind-address selection) before local flag extractors
+	// so remote options like --max-bytes / --max-files are forwarded verbatim.
+	crossArgs, crossOpts, chErr := extractCrossHostFlags(args, !argsTargetQueryPorts(args))
+	if chErr != nil {
+		usageFailure("unknown", args, "%v", chErr)
+		return errLineFailed
+	}
+	if crossOpts.HasFrom || crossOpts.HasTo {
+		if handled, err := dispatchCrossHostCLI(crossArgs, crossOpts, receiptOpts, hl, batch); handled {
+			return err
+		}
+		args = crossArgs
+	} else if crossOpts.HasHost {
+		return dispatchRemoteCLI(crossArgs, crossOpts.Host, receiptOpts, hl, batch)
+	}
 
 	filteredDry, dryOpts, dErr := extractDryRunFlags(args)
 	if dErr != nil {
@@ -736,6 +756,9 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		return errUnknownCommand
 	}
 	if verb == "" {
+		if handled, err := dispatchRegistryACL(args, hl); handled {
+			return err
+		}
 		// `wipe` and `w` take their target first. A folder of that name is
 		// its own target; otherwise the word is a mistyped order.
 		if contains(list_of_flags_for_wipe, lower) {
@@ -1287,6 +1310,13 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			return aErr
 		}
 		return finishVerb(handleProbeCommand(rest, hl), hl)
+	case "ping":
+		if aErr := refuseAtomicOnReadOnly("ping", "pinging a host is read-only"); aErr != nil {
+			beginRun(runJudges, "ping", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handlePingCommand(rest, hl), hl)
 	case "fetch":
 		return finishVerb(handleFetchCommand(rest, hl), hl)
 	case "run":
@@ -1303,6 +1333,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			return aErr
 		}
 		return finishVerb(handleQueryCommand(rest, hl), hl)
+	case "android":
+		usageRefusal("android", args, reasonBadArgument,
+			"android commands require --host naming an Android device (adb, adb:<serial>, or configured Android host name); supported subcommands: log, packages. Nothing was run locally.")
+		return errLineFailed
 	case "apply":
 		return finishVerb(handleApplyCommand(rest, hl), hl)
 	case "receipt":
@@ -1314,6 +1348,13 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			return aErr
 		}
 		return finishVerb(handleVMCommand(rest, hl), hl)
+	case "power":
+		if aErr := refuseAtomicOnReadOnly("power", "the power state of a computer cannot be rolled back"); aErr != nil {
+			beginRun(runActs, "power", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handlePowerCommand(rest, hl), hl)
 
 	case "check":
 		if len(rest) < 1 {

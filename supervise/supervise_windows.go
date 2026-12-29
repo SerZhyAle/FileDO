@@ -44,6 +44,10 @@ type Config struct {
 	LogPath string   // required; an existing file is replaced
 	// ErrLogPath, when set, takes stderr, and LogPath then takes stdout alone; an existing file is replaced.
 	ErrLogPath string `json:",omitempty"`
+	// StopFilePath, when set, is written on cancellation before the job is terminated, giving the program up to
+	// StopGrace (default 5s if zero) to exit on its own.
+	StopFilePath string        `json:",omitempty"`
+	StopGrace    time.Duration `json:",omitempty"`
 
 	Timeout        time.Duration
 	SilenceTimeout time.Duration
@@ -59,6 +63,13 @@ type Config struct {
 
 	// NoWindow keeps a console program from opening a window when the caller has no console of its own.
 	NoWindow bool `json:"-"`
+
+	// EchoStdout, when set, receives a live copy of stdout (or combined output when ErrLogPath is empty) on a
+	// non-blocking background writer. A slow or failing writer never stalls the program or drops log bytes.
+	EchoStdout io.Writer `json:"-"`
+	// EchoStderr, when set alongside ErrLogPath, receives a live copy of stderr on a non-blocking background
+	// writer. When it references the same writer as EchoStdout, both streams share one serialized echoer.
+	EchoStderr io.Writer `json:"-"`
 }
 
 // Result is the short summary of a run.
@@ -82,8 +93,13 @@ const (
 	pollEvery = 25 * time.Millisecond
 	// drainGrace is how long the output may keep coming after the program itself ended, before whatever it left
 	// behind is terminated.
-	drainGrace = 2 * time.Second
-	killWait   = 5 * time.Second
+	drainGrace       = 2 * time.Second
+	defaultStopGrace = 5 * time.Second
+	killWait         = 5 * time.Second
+
+	// pipeBufferBytes overrides the 4 KiB Windows CreatePipe default so noisy child processes do not stall.
+	pipeBufferBytes = 256 * 1024
+	pumpReadBytes   = 64 * 1024
 
 	jobBasicAccounting = 1
 	jobBasicProcessIDs = 3
@@ -148,7 +164,7 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 			f.Close()
 		}
 	}
-	r, w, err := os.Pipe()
+	r, w, err := newOutputPipe(pipeBufferBytes)
 	if err != nil {
 		return res, notStarted(err)
 	}
@@ -156,7 +172,7 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 	cmd.Stdout, cmd.Stderr = w, w
 	readers, writers := []*os.File{r}, []*os.File{w}
 	if errLog != nil {
-		er, ew, err := os.Pipe()
+		er, ew, err := newOutputPipe(pipeBufferBytes)
 		if err != nil {
 			w.Close()
 			return res, notStarted(err)
@@ -185,30 +201,56 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 	if errLog != nil {
 		sinks = append(sinks, sink.split(errLog))
 	}
+	var streamEchoes []*liveEcho
+	var uniqueEchoes []*liveEcho
+	if cfg.EchoStdout != nil {
+		e := newLiveEcho(cfg.EchoStdout)
+		streamEchoes = append(streamEchoes, e)
+		uniqueEchoes = append(uniqueEchoes, e)
+	} else {
+		streamEchoes = append(streamEchoes, nil)
+	}
+	if errLog != nil {
+		switch {
+		case cfg.EchoStderr == nil:
+			streamEchoes = append(streamEchoes, nil)
+		case sameEchoWriter(cfg.EchoStdout, cfg.EchoStderr):
+			streamEchoes = append(streamEchoes, streamEchoes[0])
+		default:
+			e := newLiveEcho(cfg.EchoStderr)
+			streamEchoes = append(streamEchoes, e)
+			uniqueEchoes = append(uniqueEchoes, e)
+		}
+	}
+	for _, s := range sinks {
+		s.startAsync()
+		defer s.finish()
+	}
 	var lastByte atomic.Int64 // nanoseconds after started
 	drained := make(chan struct{})
 	var pumps sync.WaitGroup
 	for i := range readers {
 		pumps.Add(1)
-		go func(r *os.File, sink *collector) {
+		go func(r *os.File, sink *collector, echo *liveEcho) {
 			defer pumps.Done()
 			defer func() {
 				if sink.isSealed() {
 					r.Close() // the run returned without it
 				}
 			}()
-			buf := make([]byte, 32*1024)
+			buf := make([]byte, pumpReadBytes)
 			for {
 				n, err := r.Read(buf)
 				if n > 0 {
 					lastByte.Store(int64(time.Since(started)))
 					_, _ = sink.Write(buf[:n])
+					echo.enqueue(buf[:n])
 				}
 				if err != nil {
 					return
 				}
 			}
-		}(readers[i], sinks[i])
+		}(readers[i], sinks[i], streamEchoes[i])
 	}
 	go func() {
 		pumps.Wait()
@@ -219,6 +261,7 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 
 	var stopped Status
 	var waitErr error
+	gracefulExit := false
 	ticker := time.NewTicker(pollEvery)
 	defer ticker.Stop()
 watch:
@@ -237,6 +280,22 @@ watch:
 			}
 		}
 		if stopped != "" {
+			if stopped == StatusCancelled && cfg.StopFilePath != "" {
+				if os.WriteFile(cfg.StopFilePath, nil, 0o600) == nil {
+					grace := cfg.StopGrace
+					if grace <= 0 {
+						grace = defaultStopGrace
+					}
+					timer := time.NewTimer(grace)
+					select {
+					case waitErr = <-exited:
+						timer.Stop()
+						gracefulExit = true
+						break watch
+					case <-timer.C:
+					}
+				}
+			}
 			res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), true)
 			waitErr = <-exited
 			break watch
@@ -257,12 +316,21 @@ watch:
 		} else {
 			res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), false)
 		}
+	} else if gracefulExit {
+		select {
+		case <-drained:
+		case <-time.After(drainGrace):
+		}
+		res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), false)
 	}
 	if keep {
 		select {
 		case <-drained:
 		default:
 			left = true
+			for _, e := range uniqueEchoes {
+				e.seal()
+			}
 			for _, s := range sinks {
 				s.seal()
 			}
@@ -280,6 +348,9 @@ watch:
 	for _, s := range sinks {
 		s.finish()
 		res.LogTruncated = res.LogTruncated || s.truncated
+	}
+	for _, e := range uniqueEchoes {
+		e.close(echoFlushGrace)
 	}
 
 	if cmd.ProcessState != nil {
@@ -318,6 +389,17 @@ func notStarted(err error) error {
 		return fmt.Errorf("%w: %w", ErrDidNotStart, err)
 	}
 	return fmt.Errorf("%w: %v", ErrDidNotStart, err)
+}
+
+// newOutputPipe creates an anonymous pipe with an explicit OS buffer size so high-volume child output
+// does not stall on the 4 KiB Windows default. Both ends start non-inheritable; os/exec duplicates the
+// write handle into the child when starting it.
+func newOutputPipe(size uint32) (*os.File, *os.File, error) {
+	var r, w windows.Handle
+	if err := windows.CreatePipe(&r, &w, nil, size); err != nil {
+		return nil, nil, err
+	}
+	return os.NewFile(uintptr(r), "|0"), os.NewFile(uintptr(w), "|1"), nil
 }
 
 func newKillJob() (windows.Handle, error) {

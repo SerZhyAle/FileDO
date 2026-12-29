@@ -69,9 +69,48 @@ func isHive(f io.ReaderAt) bool {
 	return string(head[:n]) == hiveMark
 }
 
+// normalizedDataRel returns the normalized volume-relative path of the
+// service's data folder ("\ProgramData\FileDOServ"), matching the form
+// diskvolume.Names returns. Any failure fails closed.
+func normalizedDataRel(data string) (string, bool) {
+	if data == "" {
+		return "", false
+	}
+	p, err := windows.UTF16PtrFromString(data)
+	if err != nil {
+		return "", false
+	}
+	h, err := windows.CreateFile(p, windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return "", false
+	}
+	defer windows.CloseHandle(h)
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		return "", false
+	}
+	const (
+		volumeNameNone = 0x4
+		longPath       = 32 << 10
+	)
+	buf := make([]uint16, longPath)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), volumeNameNone)
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		return "", false
+	}
+	rel := windows.UTF16ToString(buf[:n])
+	if rel == "" || rel[0] != '\\' {
+		return "", false
+	}
+	return rel, true
+}
+
 // closedPlace reports a name, from the volume root, that is in a closed folder
-// or in the service's data folder, or that is the name of a registry hive.
-func closedPlace(rel, data string) bool {
+// or in the service's normalized volume-relative data folder, or that is the
+// name of a registry hive.
+func closedPlace(rel, dataRel string) bool {
 	rel = strings.ToLower(rel)
 	for _, start := range closedFiles {
 		if strings.HasPrefix(rel[strings.LastIndexByte(rel, '\\')+1:], start) {
@@ -83,15 +122,19 @@ func closedPlace(rel, data string) bool {
 			return true
 		}
 	}
-	if len(data) < 3 || data[1] != ':' {
+	if dataRel == "" || dataRel[0] != '\\' {
 		return true // where the own data is is not known
 	}
-	return strings.HasPrefix(rel, strings.ToLower(strings.TrimSuffix(data[2:], `\`))+`\`)
+	return strings.HasPrefix(rel, strings.ToLower(strings.TrimSuffix(dataRel, `\`))+`\`)
 }
 
 // mayHandOut applies rules 2 to 4 to an open file and returns its names. It is
 // asked of the live file and again of the very handle that is read.
 func (v *volumeSet) mayHandOut(h windows.Handle, root string, caller windows.Token) ([]string, bool) {
+	dataRel, ok := normalizedDataRel(v.data)
+	if !ok {
+		return nil, false
+	}
 	var info windows.ByHandleFileInformation
 	if windows.GetFileInformationByHandle(h, &info) != nil || info.FileAttributes&attrRefused != 0 {
 		return nil, false
@@ -108,7 +151,7 @@ func (v *volumeSet) mayHandOut(h windows.Handle, root string, caller windows.Tok
 		return nil, false
 	}
 	for _, name := range names {
-		if closedPlace(name, v.data) {
+		if closedPlace(name, dataRel) {
 			return nil, false
 		}
 	}

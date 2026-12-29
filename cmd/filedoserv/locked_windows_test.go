@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -34,9 +36,13 @@ func lockedSet(t *testing.T) (*volumeSet, string) {
 		remove: func(string) error { return nil },
 		space:  func(string) (shadowcopy.Space, error) { return shadowcopy.Space{Free: 1 << 40}, nil },
 	}
+	data := filepath.Join(dir, "own-data")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	at := time.Now()
 	return &volumeSet{
-		data: filepath.Join(dir, "own-data"), questions: testLog(t, &at),
+		data: data, questions: testLog(t, &at),
 		shadows: newKeeper(t.TempDir(), calls, time.Now, t.Logf),
 	}, dir
 }
@@ -307,8 +313,64 @@ func TestLockedRefused(t *testing.T) {
 	noReader(t, v)
 }
 
+func TestLockedOwnDataNormalized(t *testing.T) {
+	v, dir := lockedSet(t)
+	caller := testToken(t, false, false)
+
+	realData := filepath.Join(dir, "long-own-data-folder")
+	if err := os.MkdirAll(realData, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := put(t, filepath.Join(realData, "shadow.json"), "s")
+	plain := put(t, filepath.Join(dir, "plain.txt"), "p")
+
+	// Directory junction pointing at the real data folder.
+	juncData := filepath.Join(dir, "data-junction")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", juncData, realData).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v %s", err, out)
+	}
+	v.data = juncData
+	if refusal, _ := ask(t, v, request(t, secret), caller); refusal != servwire.RefusalNotAllowed {
+		t.Errorf("junction own data: %q", refusal)
+	}
+	if refusal, data := ask(t, v, request(t, plain), caller); refusal != "" || data != "p" {
+		t.Errorf("ordinary file with junction data folder: %q %q", refusal, data)
+	}
+
+	// 8.3 short path when the volume generates short names.
+	src, err := windows.UTF16PtrFromString(realData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]uint16, 32<<10)
+	if n, err := windows.GetShortPathName(src, &buf[0], uint32(len(buf))); err == nil && n > 0 && n < uint32(len(buf)) {
+		if shortData := windows.UTF16ToString(buf[:n]); !strings.EqualFold(shortData, realData) {
+			v.data = shortData
+			if refusal, _ := ask(t, v, request(t, secret), caller); refusal != servwire.RefusalNotAllowed {
+				t.Errorf("8.3 own data (%s): %q", shortData, refusal)
+			}
+			if refusal, data := ask(t, v, request(t, plain), caller); refusal != "" || data != "p" {
+				t.Errorf("ordinary file with 8.3 data folder: %q %q", refusal, data)
+			}
+		}
+	}
+
+	// Unresolvable or non-folder data path must fail closed.
+	for name, bad := range map[string]string{
+		"missing":    filepath.Join(dir, "does-not-exist"),
+		"plain file": plain,
+		"empty":      "",
+	} {
+		v.data = bad
+		if refusal, _ := ask(t, v, request(t, plain), caller); refusal != servwire.RefusalNotAllowed {
+			t.Errorf("%s data folder: %q", name, refusal)
+		}
+	}
+	noReader(t, v)
+}
+
 func TestLockedRules(t *testing.T) {
-	data := `C:\ProgramData\FileDOServ`
+	data := `\ProgramData\FileDOServ`
 	for _, rel := range []string{
 		`\Windows\System32\config\SAM`,
 		`\Windows\NTDS\ntds.dit`,
@@ -333,8 +395,8 @@ func TestLockedRules(t *testing.T) {
 			t.Errorf("closed: %s", rel)
 		}
 	}
-	if closedPlace(`\Users\a\Documents\a.txt`, data) || !closedPlace(`\a`, "") {
-		t.Error("an ordinary file, or an unknown data folder")
+	if closedPlace(`\Users\a\Documents\a.txt`, data) || !closedPlace(`\a`, "") || !closedPlace(`\a`, `C:\ProgramData\FileDOServ`) {
+		t.Error("an ordinary file, or an unknown/unnormalized data folder")
 	}
 	for name, attr := range map[string]uint32{
 		"folder": windows.FILE_ATTRIBUTE_DIRECTORY, "link": windows.FILE_ATTRIBUTE_REPARSE_POINT,

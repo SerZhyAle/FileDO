@@ -479,6 +479,11 @@ func (s *TierBSession) handleSchemaMismatch(lp *liveSessionProc, verb string, pr
 // Call executes one request sequentially over the resident Tier B NDJSON
 // session, starting the child lazily on first use.
 func (s *TierBSession) Call(ctx context.Context, req RunRequest) (*RunResult, error) {
+	res, err := s.call(ctx, req)
+	return applyControlledFolderAccess(res, err, req.SourceSeen)
+}
+
+func (s *TierBSession) call(ctx context.Context, req RunRequest) (*RunResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

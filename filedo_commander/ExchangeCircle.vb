@@ -1358,7 +1358,14 @@ Public Module ExchangeCircle
         Public Async Function JoinCircleByLinkAsync(input As ExchangeKitCircleLinkInput, deviceName As String, timeoutMs As Integer,
                                                     confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleByLinkAsync
             Dim res = Await ClientWithEvent().JoinCircleByLinkAsync(input, deviceName, timeoutMs, confirmTrust, ct).ConfigureAwait(False)
-            Return ExchangeCircleJoinReply.FromKit(res)
+            Return Await RemoveEarlierOwnRecordsAsync(ExchangeCircleJoinReply.FromKit(res), timeoutMs, ct).ConfigureAwait(False)
+        End Function
+
+        ' FILEDO-1866: an enrolling join makes this PC a new record; its earlier one goes.
+        Private Async Function RemoveEarlierOwnRecordsAsync(reply As ExchangeCircleJoinReply, timeoutMs As Integer,
+                                                            ct As CancellationToken) As Task(Of ExchangeCircleJoinReply)
+            Await ExchangeOwnRecords.RemoveAfterJoinAsync(ClientWithEvent(), reply, timeoutMs, ct).ConfigureAwait(False)
+            Return reply
         End Function
 
         Public Async Function StartCircleSasApproverAsync(entryId As String,
@@ -1392,7 +1399,9 @@ Public Module ExchangeCircle
                                                    ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleLocalAsync
             Dim existingArg = If(String.IsNullOrEmpty(existingEntryId), Nothing, existingEntryId)
             Dim res = Await ClientWithEvent().JoinCircleLocalAsync(deviceName, timeoutMs, Nothing, existingArg, ct).ConfigureAwait(False)
-            Return ExchangeCircleJoinReply.FromKit(res)
+            Dim reply = ExchangeCircleJoinReply.FromKit(res)
+            If existingArg IsNot Nothing Then Return reply
+            Return Await RemoveEarlierOwnRecordsAsync(reply, timeoutMs, ct).ConfigureAwait(False)
         End Function
 
         Public Async Function StartLocalHandoverServerAsync(entryId As String, timeoutMs As Integer,

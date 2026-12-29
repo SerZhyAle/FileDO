@@ -17,9 +17,10 @@ Public Enum IconMode
     Own = 2        ' each item's own icon (programs, icons, shortcuts, customised folders), also on network shares
 End Enum
 
-' Small shell icons, cached. Standard icons come by extension on the screen thread (no disk access);
-' a file's own icon is read on a background thread of its own and the panel is drawn again when it
-' arrives - a slow share never holds the list.
+' Shell icons, cached: small ones, and large ones for panel rows taller than a small icon (FILEDO-1887).
+' Standard icons come by extension on the screen thread (no disk access); a file's own icon is read on a
+' background thread of its own and the panel is drawn again when it arrives - a slow share never holds
+' the list.
 Public NotInheritable Class ShellIcons
 
     Public Property Mode As IconMode = IconMode.Own
@@ -44,23 +45,24 @@ Public NotInheritable Class ShellIcons
     End Sub
 
     ' The icon to draw for a row now; Nothing when icons are off.
-    Public Function IconFor(folder As String, item As PanelItem) As ImageSource
+    Public Function IconFor(folder As String, item As PanelItem, Optional large As Boolean = False) As ImageSource
         If Mode = IconMode.None OrElse item Is Nothing Then Return Nothing
-        If item.IsParent Then Return KindIcon("", True)
+        If item.IsParent Then Return KindIcon("", True, large)
         If Mode = IconMode.Own AndAlso CarriesOwnIcon(item) AndAlso Not String.IsNullOrEmpty(folder) Then
             Dim isNetwork = folder.StartsWith("\\", StringComparison.Ordinal) OrElse
                             IsNetworkDrive(folder)
             If Not isNetwork OrElse OwnOnNetwork Then
                 Dim full = Path.Combine(folder, item.Name)
                 Dim own As ImageSource = Nothing
-                If _own.TryGetValue(full, own) Then
+                Dim key = If(large, LargeMark & full, full)
+                If _own.TryGetValue(key, own) Then
                     If own IsNot Nothing Then Return own
                 Else
-                    Enqueue(full)
+                    Enqueue(key)
                 End If
             End If
         End If
-        Return KindIcon(If(item.IsFolder, "", item.Ext), item.IsFolder)
+        Return KindIcon(If(item.IsFolder, "", item.Ext), item.IsFolder, large)
     End Function
 
     ' Windows reads a folder's desktop.ini (its own icon) only when the folder is ReadOnly or System
@@ -80,50 +82,80 @@ Public NotInheritable Class ShellIcons
         End Try
     End Function
 
-    Public Function KindIcon(ext As String, isFolder As Boolean) As ImageSource
-        Dim key = If(isFolder, "<folder>", "." & ext)
+    Public Function KindIcon(ext As String, isFolder As Boolean, Optional large As Boolean = False) As ImageSource
+        Dim key = If(large, LargeMark, "") & If(isFolder, "<folder>", "." & ext)
         Dim icon As ImageSource = Nothing
         If _byKind.TryGetValue(key, icon) Then Return icon
-        icon = Load(If(isFolder, "folder", "file." & ext), If(isFolder, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL), True)
+        icon = Load(If(isFolder, "folder", "file." & ext), If(isFolder, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL), True, large)
         _byKind(key) = icon
         Return icon
     End Function
 
-    Private Sub Enqueue(full As String)
-        If Not _queued.TryAdd(full, 0) Then Return
+    ' Starts a cache key that holds a large icon; '|' cannot be part of a path or an extension.
+    Private Const LargeMark As String = "|"
+
+    Private Sub Enqueue(key As String)
+        If Not _queued.TryAdd(key, 0) Then Return
         If _worker Is Nothing Then
             _worker = New Thread(AddressOf WorkLoop) With {.IsBackground = True, .Name = "Commander icons"}
             _worker.SetApartmentState(ApartmentState.STA)
             _worker.Start()
         End If
-        _queue.Add(full)
+        _queue.Add(key)
     End Sub
 
     Private Sub WorkLoop()
-        For Each full In _queue.GetConsumingEnumerable()
-            Dim icon = Load(full, 0, False)
+        For Each key In _queue.GetConsumingEnumerable()
+            Dim large = key.StartsWith(LargeMark, StringComparison.Ordinal)
+            Dim icon = Load(If(large, key.Substring(LargeMark.Length), key), 0, False, large)
             If _own.Count > 4000 Then _own.Clear()
-            _own(full) = icon
-            _queued.TryRemove(full, Nothing)
+            _own(key) = icon
+            _queued.TryRemove(key, Nothing)
             If icon IsNot Nothing Then _dispatcher.BeginInvoke(Sub() RaiseEvent IconArrived(Me, EventArgs.Empty))
         Next
     End Sub
 
-    ' One small icon from the shell, frozen so any thread may hand it over.
-    Friend Shared Function Load(path As String, attributes As UInteger, byKind As Boolean) As ImageSource
+    ' One icon from the shell, frozen so any thread may hand it over. A large one is the shell's 48 px
+    ' picture (at 100 %), which a tall panel row draws scaled down; without it the 32 px one serves.
+    Friend Shared Function Load(path As String, attributes As UInteger, byKind As Boolean,
+                                Optional large As Boolean = False) As ImageSource
         Dim info As New SHFILEINFOW()
-        Dim flags = SHGFI_ICON Or SHGFI_SMALLICON
-        If byKind Then flags = flags Or SHGFI_USEFILEATTRIBUTES
+        Dim kind = If(byKind, SHGFI_USEFILEATTRIBUTES, 0UI)
+        If large Then
+            Dim found = SHGetFileInfoW(path, attributes, info, CUInt(Marshal.SizeOf(info)), kind Or SHGFI_SYSICONINDEX)
+            If found <> IntPtr.Zero Then
+                Dim fromList = FromHandle(ExtraLargeIcon(info.iIcon))
+                If fromList IsNot Nothing Then Return fromList
+            End If
+        End If
+        Dim flags = kind Or SHGFI_ICON Or If(large, SHGFI_LARGEICON, SHGFI_SMALLICON)
         Dim ok = SHGetFileInfoW(path, attributes, info, CUInt(Marshal.SizeOf(info)), flags)
-        If ok = IntPtr.Zero OrElse info.hIcon = IntPtr.Zero Then Return Nothing
+        If ok = IntPtr.Zero Then Return Nothing
+        Return FromHandle(info.hIcon)
+    End Function
+
+    ' The bitmap of an icon handle, which is destroyed here; Nothing for no handle.
+    Private Shared Function FromHandle(handle As IntPtr) As ImageSource
+        If handle = IntPtr.Zero Then Return Nothing
         Try
-            Dim source = Imaging.CreateBitmapSourceFromHIcon(info.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
+            Dim source = Imaging.CreateBitmapSourceFromHIcon(handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
             source.Freeze()
             Return source
         Catch
             Return Nothing
         Finally
-            DestroyIcon(info.hIcon)
+            DestroyIcon(handle)
+        End Try
+    End Function
+
+    Private Shared Function ExtraLargeIcon(index As Integer) As IntPtr
+        Dim list = IntPtr.Zero
+        Dim iid = New Guid("46EB5926-582E-4017-9FDF-E8998DAA0950")   ' IImageList, usable as HIMAGELIST
+        If SHGetImageList(SHIL_EXTRALARGE, iid, list) <> 0 OrElse list = IntPtr.Zero Then Return IntPtr.Zero
+        Try
+            Return ImageList_GetIcon(list, index, ILD_TRANSPARENT)
+        Finally
+            Marshal.Release(list)
         End Try
     End Function
 
@@ -152,6 +184,10 @@ Public NotInheritable Class ShellIcons
 
     Private Const SHGFI_ICON As UInteger = &H100UI
     Private Const SHGFI_SMALLICON As UInteger = &H1UI
+    Private Const SHGFI_LARGEICON As UInteger = &H0UI
+    Private Const SHGFI_SYSICONINDEX As UInteger = &H4000UI
+    Private Const SHIL_EXTRALARGE As Integer = 2
+    Private Const ILD_TRANSPARENT As UInteger = &H1UI
     Private Const SHGFI_USEFILEATTRIBUTES As UInteger = &H10UI
     Private Const FILE_ATTRIBUTE_DIRECTORY As UInteger = &H10UI
     Private Const FILE_ATTRIBUTE_NORMAL As UInteger = &H80UI
@@ -170,6 +206,14 @@ Public NotInheritable Class ShellIcons
     <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
     Private Shared Function SHGetFileInfoW(pszPath As String, dwFileAttributes As UInteger, ByRef psfi As SHFILEINFOW,
                                            cbFileInfo As UInteger, uFlags As UInteger) As IntPtr
+    End Function
+
+    <DllImport("shell32.dll")>
+    Private Shared Function SHGetImageList(iImageList As Integer, ByRef riid As Guid, ByRef ppv As IntPtr) As Integer
+    End Function
+
+    <DllImport("comctl32.dll")>
+    Private Shared Function ImageList_GetIcon(himl As IntPtr, i As Integer, flags As UInteger) As IntPtr
     End Function
 
     <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>

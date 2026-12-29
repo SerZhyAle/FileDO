@@ -564,6 +564,24 @@ Friend Module SelfTestPanels
         Dim totalW = cappedCols(0).Width + cappedCols(1).Width + cappedCols(2).Width + cappedCols(3).Width
         Check("panel:column-drag-capped-total", totalW <= list.ActualWidth + 0.5, totalW & " <= " & list.ActualWidth)
 
+        ' FILEDO-1893: at a large panel font in a narrow (640 DIP) panel, Name keeps icon + padding + ~6 em
+        ' (capped at 45% of width) while Ext, Size and Date scale down within the panel width.
+        Dim largeList = NewList()
+        largeList.IconSource = Function(item) DirectCast(Nothing, ImageSource)
+        largeList.Options = New LookOptions() With {.FontSize = 20}
+        Dim largeCols = largeList.ColumnRects()
+        Dim largeEm = LookOptions.FontDips(20)
+        Dim largeOh = largeList.NameColumnOverhead()
+        Dim largeTotal = largeCols(0).Width + largeCols(1).Width + largeCols(2).Width + largeCols(3).Width
+        Dim expectedMin = Math.Min(largeOh + largeEm * 6, Math.Round(largeList.ActualWidth * 0.45))
+        Check("panel:large-font-keeps-name-room",
+              largeCols(0).Width >= expectedMin - 0.5 AndAlso
+              largeCols(1).Width > 0 AndAlso largeCols(2).Width > 0 AndAlso largeCols(3).Width > 0 AndAlso
+              largeTotal <= largeList.ActualWidth + 0.5,
+              String.Format(Globalization.CultureInfo.InvariantCulture,
+                            "name={0:F0} oh={1:F0} em={2:F1} ext={3:F0} size={4:F0} date={5:F0}",
+                            largeCols(0).Width, largeOh, largeEm, largeCols(1).Width, largeCols(2).Width, largeCols(3).Width))
+
         ' FILEDO-0803: hidden and system files are left out by default; ".." always stays, and a legacy
         ' junction folder (Hidden + System + ReparsePoint, "Application Data" style) goes out with them.
         Dim view As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")

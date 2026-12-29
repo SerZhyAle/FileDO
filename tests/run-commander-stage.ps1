@@ -125,9 +125,9 @@ function Invoke-Stage([string]$Name, [string]$SuitePhase, [int]$Timeout, [switch
     if ($items.Count) { $a += @('-Push', ($items -join ',')) }
     if ($Elevated) { $a += '-Elevated' }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    & pwsh @a 2>&1 | Tee-Object -FilePath $log -Append | Out-Host
-    $code = $LASTEXITCODE
+    $code = Invoke-FileDoRun -Program 'pwsh' -Arguments $a -LogPath $log -Append -Step 'commander-stage'
     $line = "run-commander-stage: phase $Name exit=$code in $([int]$sw.Elapsed.TotalSeconds) s"
+    # Single summary line per multi-minute VM phase; appended right after the phase log for chronological order.
     Add-FileDoLine -Path $log -Text $line
     Write-Host $line -ForegroundColor $(if ($code -eq 0) { 'Green' } elseif ($code -eq 1) { 'Red' } else { 'Yellow' })
     return $code

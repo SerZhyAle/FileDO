@@ -24,7 +24,7 @@ import (
 //
 //	filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>]
 //	           [--tail <N>] [--max-errors <N>] [--error-pattern <regex>]... [--cwd <dir>]
-//	           [--keep-descendants] [--detach|-d|--detached] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]]
+//	           [--keep-descendants] [--echo] [--detach|-d|--detached] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]]
 //	           [--json] [nohist] -- <program> [args...]
 //	filedo run status <id> | wait <id> [--timeout <dur>] | cancel|stop <id> | list [--running] [--limit <N>]
 //
@@ -34,6 +34,7 @@ type runVerbOptions struct {
 	action  string // start, status, wait, cancel, list
 	id      int
 	detach  bool
+	echo    bool
 	running bool
 	limit   int
 	wait    time.Duration
@@ -79,7 +80,7 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 		key, val, inline := splitFlagToken(a)
 		key = strings.ToLower(key)
 		switch key {
-		case "--detach", "-d", "--detached", "--running", "--keep-descendants":
+		case "--detach", "-d", "--detached", "--running", "--keep-descendants", "--echo":
 			if inline {
 				return o, exitClassf(10, "%s does not take a value", key)
 			}
@@ -88,6 +89,8 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 				o.running = true
 			case "--keep-descendants":
 				o.cfg.KeepDescendants = true
+			case "--echo":
+				o.echo = true
 			default:
 				key, o.detach = "--detach", true
 			}
@@ -165,6 +168,9 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 		}
 		if o.lockPath != "" && o.detach {
 			return o, exitClassf(10, "run: --lock does not go with --detach")
+		}
+		if o.echo && o.detach {
+			return o, exitClassf(10, "run: --echo does not go with --detach")
 		}
 		if sameLogFile(o.cfg.LogPath, o.cfg.ErrLogPath) {
 			return o, exitClassf(10, "--log and --err-log name the same file")
@@ -249,7 +255,7 @@ func handleRunCommand(args []string, hl *HistoryLogger) error {
 		if opts.lockPath != "" {
 			return runUnderLock(ctx, opts)
 		}
-		return runForeground(ctx, opts.cfg)
+		return runForeground(ctx, opts.cfg, opts.echo)
 	case "list":
 		return listSupervisedRuns(opts)
 	}
@@ -330,7 +336,7 @@ func foregroundLog() (string, error) {
 	return filepath.Join(dir, fmt.Sprintf("%s%d-%d.log", supervise.ForegroundLogPrefix, time.Now().UnixNano(), os.Getpid())), nil
 }
 
-func runForeground(ctx context.Context, cfg supervise.Config) error {
+func runForeground(ctx context.Context, cfg supervise.Config, echo bool) error {
 	if cfg.LogPath == "" {
 		path, err := foregroundLog()
 		if err != nil {
@@ -345,10 +351,21 @@ func runForeground(ctx context.Context, cfg supervise.Config) error {
 			cfg.ErrLogPath = abs
 		}
 	}
+	if echo {
+		if jsonOutputMode {
+			cfg.EchoStdout = jsonAnswerErr
+			cfg.EchoStderr = jsonAnswerErr
+		} else {
+			cfg.EchoStdout = os.Stdout
+			if cfg.ErrLogPath != "" {
+				cfg.EchoStderr = os.Stderr
+			}
+		}
+	}
 	res, err := supervise.Run(ctx, cfg)
 	runSetData(runResultData(res))
 	if !jsonOutputMode {
-		printRunResult(res)
+		printRunResult(res, echo)
 	}
 	switch {
 	case errors.Is(err, fs.ErrPermission):
@@ -406,7 +423,7 @@ func runUnderLock(ctx context.Context, opts runVerbOptions) (err error) {
 		}
 	}
 	runData("lock", data)
-	return runForeground(ctx, opts.cfg)
+	return runForeground(ctx, opts.cfg, opts.echo)
 }
 
 // checkRunProgram finds, before a detached start answers "running", what would make it not start at all.
@@ -514,14 +531,14 @@ func answerRunRecord(rec supervise.Record) {
 		fmt.Println(rec.Error)
 	}
 	if rec.Result != nil {
-		printRunResult(*rec.Result)
+		printRunResult(*rec.Result, false)
 		return
 	}
 	fmt.Printf("Log: %s\n", rec.Config.LogPath)
 	printErrLog(rec.Config.ErrLogPath)
 }
 
-func printRunResult(res supervise.Result) {
+func printRunResult(res supervise.Result, echoed bool) {
 	fmt.Printf("Status: %s, exit code %d, time %s, CPU %s, peak memory %s\n", res.Status, res.ExitCode,
 		time.Duration(res.DurationMs)*time.Millisecond, time.Duration(res.CPUMs)*time.Millisecond, formatBytes(res.PeakMemoryBytes))
 	if res.KilledDescendants {
@@ -537,7 +554,7 @@ func printRunResult(res supervise.Result) {
 			fmt.Printf("  %d: %s\n", e.Line, e.Text)
 		}
 	}
-	if len(res.Tail) > 0 {
+	if !echoed && len(res.Tail) > 0 {
 		fmt.Println("Last lines:")
 		for _, line := range res.Tail {
 			fmt.Println("  " + line)

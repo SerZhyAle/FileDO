@@ -203,7 +203,7 @@ Partial Public NotInheritable Class PanelList
             widths(i) = cw
             nonName += cw
         Next
-        Dim minName = em * 4
+        Dim minName = MinNameWidth(w)
         Dim avail = Math.Max(0.0, w - minName)
         If nonName > avail AndAlso nonName > 0 Then
             Dim scale = avail / nonName
@@ -259,7 +259,7 @@ Partial Public NotInheritable Class PanelList
         For i = 1 To count - 1
             If i <> target Then otherW += cols(i).Width
         Next
-        Dim maxW = Math.Max(_fontSize * 2, Math.Min(ActualWidth * 0.6, ActualWidth - _fontSize * 4 - otherW))
+        Dim maxW = Math.Max(_fontSize * 2, Math.Min(ActualWidth * 0.6, ActualWidth - MinNameWidth(ActualWidth) - otherW))
         Dim fieldId = _activeColumnView.Columns(target).FieldId
         _customWidths(fieldId) = Math.Round(Math.Max(_fontSize * 2, Math.Min(maxW, rawWidth)))
         If _activeColumnView IsNot Nothing Then _activeColumnView.Widths(fieldId) = _customWidths(fieldId)

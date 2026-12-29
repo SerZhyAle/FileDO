@@ -98,8 +98,22 @@ func parseQueryEventsArgs(args []string, now time.Time, loc *time.Location) (que
 			return o, queryEventsTimeError(err)
 		}
 	}
+	if hasFrom && hasTo && m.To.Before(m.From) {
+		// When --from is earlier today and a bare HH:mm --to is still ahead today,
+		// parsePastTime wrapped --to to yesterday; treat it as "until now" instead.
+		if h, mn, ok := parsePastClock(to); ok {
+			nowL := now.In(loc)
+			fromL := m.From.In(loc)
+			candToday := time.Date(nowL.Year(), nowL.Month(), nowL.Day(), h, mn, 0, 0, loc)
+			sameDay := fromL.Year() == nowL.Year() && fromL.Month() == nowL.Month() && fromL.Day() == nowL.Day()
+			if sameDay && candToday.After(nowL) && !fromL.After(nowL) && !fromL.After(candToday) {
+				m.To = now
+			}
+		}
+	}
 	if m.To.Before(m.From) {
-		return o, exitClassf(10, "query events: --from must not be after --to")
+		return o, exitClassf(10, "query events: --from must not be after --to (resolved --from %s, --to %s)",
+			m.From.In(loc).Format("2006-01-02 15:04:05"), m.To.In(loc).Format("2006-01-02 15:04:05"))
 	}
 	if o.filter, err = m.Query(); err != nil {
 		return o, exitClassf(10, "query events: %v", err)

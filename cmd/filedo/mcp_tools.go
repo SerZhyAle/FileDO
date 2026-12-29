@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"filedo/fsx"
 )
@@ -80,77 +81,87 @@ var (
 	mcpPairs     = mcpTarget{name: "items", many: true, manifest: true, required: true, description: "File pairs; each dst is the exact target file."}
 )
 
+const (
+	mcpHostParamText     = "Remote computer."
+	mcpFromHostParamText = "Source computer."
+	mcpToHostParamText   = "Destination computer."
+)
+
 var mcpFuncs = []mcpFunc{
 	{name: "sizes", title: "Folder sizes", command: "sizes", targets: []mcpTarget{mcpFolderPath},
-		params: []string{"depth", "limit"}, readOnly: true, noDevice: true},
+		params: []string{"depth", "limit", "host"}, readOnly: true, noDevice: true},
 	{name: "list", title: "List files", command: "list", targets: []mcpTarget{mcpListPath, mcpListPaths},
-		params: []string{"name", "newer", "older", "min-size", "max-size", "type", "depth", "sort", "asc", "desc", "limit", "links", "exclude-hidden", "summary-only", "hash", "fingerprint"}, readOnly: true,
-		texts: map[string]string{"summary-only": "Totals only, no rows.", "hash": "Checksum per file.", "fingerprint": "fp1: SHA-256 tree fingerprint."}},
+		params: []string{"name", "newer", "older", "min-size", "max-size", "type", "depth", "sort", "asc", "desc", "limit", "links", "exclude-hidden", "gitignore", "summary-only", "hash", "fingerprint", "host"}, readOnly: true,
+		texts: map[string]string{"name": "Name or path glob, e.g. *.go, src/**/*.{ts,tsx}.", "gitignore": "Honor .gitignore.", "summary-only": "Totals only, no rows.", "hash": "Checksum per file.", "fingerprint": "fp1: SHA-256 tree fingerprint."}},
 	{name: "checksum", title: "Checksum", command: "hash", targets: []mcpTarget{mcpItemPath, mcpItemPaths},
 		description: "SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 of a file or of the files of a folder; `expect` checks one file against a known value. Read-only.",
-		params:      []string{"algo", "expect"}, readOnly: true},
+		params:      []string{"algo", "expect", "host"}, readOnly: true},
 	{name: "compare", title: "Compare", command: "compare",
 		description: "Differences between two folder trees or two files. Read-only; `strict` makes a difference a finding (exit code 1).",
 		targets: []mcpTarget{{name: "source", required: true, description: "First folder or file."},
 			{name: "destination", required: true, description: "Second folder or file."}},
-		params: []string{"by-hash", "strict"}, readOnly: true},
+		params: []string{"by-hash", "strict", "host", "from-host", "to-host"}, readOnly: true},
 	// `list-out` writes a file, so it is not offered.
 	{name: "find_text", title: "Find text", command: "find-text",
 		description: "Search the text of files and folder trees. Every `pattern` gets its own answer; `context` returns the lines around the matches. Read-only.",
 		targets:     []mcpTarget{{name: "paths", many: true, required: true, description: "Folders or files to search."}},
-		params:      []string{"pattern", "context", "regex", "ignore-case", "name", "exclude", "depth", "newer", "encoding", "max-matches", "files-only", "binary"},
-		required:    []string{"pattern"}, readOnly: true, noDevice: true},
+		params:      []string{"pattern", "context", "before", "after", "regex", "ignore-case", "multiline", "type", "name", "exclude", "depth", "newer", "encoding", "max-matches", "offset", "files-only", "count", "only-matching", "binary", "in-archive", "gitignore", "max-line-chars", "exclude-line", "compact", "host"},
+		required:    []string{"pattern"}, readOnly: true, noDevice: true,
+		texts: map[string]string{"before": "Lines before.", "after": "Lines after.", "multiline": "Match across lines.", "type": "File type preset.", "offset": "Skip N sorted items; page 1 is 0.", "count": "Counts per file.", "only-matching": "Match text only.", "in-archive": "Search zip/msix entries.", "gitignore": "Honor .gitignore.", "max-line-chars": "Cut each line.", "exclude-line": "Drop matching lines.", "compact": "Group hits by file."}},
 	{name: "read_text", title: "Read text", command: "read-text",
 		description: "Read text files or parts of them, as UTF-8; an unreadable file is named, the others arrive. Up to 1 MB unless `max-bytes`. Read-only.",
 		targets: []mcpTarget{{name: "files", many: true, ranged: true, description: "Files to read, or from-dir."},
 			{name: "from-dir", many: true, flag: "--from-dir", description: "Folders whose files to read."}},
-		params: []string{"head", "tail", "offset", "length", "max-bytes", "encoding", "keep-eol", "base64", "only", "if-exists", "include-stat", "name", "exclude-dir", "max-files"},
+		params: []string{"head", "tail", "offset", "length", "max-bytes", "encoding", "keep-eol", "base64", "only", "if-exists", "include-stat", "name", "exclude-dir", "max-files", "max-line-chars", "include-line", "exclude-line", "compact", "regex", "ignore-case", "host"},
 		fixed:  []string{"--only=text"}, readOnly: true,
 		texts: map[string]string{"keep-eol": "Keep line endings.", "base64": "Exact bytes, binary too.", "only": "Default text.",
 			"if-exists": "A missing file is a row, not an error.", "include-stat": "Add modTime and kind.",
-			"name": "from-dir: file globs.", "exclude-dir": "from-dir: folders to skip.", "max-files": "from-dir: file cap."}},
+			"name": "from-dir: file globs.", "exclude-dir": "from-dir: folders to skip.", "max-files": "from-dir: file cap.",
+			"max-line-chars": "Cut each line.", "include-line": "Keep matching lines.", "exclude-line": "Drop matching lines.",
+			"compact": "Short answer.",
+			"regex":   "Line patterns are .NET regex.", "ignore-case": "In line patterns."}},
 	// `archive extract` writes files unless it has `--text` or `--base64`. commandLine always gives it one of the
 	// two, and beside them the command refuses every option that writes; `out`, `to` and `replace` are not offered.
 	{name: "read_archive", title: "Read archive entries", command: "archive.extract",
 		description: "Read files inside a zip (apk, jar, msix too) as UTF-8 text, or exact bytes, CRC checked, without unpacking it. Up to 1 MB unless `max-bytes`. Read-only.",
 		targets:     []mcpTarget{{name: "path", required: true, description: "Zip file."}},
-		params:      []string{"entry", "encoding", "max-bytes", "base64"}, required: []string{"entry"},
+		params:      []string{"entry", "encoding", "max-bytes", "base64", "host"}, required: []string{"entry"},
 		fixed: []string{"--text"}, readOnly: true, noDevice: true,
 		texts: map[string]string{"entry": "Paths inside the archive.", "encoding": "Explicit input encoding.", "base64": "Exact bytes, binary too."}},
 	{name: "replace_text", title: "Replace text", command: "replace-text",
 		targets: []mcpTarget{{name: "paths", many: true, required: true, description: "Text files or wildcard patterns to change."}},
-		params:  []string{"pairs", "regex", "dry-run"}, required: []string{"pairs"}, fixed: []string{"--no-undo"}},
+		params:  []string{"pairs", "regex", "dry-run", "host"}, required: []string{"pairs"}, fixed: []string{"--no-undo"}},
 	{name: "write_text", title: "Write text", command: "write-text",
 		description: "Write one file (path) or many (writes) atomically; every item is checked before the first write. No undo.",
 		targets:     []mcpTarget{{name: "path", description: "File to write."}}, // writes and mode: mcpWriteTextSchema
-		params:      []string{"text", "base64", "create-parents", "if-changed"},
+		params:      []string{"text", "base64", "create-parents", "if-changed", "host"},
 		texts:       map[string]string{"create-parents": "Make missing folders.", "if-changed": "Leave an identical file alone."}},
 	{name: "copy", title: "Copy", command: "copy", targets: []mcpTarget{mcpSources, mcpDest, mcpExactTo},
-		params: []string{"replace", "dry-run"}, fixed: []string{"--permanent"}},
+		params: []string{"replace", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"}},
 	{name: "move", title: "Move", command: "move",
 		description: "Move files or folders without using the Recycle Bin. Without `yes` nothing is moved and the answer asks for confirmation; `replace` overwrites existing targets.",
 		targets:     []mcpTarget{mcpSources, mcpDest, mcpExactTo},
-		params:      []string{"replace", "yes", "dry-run"}, fixed: []string{"--permanent"}},
+		params:      []string{"replace", "yes", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"}},
 	{name: "copy_batch", title: "Copy pairs", command: "copy", targets: []mcpTarget{mcpPairs},
 		description: "Copy many files, each to its own exact path, in one call. All pairs are checked before the first write; data.files answers for each.",
-		params:      []string{"create-parents", "replace", "verify-sha256", "dry-run"}, fixed: []string{"--permanent"},
+		params:      []string{"create-parents", "replace", "verify-sha256", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"},
 		texts: mcpBatchTexts},
 	{name: "move_batch", title: "Move pairs", command: "move", targets: []mcpTarget{mcpPairs},
 		description: "Move many files, each to its own exact path, in one call, without the Recycle Bin. Needs `yes`; data.files answers for each pair.",
-		params:      []string{"create-parents", "replace", "verify-sha256", "yes", "dry-run"}, fixed: []string{"--permanent"},
+		params:      []string{"create-parents", "replace", "verify-sha256", "yes", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"},
 		texts: mcpBatchTexts},
 	{name: "delete", title: "Delete", command: "delete",
 		description: "Permanently delete files, folders or wildcard patterns (does not use the Recycle Bin). Without `yes` nothing is deleted and the answer asks for confirmation.",
 		targets:     []mcpTarget{{name: "paths", many: true, required: true, description: "Files, folders or wildcard patterns to delete."}},
-		params:      []string{"yes", "dry-run", "allow-missing"}, fixed: []string{"--permanent"},
+		params:      []string{"yes", "dry-run", "allow-missing", "host"}, fixed: []string{"--permanent"},
 		texts: map[string]string{"allow-missing": "Skip missing items."}},
 	{name: "undo", title: "Undo", command: "undo",
 		description: "Without `run-id`, list the runs that can be undone. With it, restore that run.",
-		params:      []string{"run-id", "limit", "all", "dry-run"}},
+		params:      []string{"run-id", "limit", "all", "dry-run", "host"}},
 	{name: "wait", title: "Wait", command: "wait",
 		description: "Wait for a file, folder, text, PID or port, with timeout. Read-only.",
 		targets:     []mcpTarget{{name: "path", description: "File or folder; omit for `pid` only."}},
-		params:      []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "any", "all", "allow-missing", "port", "while-pid", "listen-pid", "timeout", "poll"},
+		params:      []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "any", "all", "allow-missing", "port", "while-pid", "listen-pid", "timeout", "poll", "host"},
 		required:    []string{"timeout"}, readOnly: true,
 		texts: map[string]string{
 			"exists":        "Path exists.",
@@ -170,15 +181,50 @@ var mcpFuncs = []mcpFunc{
 		}},
 	{name: "file_info", title: "File information", command: "info", targets: []mcpTarget{mcpItemPath, mcpItemPaths},
 		description: "Information on a file, folder or share; `hash` and `text` probe a file. Read-only.",
-		params:      []string{"hash", "text", "only", "allow-missing"}, readOnly: true, noDevice: true,
+		params:      []string{"hash", "text", "only", "allow-missing", "host"}, readOnly: true, noDevice: true,
 		texts: map[string]string{"only": "Answer fields, such as size,modTime,version.", "allow-missing": "A missing item is a row, not an error."}},
 	{name: "processes", title: "Processes", command: "query.processes",
-		params: []string{"name", "pid", "details", "modules", "threads"}, readOnly: true},
+		params: []string{"name", "pid", "details", "modules", "threads", "host"}, readOnly: true},
 	{name: "past", title: "Past activity", command: "query.past",
-		params: []string{"topic", "last", "from", "to", "name", "text", "path", "limit"}, required: []string{"topic"}, readOnly: true},
+		params: []string{"topic", "last", "from", "to", "name", "text", "path", "limit", "host"}, required: []string{"topic"}, readOnly: true},
 	{name: "exists", title: "Path exists", command: "exists",
 		targets: []mcpTarget{{name: "paths", many: true, required: true, description: "Files or folders to check."}},
-		params:  []string{"resolve"}, readOnly: true},
+		params:  []string{"resolve", "host"}, readOnly: true},
+	{name: "android_log", title: "Android logcat", command: "android.log",
+		description: "Read Android logcat over adb or wait for text. Never clears unless clear is true; requires Android host.",
+		params:      []string{"app", "tag", "level", "limit", "timeout", "contains", "from-start", "all", "clear", "host"},
+		texts: map[string]string{
+			"app":        "Package name.",
+			"tag":        "Logcat tag filter.",
+			"level":      "Min priority level.",
+			"limit":      "Max lines (default 200).",
+			"timeout":    "Max wait or capture.",
+			"contains":   "Wait for text.",
+			"from-start": "Wait from buffer start.",
+			"all":        "Match all contains.",
+			"clear":      "Run logcat -c first.",
+		}},
+	{name: "android_packages", title: "Android packages", command: "android.packages",
+		description: "List Android packages with versions, or update in place via local APK (install -r). No uninstall or clear data; requires Android host.",
+		params:      []string{"name", "third-party", "system", "limit", "install", "host"},
+		texts: map[string]string{
+			"name":        "Package substring.",
+			"third-party": "User-installed only.",
+			"system":      "System packages only.",
+			"limit":       "Max rows.",
+			"install":     "Local .apk update path.",
+		}},
+	{name: "power", title: "Computer power", command: "power",
+		description: "Shut down, restart, sleep or hibernate a computer, switch its screen off or on, wake another one by Wake-on-LAN, or cancel a waiting change. Changes need `yes` and the owner's switch; ask first when a person uses that computer. `status` only reads.",
+		params:      []string{"action", "delay", "wake-after", "mac", "reopen-apps", "force", "yes", "host"}, required: []string{"action"},
+		texts: map[string]string{
+			"action":      "What to do.",
+			"delay":       "Waiting time before it; 15s for shutdown and restart, 5s for sleep.",
+			"wake-after":  "Wake from sleep after this time.",
+			"mac":         "wake: network adapter address.",
+			"reopen-apps": "restart: sign in again and reopen programs.",
+			"force":       "shutdown, restart: close programs by force; unsaved work is lost.",
+		}},
 }
 
 var mcpBatchTexts = map[string]string{"create-parents": "Make missing folders.", "verify-sha256": "Compare SHA-256 after writing."}
@@ -251,12 +297,24 @@ func mcpBuildTools() ([]mcpTool, error) {
 			}
 			if short := f.texts[id]; short != "" {
 				description = short
+			} else if id == "host" {
+				description = mcpHostParamText
+			} else if id == "from-host" {
+				description = mcpFromHostParamText
+			} else if id == "to-host" {
+				description = mcpToHostParamText
 			}
 			t.params[id] = param
 			properties[id] = mcpParamSchema(id, param, description)
 		}
 		if f.command == "write-text" {
 			mcpWriteTextSchema(properties)
+		}
+		if isMCPBackgroundTool(f.name) {
+			properties["background"] = map[string]interface{}{
+				"type":        "boolean",
+				"description": mcpBackgroundParamText,
+			}
 		}
 		required = append(required, f.required...)
 		t.inputSchema = map[string]interface{}{"type": "object", "properties": properties, "additionalProperties": false}
@@ -265,6 +323,7 @@ func mcpBuildTools() ([]mcpTool, error) {
 		}
 		tools = append(tools, t)
 	}
+	tools = append(tools, mcpBackgroundRunTool())
 	return tools, nil
 }
 
@@ -331,21 +390,137 @@ var mcpConsoleHint = newLazyRegexp(` \((?:--[^()]*|min [0-9]+)\)`)
 // errMcpUnknownArgument is a name that is not in the table: the request itself is wrong (-32602).
 var errMcpUnknownArgument = errors.New("unknown argument")
 
-// mcpArgAliases maps unambiguous singular/plural caller aliases onto canonical
-// schema property names without changing the advertised tool schemas.
+// mcpArgAliases maps unambiguous semantic or singular/plural caller aliases
+// onto canonical schema property names without changing the advertised tool
+// schemas. Case-style variants (snake_case, camelCase, PascalCase, flat) of
+// canonical property names and of these aliases are folded generically by
+// mcpNormalizeObjectKeys.
 var mcpArgAliases = map[string]map[string]string{
-	"list":         {"summary_only": "summary-only"},
 	"copy":         {"source": "sources"},
 	"move":         {"source": "sources"},
-	"delete":       {"path": "paths", "allow_missing": "allow-missing"},
-	"find_text":    {"path": "paths"},
+	"delete":       {"path": "paths"},
+	"list":         {"glob": "name", "pattern": "name"},
+	"find_text":    {"path": "paths", "file-type": "type", "glob": "name"},
 	"replace_text": {"path": "paths"},
 	"exists":       {"path": "paths"},
-	"write_text":   {"create_parents": "create-parents", "if_changed": "if-changed"},
-	"read_text": {"file": "files", "path": "files", "paths": "files",
-		"keep_eol": "keep-eol", "max_bytes": "max-bytes", "max_file_bytes": "max-bytes",
-		"if_exists": "if-exists", "allow_missing": "if-exists", "include_stat": "include-stat",
-		"from_dirs": "from-dir", "from_dir": "from-dir", "exclude_dir": "exclude-dir", "max_files": "max-files"},
+	"read_text": {
+		"file": "files", "path": "files", "paths": "files",
+		"max-file-bytes": "max-bytes",
+		"allow-missing":  "if-exists",
+		"from-dirs":      "from-dir",
+	},
+}
+
+// mcpKeyFold normalizes an MCP argument name for case-style matching by
+// stripping ASCII '-' and '_' separators and lowercasing ASCII letters.
+func mcpKeyFold(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c == '-' || c == '_' {
+			continue
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// mcpNormalizeObjectKeys maps case-style variants and aliases in obj onto their
+// canonical property names from properties. Unknown keys are left untouched for
+// downstream allow-list rejection; two keys resolving to the same canonical
+// property return a conflict error.
+func mcpNormalizeObjectKeys(obj map[string]json.RawMessage, properties map[string]interface{}, aliases map[string]string, owner string) error {
+	folded := make(map[string]string, len(properties)+len(aliases))
+	for prop := range properties {
+		folded[mcpKeyFold(prop)] = prop
+	}
+	for alias, canon := range aliases {
+		folded[mcpKeyFold(alias)] = canon
+	}
+	origin := make(map[string]string, len(obj))
+	renames := make(map[string]string)
+	for _, name := range slices.Sorted(maps.Keys(obj)) {
+		canon := name
+		if _, exact := properties[name]; !exact {
+			if target, ok := folded[mcpKeyFold(name)]; ok {
+				canon = target
+			}
+		}
+		if prev, exists := origin[canon]; exists {
+			return fmt.Errorf("conflicting arguments %q and %q of %s", prev, name, owner)
+		}
+		origin[canon] = name
+		if canon != name {
+			renames[name] = canon
+		}
+	}
+	for oldName, canon := range renames {
+		obj[canon] = obj[oldName]
+		delete(obj, oldName)
+	}
+	return nil
+}
+
+func mcpObjectArrayItemProperties(prop interface{}) (map[string]interface{}, bool) {
+	m, ok := prop.(map[string]interface{})
+	if !ok || m["type"] != "array" {
+		return nil, false
+	}
+	items, ok := m["items"].(map[string]interface{})
+	if !ok || items["type"] != "object" {
+		return nil, false
+	}
+	props, ok := items["properties"].(map[string]interface{})
+	return props, ok && len(props) > 0
+}
+
+func mcpNormalizeArrayObjectItems(raw json.RawMessage, itemProps map[string]interface{}, owner string) (json.RawMessage, error) {
+	var elems []json.RawMessage
+	if err := json.Unmarshal(raw, &elems); err != nil || len(elems) == 0 {
+		return raw, nil
+	}
+	changed := false
+	for i, elem := range elems {
+		trimmed := bytes.TrimSpace(elem)
+		if len(trimmed) == 0 || trimmed[0] != '{' {
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(trimmed, &obj); err != nil {
+			continue
+		}
+		hadDiff := false
+		for k := range obj {
+			if _, ok := itemProps[k]; !ok {
+				hadDiff = true
+				break
+			}
+		}
+		if !hadDiff {
+			continue
+		}
+		if err := mcpNormalizeObjectKeys(obj, itemProps, nil, owner); err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(obj)
+		if err != nil {
+			return nil, err
+		}
+		elems[i] = b
+		changed = true
+	}
+	if !changed {
+		return raw, nil
+	}
+	b, err := json.Marshal(elems)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 // mcpExclusiveArgs lists canonical parameter pairs that may never appear together.
@@ -385,24 +560,9 @@ func (t mcpTool) arguments(raw json.RawMessage) (map[string]json.RawMessage, err
 }
 
 func (t mcpTool) normalizeArguments(a map[string]json.RawMessage) error {
-	if aliases := mcpArgAliases[t.name]; len(aliases) > 0 {
-		origin := map[string]string{}
-		for _, name := range slices.Sorted(maps.Keys(a)) {
-			canon := name
-			if target, ok := aliases[name]; ok {
-				canon = target
-			}
-			if prev, exists := origin[canon]; exists {
-				return fmt.Errorf("conflicting arguments %q and %q of %s", prev, name, t.name)
-			}
-			origin[canon] = name
-		}
-		for alias, canon := range aliases {
-			if value, ok := a[alias]; ok {
-				a[canon] = value
-				delete(a, alias)
-			}
-		}
+	properties := t.inputSchema["properties"].(map[string]interface{})
+	if err := mcpNormalizeObjectKeys(a, properties, mcpArgAliases[t.name], t.name); err != nil {
+		return err
 	}
 	for _, pair := range mcpExclusiveArgs[t.name] {
 		_, has0 := a[pair[0]]
@@ -423,7 +583,6 @@ func (t mcpTool) normalizeArguments(a map[string]json.RawMessage) error {
 			}
 		}
 	}
-	properties := t.inputSchema["properties"].(map[string]interface{})
 	for name, raw := range a {
 		if prop, ok := properties[name]; ok && mcpIsStringArraySchema(prop) {
 			a[name] = mcpNormalizeStringArray(raw)
@@ -432,6 +591,17 @@ func (t mcpTool) normalizeArguments(a map[string]json.RawMessage) error {
 	if t.name == "read_text" {
 		if raw, ok := a["files"]; ok {
 			a["files"] = mcpNormalizeRangedFiles(raw)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(a)) {
+		if prop, ok := properties[name]; ok {
+			if itemProps, isObjArr := mcpObjectArrayItemProperties(prop); isObjArr {
+				norm, err := mcpNormalizeArrayObjectItems(a[name], itemProps, t.name+"."+name)
+				if err != nil {
+					return err
+				}
+				a[name] = norm
+			}
 		}
 	}
 	return nil
@@ -752,6 +922,12 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 		fixed = nil // `--base64` stands instead of `--text`
 	}
 	line = append(line, fixed...)
+	if t.command == "power" && slices.ContainsFunc(line, func(w string) bool {
+		return w == "shutdown" || w == "restart" || w == "sleep" || w == "hibernate"
+	}) {
+		// The computer that goes cannot answer: a copy carries it out, and the call ends before it.
+		line = append(line, "--no-wait")
+	}
 	if _, undoing := a["run-id"]; t.readOnly || (t.command == "undo" && !undoing) {
 		line = append(line, "nohist")
 	}
@@ -816,7 +992,7 @@ func (t mcpTool) paramWords(id string, raw json.RawMessage) ([]string, error) {
 		if p.kind == "enum" && !slices.Contains(p.values, v) {
 			return nil, fmt.Errorf("must be one of %s", strings.Join(p.values, ", "))
 		}
-		if id == "topic" && t.command == "query.past" {
+		if (id == "topic" && t.command == "query.past") || (id == "action" && t.command == "power") {
 			words = append(words, v)
 			continue
 		}
@@ -979,6 +1155,552 @@ func mcpIsDevice(abs string) bool {
 	}
 	rest := strings.TrimPrefix(abs, `\\?\`)
 	return len(rest) >= 2 && rest[1] == ':' && strings.Trim(rest[2:], `\`) == ""
+}
+
+func parseMCPHostValue(key string, raw json.RawMessage) (string, error) {
+	var host string
+	if err := json.Unmarshal(raw, &host); err != nil {
+		return "", fmt.Errorf("%w: %s must be a string", errMcpUnknownArgument, key)
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "", fmt.Errorf("%w: %s must not be empty", errMcpUnknownArgument, key)
+	}
+	if hasControlChar(host) {
+		return "", fmt.Errorf("%w: %s must not contain control characters", errMcpUnknownArgument, key)
+	}
+	if fdsecCredentialToken(host) {
+		return "", fmt.Errorf("%w: %s must be a remote computer name, not a credential token", errMcpUnknownArgument, key)
+	}
+	return host, nil
+}
+
+// extractMCPHost reads and strips the optional "host" selector without allocating
+// or touching arguments when absent (local calls).
+func extractMCPHost(a map[string]json.RawMessage) (host string, stripped map[string]json.RawMessage, hasHost bool, err error) {
+	raw, ok := a["host"]
+	if !ok {
+		return "", a, false, nil
+	}
+	host, err = parseMCPHostValue("host", raw)
+	if err != nil {
+		return "", nil, false, err
+	}
+	stripped = make(map[string]json.RawMessage, len(a)-1)
+	for k, v := range a {
+		if k != "host" {
+			stripped[k] = v
+		}
+	}
+	return host, stripped, true, nil
+}
+
+// extractMCPCrossHost reads and strips optional "from-host" and "to-host"
+// selectors, refusing combinations with "host". Omitted endpoints default to
+// "local" when the other endpoint is provided.
+func extractMCPCrossHost(a map[string]json.RawMessage) (fromHost, toHost string, stripped map[string]json.RawMessage, hasCross bool, err error) {
+	rawFrom, hasFrom := a["from-host"]
+	rawTo, hasTo := a["to-host"]
+	if !hasFrom && !hasTo {
+		return "", "", a, false, nil
+	}
+	if _, hasHost := a["host"]; hasHost {
+		return "", "", nil, false, fmt.Errorf("%w: host cannot be combined with from-host or to-host", errMcpUnknownArgument)
+	}
+	if hasFrom {
+		fromHost, err = parseMCPHostValue("from-host", rawFrom)
+		if err != nil {
+			return "", "", nil, false, err
+		}
+	} else {
+		fromHost = crossHostLocalName
+	}
+	if hasTo {
+		toHost, err = parseMCPHostValue("to-host", rawTo)
+		if err != nil {
+			return "", "", nil, false, err
+		}
+	} else {
+		toHost = crossHostLocalName
+	}
+	stripped = make(map[string]json.RawMessage, len(a))
+	for k, v := range a {
+		if k != "from-host" && k != "to-host" {
+			stripped[k] = v
+		}
+	}
+	return fromHost, toHost, stripped, true, nil
+}
+
+func mcpIsReservedDeviceName(norm string) bool {
+	trimmed := strings.TrimRight(norm, `\`)
+	if trimmed == "" {
+		return false
+	}
+	base := trimmed
+	if i := strings.LastIndexByte(trimmed, '\\'); i >= 0 {
+		base = trimmed[i+1:]
+	}
+	if i := strings.IndexAny(base, ".:"); i >= 0 {
+		base = base[:i]
+	}
+	switch strings.ToUpper(strings.TrimRight(base, " ")) {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
+}
+
+// mcpCheckRemotePath validates a path meant for a remote computer without
+// calling filepath.Abs so remote Windows paths pass through intact while
+// raw device paths and (when noDevice) drive roots are still refused.
+func mcpCheckRemotePath(p string, noDevice bool) error {
+	if p == "" || strings.ContainsRune(p, 0) {
+		return errors.New("the path is empty")
+	}
+	norm := strings.ReplaceAll(p, "/", `\`)
+	if strings.HasPrefix(norm, `\\.\`) || strings.HasPrefix(norm, `\\?\`) {
+		if mcpIsRawDevice(norm) {
+			return fmt.Errorf("%s is a raw device; give a file, folder or share", p)
+		}
+	} else if mcpIsReservedDeviceName(norm) {
+		return fmt.Errorf("%s is a raw device; give a file, folder or share", p)
+	}
+	if noDevice && (mcpIsDevice(norm) || (len(norm) == 2 && norm[1] == ':' && isASCIILetter(norm[:1]))) {
+		return fmt.Errorf("%s is a drive or a device; give a file, folder or share", p)
+	}
+	return nil
+}
+
+// mcpCheckAndroidPath validates a path meant for an Android adb host without
+// calling filepath.Abs or rejecting POSIX names that look like Windows reserved
+// device names (such as AUX or NUL). When allowLocal is true (copy/copy_batch),
+// Windows local path forms (X:\..., X:/..., \\..., local:...) are also checked
+// for raw devices.
+func mcpCheckAndroidPath(p string, allowLocal bool) error {
+	if p == "" || strings.ContainsRune(p, 0) {
+		return errors.New("the path is empty")
+	}
+	if hasControlChar(p) {
+		return errors.New("the path must not contain control characters")
+	}
+	if strings.HasPrefix(p, "/") || (len(p) >= len("run-as:") && strings.EqualFold(p[:len("run-as:")], "run-as:")) {
+		return nil
+	}
+	if allowLocal {
+		if len(p) >= len("local:") && strings.EqualFold(p[:len("local:")], "local:") {
+			return mcpCheckRemotePath(p[len("local:"):], false)
+		}
+		isDriveAbs := len(p) >= 3 && isASCIILetter(p[:1]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+		isUNC := strings.HasPrefix(p, `\\`)
+		if isDriveAbs || isUNC {
+			return mcpCheckRemotePath(p, false)
+		}
+	}
+	norm := strings.ReplaceAll(p, "/", `\`)
+	if (strings.HasPrefix(norm, `\\.\`) || strings.HasPrefix(norm, `\\?\`)) && mcpIsRawDevice(norm) {
+		return fmt.Errorf("%s is a raw device; give a file, folder or share", p)
+	}
+	return nil
+}
+
+// validateRemoteArgs checks targets, exclusivity and required parameters for a
+// remote call without resolving paths against the local working folder.
+func (t mcpTool) validateRemoteArgs(a map[string]json.RawMessage) error {
+	return t.validateRemoteArgsFor(a, false)
+}
+
+func (t mcpTool) validateRemoteArgsFor(a map[string]json.RawMessage, isAndroid bool) error {
+	var (
+		sources        []string
+		hasDest, hasTo bool
+		rawTo          string
+	)
+	isCopyMove := t.name == "copy" || t.name == "move"
+	allowLocal := isAndroid && (t.name == "copy" || t.name == "copy_batch")
+	checkPath := func(p string) error {
+		if isAndroid {
+			return mcpCheckAndroidPath(p, allowLocal)
+		}
+		return mcpCheckRemotePath(p, t.noDevice)
+	}
+	for _, target := range t.targets {
+		raw, ok := a[target.name]
+		if !ok {
+			if target.required {
+				return fmt.Errorf("%s is required", target.name)
+			}
+			continue
+		}
+		if target.manifest {
+			if err := mcpValidateRemoteManifestFor(raw, isAndroid, allowLocal); err != nil {
+				return err
+			}
+			continue
+		}
+		var paths []string
+		var err error
+		if target.ranged {
+			paths, _, err = mcpRangedPaths(raw)
+			if err != nil {
+				return fmt.Errorf("%s: %w", target.name, err)
+			}
+		} else if paths, err = mcpStrings(raw, target.many); err != nil || len(paths) == 0 {
+			return fmt.Errorf("%s must be %s", target.name, map[bool]string{false: "a path", true: "a list of paths"}[target.many])
+		}
+		for _, p := range paths {
+			if err := checkPath(p); err != nil {
+				return fmt.Errorf("%s: %w", target.name, err)
+			}
+		}
+		if isCopyMove {
+			switch target.name {
+			case mcpSources.name:
+				sources = paths
+			case mcpDest.name:
+				hasDest = true
+			case mcpExactTo.name:
+				hasTo, rawTo = true, paths[0]
+			}
+		}
+	}
+	if isCopyMove {
+		switch {
+		case hasDest && hasTo:
+			return errors.New("give destination or to, not both")
+		case !hasDest && !hasTo:
+			return errors.New("give destination (a folder) or to (the exact target path)")
+		case hasTo:
+			if len(sources) != 1 {
+				return fmt.Errorf("%s: takes one source; use destination for several sources", mcpExactTo.name)
+			}
+			if fsx.HasMask(sources[0]) {
+				return fmt.Errorf("%s: does not take wildcard patterns; use destination for a folder", mcpExactTo.name)
+			}
+			if strings.HasSuffix(rawTo, `\`) || strings.HasSuffix(rawTo, "/") {
+				return fmt.Errorf("%s: is an exact path, not a folder; use destination for a folder", mcpExactTo.name)
+			}
+			if (!isAndroid || (!strings.HasPrefix(rawTo, "/") && !(len(rawTo) >= len("run-as:") && strings.EqualFold(rawTo[:len("run-as:")], "run-as:")))) &&
+				mcpIsDevice(strings.ReplaceAll(rawTo, "/", `\`)) {
+				return fmt.Errorf("%s: %s is a drive; use destination for a folder", mcpExactTo.name, rawTo)
+			}
+		}
+	}
+	switch t.command {
+	case "list":
+		_, one := a[mcpListPath.name]
+		if _, several := a[mcpListPaths.name]; one == several {
+			return errors.New("give path (one folder) or paths (a list of folders), not both")
+		}
+	case "read-text":
+		if a["files"] == nil && a["from-dir"] == nil {
+			return errors.New("give files or from-dir")
+		}
+	case "hash":
+		_, one := a[mcpItemPath.name]
+		if _, several := a[mcpItemPaths.name]; one == several {
+			return errors.New("give path (one item) or paths (a list of items), not both")
+		}
+	case "info":
+		_, one := a[mcpItemPath.name]
+		_, several := a[mcpItemPaths.name]
+		if one && several {
+			return errors.New("give path (one item) or paths (a list of items), not both")
+		}
+		if !one && !several {
+			if !isAndroid {
+				return errors.New("give path (one item) or paths (a list of items), not both")
+			}
+			if raw, ok := a["hash"]; ok {
+				algo, _, err := adbArgHashAlgo(map[string]json.RawMessage{"hash": raw}, "hash")
+				if err != nil {
+					return err
+				}
+				if algo != "" {
+					return errors.New("hash is not supported for Android device facts; provide path or paths")
+				}
+			}
+			if raw, ok := a["text"]; ok {
+				on, _, err := adbArgBool(map[string]json.RawMessage{"text": raw}, "text")
+				if err != nil {
+					return err
+				}
+				if on {
+					return errors.New("text is not supported for Android device facts; provide path or paths")
+				}
+			}
+			if raw, ok := a["allow-missing"]; ok {
+				on, _, err := adbArgBool(map[string]json.RawMessage{"allow-missing": raw}, "allow-missing")
+				if err != nil {
+					return err
+				}
+				if on {
+					return errors.New("allow-missing is not supported for Android device facts; provide path or paths")
+				}
+			}
+		}
+	case "write-text":
+		if err := mcpValidateRemoteWriteText(a); err != nil {
+			return err
+		}
+	case "replace-text":
+		if raw, ok := a["pairs"]; ok {
+			if err := mcpValidateRemotePairs(raw); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range t.required {
+		if _, ok := a[id]; !ok {
+			return fmt.Errorf("%s is required", id)
+		}
+	}
+	for _, id := range t.mcpFunc.params {
+		if id == "host" || id == "from-host" || id == "to-host" || id == "pairs" {
+			continue
+		}
+		if t.command == "write-text" && (id == "text" || id == "base64" || id == "create-parents" || id == "if-changed") {
+			continue
+		}
+		raw, ok := a[id]
+		if !ok {
+			continue
+		}
+		if _, err := t.paramWords(id, raw); err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+func mcpValidateRemoteManifest(raw json.RawMessage) error {
+	return mcpValidateRemoteManifestFor(raw, false, false)
+}
+
+func mcpValidateRemoteManifestFor(raw json.RawMessage, isAndroid, allowLocal bool) error {
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil || len(items) == 0 {
+		return errors.New("items must be a list of {src, dst, expectSha256}")
+	}
+	for i, item := range items {
+		for name := range item {
+			if name != "src" && name != "dst" && name != "expectSha256" {
+				return fmt.Errorf("%w %q in items", errMcpUnknownArgument, name)
+			}
+		}
+		for _, name := range []string{"src", "dst"} {
+			val, ok := item[name]
+			if !ok {
+				return fmt.Errorf("items[%d].%s: the path is empty", i, name)
+			}
+			var p string
+			if err := json.Unmarshal(val, &p); err != nil {
+				return fmt.Errorf("items[%d].%s: must be a string", i, name)
+			}
+			var cerr error
+			if isAndroid {
+				cerr = mcpCheckAndroidPath(p, allowLocal)
+			} else {
+				cerr = mcpCheckRemotePath(p, false)
+			}
+			if cerr != nil {
+				return fmt.Errorf("items[%d].%s: %w", i, name, cerr)
+			}
+		}
+		if val, ok := item["expectSha256"]; ok && !bytes.Equal(bytes.TrimSpace(val), []byte("null")) {
+			var h string
+			if err := json.Unmarshal(val, &h); err != nil {
+				return fmt.Errorf("items[%d].expectSha256: must be a string", i)
+			}
+		}
+	}
+	return nil
+}
+
+func mcpValidateRemotePairs(raw json.RawMessage) error {
+	var pairs []map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &pairs); err != nil || len(pairs) == 0 {
+		return errors.New("pairs must be a list of {old, new, expect}")
+	}
+	for i, pair := range pairs {
+		for name := range pair {
+			if name != "old" && name != "new" && name != "expect" {
+				return fmt.Errorf("%w %q in pairs", errMcpUnknownArgument, name)
+			}
+		}
+		for _, field := range []string{"old", "new"} {
+			val, ok := pair[field]
+			if !ok {
+				return fmt.Errorf("pairs[%d]: %s is required", i, field)
+			}
+			var s string
+			if err := json.Unmarshal(val, &s); err != nil {
+				return fmt.Errorf("pairs[%d].%s: must be a string", i, field)
+			}
+		}
+	}
+	return nil
+}
+
+func mcpValidateRemoteWriteMode(raw json.RawMessage) error {
+	var mode string
+	if err := json.Unmarshal(raw, &mode); err != nil {
+		return errors.New("mode must be one of create, replace, append")
+	}
+	if mode != "create" && mode != "replace" && mode != "append" {
+		return fmt.Errorf("mode must be one of create, replace, append, not %q", mode)
+	}
+	return nil
+}
+
+func mcpValidateRemoteWriteText(a map[string]json.RawMessage) error {
+	if raw, many := a["writes"]; many {
+		for _, one := range []string{"path", "text", "base64", "mode"} {
+			if _, ok := a[one]; ok {
+				return fmt.Errorf("give writes or %s, not both", one)
+			}
+		}
+		var rows []map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &rows); err != nil || len(rows) == 0 {
+			return errors.New("writes must be a list of {path, text}")
+		}
+		for i, row := range rows {
+			for key := range row {
+				if !slices.Contains(mcpWriteRowKeys, key) {
+					return fmt.Errorf("%w %q in writes", errMcpUnknownArgument, key)
+				}
+			}
+			var path string
+			if err := json.Unmarshal(row["path"], &path); err != nil {
+				return fmt.Errorf("item %d: path is required", i+1)
+			}
+			if err := mcpCheckRemotePath(path, false); err != nil {
+				return fmt.Errorf("item %d: %w", i+1, err)
+			}
+			var kind string
+			if rawKind, ok := row["kind"]; ok {
+				if err := json.Unmarshal(rawKind, &kind); err != nil || (kind != "file" && kind != "dir") {
+					return fmt.Errorf("item %d: kind must be file or dir", i+1)
+				}
+			}
+			if kind != "dir" && (strings.HasSuffix(path, `\`) || strings.HasSuffix(path, "/")) {
+				return fmt.Errorf("item %d: %q ends with a path separator; give a file path or kind dir", i+1, path)
+			}
+			if rawMode, ok := row["mode"]; ok {
+				if err := mcpValidateRemoteWriteMode(rawMode); err != nil {
+					return fmt.Errorf("item %d: %w", i+1, err)
+				}
+			}
+			for _, field := range []string{"text", "base64", "encoding"} {
+				if val, ok := row[field]; ok {
+					var s string
+					if err := json.Unmarshal(val, &s); err != nil {
+						return fmt.Errorf("item %d: %s must be a string", i+1, field)
+					}
+				}
+			}
+			if rawBom, ok := row["bom"]; ok {
+				var on bool
+				if err := json.Unmarshal(rawBom, &on); err != nil {
+					return fmt.Errorf("item %d: bom must be true or false", i+1)
+				}
+			}
+		}
+	} else {
+		rawPath, ok := a["path"]
+		if !ok {
+			return errors.New("give path or writes")
+		}
+		var path string
+		if err := json.Unmarshal(rawPath, &path); err != nil {
+			return errors.New("path is required")
+		}
+		if strings.HasSuffix(path, `\`) || strings.HasSuffix(path, "/") {
+			return fmt.Errorf("%q ends with a path separator; give a file path or writes with kind dir", path)
+		}
+		if rawMode, ok := a["mode"]; ok {
+			if err := mcpValidateRemoteWriteMode(rawMode); err != nil {
+				return err
+			}
+		}
+		for _, field := range []string{"text", "base64"} {
+			if val, ok := a[field]; ok {
+				var s string
+				if err := json.Unmarshal(val, &s); err != nil {
+					return fmt.Errorf("%s must be a string", field)
+				}
+			}
+		}
+	}
+	for _, id := range []string{"create-parents", "if-changed"} {
+		if raw, ok := a[id]; ok {
+			var on bool
+			if err := json.Unmarshal(raw, &on); err != nil {
+				return fmt.Errorf("%s: must be true or false", id)
+			}
+		}
+	}
+	return nil
+}
+
+// mcpParseRemoteWaitArgs parses wait arguments when host is set and reports
+// whether the call is a host-online / host-absent probe rather than a remote
+// condition wait.
+func mcpParseRemoteWaitArgs(a map[string]json.RawMessage) (probeMode, absent bool, timeout, poll time.Duration, err error) {
+	rawTimeout, ok := a["timeout"]
+	if !ok {
+		return false, false, 0, 0, errors.New("timeout is required")
+	}
+	var timeoutStr string
+	if err := json.Unmarshal(rawTimeout, &timeoutStr); err != nil {
+		return false, false, 0, 0, errors.New("timeout: must be a duration string")
+	}
+	timeout, err = parseWaitDuration(timeoutStr)
+	if err != nil {
+		return false, false, 0, 0, fmt.Errorf("timeout: %w", err)
+	}
+
+	poll = defaultRemoteWaitPoll
+	if rawPoll, ok := a["poll"]; ok {
+		var pollStr string
+		if err := json.Unmarshal(rawPoll, &pollStr); err != nil {
+			return false, false, 0, 0, errors.New("poll: must be a duration string")
+		}
+		poll, err = parseWaitDuration(pollStr)
+		if err != nil {
+			return false, false, 0, 0, fmt.Errorf("poll: %w", err)
+		}
+	}
+
+	if rawAbsent, ok := a["absent"]; ok {
+		if err := json.Unmarshal(rawAbsent, &absent); err != nil {
+			return false, false, 0, 0, errors.New("absent: must be true or false")
+		}
+	}
+
+	hasOtherCond := false
+	if _, ok := a["path"]; ok {
+		hasOtherCond = true
+	}
+	for _, flag := range []string{"exists", "unlocked", "from-start", "any", "all", "allow-missing"} {
+		if raw, ok := a[flag]; ok {
+			var on bool
+			if err := json.Unmarshal(raw, &on); err != nil {
+				return false, false, 0, 0, fmt.Errorf("%s: must be true or false", flag)
+			}
+			if on {
+				hasOtherCond = true
+			}
+		}
+	}
+	for _, key := range []string{"stable", "contains", "pid", "port", "while-pid", "listen-pid"} {
+		if _, ok := a[key]; ok {
+			hasOtherCond = true
+		}
+	}
+	return !hasOtherCond, absent, timeout, poll, nil
 }
 
 // mcpWriteManifest puts the pairs into a manifest file for `--map-from`. Each path is made absolute here, so the

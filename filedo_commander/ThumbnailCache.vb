@@ -10,6 +10,7 @@ Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Media.Imaging
+Imports Sza.AtomicFile
 
 Public Enum ThumbnailStatus
     Ok = 0
@@ -130,11 +131,26 @@ Public NotInheritable Class ThumbnailCache
         Return Path.Combine(full, OwnFolderName)
     End Function
 
-    ' Only what this class writes: <64 hex digits>.png, index.json, and their unfinished copies.
+    ' Only what this class writes: <64 hex digits>.png, index.json, and their unfinished copies
+    ' (legacy .writing-* and Sza.AtomicFile's .<32 hex>.tmp).
     Friend Shared Function IsOwnFileName(name As String) As Boolean
         If String.IsNullOrEmpty(name) Then Return False
         Dim marker = name.IndexOf(TempMarker, StringComparison.OrdinalIgnoreCase)
-        Dim stem = If(marker > 0, name.Substring(0, marker), name)
+        Dim stem As String
+        If marker > 0 Then
+            stem = name.Substring(0, marker)
+        ElseIf name.EndsWith(AtomicFile.TemporaryExtension, StringComparison.OrdinalIgnoreCase) AndAlso
+               name.Length > 33 + AtomicFile.TemporaryExtension.Length Then
+            Dim suffixStart = name.Length - AtomicFile.TemporaryExtension.Length - 32
+            If suffixStart > 1 AndAlso name(suffixStart - 1) = "."c AndAlso
+               name.AsSpan(suffixStart, 32).ToString().All(AddressOf Char.IsAsciiHexDigit) Then
+                stem = name.Substring(0, suffixStart - 1)
+            Else
+                Return False
+            End If
+        Else
+            stem = name
+        End If
         If String.Equals(stem, IndexFileName, StringComparison.OrdinalIgnoreCase) Then Return True
         Return stem.Length = KeyLength + CacheExtension.Length AndAlso
                stem.EndsWith(CacheExtension, StringComparison.OrdinalIgnoreCase) AndAlso
@@ -313,8 +329,9 @@ Public NotInheritable Class ThumbnailCache
                         }
                         _index(key) = newEntry
                         SaveIndexLocked()
-                    Catch
+                    Catch ex As Exception
                         ' Cache persistence failure must not break returning the decoded thumbnail.
+                        CommanderAppData.LogSaveFailure("ThumbnailCache", targetPath, ex)
                     End Try
                 Else
                     If EvictLocked(0L) > 0L Then SaveIndexLocked()
@@ -558,7 +575,8 @@ Public NotInheritable Class ThumbnailCache
             }
             Dim bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(doc))
             SettingsStore.WriteAtomic(Path.Combine(CacheFolder, IndexFileName), bytes)
-        Catch
+        Catch ex As Exception
+            CommanderAppData.LogSaveFailure("ThumbnailCache.Index", Path.Combine(CacheFolder, IndexFileName), ex)
         End Try
     End Sub
 

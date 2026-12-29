@@ -202,7 +202,9 @@ It speaks JSON-RPC on stdin/stdout, one message per line, in the `initialize` fo
 one (2026-07-28, version in `params._meta`). An answer goes twice, as `structuredContent` and as its text in `content`; a script client sets
 `_meta["filedo/answerOnce"]: true` on a call and gets a one-line text instead (FILEDO-1637), except with `isError`.
 `initialize` and `server/discover` name the key in `capabilities.experimental`; `engine serve` sends one frame and needs
-no such key. A call is a child `filedo --json --stop-file <tmp> ..` with no
+no such key. `engine serve` NDJSON call frames deliberately carry no per-call secret environment variables
+(FILEDO-1800): password operations (`pe:<VAR>`) stay on Tier A one-shot child processes so secrets never enter
+resident pipes, JSON buffers, or long-lived heap. A call is a child `filedo --json --stop-file <tmp> ..` with no
 stdin and at most 8 at once, because the run state belongs to one process; only the pure reads `exists` and
 `processes` (not its `modules` and `threads`) are answered inside the server, and so is a clean `list` of one
 local folder at depth 1 (FILEDO-1634, `list_session.go`, also in `engine serve`): a fixed drive, no reparse point
@@ -222,6 +224,15 @@ parameter outside the row is -32602. A path is made absolute and every other val
 `permanent`, `no-undo`, wiping and disk operations are never in a row. `list` takes `links` and `exclude-hidden` as
 the command does (FILEDO-1635); a caller finds them in its schema. Not in `catalog/commands.json` on purpose
 until it has proved itself.
+
+**`run_script`** (FILEDO-1905, `mcp_script.go`) is the one MCP function that starts a program that is not FileDO: a
+project script by the action name the owner approved. The list and its switch are under
+`HKLM\Software\FileDO\McpScripts`; `scripts/mcp-scripts.ps1` edits them elevated, and Go code must only read them.
+It is not in `mcpFuncs`: `tools/list` shows it only while the switch is on, `tools/call` always knows it, so a call with
+the switch off gets `switch-off`. Every refusal is made in `mcpScriptPlan`, before a process exists; arguments go to
+`pwsh -File` as an array. Each start is in the history, also with `filedo mcp nohist`. Never add a parameter that takes
+a path, a program or a command text: `run` stays out of MCP. The canon's lease and lock scripts take the caller for
+another session when the server has no session id; pass the `-Handoff` file they print.
 
 **Call statistics** (`callstat/`, `scripts/call-statistics.ps1`) show where the time of a call goes: one local JSON
 line per `filedo` call and per `filedoserv` question, stages, waits and stack samples included. Off unless the PC
@@ -243,6 +254,13 @@ start is plain lines, not JSON.
 unstable control rows give `INCONCLUSIVE` (exit 2). `-Short` takes a few seconds, on the real host only; the full
 form runs in `release.ps1` before the tag. `-ProveFailure` shows that a 20 ms delay in the session read (build tag
 `speedproof`) is refused. A new in-process answer lowers its row's budget to what it now measures.
+
+**FileDO as the engine of other programs** (FILEDO-1568, `WINDOWS-FILE-ENGINE`) is held by two checks.
+`tests\prove-engine-serve.ps1` drives a real `filedo.exe` through `engineclient` (1,000 calls in one session, a stopped
+copy, a busy file, undo, a killed child, the person's history untouched); run it when `engine serve` or `engineclient`
+changes, and `release.ps1` runs it on the shipped file before the tag. `cmd/filedo/engine_compat_test.go` refuses a
+published command, option, answer key or exit code that is gone within one `cliVersion` MAJOR; its baseline takes the
+new names at step 9 of a release, so an unreleased name may still be renamed and a released one may not.
 
 **Shared mechanisms every verb uses** (SP-0023 themes; build on them, never beside them):
 - **Stop** - `interrupt.go`. State is read through atomics, cleanups run outside the lock after the
@@ -594,8 +612,11 @@ keeps that zip when one of its sources is gone. A step that moves or deletes car
 
 ## filedoserv
 
-The resident service that keeps one `diskfollow` follower per indexed volume and answers over `servwire`. Not part of
-any package, site page or help. Words: `install [--account <name>] [--history | --no-history]
+The resident service that keeps one `diskfollow` follower per indexed volume and answers over `servwire`. Shipped only
+as the separate GitHub Release installer `FileDOServ-<version>-x64.msi` (and `.sha256` sidecar, built from
+`packaging/filedoserv/FileDOServ.wxs` by `scripts/build-filedoserv-installer.ps1`, UpgradeCode
+`2443e439-e2cd-4caa-898c-748881eb2a14`); never part of `dist/bin/`, the main MSI, setup EXE, portable ZIP, winget,
+Microsoft Store, Chocolatey, or Scoop (`packaging/check-no-filedoserv.ps1`). Words: `install [--account <name>] [--history | --no-history]
 [--admin-queries | --no-admin-queries]`, `uninstall`, `erase-history`, `status [--json]`, `questions [--json]`,
 `version`; any other exits 10, `install`, `uninstall`, `erase-history` and `questions` without administrator rights
 exit 12.
@@ -690,7 +711,7 @@ before launch; `run.bat` keeps the console open on failure.
   warnings, which winget-pkgs accepts). The installer manifest carries `ArchiveBinariesDependOnPath: true`
   (checked here): winget puts the package folder on PATH instead of a symlink per alias, keeping the
   package folder layout consistent with direct CLI and GUI launches (SP-0030 PKG-04).
-- **`packaging/verify-sha256-sidecars.ps1`** is called by `release.yml` after the three artifacts are
+- **`packaging/verify-sha256-sidecars.ps1`** is called by `release.yml` after the four artifacts are
   built: it re-reads every `.sha256` and re-hashes the asset it names. That file is the download page's
   integrity contract *and* the source `InstallerSha256` is synced from, so a drifted sidecar is wrong in
   two channels at once.
@@ -702,7 +723,7 @@ before launch; `run.bat` keeps the console open on failure.
   through `env:`, must be `v` + a real `yyMMddHHmm` date whose commit is on `origin/main`, and there is no
   `0.0.0.0` fallback; the release becomes Latest only when its stamp is newer than the current Latest's.
   Every action is pinned by commit SHA (version in a comment), checkout does not persist the token, WiX is
-  `5.0.2`, Go is `1.27.4` with `GOTOOLCHAIN=local` and checked against `go.mod`, `govulncheck
+  `5.0.2`, Go is `1.27.5` with `GOTOOLCHAIN=local` and checked against `go.mod`, `govulncheck
   -mode=binary` reads every Go exe, and the Windows build job has `contents: read` - only a separate
   publish job, which runs no project code, may write the release. Bumping Go means `go.mod`'s toolchain
   line and the workflow's `go-version` together; the gate fails when they differ.
@@ -777,10 +798,10 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
 ## Testing - the gate in full
 - Root **`go test ./...` is known-broken** (existing `fmt`/vet debt) - do **not** treat it as the gate. This
   known-red is tracked on purpose so a real regression is not masked.
-- Between releases only `build.ps1 -Fast` runs - `check-placement`, `internal-docs`, `build-inputs`
-  and `help-pages`, the steps measured at 5 s or less, with nothing built
-  (`fast-gate: PASS|FAIL|COULD NOT VERIFY`, exit 0/1/2). Everything below is the release tier, run whole by
-  `release.ps1`.
+- Between releases only `build.ps1 -Fast` runs - `check-placement`, `command-catalog`, `build-inputs`,
+  `service-excluded`, `lazy-init`, `help-pages` and `commander-stage`, the steps measured at 5 s or less, with
+  nothing built (`fast-gate: PASS|FAIL|COULD NOT VERIFY`, exit 0/1/2). `internal-docs` moved to the release tier
+  (FILEDO-1801) and runs in `build.ps1 -Test` step 1d with everything below, run whole by `release.ps1`.
 - The real gate is `build.ps1 -Test`, in fourteen recorded steps - the `Record-GateStep` names, in the order they run:
   `smoke`, then the cheap ones `third-party-notices`, `release-pins`, `internal-docs`, `external-docs`,
   `build-inputs`, `help-pages` and `command-catalog` (plus `help-freshness` with
@@ -1010,11 +1031,12 @@ program under test (the gate refuses them).
   | Check | Seconds | Tier |
   | --- | --- | --- |
   | `packaging/check-placement.ps1` | 0.31 | fast (`-Fast`) |
-  | `packaging/check-internal-docs.ps1` | 2.59 (2026-11-20, FILEDO-0236: with `assets/make-product-icons.ps1 -Check`, about 1 s) | fast (`-Fast`) |
-  | `packaging/check-help.ps1` (static half) | 0.50 | fast (`-Fast`) |
+  | `packaging/check-command-catalog.ps1` | 1.96 (2026-12-27, FILEDO-1801: 7.44 s before optimizing `catalogWordList` and text checks; 4.34 s under load) | fast (`-Fast`, step `command-catalog`) |
+  | `packaging/check-internal-docs.ps1` | 11.38 (2026-12-27, FILEDO-1801: 4.51 s even with zero generators; 24.41 s under load in FILEDO-1632; 2.59 s on 2026-11-20) | release (`build.ps1 -Test` step 1d) |
+  | `packaging/check-help.ps1` (static half) | 1.62 (2026-12-27, FILEDO-1801; 0.50 s on 2026-10-29; 2.99 s under moderate load; 5.28 s under heavy load in FILEDO-1632) | fast (`-Fast`) |
   | `packaging/check-build-inputs.ps1` | 0.33 | fast (`-Fast`) |
   | `tests/prove-operations-selftest.ps1` | 0.39 | fast, run directly when the operations-run thresholds change |
-  | `tests/check-commander-stage-coverage.ps1 -Fast` | 0.63 (2026-12-20, FILEDO-0651) | fast (`-Fast`, step `commander-stage`) |
+  | `tests/check-commander-stage-coverage.ps1 -Fast` | 1.62 (2026-12-27, FILEDO-1801; 0.63 s on 2026-12-20; 3.33 s under moderate load; 5.50 s under heavy load in FILEDO-1632) | fast (`-Fast`, step `commander-stage`) |
   | `tests/prove-commander-stage.ps1 -SelfTest` | 0.16 (2026-12-20, FILEDO-0651) | fast, run directly when the suite or its inventory changes |
   | `tests/run-commander-stage.ps1` (stage machine) | engine phase 235 with `-Quick` (2026-12-20) | release |
   | `packaging/check-third-party-notices.ps1` | 5.74 | release |
@@ -1499,7 +1521,7 @@ output: every file below is a render target.
   it with the hash of the drawing it was rendered from, and a set rendered from another drawing is a `NOTE`.
 - **The checks:** `assets/make-product-icons.ps1 -Check` (about 1 s) writes nothing, redraws everything into a
   scratch folder and fails on a file that differs or on a retired second drawing (`assets/icon.svg`,
-  `assets/icon-branded-512.png`, `packaging/wix/make-art.ps1`); `check-internal-docs.ps1` runs it, so the fast gate
+  `assets/icon-branded-512.png`, `packaging/wix/make-art.ps1`); `check-internal-docs.ps1` runs it, so the release gate (`internal-docs`)
   fails on a hand-edited or stale picture. The `PRODUCT-IDENTITY` checker in the catalog,
   `product-identity/reference/Test-ProductIdentity.ps1 -RepoRoot .`, holds the manifest (rung 2, run with
   `-Release` by `release.ps1` in the pre-flight so a stale `renderedFrom` row blocks a release before the tag);
@@ -1515,12 +1537,12 @@ output: every file below is a render target.
 - **The product's pictures** ("The product's pictures"; contract `PRODUCT-IDENTITY`): the mark is drawn once, as data,
   in `assets/make-product-icons.ps1`; one run writes the master SVGs, every rendition (ICO, PNGs, site and help
   copies, share images, MSIX logos, installer art) and `assets/identity/identity-manifest.json`. Never edit or add a
-  picture of the product by hand - change the drawing and rerun; `-Check` fails the fast gate on a stale or hand-made one.
+  picture of the product by hand - change the drawing and rerun; `-Check` fails the release gate (`internal-docs`) on a stale or hand-made one.
 
 ## Site (`docs/`)
 Hand-authored pages, **generated files** - the pages are edited in place and are not render targets;
 `docs/sitemap.xml` is a render target of `packaging/write-sitemap.ps1` (each lastmod is the page file's last
-commit date) and is never edited by hand; the two share images (`docs/assets/social-card.png`, 1200x630, and `social-preview.png`, 1280x640) are render targets of `assets/make-product-icons.ps1` ("The product's pictures" above). The component and channel table under "Choose how to install" in `docs/guides/install-and-explorer.html` and its de and fr pages (between the `install-matrix` markers) is a render target of `packaging/write-install-matrix.ps1`: each cell is read from `packaging/wix/FileDO.wxs` (setup EXE and MSI - the bundle shows the MSI's own feature tree), the winget installer manifest (winget and the ZIP) and `msix/AppxManifest.xml` as `New-FileDOManifest` stages the default Store build, and its row and cell words are in the script in five languages; `check-internal-docs.ps1` runs its `-Check`, so a packaging change fails the fast gate until the table is re-rendered. The command reference `docs/guides/cli-reference.html` and its de and fr pages show, between the `cli-reference` markers, Operations rendered directly from `catalog/commands.json` + `catalog/i18n` as collapsible full-width command blocks (shared with `packaging/write-site-commands.ps1`), plus the README grammar tables, read check subsections and Advanced Features rendered from Markdown by `packaging/write-cli-reference.ps1` (the English page carries the en, ru and ua blocks); their head, hero and footer are hand-written. The commands guide `docs/guides/commands.html` and its de and fr pages render their app, query, container-open and developer command blocks between `BEGIN/END GENERATED` markers directly from `catalog/commands.json` + `catalog/i18n` via `packaging/write-site-commands.ps1` (chained by `packaging/build-command-artifacts.ps1 -Published` alongside `packaging/write-readme-commands.ps1` and `packaging/write-cli-reference.ps1`). `check-internal-docs.ps1` runs `-Check` on all three generators: between releases a stale page is listed as documentation debt, and with `-Release` it fails until the pages are re-rendered. Commander's key reference `docs/commander/keys.html` and its de and fr pages show, between the `commander-keys` markers, both key schemes as tables that `packaging/write-site-keys.ps1` renders from `filedo_commander` source (`KeySchemes.vb`, the action table, the attached handlers and the `*Texts.vb` names), without building Commander; `check-internal-docs.ps1` runs its `-Check`, so a key map, handler or name change fails the fast gate until the pages are re-rendered (FILEDO-0531). A key on an action with no handler fails it too, unless the script lists that action as unwired. Its settings reference `docs/commander/settings.html` and the de and fr pages show, between the `commander-settings` markers, one section per page of the Settings window (rail order, groups, each row's name, hint, default and range in the program's words) that `packaging/write-site-settings.ps1` renders from `filedo_commander` source (`SettingsWindow.vb`, `SettingsPage*.vb` read through their row helpers, the `*Texts.vb` words, constants and `schemes\*.json`); a default computed at run time is a fixed phrase tied to its source expression, and an unknown row form fails; `check-internal-docs.ps1` runs its `-Check` (FILEDO-0532). `packaging/write-promo-checkpoint.ps1 -OutDir <folder>` writes the free-promotion metrics checkpoint by hand (at most fourteen days apart while outreach is active); no gate runs it. The tree index, the canonical page list and the redirect-stub rule
+commit date) and is never edited by hand; the two share images (`docs/assets/social-card.png`, 1200x630, and `social-preview.png`, 1280x640) are render targets of `assets/make-product-icons.ps1` ("The product's pictures" above). The component and channel table under "Choose how to install" in `docs/guides/install-and-explorer.html` and its de and fr pages (between the `install-matrix` markers) is a render target of `packaging/write-install-matrix.ps1`: each cell is read from `packaging/wix/FileDO.wxs` (setup EXE and MSI - the bundle shows the MSI's own feature tree), the winget installer manifest (winget and the ZIP) and `msix/AppxManifest.xml` as `New-FileDOManifest` stages the default Store build, and its row and cell words are in the script in five languages; `check-internal-docs.ps1` runs its `-Check`, so a packaging change fails the release gate (`internal-docs`) until the table is re-rendered. The command reference `docs/guides/cli-reference.html` and its de and fr pages show, between the `cli-reference` markers, Operations rendered directly from `catalog/commands.json` + `catalog/i18n` as collapsible full-width command blocks (shared with `packaging/write-site-commands.ps1`), plus the README grammar tables, read check subsections and Advanced Features rendered from Markdown by `packaging/write-cli-reference.ps1` (the English page carries the en, ru and ua blocks); their head, hero and footer are hand-written. The commands guide `docs/guides/commands.html` and its de and fr pages render their app, query, container-open and developer command blocks between `BEGIN/END GENERATED` markers directly from `catalog/commands.json` + `catalog/i18n` via `packaging/write-site-commands.ps1` (chained by `packaging/build-command-artifacts.ps1 -Published` alongside `packaging/write-readme-commands.ps1` and `packaging/write-cli-reference.ps1`). `check-internal-docs.ps1` runs `-Check` on all three generators: between releases a stale page is listed as documentation debt, and with `-Release` it fails until the pages are re-rendered. Commander's key reference `docs/commander/keys.html` and its de and fr pages show, between the `commander-keys` markers, both key schemes as tables that `packaging/write-site-keys.ps1` renders from `filedo_commander` source (`KeySchemes.vb`, the action table, the attached handlers and the `*Texts.vb` names), without building Commander; `check-internal-docs.ps1` runs its `-Check`, so a key map, handler or name change fails the release gate (`internal-docs`) until the pages are re-rendered (FILEDO-0531). A key on an action with no handler fails it too, unless the script lists that action as unwired. Its settings reference `docs/commander/settings.html` and the de and fr pages show, between the `commander-settings` markers, one section per page of the Settings window (rail order, groups, each row's name, hint, default and range in the program's words) that `packaging/write-site-settings.ps1` renders from `filedo_commander` source (`SettingsWindow.vb`, `SettingsPage*.vb` read through their row helpers, the `*Texts.vb` words, constants and `schemes\*.json`); a default computed at run time is a fixed phrase tied to its source expression, and an unknown row form fails; `check-internal-docs.ps1` runs its `-Check` (FILEDO-0532). `packaging/write-promo-checkpoint.ps1 -OutDir <folder>` writes the free-promotion metrics checkpoint by hand (at most fourteen days apart while outreach is active); no gate runs it. The tree index, the canonical page list and the redirect-stub rule
 are in [`docs/README.md`](docs/README.md); adding a public page means running `packaging/write-sitemap.ps1`
 in the same commit (the external-docs gate fails until the sitemap lists the page).
 
@@ -1583,7 +1605,7 @@ release, one tag, a companion binary, *not* a separate edition. Distributed on t
 - **Source root.** Four `cmd/<binary>/` mains (`filedo`, `filedo-check`, `filedo-fill`, `filedo-test`) +
   shared top-level packages `fileduplicates/`, `helpers/`, `fsx/`, `statedir/`. **Multi-module**: 4
   separate `go.mod`/`go.sum`, mixed `go` language lines (1.25.0 / 1.21) but **one toolchain**: the root
-  `go.mod`'s `toolchain go1.27.4` is what every channel builds with - `release.yml` installs it,
+  `go.mod`'s `toolchain go1.27.5` is what every channel builds with - `release.yml` installs it,
   `build.ps1` and `msix/build-msix.ps1` run go under `GOTOOLCHAIN=<pin>` (whatever Go is installed) and
   refuse to go on unless `go env GOVERSION` then reports the pin. Module path `filedo` (a frozen anchor).
 - **Version shape.** Separator-less `yyMMddHHmm` (e.g. `2606120121`) - a sortable 10-digit integer. Git

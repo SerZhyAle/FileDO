@@ -121,8 +121,7 @@ $cmd = "& .\tests\prove-commander-themes.ps1 -BinDir .\bin -TcDir .\tc -OutDir o
 $a = @('-NoProfile', '-File', $stageScript, 'run', '-Base', $push, '-Work', $Work, '-Command', $cmd, '-Push', 'bin,tc,tests',
     '-Pull', 'out', '-Out', $evidence, '-TimeoutSeconds', 3600, '-Reason', 'commander-themes')
 if ($Stage) { $a += @('-Stage', $Stage) }
-& pwsh @a 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'run.log') | Out-Host
-$code = $LASTEXITCODE
+$code = Invoke-FileDoRun -Program 'pwsh' -Arguments $a -LogPath (Join-Path $evidence 'run.log') -Step 'commander-themes'
 if (-not (Test-FileDoPath -Path (Join-Path $evidence 'out\cases.json'))) {
     Write-Host "run-commander-themes: COULD NOT VERIFY (no result came back, stage exit $code; $evidence)"
     exit 2

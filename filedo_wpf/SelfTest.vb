@@ -97,6 +97,7 @@ Public Module SelfTest
             Guard(check, "locale-keys", Sub() CheckLocaleKeySets(check))
             Guard(check, "settings-progress", Sub() CheckProgressPrefs(check))
             Guard(check, "settings-groups", Sub() CheckSettingsGroups(check, sharedHost))
+            Guard(check, "settings-defender", Sub() CheckDefenderSettings(check, sharedHost))
             Guard(check, "palette", Sub() CheckPaletteCompleteness(check))
             Guard(check, "control-ink", Sub() CheckControlInk(check))
             Guard(check, "colour-lab", Sub() SelfTestColourLab.Run(check))
@@ -112,6 +113,7 @@ Public Module SelfTest
             Guard(check, "jobhost", Sub() SelfTestJobHost.RunChecks(check))
             Guard(check, "packaged-mode", Sub() CheckPackagedMode(check))
             Guard(check, "app-data-dir", Sub() CheckAppDataDirIsolation(check))
+            Guard(check, "session-log", Sub() SelfTestSessionLog.RunChecks(check))
         Finally
             KitApp.CloseAll()
             If sharedOwnsHost Then sharedHost?.Dispose()
@@ -505,6 +507,153 @@ Public Module SelfTest
                                                             Return keys.Any(Function(k) Not own.Contains(k))
                                                         End Function).ToList()
         check("settings:groups:locale", missingLangs.Count = 0, String.Join(",", missingLangs))
+    End Sub
+
+    ' FILEDO-1872 (APP-COMMANDS section 22): Microsoft Defender settings group shows current state,
+    ' previews exact CLI targets before elevation, runs add (--yes) and remove without touching Defender
+    ' when declined, reports verified results, explains scanning loss and Store updates, and keeps
+    ' Windows Security fallback.
+    Private Sub CheckDefenderSettings(check As Action(Of String, Boolean, String), host As FileDoKitHost)
+        Dim savedStatusRunner = WindowAntivirus.StatusRunnerForTest
+        Dim savedActionRunner = WindowAntivirus.ActionRunnerForTest
+        Dim savedElevated = WindowAntivirus.IsElevatedOverride
+        Dim savedCli = WindowAntivirus.FindCliOverride
+        Dim savedConfirm = SettingsPageSpec.ConfirmDefenderOverride
+        Dim savedPackaged = PackagingInfo.OverrideForTest
+        Try
+            WindowAntivirus.FindCliOverride = Function() "C:\Program Files\FileDO\filedo.exe"
+            WindowAntivirus.IsElevatedOverride = Function() False
+            PackagingInfo.OverrideForTest = False
+            Dim statusJson = "{""schemaVersion"":1,""status"":""done"",""exitCode"":0,""data"":{""state"":""unknown"",""paths"":[""C:\\Program Files\\FileDO""],""processes"":[""C:\\Program Files\\FileDO\\filedo.exe"",""C:\\Program Files\\FileDO\\filedo_win.exe""]}}"
+            Dim activeStatus = New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson}
+            WindowAntivirus.StatusRunnerForTest = Function(exe, args) activeStatus
+
+            Dim parsedStates = {
+                WindowAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """excluded""")).State,
+                WindowAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """partial""")).State,
+                WindowAntivirus.ParseStatusOutput(0, statusJson.Replace("""unknown""", """not-excluded""")).State,
+                WindowAntivirus.ParseStatusOutput(0, statusJson).State
+            }
+            Dim inactive = WindowAntivirus.ParseStatusOutput(11, "{""status"":""failed"",""exitCode"":11,""reason"":""target-missing"",""data"":{""state"":""unknown"",""paths"":[],""processes"":[]}}")
+
+            Dim page = SettingsPageSpec.Build(host)
+            Dim group = page.Groups.FirstOrDefault(Function(g) g.Id = "defender")
+            Dim rows = If(group Is Nothing, New List(Of Sza.UiKit.Model.SettingBase)(), group.Rows.ToList())
+            Dim stateRow = rows.OfType(Of Sza.UiKit.Model.InfoSetting)().FirstOrDefault(Function(r) r.Id = "defender-state")
+            Dim actionRow = rows.OfType(Of Sza.UiKit.Model.ActionSetting)().FirstOrDefault(Function(r) r.Id = "defender-open")
+            Dim storeRow = rows.OfType(Of Sza.UiKit.Model.InfoSetting)().FirstOrDefault(Function(r) r.Id = "defender-store-note")
+            Dim addCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-add")
+            Dim removeCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-remove")
+            Dim openCmd = actionRow?.Commands?.FirstOrDefault(Function(c) c.Id = "defender-open-run")
+
+            Dim helpTarget = Help.Resolve("shell.settings", "group-defender")
+            Dim helpOk = helpTarget.Anchor = "e-group-defender" AndAlso rows.All(Function(r) r.HelpAnchor = "group-defender")
+
+            Dim storeHiddenDesktop = storeRow IsNot Nothing AndAlso Not storeRow.VisibleWhen.Invoke()
+            PackagingInfo.OverrideForTest = True
+            Dim storeShownPackaged = storeRow IsNot Nothing AndAlso storeRow.VisibleWhen.Invoke()
+            Dim storeConfirm = WindowAntivirus.BuildConfirmText(True, WindowAntivirus.ParseStatusOutput(0, statusJson), True, False)
+            Dim storeNoteInConfirm = storeConfirm.Contains(Localization.T("settings_defender_store_note"), StringComparison.Ordinal)
+            PackagingInfo.OverrideForTest = False
+
+            Dim calls As New List(Of String)()
+            WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                      calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                      Return New AntivirusExecOutput With {.ExitCode = 0}
+                                                  End Function
+            Dim seenConfirm As String = ""
+            SettingsPageSpec.ConfirmDefenderOverride = Function(isAdd, q)
+                                                           seenConfirm = q
+                                                           Return False
+                                                       End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim declinedNoOp = calls.Count = 0 AndAlso
+                               seenConfirm.Contains("C:\Program Files\FileDO", StringComparison.Ordinal) AndAlso
+                               seenConfirm.Contains("filedo_win.exe", StringComparison.Ordinal)
+
+            SettingsPageSpec.ConfirmDefenderOverride = Function(isAdd, q) True
+            WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                      calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                      Return New AntivirusExecOutput With {.Cancelled = True}
+                                                  End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim uacCancelledOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
+                                 stateRow.Value.Invoke() = Localization.T("settings_defender_state_unknown") AndAlso
+                                 SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_cancelled")
+
+            calls.Clear()
+            WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                      calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                      Return New AntivirusExecOutput With {.ExitCode = 0}
+                                                  End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim addedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
+                          stateRow.Value.Invoke() = Localization.T("settings_defender_state_excluded") AndAlso
+                          SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_done_add")
+
+            calls.Clear()
+            Dim seenRemoveConfirm As String = ""
+            SettingsPageSpec.ConfirmDefenderOverride = Function(isAdd, q)
+                                                           seenRemoveConfirm = q
+                                                           Return True
+                                                       End Function
+            removeCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim removedOk = calls.Count = 1 AndAlso calls(0) = "antivirus remove --json|elev=True" AndAlso
+                            seenRemoveConfirm.Contains(Localization.T("settings_defender_confirm_remove_stale"), StringComparison.Ordinal) AndAlso
+                            stateRow.Value.Invoke() = Localization.T("settings_defender_state_not_excluded") AndAlso
+                            SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_done_remove")
+
+            calls.Clear()
+            WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev) New AntivirusExecOutput With {.ExitCode = 1}
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim failFallbackOk = SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_err_not_verified") AndAlso
+                                 openCmd IsNot Nothing
+
+            calls.Clear()
+            WindowAntivirus.IsElevatedOverride = Function() True
+            WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev)
+                                                      calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
+                                                      Return New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson.Replace("""unknown""", """excluded""")}
+                                                  End Function
+            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            Dim directElevatedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=False" AndAlso
+                                   stateRow.Value.Invoke() = Localization.T("settings_defender_state_excluded")
+
+            Dim localeKeys = New String() {
+                "settings_group_defender", "settings_defender_state_label", "settings_defender_action_label",
+                "settings_defender_hint", "settings_defender_store_label", "settings_defender_store_note",
+                "settings_defender_add", "settings_defender_remove", "settings_defender_open",
+                "settings_defender_state_checking", "settings_defender_state_excluded", "settings_defender_state_partial",
+                "settings_defender_state_not_excluded", "settings_defender_state_unknown", "settings_defender_state_inactive",
+                "settings_defender_state_no_cli", "settings_defender_state_failed", "settings_defender_confirm_add",
+                "settings_defender_confirm_remove", "settings_defender_confirm_remove_stale", "settings_defender_paths_label",
+                "settings_defender_processes_label", "settings_defender_will_elevate", "settings_defender_done_add",
+                "settings_defender_done_remove", "settings_defender_cancelled", "settings_defender_err_inactive",
+                "settings_defender_err_admin", "settings_defender_err_not_verified", "settings_defender_err_no_cli",
+                "settings_defender_err_failed", "settings_defender_err_no_targets"
+            }
+            Dim missingLangs = Localization.Languages.Where(Function(lang)
+                                                                Dim own = Localization.OwnKeysForTest(lang)
+                                                                Return localeKeys.Any(Function(k) Not own.Contains(k))
+                                                            End Function).ToList()
+
+            check("settings:defender",
+                  parsedStates.SequenceEqual({"excluded", "partial", "not-excluded", "unknown"}) AndAlso inactive.DefenderInactive AndAlso
+                  group IsNot Nothing AndAlso stateRow IsNot Nothing AndAlso actionRow IsNot Nothing AndAlso
+                  addCmd IsNot Nothing AndAlso removeCmd IsNot Nothing AndAlso openCmd IsNot Nothing AndAlso
+                  helpOk AndAlso storeHiddenDesktop AndAlso storeShownPackaged AndAlso storeNoteInConfirm AndAlso
+                  declinedNoOp AndAlso uacCancelledOk AndAlso addedOk AndAlso removedOk AndAlso failFallbackOk AndAlso
+                  directElevatedOk AndAlso missingLangs.Count = 0,
+                  $"help={helpOk} declined={declinedNoOp} uacCancel={uacCancelledOk} add={addedOk} remove={removedOk} fail={failFallbackOk} direct={directElevatedOk} missing={String.Join(",", missingLangs)}")
+        Finally
+            WindowAntivirus.StatusRunnerForTest = savedStatusRunner
+            WindowAntivirus.ActionRunnerForTest = savedActionRunner
+            WindowAntivirus.IsElevatedOverride = savedElevated
+            WindowAntivirus.FindCliOverride = savedCli
+            SettingsPageSpec.ConfirmDefenderOverride = savedConfirm
+            SettingsPageSpec.LastDefenderNoticeForTest = Nothing
+            PackagingInfo.OverrideForTest = savedPackaged
+        End Try
     End Sub
 
     Private Sub CheckPaletteCompleteness(check As Action(Of String, Boolean, String))

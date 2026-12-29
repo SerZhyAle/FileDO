@@ -82,10 +82,13 @@ Public NotInheritable Class DeviceFolder
     Public Property RequiresPin As Boolean
     ' False when the folder is protected in a way this Commander cannot open: it stays listed, it does not open.
     Public Property CanOpen As Boolean = True
+    ' True when the device declares that deleting a file under this root moves it to its Recycle Bin (DEVICE-EXCHANGE 1.49 JI).
+    Public Property RecycleBin As Boolean
 
     Public Shared Function FromKit(r As ExchangeKitResource) As DeviceFolder
         Return New DeviceFolder With {.ResourceId = If(r.ResourceId, ""), .DeviceId = If(r.DeviceId, ""), .DeviceName = If(r.DeviceName, ""),
-                                      .Name = If(r.Name, ""), .IsOnline = r.IsOnline, .RequiresPin = r.RequiresPin, .CanOpen = r.CanOpen}
+                                      .Name = If(r.Name, ""), .IsOnline = r.IsOnline, .RequiresPin = r.RequiresPin, .CanOpen = r.CanOpen,
+                                      .RecycleBin = r.RecycleBin}
     End Function
 End Class
 

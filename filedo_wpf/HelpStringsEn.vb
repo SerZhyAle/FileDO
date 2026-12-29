@@ -189,6 +189,8 @@ Partial Friend Module HelpStrings
             "help_st_setting_autoplay_system_one|Opens the AutoPlay page of Windows Settings.",
             "help_st_setting_autoplay_system_full|Shows the Windows setting itself, so you can look at it or change it there without FileDO.",
             "help_st_setting_autoplay_system_next|Windows Settings opens in its own window.",
+            "help_st_group_defender_one|Shows and changes FileDO's Microsoft Defender exclusions.",
+            "help_st_group_defender_full|Reads FileDO's current Microsoft Defender exclusion state and lets you add or remove FileDO's own paths and processes. Each action previews the exact targets, asks you to confirm, and requests administrator rights from Windows. Excluded programs' files are no longer scanned, and in the Microsoft Store build exclusions must be added again after an update. Open Windows Security stays available as a fallback.",
             "help_st_group_external_control_one|Whether other programs can ask FileDO to run commands on your files, screen, clipboard or network.",
             "help_st_group_external_control_full|Controls whether scripts, scheduled tasks and other programs may request restricted commands from a running FileDO window. Only you can turn this on.",
             "help_st_setting_commands_full|Lets scripts, scheduled tasks and development tools ask the running FileDO for more than opening, reporting and closing. While this is off, FileDO answers only commands that change nothing of yours: showing a window, telling its state, stopping its own runs and closing. Turn it on to let them ask for commands that read or change your files, screen, clipboard or the network. Only you can turn it on - no command can change it.",

@@ -76,14 +76,14 @@ unchanged for a `cmd.exe` prompt.
 - **The build is the release build.** The four Go executables are built
   exactly as `release.yml` builds them: `windows/amd64`, CGO off,
   `goversioninfo -64` (PE version plus `app.manifest`), `-trimpath`, and the Go
-  that `go.mod`'s `toolchain` line pins (`go1.27.4`). The gate's `go test`
+  that `go.mod`'s `toolchain` line pins (`go1.27.5`). The gate's `go test`
   runs are amd64 too, so what `-Test` proves is a build of the same source,
   toolchain and flags as the one that ships - not the shipped bytes: the
   workflow rebuilds every executable on its runner, re-runs the gate's go
   tests on the tagged source first and smoke-checks its own build, and the
   GUI selftest and the PE-shape checks run only here (AUD-68-F1).
   `dist\bin\` holds amd64 executables. Any installed Go will do: the
-  script runs every go command under `GOTOOLCHAIN=go1.27.4`, so go starts the
+  script runs every go command under `GOTOOLCHAIN=go1.27.5`, so go starts the
   pinned toolchain from the module cache (fetching it once) even when a newer
   Go is on PATH - `GOTOOLCHAIN=auto` alone would only ever switch up to the pin.
   Prerequisites that are missing or different end the run with exit 2 before
@@ -137,8 +137,10 @@ unchanged for a `cmd.exe` prompt.
   run.)
 - `-Fast` is the check between releases (SP-0173): it builds nothing and runs
   only the gate steps measured at 5 s or less - `check-placement`,
-  `internal-docs`, `build-inputs` and `help-pages` - ending in
-  `fast-gate: PASS`, `FAIL` or `COULD NOT VERIFY` (exit 0, 1, 2). It refuses
+  `command-catalog`, `build-inputs`, `service-excluded`, `lazy-init`,
+  `help-pages` and `commander-stage` - ending in `fast-gate: PASS`, `FAIL` or
+  `COULD NOT VERIFY` (exit 0, 1, 2). `internal-docs` moved to the release tier
+  (FILEDO-1801) and runs in `-Test`. It refuses
   `-Test`, `-Commit`, `-Msi` and `-Install` (exit 2). The full build and every
   slower step stay in `-Test`, which the release gate runs whole; the measured
   list is in `ENGINEERING.md` "The measured list".
@@ -150,7 +152,7 @@ unchanged for a `cmd.exe` prompt.
   installer and `-Install` all passed, and copies only the `*.exe`, `*.bat` and
   `*.config` files. A file that is in use is reported and skipped. Without that
   folder a plain run copies nothing anywhere.
-- The **installer step runs by default** and builds both artifacts from the
+- The **installer step runs by default** and builds all three artifacts from the
   same wxs files the release workflow uses, so an installer defect is found
   here rather than inside a tagged CI run:
 
@@ -158,8 +160,9 @@ unchanged for a `cmd.exe` prompt.
   | --- | --- |
   | `dist\FileDO-<version>-setup.exe` | the setup EXE people download - a Burn bundle carrying the MSI |
   | `dist\FileDO-<version>-windows-x64.msi` | the package itself, for deployment tools |
+  | `dist\FileDOServ-<version>-x64.msi` | the separate index service installer, with its `.sha256`; GitHub Release only |
 
-  `dist\` is git-ignored and holds only the current build's pair, so nothing
+  `dist\` is git-ignored and holds only the current build's set, so nothing
   is published and nothing accumulates. Without the WiX tool the step prints a
   skip and the build still succeeds - a missing packaging tool says nothing
   about the code that just compiled. `-Msi` makes it strict instead (exit 2),
@@ -241,7 +244,7 @@ What it does, in order:
    is installed here: the smoke check, the cheap checks and the **in-app help freshness
    (rung 2)** run right after the build and stop the gate there on a miss, before the
    go tests and the GUI selftest. Then the full fdsec run (amd64), then
-   `govulncheck -mode=binary` over the four Go executables - the scan the
+   `govulncheck -mode=binary` over the four Go executables and `filedoserv.exe` - the scan the
    workflow repeats after the tag, so it has to pass before it
    (`go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`), then the
    **operations run**, `tests\prove-operations.ps1`: every kind of filedo
@@ -249,8 +252,10 @@ What it does, in order:
    each step timed and each result checked, the whole run compared with the last
    passing runs for a loss of function or of speed (see "The operations run" below);
    it removes from the Recycle Bin the files its own undoable steps put there, so runs
-   do not slow each other down. Help freshness is `packaging\check-help.ps1 -Exe`
-   against `dist\bin\filedo_win.exe` (guarded by an interactive desktop
+   do not slow each other down. Then the speed budget and the **engine session run**
+   (`tests\prove-engine-serve.ps1`, about ten seconds): the shipped `filedo.exe` driven
+   the way other programs drive it, cases E7-E13 of `WINDOWS-FILE-ENGINE`. Help
+   freshness is `packaging\check-help.ps1 -Exe` against `dist\bin\filedo_win.exe` (guarded by an interactive desktop
    session check, failing closed with exit 2 when non-interactive); it ignores the
    capture line's stamp and date in every language.
    The gate's build records itself in the release ledger as a release build.
@@ -284,8 +289,8 @@ What it does, in order:
    dry run validates and prints the manifest without touching disk or the index.
 4. **Push** - `git push origin main`, then create + push `v<version>`.
    **This is the point of no return** - it triggers the GitHub release.
-5. **Wait** - polls until the GitHub Release carries all six assets (setup
-   EXE, zip and MSI, each with its `.sha256`).
+5. **Wait** - polls until the GitHub Release carries all eight assets (setup
+   EXE, zip, MSI and the separate `FileDOServ` MSI, each with its `.sha256`).
 6. **winget** - downloads the SHA256, rewrites `winget/*.yaml`
    (`PackageVersion`, `InstallerUrl`, `InstallerSha256`, `ReleaseDate`,
    `ReleaseNotesUrl`), **checks them**, commits `Sync winget/ to v<version>`,
@@ -365,6 +370,8 @@ What it does, in order:
    (`docs/index.html`, `de`, `fr`, `ru`, `uk`) and the copy commands of the
    install guide (`docs/guides/install-and-explorer.html`, `de`, `fr`) with
    `packaging\render-site-release.ps1`, verifies `packaging\check-external-docs.ps1`,
+   adds the names this version published to the compatibility baseline
+   (`cmd\filedo\testdata\engine_compat_baseline.json`, FILEDO-1568),
    commits `Sync site to v<stamp>` and pushes `main`. Runs after Store MSIX so
    `Get-TagSourceDrift` continues checking exact tag equality outside `winget\`
    (plus `:!docs/releases` and `:!dev/releases` for historical tags and scratch tests); the
@@ -582,15 +589,15 @@ the tag:
   winget-pkgs and every user who compared a SHA256 hold the first run's
   hashes. So the publish job reads `gh release view <tag> --json assets`
   first and fails - "Refuse to overwrite a published release" - if the
-  release already carries any of the six asset names; the upload step also
+  release already carries any of the eight asset names; the upload step also
   runs with `overwrite_files: false`. There is no override input. A run that
-  failed before publishing (no release, or a release with none of the six)
+  failed before publishing (no release, or a release with none of the eight)
   still goes through.
 - **Least privilege.** Every action is pinned to a commit SHA, checkout does
-  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.27.4`
+  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.27.5`
   (`GOTOOLCHAIN=local`, checked against `go.mod`). The Windows build job can
   only read the repository; a separate job that runs no project code takes
-  the six verified files and is the only one allowed to write the release.
+  the eight verified files and is the only one allowed to write the release.
 - **No known-vulnerable code ships.** `govulncheck -mode=binary` reads every
   Go executable before anything is published.
 
@@ -599,7 +606,7 @@ the tag:
 - `gh` authenticated (`gh auth login`) - used for push, release polling,
   asset download, and the winget submit token.
 - `wingetcreate` - `winget install Microsoft.WingetCreate`.
-- Go `1.27.4` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
+- Go `1.27.5` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
   gate refuses any other, because it must build what the workflow builds.
 - govulncheck - `go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`.
 - For the operations run's mounted-disk tier: the ability to accept one UAC prompt, and the Windows iSCSI
@@ -717,7 +724,7 @@ overwrite it anyway.
   re-dispatch the workflow from the Actions tab for the same tag, and
   continue with `.\release.ps1 -Resume -Version <stamp>`: it checks that
   `v<stamp>` is on origin, skips steps 1-4, waits for the release to carry
-  all six assets, and goes on with winget and the Store. A failure in "Bind
+  all eight assets, and goes on with winget and the Store. A failure in "Bind
   the tag to the release gate" or "Go test gate" is in the tagged sources
   themselves, so a re-dispatch fails the same way: fix it and cut a new
   stamp.
@@ -732,7 +739,7 @@ overwrite it anyway.
   worktree's copy of the release ledger, which goes with it, so record it from
   the main tree: `.\packaging\release-ledger.ps1 build -Package filedo-msix -Kind release -Version <yy.MMdd.HHmm.0> -Artifact msix/out/FileDO_<version>.msix`.
 - **A partial release exists** (the run failed mid-upload, so the release
-  carries some of the six assets) - the re-dispatch is refused until that
+  carries some of the eight assets) - the re-dispatch is refused until that
   release is gone. Delete the **release, not the tag**, by hand
   (`gh release delete v<stamp> --repo SerZhyAle/FileDO`, no `--cleanup-tag`),
   then re-dispatch and resume as above. Only while nothing of it has reached

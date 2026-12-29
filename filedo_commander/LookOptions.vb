@@ -171,6 +171,18 @@ Public NotInheritable Class LookOptions
         Return copy
     End Function
 
+    ' The size one step up (direction > 0) or down the list from current, which may be any stored number.
+    ' 0 (as in Windows) stands for 9 pt, and a step onto 9 pt is kept as 0. At an end, current stays.
+    Public Shared Function StepFontSize(current As Integer, direction As Integer) As Integer
+        Const asWindows As Integer = 9
+        Dim now = If(current <= 0, asWindows, current)
+        Dim wanted = If(direction > 0,
+                        FontSizes.Where(Function(s) s > now).DefaultIfEmpty(now).First(),
+                        FontSizes.Where(Function(s) s < now).DefaultIfEmpty(now).Last())
+        If wanted = now Then Return current
+        Return If(wanted = asWindows, 0, wanted)
+    End Function
+
     ' A point size as DIPs that still grows with the Windows text size; 0 = the Windows text size.
     Public Shared Function FontDips(points As Integer) As Double
         If points <= 0 Then Return SystemFonts.MessageFontSize

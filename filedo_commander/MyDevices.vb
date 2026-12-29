@@ -30,6 +30,8 @@ Friend Interface IMyDevicesOperations
     Sub OpenLinkScreen()
     Sub OpenPeerFiles(device As ExchangeCircleDeviceInfo, targetPath As String)
     Sub OpenPeerControl(device As ExchangeCircleDeviceInfo)
+    Function IsPersonalMode() As Boolean
+    Sub OpenOfferedFolders()
     Function ConfirmRemove(device As ExchangeCircleDeviceInfo) As Boolean
     Function SeenAt(deviceId As String) As DateTimeOffset?
     Sub NoteSeen(deviceId As String, seenUtc As DateTimeOffset)
@@ -50,11 +52,16 @@ Friend NotInheritable Class DefaultMyDevicesOperations
         _owner = owner
         _store = store
         AddHandler ExchangeCircle.CircleStateChanged, AddressOf OnCircleStateChanged
+        AddHandler ExchangeCircle.AccessModeChanged, AddressOf OnAccessModeChanged
         AddHandler CommanderExchange.Changed, AddressOf OnAnyChanged
         AddHandler LinkedDevices.Changed, AddressOf OnAnyChanged
     End Sub
 
     Private Sub OnCircleStateChanged(sender As Object, status As ExchangeCircleStatusInfo)
+        RaiseEvent Changed(Me, EventArgs.Empty)
+    End Sub
+
+    Private Sub OnAccessModeChanged(sender As Object, mode As ExchangeKitAccessMode)
         RaiseEvent Changed(Me, EventArgs.Empty)
     End Sub
 
@@ -118,6 +125,14 @@ Friend NotInheritable Class DefaultMyDevicesOperations
         _owner.OpenExternalControl(ExternalControlWindow.ViewControl, device.DeviceId)
     End Sub
 
+    Public Function IsPersonalMode() As Boolean Implements IMyDevicesOperations.IsPersonalMode
+        Return CommanderWindow.CurrentState() = ExchangeState.SignedIn AndAlso ExchangeCommands.IsPersonalNow()
+    End Function
+
+    Public Sub OpenOfferedFolders() Implements IMyDevicesOperations.OpenOfferedFolders
+        _owner.OpenOfferedFolders()
+    End Sub
+
     Public Function ConfirmRemove(device As ExchangeCircleDeviceInfo) As Boolean Implements IMyDevicesOperations.ConfirmRemove
         Dim lang = _owner.LanguageCode
         Dim shownName = MyDevicesModel.DisplayName(device)
@@ -155,6 +170,7 @@ Friend NotInheritable Class DefaultMyDevicesOperations
         If _disposed Then Return
         _disposed = True
         RemoveHandler ExchangeCircle.CircleStateChanged, AddressOf OnCircleStateChanged
+        RemoveHandler ExchangeCircle.AccessModeChanged, AddressOf OnAccessModeChanged
         RemoveHandler CommanderExchange.Changed, AddressOf OnAnyChanged
         RemoveHandler LinkedDevices.Changed, AddressOf OnAnyChanged
     End Sub

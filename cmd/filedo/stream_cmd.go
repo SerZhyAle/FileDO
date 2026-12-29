@@ -32,24 +32,30 @@ const (
 	tailUsage  = "filedo tail <file> [--contains <text>].. [--pattern <regex>].. [--from-start] [--duration <dur>] [--jsonl]"
 )
 
-// wantsStreamJSONL reports a watch or tail line that asks for --jsonl. main
-// turns machine mode on for it, so that standard output carries JSON only.
+// wantsStreamJSONL reports a command line that answers with a stream of JSON
+// lines: watch or tail with --jsonl, read-text with --ranges-stdin
+// (text_read_ranges.go). main turns machine mode on for it, so that standard
+// output carries JSON only.
 func wantsStreamJSONL(args []string) bool {
-	verb := ""
+	flag := "" // the word that asks for the stream, once the verb is seen
 	for _, a := range args {
 		low := strings.ToLower(a)
 		switch {
 		case a == "--":
 			return false
-		case verb == "":
+		case flag == "":
 			if isNoHistToken(a) {
 				continue
 			}
-			if low != "watch" && low != "tail" {
+			switch low {
+			case "watch", "tail":
+				flag = "--jsonl"
+			case "read-text", "readtext", "rtext":
+				flag = "--ranges-stdin"
+			default:
 				return false
 			}
-			verb = low
-		case low == "--jsonl":
+		case low == flag, flag == "--ranges-stdin" && low == "-ranges-stdin":
 			return true
 		}
 	}

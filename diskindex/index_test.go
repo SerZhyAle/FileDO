@@ -231,7 +231,7 @@ func compare(t *testing.T, r *rand.Rand, ix *Index, top *mDir, where string) {
 			MaxDepth: r.IntN(4),
 		}
 		if r.IntN(2) == 0 {
-			q.Names = []string{[]string{"*1*", "f*", "*/f*"}[r.IntN(3)]}
+			q.Names = []string{[]string{"*1*", "f*", "*/f*", "**/f{1,2}.dat", "**/dir*/**/f3.dat", "{dir1*/**,f4.dat}"}[r.IntN(6)]}
 		}
 		if r.IntN(2) == 0 {
 			q.Bounds = inspectrule.Bounds{HasMinSize: true, MinSize: 20, HasNewer: true, NewerCut: time.Unix(0, 100)}

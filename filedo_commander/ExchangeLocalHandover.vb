@@ -107,6 +107,7 @@ Public NotInheritable Class FileLocalHandoverUndoStore
             SettingsStore.WriteAtomic(path, _utf8NoBom.GetBytes(payload))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
                                    TypeOf ex Is Security.SecurityException
+            CommanderAppData.LogSaveFailure("ExchangeLocalHandover", path, ex)
         End Try
     End Sub
 

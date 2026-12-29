@@ -207,6 +207,7 @@ var appCmdFirstWords = map[string]bool{
 	"tray":         true,
 	"job":          true,
 	"exchange":     true,
+	"antivirus":    true,
 }
 
 func loadAppCmdManifest() (*appCmdManifest, error) {
@@ -552,6 +553,8 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 	case "exchange status", "exchange sign-in", "exchange sign-out",
 		"exchange link", "exchange devices", "exchange device-remove", "exchange mode":
 		return runExchangeAppCmd(e, args, reqID, jsonOut)
+	case avStatusVerb, avAddVerb, avRemoveVerb:
+		return runAntivirusAppCmd(e, args, reqID, jsonOut)
 	}
 	if e.isForwardNever() {
 		return refuse("refused", 10, "unknown-verb", fmt.Sprintf("%s runs in its own process and is not forwarded.", e.Name))

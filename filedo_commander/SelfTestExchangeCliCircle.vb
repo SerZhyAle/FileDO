@@ -61,6 +61,7 @@ Friend Module SelfTestExchangeCliCircle
         Public ModeLogs As New List(Of String)()
         Public FakeCallerPid As Integer = 4321
         Public Calls As New List(Of String)()
+        Public PeerName As String = "Peer"
 
         Public ReadOnly Property IsSignedIn As Boolean = True Implements IExchangeCliCirclePorts.IsSignedIn
 
@@ -85,7 +86,7 @@ Friend Module SelfTestExchangeCliCircle
         End Function
 
         Public Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult) Implements IExchangeCliCirclePorts.ListMyDevicesAsync
-            Dim peer As New ExchangeCircleDeviceInfo With {.DeviceId = "peer-1", .Name = "Peer", .Presence = "online", .IsLinked = True}
+            Dim peer As New ExchangeCircleDeviceInfo With {.DeviceId = "peer-1", .Name = PeerName, .Presence = "online", .IsLinked = True}
             Return Task.FromResult(New MyDevicesReadResult With {
                 .Snapshot = New MyDevicesSnapshot With {.SignedIn = True, .IsPersonal = True,
                                                         .LinkedMembers = New ExchangeCircleDeviceInfo() {peer}}})
@@ -191,6 +192,18 @@ Friend Module SelfTestExchangeCliCircle
         code = Cli(ports, output, "exchange", "devices", "--json")
         SelfTest.Check("cli-circle:devices-rows", code = 0 AndAlso output.Contains("""deviceId"":""peer-1""", StringComparison.Ordinal) AndAlso
                        output.Contains("""linked"":true", StringComparison.Ordinal), output)
+
+        ' FILEDO-1864: the captured bytes of both forms are UTF-8 and keep a Cyrillic device name.
+        Dim cyrillic = ChrW(&H41D) & ChrW(&H43E) & ChrW(&H443) & ChrW(&H442)
+        For Each words In {New String() {"exchange", "devices"}, New String() {"exchange", "devices", "--json"}}
+            Using captured As New MemoryStream()
+                code = ExchangeCli.Run(words, Nothing, ExchangeCli.Utf8Writer(captured), New StringWriter(), New FakePorts With {.PeerName = cyrillic})
+                Dim text = New UTF8Encoding(False, True).GetString(captured.ToArray())
+                ' The JSON form may escape the letters, so it is read back before the comparison.
+                Dim kept = If(words.Length = 3, System.Text.RegularExpressions.Regex.Unescape(text), text).Contains(cyrillic, StringComparison.Ordinal)
+                SelfTest.Check("cli-circle:devices-utf8-" & If(words.Length = 3, "json", "text"), code = 0 AndAlso kept, text)
+            End Using
+        Next
 
         ports = New FakePorts()
         code = Cli(ports, output, "exchange", "device-remove", "--device", "peer-1", "--yes", "--json")

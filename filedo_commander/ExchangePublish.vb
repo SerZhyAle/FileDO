@@ -8,6 +8,7 @@ Imports System.Text
 Imports System.Text.Json
 Imports System.Threading
 Imports Microsoft.Win32
+Imports Sza.AtomicFile
 
 ' Publishing folders of this PC to the account's other devices (FILEDO-1433, DEVICE-EXCHANGE items IB and ID,
 ' WORKER-IPC, WORKER-LAUNCH). Off until the person turns it on on this PC; while off the role resource-producer is
@@ -167,6 +168,12 @@ Public Module ExchangePublish
         End Try
     End Function
 
+    Friend Function ReadRecordsFor(entryId As String) As List(Of PublishedFolderRecord)
+        Return ReadRecords().Where(Function(r) r IsNot Nothing AndAlso
+                                               (String.IsNullOrEmpty(r.EntryId) OrElse
+                                                (Not String.IsNullOrEmpty(entryId) AndAlso String.Equals(r.EntryId, entryId, StringComparison.Ordinal)))).ToList()
+    End Function
+
     Friend Sub SaveRecords(records As List(Of PublishedFolderRecord))
         Dim target = RecordsPath()
         If records.Count = 0 Then
@@ -174,11 +181,19 @@ Public Module ExchangePublish
             Return
         End If
         Directory.CreateDirectory(CommanderExchange.SecretsDirectory())
-        File.WriteAllText(target & ".tmp", JsonSerializer.Serialize(records))
-        File.Move(target & ".tmp", target, True)
+        Try
+            AtomicFile.WriteAllBytes(target, New UTF8Encoding(False).GetBytes(JsonSerializer.Serialize(records)))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            CommanderAppData.LogSaveFailure("ExchangePublish", target, ex)
+            Throw
+        End Try
     End Sub
 
     ' ---- the worker ------------------------------------------------------------------------------------------
+
+    Friend Function NewWorker() As ExchangeKitShareWorker
+        Return Worker()
+    End Function
 
     Private Function Worker() As ExchangeKitShareWorker
         Dim secrets = CommanderExchange.SecretsDirectory()

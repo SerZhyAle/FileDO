@@ -573,7 +573,7 @@ Public Module HistoryPageSpec
             Case "backup" : opKey = "rail_job_backup" : Return True
             Case "restore" : opKey = "rail_job_restore" : Return True
             Case "archive", "mirror", "offload", "select", "chain", "apply", "rehash",
-                 "query", "undo", "from", "batch", "help", "version", "status", "job", "vm"
+                 "query", "undo", "from", "batch", "help", "version", "status", "job", "vm", "power"
                 fallback = w0 : Return True
             Case Else
                 Return False

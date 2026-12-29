@@ -9,6 +9,7 @@ Imports System.Text
 Imports System.Text.Json
 Imports System.Text.RegularExpressions
 Imports System.Threading
+Imports Sza.AtomicFile
 
 ' FILEDO-1320: what Commander is used for. Counts only - action ids, kinds, numbers, dates and versions,
 ' never a file name, folder, path, address, command text or user name. A file of this computer and this
@@ -267,6 +268,7 @@ Public NotInheritable Class UsageStatistics
                            written = True
                        End Sub)
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                CommanderAppData.LogSaveFailure("UsageStatistics", _file, ex)
             End Try
             If Not written Then
                 SyncLock _pendingLock
@@ -338,18 +340,9 @@ Public NotInheritable Class UsageStatistics
     End Sub
 
     Private Sub Write(data As UsageData)
-        Directory.CreateDirectory(Path.GetDirectoryName(_file))
-        Dim temp = _file & "." & Guid.NewGuid().ToString("N") & ".tmp"
-        Try
-            Using stream As New FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                Dim bytes = JsonSerializer.SerializeToUtf8Bytes(data)
-                stream.Write(bytes, 0, bytes.Length)
-                stream.Flush(True)
-            End Using
-            File.Move(temp, _file, True)
-        Finally
-            If File.Exists(temp) Then File.Delete(temp)
-        End Try
+        Dim dir = Path.GetDirectoryName(_file)
+        If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
+        AtomicFile.WriteAllBytes(_file, JsonSerializer.SerializeToUtf8Bytes(data))
     End Sub
 
     Private Shared Sub MergeDay(into As Dictionary(Of String, UsageDay), day As String, delta As UsageDay)

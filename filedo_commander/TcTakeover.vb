@@ -434,7 +434,7 @@ Public NotInheritable Class TcTakeover
 
         If sel.ColoursAndLayout Then
             Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-            File.WriteAllText(schemeFile, schemeJson)
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(schemeFile, New Text.UTF8Encoding(False).GetBytes(schemeJson))
         End If
         sh.Save()
         pc.Save()
@@ -450,7 +450,7 @@ Public NotInheritable Class TcTakeover
         WriteLook(store.SharedPart, s)
         Dim schemeFile = Path.Combine(SchemeLibrary.UserFolder(store), SchemeId & ".json")
         Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-        File.WriteAllText(schemeFile, schemeJson)
+        Sza.AtomicFile.AtomicFile.WriteAllBytes(schemeFile, New Text.UTF8Encoding(False).GetBytes(schemeJson))
         store.SharedPart.Save()
         Return Nothing
     End Function
@@ -592,10 +592,10 @@ Public NotInheritable Class TcTakeover
             Dim oldValue = TryCast(undoNode("schemeFile"), JsonValue)
             If oldBase64Value IsNot Nothing AndAlso oldBase64Value.TryGetValue(oldSchemeBase64) Then
                 Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-                File.WriteAllBytes(schemeFile, Convert.FromBase64String(oldSchemeBase64))
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(schemeFile, Convert.FromBase64String(oldSchemeBase64))
             ElseIf oldValue IsNot Nothing AndAlso oldValue.TryGetValue(oldScheme) Then
                 Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-                File.WriteAllText(schemeFile, oldScheme)
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(schemeFile, New Text.UTF8Encoding(False).GetBytes(oldScheme))
             ElseIf File.Exists(schemeFile) Then
                 File.Delete(schemeFile)
             End If
@@ -606,7 +606,7 @@ Public NotInheritable Class TcTakeover
             Dim oldSearchesValue = TryCast(undoNode("savedSearchesBase64"), JsonValue)
             If oldSearchesValue IsNot Nothing AndAlso oldSearchesValue.TryGetValue(oldSearchesBase64) Then
                 Directory.CreateDirectory(Path.GetDirectoryName(savedSearchesFile))
-                File.WriteAllBytes(savedSearchesFile, Convert.FromBase64String(oldSearchesBase64))
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(savedSearchesFile, Convert.FromBase64String(oldSearchesBase64))
             ElseIf File.Exists(savedSearchesFile) Then
                 File.Delete(savedSearchesFile)
             End If

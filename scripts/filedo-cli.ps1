@@ -24,7 +24,9 @@
 #   - an existence question asked before any probe calls the program at once (FILEDO-1461);
 #   - repeated existence questions reuse a lazy resident `filedo mcp` client (FILEDO-1487);
 #   - Get-FileDoFileSize and Set-FileDoHidden (FILEDO-1466);
-#   - Resolve-FileDoPath, Export-FileDoZipEntry, Get-FileDoUrlStatus, Get-FileDoUrlFile and Get-FileDoUrlText (FILEDO-1598).
+#   - Resolve-FileDoPath, Export-FileDoZipEntry, Get-FileDoUrlStatus, Get-FileDoUrlFile and Get-FileDoUrlText (FILEDO-1598);
+#   - Invoke-FileDoRun, supervised external-program logging with --echo and exact child exit code (FILEDO-1846).
+#   - repeated Set-FileDoText calls write through one resident `filedo engine serve` session (FILEDO-1867).
 
 if (-not (Get-Variable -Name 'FileDoCliProbed' -Scope Script -ErrorAction SilentlyContinue)) {
     $script:FileDoCliProbed = $false
@@ -41,6 +43,9 @@ if (-not (Get-Variable -Name 'FileDoExistsExe' -Scope Script -ErrorAction Silent
 
 function Reset-FileDoCliCache {
     Close-FileDoMcpClient
+    Close-FileDoEngineClient
+    $global:FileDoCliEngineWriteCount = 0
+    $global:FileDoCliEngineBrokenExe = ''
     $global:FileDoCliMcpExistsCount = 0
     $global:FileDoCliMcpMissingToolExe = ''
     $global:FileDoCliMcpBrokenExe = ''
@@ -1994,6 +1999,12 @@ function Register-FileDoMcpExitHandler {
     try {
         $null = Register-EngineEvent -SourceIdentifier ([Management.Automation.PsEngineEvent]::Exiting) -Action {
             try {
+                # The write session ends on the end of its input.
+                $e = $ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliEngineClient')
+                $global:FileDoCliEngineClient = $null
+                if ($null -ne $e) { try { $e.Stdin.Close() } catch { } }
+            } catch { }
+            try {
                 $c = $ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliMcpClient')
                 $global:FileDoCliMcpClient = $null
                 if ($null -ne $c) {
@@ -2397,10 +2408,128 @@ function Get-FileDoMissingPath {
     }
 }
 
+function Close-FileDoEngineClient {
+    $client = $ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliEngineClient')
+    $global:FileDoCliEngineClient = $null
+    if ($null -eq $client) { return }
+    try { $client.Stdin.Close() } catch { }
+    try {
+        if (-not $client.Process.WaitForExit(1000)) {
+            try { $client.Process.Kill() } catch { }
+            $null = $client.Process.WaitForExit(200)
+        }
+        $client.Process.Dispose()
+    } catch { }
+}
+
+function Start-FileDoEngineClient {
+    # `filedo engine serve`: UTF-8 NDJSON on private pipes, one call a line (WINDOWS-FILE-ENGINE v0.1).
+    param([Parameter(Mandatory)][string]$Exe)
+    try {
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        $line = 'engine serve --idle-timeout 10m'
+        $ext = [IO.Path]::GetExtension($Exe)
+        if ($env:OS -eq 'Windows_NT' -and ($ext -ieq '.cmd' -or $ext -ieq '.bat')) {
+            $comspec = if (-not [string]::IsNullOrWhiteSpace($env:ComSpec)) { $env:ComSpec } else { 'cmd.exe' }
+            $psi = [Diagnostics.ProcessStartInfo]::new($comspec, '/d /c ""' + $Exe + '" ' + $line + '"')
+        } else {
+            $psi = [Diagnostics.ProcessStartInfo]::new($Exe, $line)
+        }
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $utf8
+        $psi.StandardErrorEncoding = $utf8
+        # The child must not hold the caller's folder: a script removes its fixtures while the session lives.
+        $psi.WorkingDirectory = [IO.Path]::GetTempPath()
+        $proc = [Diagnostics.Process]::Start($psi)
+        if ($null -eq $proc) { return $null }
+        $stdin = [IO.StreamWriter]::new($proc.StandardInput.BaseStream, $utf8)
+        $stdin.AutoFlush = $true
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        Register-FileDoMcpExitHandler
+        return @{ Exe = $Exe; Process = $proc; Stdin = $stdin; ErrTask = $errTask; NextId = 1; StateDir = [string]$env:FILEDO_STATE_DIR }
+    } catch {
+        Write-Verbose "[filedo-cli] engine serve did not start: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Get-FileDoEngineClient {
+    # The write session, started at the third write of this process (FILEDO_CLI_ENGINE_AFTER), or $null.
+    # FILEDO_CLI_ENGINE_SERVE=0 turns it off.
+    if (([string]$env:FILEDO_CLI_ENGINE_SERVE).Trim() -iin @('0', 'off', 'none', 'false')) {
+        Close-FileDoEngineClient
+        return $null
+    }
+    $cli = Resolve-FileDoCli
+    if ($null -eq $cli -or -not $cli.Ops.Contains('engine serve')) { return $null }
+    $exe = [string]$cli.Exe
+    if ([string]$ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliEngineBrokenExe') -ieq $exe) { return $null }
+
+    $client = $ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliEngineClient')
+    # The session keeps the state folder it started with.
+    if ($null -ne $client -and ($client.Exe -ine $exe -or $client.StateDir -cne [string]$env:FILEDO_STATE_DIR -or $client.Process.HasExited)) {
+        Close-FileDoEngineClient
+        $client = $null
+    }
+    if ($null -ne $client) { return $client }
+
+    $threshold = 3
+    $parsed = 0
+    if ([int]::TryParse(([string]$env:FILEDO_CLI_ENGINE_AFTER).Trim(), [ref]$parsed) -and $parsed -gt 0) { $threshold = $parsed }
+    $count = 1 + [int]$ExecutionContext.SessionState.PSVariable.GetValue('global:FileDoCliEngineWriteCount')
+    $global:FileDoCliEngineWriteCount = $count
+    if ($count -lt $threshold) { return $null }
+
+    $client = Start-FileDoEngineClient -Exe $exe
+    if ($null -eq $client) {
+        $global:FileDoCliEngineBrokenExe = $exe
+        return $null
+    }
+    $global:FileDoCliEngineClient = $client
+    return $client
+}
+
+function Invoke-FileDoEngineWrite {
+    # One `write-text <path> --text <text> --replace` in the write session: its result frame, or $null when the
+    # one-shot call has to do it (no session, or a value the program would read as a switch).
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text, [int]$TimeoutMs = 15000)
+    # 30000: the session hands some writes to a child process, which has the command line limit.
+    if ($Text.Length -ge 30000 -or ($Text.Length -gt 0 -and $Text[0] -eq [char]'-') -or $Text -match '^no[_-]?hist(ory)?$') { return $null }
+    $client = Get-FileDoEngineClient
+    if ($null -eq $client) { return $null }
+
+    $reqId = 'w' + $client.NextId
+    $client.NextId = 1 + $client.NextId
+    $argv = @('write-text', $Path, '--text', $Text, '--replace') | ForEach-Object { ConvertTo-FileDoJsonString $_ }
+    $request = '{"schemaVersion":1,"kind":"call","requestId":"' + $reqId + '","argv":[' + ($argv -join ',') + '],"timeoutMs":' + $TimeoutMs + '}'
+    try {
+        $client.Stdin.WriteLine($request)
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while ($true) {
+            $read = $client.Process.StandardOutput.ReadLineAsync()
+            if (-not $read.Wait([Math]::Max(0, $TimeoutMs + 2000 - [int]$wait.ElapsedMilliseconds))) { break }
+            if ($null -eq $read.Result) { break }
+            $frame = $read.Result | ConvertFrom-Json
+            if ($frame.kind -ceq 'result' -and $frame.requestId -ceq $reqId) { return $frame }
+        }
+    } catch {
+        Write-Verbose "[filedo-cli] engine serve call: $($_.Exception.Message)"
+    }
+    # The write replaces the whole file, so the one-shot call may repeat it.
+    $global:FileDoCliEngineBrokenExe = [string]$client.Exe
+    Close-FileDoEngineClient
+    return $null
+}
+
 function Set-FileDoText {
     # UTF-8 without BOM with a closing newline, as Set-Content writes; an existing file is replaced. The program
     # is called directly: the text goes on standard input (the pipeline adds the newline), so it is not quoted
-    # into the command line.
+    # into the command line. From the third write of a process on, the writes go through one resident
+    # `filedo engine serve` session instead of a process each (FILEDO-1867).
     # -NoNewline writes exactly -Text, as [IO.File]::WriteAllText does, and -Bom puts a UTF-8 BOM first. The exact
     # form passes the text as an argument, so it needs PowerShell 7.3 (5.1 mangles quotes) and a short text.
     [CmdletBinding()]
@@ -2414,6 +2543,16 @@ function Set-FileDoText {
     $exitCode = 0
     $reason = ''
     try {
+        if (Test-FileDoCliOperation 'write-text') {
+            $sent = if ($exact) { $Text } else { $Text + [Environment]::NewLine }
+            $frame = Invoke-FileDoEngineWrite -Path $full -Text $sent
+            if ($null -ne $frame -and $frame.exitCode -eq 0) {
+                $global:LASTEXITCODE = 0
+                $way = 'filedo'
+                $reason = 'engine'
+                return
+            }
+        }
         if ((Test-FileDoCliOperation 'write-text') -and (-not $exact -or $argSafe)) {
             $exe = (Resolve-FileDoCli).Exe
             $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -2963,5 +3102,144 @@ function Get-FileDoUrlText {
     } finally {
         $sw.Stop()
         Write-FileDoStatRecord -Step 'fetch-get' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'fetch get'
+    }
+}
+
+function Invoke-FileDoRun {
+    # Runs an external program under one supervised `filedo run [--echo] --log <path> --json` call (FILEDO-1846),
+    # streaming live output to the console while writing the full log in parallel, and returning the program's
+    # own exit code (`data.exitCode`). Falls back to native PowerShell when filedo.exe is absent, disabled, or
+    # lacks a required option (`--echo` for live output, `--log`, `--keep-descendants`, `--timeout`, `--cwd`).
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Program,
+        [string[]]$Arguments = @(),
+        [Parameter(Mandatory)][string]$LogPath,
+        [switch]$Append,
+        [switch]$NoEcho,
+        [switch]$KeepDescendants,
+        [string]$Timeout = '',
+        [string]$WorkingDirectory = '',
+        [string]$Step = 'run'
+    )
+    $fullLog = ConvertTo-FileDoFullPath $LogPath
+    $parentDir = Split-Path -Path $fullLog -Parent
+    if ($parentDir -and -not [IO.Directory]::Exists($parentDir)) {
+        [void][IO.Directory]::CreateDirectory($parentDir)
+    }
+
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    try {
+        $cli = Resolve-FileDoCli
+        $canUse = ($null -ne $cli) -and $cli.Ops.Contains('run') -and (Test-FileDoCliOption 'run' '--log')
+        if ($canUse -and -not $NoEcho) { $canUse = Test-FileDoCliOption 'run' '--echo' }
+        if ($canUse -and $KeepDescendants) { $canUse = Test-FileDoCliOption 'run' '--keep-descendants' }
+        if ($canUse -and -not [string]::IsNullOrWhiteSpace($Timeout)) { $canUse = Test-FileDoCliOption 'run' '--timeout' }
+        if ($canUse -and -not [string]::IsNullOrWhiteSpace($WorkingDirectory)) { $canUse = Test-FileDoCliOption 'run' '--cwd' }
+
+        if ($canUse) {
+            $way = 'filedo'
+            $runLog = if ($Append) {
+                Join-Path $parentDir ("." + [IO.Path]::GetFileName($fullLog) + ".run-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ".tmp")
+            } else {
+                $fullLog
+            }
+            $argv = New-Object System.Collections.Generic.List[string]
+            [void]$argv.Add('run')
+            if (-not $NoEcho) { [void]$argv.Add('--echo') }
+            [void]$argv.Add('--log')
+            [void]$argv.Add($runLog)
+            if ($KeepDescendants) { [void]$argv.Add('--keep-descendants') }
+            if (-not [string]::IsNullOrWhiteSpace($Timeout)) {
+                [void]$argv.Add('--timeout')
+                [void]$argv.Add($Timeout)
+            }
+            if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+                [void]$argv.Add('--cwd')
+                [void]$argv.Add((ConvertTo-FileDoFullPath $WorkingDirectory))
+            }
+            [void]$argv.Add('--json')
+            if ($cli.NoHistOps.Contains('run')) { [void]$argv.Add('nohist') }
+            [void]$argv.Add('--')
+            [void]$argv.Add($Program)
+            foreach ($a in $Arguments) { [void]$argv.Add([string]$a) }
+
+            $savedEnc = $null
+            try {
+                $savedEnc = [Console]::OutputEncoding
+                [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            } catch { $savedEnc = $null }
+            try {
+                # Do not merge stderr (2>&1): with --json --echo, stdout carries only the JSON answer line
+                # while stderr streams the child's live output to the console.
+                $stdoutLines = @(& $cli.Exe @($argv.ToArray()))
+                $filedoExit = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
+            } finally {
+                if ($null -ne $savedEnc) {
+                    try { [Console]::OutputEncoding = $savedEnc } catch { }
+                }
+                if ($Append -and [IO.File]::Exists($runLog)) {
+                    try {
+                        $src = [IO.File]::OpenRead($runLog)
+                        try {
+                            $dst = [IO.FileStream]::new($fullLog, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+                            try { $src.CopyTo($dst) } finally { $dst.Dispose() }
+                        } finally { $src.Dispose() }
+                    } finally {
+                        try { [IO.File]::Delete($runLog) } catch { }
+                    }
+                }
+            }
+
+            $raw = $stdoutLines | Where-Object { $null -ne $_ -and ([string]$_).Trim().StartsWith('{') } | Select-Object -Last 1
+            $parsed = $null
+            if ($raw) { try { $parsed = ([string]$raw) | ConvertFrom-Json } catch { $parsed = $null } }
+            if ($null -ne $parsed -and $null -ne $parsed.PSObject.Properties['data'] -and $null -ne $parsed.data -and $null -ne $parsed.data.PSObject.Properties['exitCode']) {
+                $reported = [int]$parsed.data.exitCode
+                $exitCode = if ($reported -ge 0) { $reported } elseif ($filedoExit -ne 0) { $filedoExit } else { 1 }
+            } else {
+                $exitCode = $filedoExit
+            }
+            return $exitCode
+        }
+
+        $reason = Get-FileDoFallbackReason 'op-missing'
+        $savedEap = $ErrorActionPreference
+        $pushed = $false
+        try {
+            $ErrorActionPreference = 'Continue'
+            if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+                Push-Location -LiteralPath $WorkingDirectory
+                $pushed = $true
+            }
+            if ($NoEcho) {
+                if ($Append) {
+                    & $Program @Arguments 2>&1 | Out-String -Stream | Add-Content -LiteralPath $fullLog -Encoding UTF8
+                } else {
+                    & $Program @Arguments 2>&1 | Out-String -Stream | Set-Content -LiteralPath $fullLog -Encoding UTF8
+                }
+            } else {
+                if ($Append) {
+                    & $Program @Arguments 2>&1 | Tee-Object -FilePath $fullLog -Append | Out-Host
+                } else {
+                    & $Program @Arguments 2>&1 | Tee-Object -FilePath $fullLog | Out-Host
+                }
+            }
+            $exitCode = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
+        } finally {
+            $ErrorActionPreference = $savedEap
+            if ($pushed) { Pop-Location }
+        }
+        return $exitCode
+    } catch {
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        if ($way -eq 'fallback' -and -not $reason) { $reason = 'error' }
+        throw
+    } finally {
+        $sw.Stop()
+        Write-FileDoStatRecord -Step $Step -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'run'
     }
 }

@@ -24,27 +24,27 @@ const (
 	reasonArchiveMissing = "archive-missing"
 )
 
-// openZipForExtract names a missing archive apart from a missing entry.
-func openZipForExtract(zipPath string) (*zip.ReadCloser, error) {
-	zr, err := openZipRead(zipPath)
+// openArchiveForExtract names a missing archive apart from a missing entry.
+func openArchiveForExtract(archivePath string) (archiveReadCloser, error) {
+	ar, err := openArchiveRead(archivePath)
 	if err != nil && errors.Is(err, os.ErrNotExist) {
 		return nil, &jsonRefusalError{code: 11, reason: reasonArchiveMissing, err: err}
 	}
-	return zr, err
+	return ar, err
 }
 
-// matchArchiveEntry finds one entry by path. The exact name wins; with
+// matchArchiveEntryItem finds one entry by path. The exact name wins; with
 // ignoreCase, names that differ from it only in case follow, and more than one
 // of those is refused rather than guessed.
-func matchArchiveEntry(files []*zip.File, raw string, ignoreCase bool) (*zip.File, error) {
-	if hit := findArchiveEntry(files, raw); hit != nil || !ignoreCase {
+func matchArchiveEntryItem(entries []archiveEntry, raw string, ignoreCase bool) (archiveEntry, error) {
+	if hit := findArchiveEntryItem(entries, raw); hit != nil || !ignoreCase {
 		return hit, nil
 	}
 	want := strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "/")
-	var hits []*zip.File
-	for _, f := range files {
-		if strings.EqualFold(strings.TrimPrefix(f.Name, "/"), want) {
-			hits = append(hits, f)
+	var hits []archiveEntry
+	for _, e := range entries {
+		if strings.EqualFold(strings.TrimPrefix(e.Name(), "/"), want) {
+			hits = append(hits, e)
 		}
 	}
 	switch len(hits) {
@@ -54,23 +54,32 @@ func matchArchiveEntry(files []*zip.File, raw string, ignoreCase bool) (*zip.Fil
 		return hits[0], nil
 	}
 	return nil, &jsonRefusalError{code: 10, reason: reasonAmbiguous,
-		err: fmt.Errorf("%d entries differ from %q only in letter case, such as %q and %q; give the exact name", len(hits), raw, hits[0].Name, hits[1].Name)}
+		err: fmt.Errorf("%d entries differ from %q only in letter case, such as %q and %q; give the exact name", len(hits), raw, hits[0].Name(), hits[1].Name())}
+}
+
+// matchArchiveEntry is kept as a zip-typed wrapper for archive_session.go.
+func matchArchiveEntry(files []*zip.File, raw string, ignoreCase bool) (*zip.File, error) {
+	hit, err := matchArchiveEntryItem(wrapZipFiles(files), raw, ignoreCase)
+	if err != nil || hit == nil {
+		return nil, err
+	}
+	return hit.(*zipArchiveEntry).f, nil
 }
 
 // globArchiveEntries picks the file entries a pattern with * or ? names. A
 // pattern without a slash is held against the file name alone.
-func globArchiveEntries(files []*zip.File, pattern string, ignoreCase bool) []*zip.File {
+func globArchiveEntries(entries []archiveEntry, pattern string, ignoreCase bool) []archiveEntry {
 	pattern = strings.TrimPrefix(strings.ReplaceAll(pattern, `\`, "/"), "/")
 	if ignoreCase {
 		pattern = strings.ToLower(pattern)
 	}
 	baseOnly := !strings.Contains(pattern, "/")
-	var out []*zip.File
-	for _, f := range files {
-		if strings.HasSuffix(f.Name, "/") {
+	var out []archiveEntry
+	for _, e := range entries {
+		if e.IsDir() {
 			continue
 		}
-		name := strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")
+		name := strings.TrimPrefix(strings.ReplaceAll(e.Name(), `\`, "/"), "/")
 		if baseOnly {
 			name = path.Base(name)
 		}
@@ -78,7 +87,7 @@ func globArchiveEntries(files []*zip.File, pattern string, ignoreCase bool) []*z
 			name = strings.ToLower(name)
 		}
 		if inspectrule.Glob(pattern, name) {
-			out = append(out, f)
+			out = append(out, e)
 		}
 	}
 	return out
@@ -86,19 +95,19 @@ func globArchiveEntries(files []*zip.File, pattern string, ignoreCase bool) []*z
 
 // archiveReadFailure judges why one entry was not read or hashed. A broken entry
 // is also recorded as a defect of the run.
-func archiveReadFailure(zipPath string, hit *zip.File, rerr error) (err error, reason string, code int, broken bool) {
+func archiveReadFailure(archivePath string, hit archiveEntry, rerr error) (err error, reason string, code int, broken bool) {
 	var jr *jsonRefusalError
 	var ec *exitClassError
 	if archiveEntryBroken(rerr) && !errors.As(rerr, &jr) && !errors.As(rerr, &ec) {
-		msg := fmt.Sprintf("%s: the entry %s is broken: %v", zipPath, hit.Name, rerr)
-		runDefect("corrupt-entry", msg, map[string]interface{}{"entry": hit.Name})
+		msg := fmt.Sprintf("%s: the entry %s is broken: %v", archivePath, hit.Name(), rerr)
+		runDefect("corrupt-entry", msg, map[string]interface{}{"entry": hit.Name()})
 		return defectf("%s", msg), "corrupt-entry", 1, true
 	}
 	code = failureExitCode(rerr)
 	reason = jsonRefusalReason(rerr)
 	if reason == "" {
 		switch {
-		case errors.Is(rerr, zip.ErrAlgorithm):
+		case isArchiveUnsupported(rerr):
 			reason = "unsupported"
 		case code == 10:
 			reason = reasonBadArgument
@@ -110,31 +119,39 @@ func archiveReadFailure(zipPath string, hit *zip.File, rerr error) (err error, r
 }
 
 // hashArchiveEntry digests one entry, holding it to its recorded size and CRC-32.
-func hashArchiveEntry(f *zip.File, algo string, run *archiveExtractRun) (string, error) {
-	if f.Flags&1 != 0 {
-		return "", fmt.Errorf("%w: the entry is encrypted", zip.ErrAlgorithm)
+func hashArchiveEntry(e archiveEntry, algo string, run *archiveExtractRun) (string, error) {
+	if e.Encrypted() {
+		return "", fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
+	}
+	rc, err := e.Open()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	return hashArchiveEntryFrom(e, rc, algo, run)
+}
+
+func hashArchiveEntryFrom(e archiveEntry, rc io.Reader, algo string, run *archiveExtractRun) (string, error) {
+	if e.Encrypted() {
+		return "", fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
 	}
 	sum, err := newHasher(algo)
 	if err != nil {
 		return "", err
 	}
-	rc, err := f.Open()
-	if err != nil {
-		return "", err
-	}
-	defer rc.Close()
 	var src io.Reader = rc
 	if run != nil {
-		src = archiveReader{rc, run}
+		src = archiveReader{rc, run, e.Name()}
 	}
-	if _, err := copyZipEntry(sum, src, f); err != nil {
+	if _, err := copyArchiveEntry(sum, src, e); err != nil {
 		return "", err
 	}
 	return formatHashHex(algo, hex.EncodeToString(sum.Sum(nil))), nil
 }
 
 // runArchiveListInspect adds checksums to the roster and reads the asked entries.
-func runArchiveListInspect(o *archiveEntryOpts, zr *zip.ReadCloser, rows []archiveEntryRow, total uint64) error {
+func runArchiveListInspect(o *archiveEntryOpts, ar archiveReadCloser, rows []archiveEntryRow, total uint64) error {
+	entries := ar.Entries()
 	var failed, broken, read, filesFailed, hashed, outputBytes int
 	var firstErr error
 	note := func(err error, isBroken bool) {
@@ -156,35 +173,95 @@ func runArchiveListInspect(o *archiveEntryOpts, zr *zip.ReadCloser, rows []archi
 
 	if o.hashAlgo != "" {
 		var sizeAll int64
-		for _, f := range zr.File {
-			sizeAll = min(sizeAll+zipEntrySize(f), 1<<61)
+		for _, e := range entries {
+			sizeAll = min(sizeAll+archiveEntrySize(e), 1<<61)
 		}
-		reading := &archiveExtractRun{stop: stop, progress: startJobProgress("Hashing", int64(len(zr.File)), sizeAll)}
-		for i, f := range zr.File {
-			if stop() {
-				return stopped()
+		reading := &archiveExtractRun{stop: stop, progress: startJobProgress("Hashing", int64(len(entries)), sizeAll)}
+		if sr, ok := ar.(archiveStreamReader); ok {
+			st, serr := sr.OpenStream()
+			if serr != nil {
+				reading.progress.Finish(int64(len(entries)), reading.doneBytes)
+				return serr
 			}
-			reading.doneItems = int64(i)
-			if rows[i].Dir {
-				continue
+			indexByEntry := make(map[archiveEntry]int, len(entries))
+			for i, e := range entries {
+				indexByEntry[e] = i
 			}
-			digest, herr := hashArchiveEntry(f, o.hashAlgo, reading)
-			if errors.Is(herr, errRunStopped) {
-				return stopped()
+			for step := 0; ; step++ {
+				if stop() {
+					st.Close()
+					return stopped()
+				}
+				e, rd, nerr := st.Next()
+				if errors.Is(nerr, io.EOF) {
+					break
+				}
+				if nerr != nil {
+					isBroken := archiveEntryBroken(nerr)
+					if isBroken {
+						runDefect("corrupt-entry", fmt.Sprintf("%s: %v", o.zipPath, nerr), nil)
+					}
+					note(nerr, isBroken)
+					break
+				}
+				i, exists := indexByEntry[e]
+				if !exists || rows[i].Dir {
+					continue
+				}
+				reading.doneItems = int64(step)
+				var digest string
+				var herr error
+				if e.Encrypted() {
+					herr = fmt.Errorf("%w: the entry is encrypted", errArchiveUnsupported)
+				} else if rd != nil {
+					digest, herr = hashArchiveEntryFrom(e, rd, o.hashAlgo, reading)
+				} else {
+					digest, herr = hashArchiveEntry(e, o.hashAlgo, reading)
+				}
+				if errors.Is(herr, errRunStopped) {
+					st.Close()
+					return stopped()
+				}
+				if herr != nil {
+					err, reason, code, isBroken := archiveReadFailure(o.zipPath, e, herr)
+					rows[i].Error, rows[i].Reason, rows[i].ExitCode = formatCLIError(err), reason, code
+					note(err, isBroken)
+					continue
+				}
+				rows[i].Hash = digest
+				if o.hashAlgo == "sha256" {
+					rows[i].Sha256 = digest
+				}
+				hashed++
 			}
-			if herr != nil {
-				err, reason, code, isBroken := archiveReadFailure(o.zipPath, f, herr)
-				rows[i].Error, rows[i].Reason, rows[i].ExitCode = formatCLIError(err), reason, code
-				note(err, isBroken)
-				continue
+			st.Close()
+		} else {
+			for i, e := range entries {
+				if stop() {
+					return stopped()
+				}
+				reading.doneItems = int64(i)
+				if rows[i].Dir {
+					continue
+				}
+				digest, herr := hashArchiveEntry(e, o.hashAlgo, reading)
+				if errors.Is(herr, errRunStopped) {
+					return stopped()
+				}
+				if herr != nil {
+					err, reason, code, isBroken := archiveReadFailure(o.zipPath, e, herr)
+					rows[i].Error, rows[i].Reason, rows[i].ExitCode = formatCLIError(err), reason, code
+					note(err, isBroken)
+					continue
+				}
+				rows[i].Hash = digest
+				if o.hashAlgo == "sha256" {
+					rows[i].Sha256 = digest
+				}
+				hashed++
 			}
-			rows[i].Hash = digest
-			if o.hashAlgo == "sha256" {
-				rows[i].Sha256 = digest
-			}
-			hashed++
 		}
-		reading.progress.Finish(int64(len(zr.File)), reading.doneBytes)
+		reading.progress.Finish(int64(len(entries)), reading.doneBytes)
 		runData("hashAlgorithm", o.hashAlgo)
 		runNumber("hashedEntries", hashed)
 	}
@@ -209,7 +286,7 @@ func runArchiveListInspect(o *archiveEntryOpts, zr *zip.ReadCloser, rows []archi
 		files := []map[string]interface{}{}
 		maxBytes := archiveTextMaxBytes(o)
 		left := maxBytes
-		done := map[*zip.File]bool{}
+		done := map[archiveEntry]bool{}
 		fail := func(name string, err error, reason string, code int, isBroken bool) {
 			filesFailed++
 			note(err, isBroken)
@@ -226,16 +303,16 @@ func runArchiveListInspect(o *archiveEntryOpts, zr *zip.ReadCloser, rows []archi
 			if stop() {
 				return stopped()
 			}
-			hit, merr := matchArchiveEntry(zr.File, pattern, o.ignoreCase)
+			hit, merr := matchArchiveEntryItem(entries, pattern, o.ignoreCase)
 			if merr != nil {
 				fail(pattern, merr, jsonRefusalReason(merr), failureExitCode(merr), false)
 				continue
 			}
-			var hits []*zip.File
+			var hits []archiveEntry
 			if hit != nil {
-				hits = []*zip.File{hit}
+				hits = []archiveEntry{hit}
 			} else if strings.ContainsAny(pattern, "*?") {
-				hits = globArchiveEntries(zr.File, pattern, o.ignoreCase)
+				hits = globArchiveEntries(entries, pattern, o.ignoreCase)
 			}
 			if len(hits) == 0 {
 				merr = &jsonRefusalError{code: 11, reason: reasonEntryMissing,
@@ -243,15 +320,15 @@ func runArchiveListInspect(o *archiveEntryOpts, zr *zip.ReadCloser, rows []archi
 				fail(pattern, merr, reasonEntryMissing, 11, false)
 				continue
 			}
-			for _, f := range hits {
-				if done[f] {
+			for _, e := range hits {
+				if done[e] {
 					continue
 				}
-				done[f] = true
-				row, used, output, rerr := readArchiveRow(f, o, maxBytes, left)
+				done[e] = true
+				row, used, output, rerr := readArchiveEntryRow(e, o, maxBytes, left)
 				if rerr != nil {
-					err, reason, code, isBroken := archiveReadFailure(o.zipPath, f, rerr)
-					fail(f.Name, err, reason, code, isBroken)
+					err, reason, code, isBroken := archiveReadFailure(o.zipPath, e, rerr)
+					fail(e.Name(), err, reason, code, isBroken)
 					continue
 				}
 				left -= used

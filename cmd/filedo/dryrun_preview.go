@@ -643,6 +643,7 @@ func runUndoDryRun(runID int64, st *undoRunState) error {
 	var planned, conflicts, lost int
 	var plannedBytes int64
 	previewUndoEntries(st, map[int64]bool{}, &planned, &conflicts, &lost, &plannedBytes)
+	affectedPaths := collectUndoAffectedPaths(st, map[int64]bool{})
 	runNumber("runId", runID)
 	runNumber("plannedFiles", planned)
 	runNumber("plannedBytes", plannedBytes)
@@ -654,9 +655,80 @@ func runUndoDryRun(runID int64, st *undoRunState) error {
 	runData("operation", st.Header.Operation)
 	runData("undoFeasible", false)
 	runData("undoStorage", "none")
+	runData("affectedPaths", affectedPaths)
 	fmt.Printf("Dry run (undo run %d, %s): %d item(s) (%s), %d conflict(s), %d lost; nothing changed.\n",
 		runID, st.Header.Operation, planned, formatBytesInt64(plannedBytes), conflicts, lost)
 	return nil
+}
+
+// collectUndoAffectedPaths lists the distinct filesystem paths an undo run
+// would touch, following child runs and omitting aborted, intent, restored, and
+// non-filesystem scheduler-task entries. Always returns a non-nil slice so JSON
+// output distinguishes an empty list ([]) from an omitted field on older builds.
+func collectUndoAffectedPaths(st *undoRunState, visited map[int64]bool) []string {
+	out := []string{}
+	seen := make(map[string]struct{})
+	collectUndoAffectedPathsInto(st, visited, seen, &out)
+	return out
+}
+
+func collectUndoAffectedPathsInto(st *undoRunState, visited map[int64]bool, seen map[string]struct{}, out *[]string) {
+	if st == nil {
+		return
+	}
+	if st.Header.RunID > 0 {
+		visited[st.Header.RunID] = true
+	}
+	add := func(p string) {
+		if strings.TrimSpace(p) == "" {
+			return
+		}
+		key := strings.ToLower(p)
+		if _, dup := seen[key]; dup {
+			return
+		}
+		seen[key] = struct{}{}
+		*out = append(*out, p)
+	}
+	for i := len(st.Entries) - 1; i >= 0; i-- {
+		e := st.Entries[i]
+		if e == nil || e.Phase == undoPhaseAborted || e.Phase == undoPhaseIntent || e.UndoStatus == "restored" {
+			continue
+		}
+		switch e.Op {
+		case undoOpChildRun:
+			if e.ChildRunID <= 0 || visited[e.ChildRunID] {
+				continue
+			}
+			childSt, cerr := loadUndoRun(e.ChildRunID)
+			if cerr != nil || !childSt.Header.Undoable {
+				continue
+			}
+			if childSt.Undone != nil && childSt.Undone.Status == "undone" {
+				continue
+			}
+			collectUndoAffectedPathsInto(childSt, visited, seen, out)
+		case undoOpDelete, undoOpDeleteDir, undoOpRemoveDir, undoOpDeleteLink:
+			add(e.Src)
+		case undoOpReplace, undoOpCreate:
+			add(e.Dst)
+			add(e.PartialPath)
+		case undoOpCreateDir, undoOpSetMeta, undoOpUnblock, undoOpCreateLink:
+			add(e.Dst)
+		case undoOpMove, undoOpMoveReplace:
+			add(e.Src)
+			add(e.Dst)
+		case undoOpMoveCross:
+			add(e.Src)
+			add(e.Dst)
+			add(e.PartialPath)
+		case undoOpDeleteTask, undoOpCreateTask, undoOpReplaceTask:
+			// Scheduler task paths are not filesystem paths.
+		default:
+			add(e.Src)
+			add(e.Dst)
+		}
+	}
 }
 
 func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, conflicts, lost *int, plannedBytes *int64) {

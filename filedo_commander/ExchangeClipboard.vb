@@ -9,18 +9,8 @@ Imports System.Windows.Media.Imaging
 ' The shared clipboard of the account (FILEDO-0455, DEVICE-EXCHANGE section 22 and item CB, CLIPBOARD-GUARD item O
 ' and amendment S): "Send the clipboard" puts this PC's clipboard on the account, "Take the clipboard" reads the
 ' newest value. The kit seals and opens the value where the contract seals it and applies its limits. What is read
-' here follows CLIPBOARD-GUARD's one order of kinds: a single file, then a picture, then text; the first kind present
-' decides. A received file is saved into the active panel's folder; a received text or picture goes on the clipboard.
-
-' One value read from this PC's clipboard, or why there is none.
-Public NotInheritable Class ClipboardValue
-    Public Property Kind As ExchangeKitClipboardKind = ExchangeKitClipboardKind.None
-    Public Property Text As String = ""
-    Public Property Png As Byte()
-    Public Property FilePath As String = ""
-    ' "" when the value can go; else the text key that says why not.
-    Public Property Refusal As String = ""
-End Class
+' follows CLIPBOARD-GUARD's one order of kinds, in ExchangeClipboardOrder.vb; this file reads the real clipboard.
+' A received file is saved into the active panel's folder; a received text or picture goes on the clipboard.
 
 ' What one send or take ended with, in words for the person.
 Public NotInheritable Class ClipboardReport
@@ -29,7 +19,7 @@ Public NotInheritable Class ClipboardReport
     Public Property Received As ExchangeKitClipboardResult
 End Class
 
-Public Module ExchangeClipboard
+Partial Public Module ExchangeClipboard
 
     Public Const TimeoutMs As Integer = 20000
     Private Const ImageMime As String = "image/png"
@@ -38,66 +28,134 @@ Public Module ExchangeClipboard
     Friend Property SendForTest As Func(Of ClipboardValue, Task(Of ExchangeKitClipboardResult))
     Friend Property TakeForTest As Func(Of String, Task(Of ExchangeKitClipboardResult))
 
-    ' The order of CLIPBOARD-GUARD amendment S over what the clipboard holds: exactly one regular file, then a
-    ' picture, then text. A file list of more than one, a folder, or nothing of the three is "nothing to send".
-    ' sensitive: the clipboard carries the privacy flags (CLIPBOARD-GUARD item 6) - such a value never leaves the PC.
-    Public Function Choose(files As IList(Of String), png As Byte(), text As String, sensitive As Boolean) As ClipboardValue
-        If sensitive Then Return New ClipboardValue() With {.Refusal = "exch.clip.private"}
-        If files IsNot Nothing AndAlso files.Count > 0 Then
-            If files.Count = 1 AndAlso File.Exists(files(0)) Then
-                Return New ClipboardValue() With {.Kind = ExchangeKitClipboardKind.File, .FilePath = files(0)}
-            End If
-            Return New ClipboardValue() With {.Refusal = "exch.clip.oneFile"}
-        End If
-        If png IsNot Nothing Then
-            If png.Length = 0 Then Return New ClipboardValue() With {.Refusal = "exch.clip.pictureUnread"}
-            Return New ClipboardValue() With {.Kind = ExchangeKitClipboardKind.Image, .Png = png}
-        End If
-        If Not String.IsNullOrEmpty(text) Then
-            ' the wire carries CRLF on Windows as item CB says; the kit normalises, so the text goes as read
-            Return New ClipboardValue() With {.Kind = ExchangeKitClipboardKind.Text, .Text = text}
-        End If
-        Return New ClipboardValue() With {.Refusal = "exch.clip.nothing"}
+    ' Reads this PC's clipboard for a send (CLIPBOARD-GUARD items A and N): off the window's thread, on a
+    ' dedicated STA thread with a message loop, and bounded - an owner that does not render within the
+    ' bound ends the send with the plain sentence; research R1 behind the contract's 5 s says the silent
+    ' owner keeps the clipboard for about 30 s, which a later send answers as "busy".
+    Friend Function ReadLocalBounded() As ClipboardValue
+        Return ReadBounded(RenderBound, Function() New LiveClipboard(If(Clipboard.GetDataObject(), New DataObject())))
     End Function
 
-    ' Reads this PC's clipboard on the window's thread (STA; CLIPBOARD-GUARD item 2 keeps it off worker threads).
-    Public Function ReadLocal() As ClipboardValue
+    ' This PC's clipboard as the order asks for it. A form its owner does not render, or that cannot be decoded,
+    ' answers Nothing; the order decides what that means.
+    Private NotInheritable Class LiveClipboard
+        Implements IClipboardSource
+
+        Private ReadOnly _data As IDataObject
+        ' WPF has no name of its own for CF_DIBV5.
+        Private ReadOnly _dibV5 As String = DataFormats.GetDataFormat(17).Name
+
+        Friend Sub New(data As IDataObject)
+            _data = data
+        End Sub
+
+        Public ReadOnly Property Sensitive As Boolean Implements IClipboardSource.Sensitive
+            Get
+                Return _data.GetDataPresent("Clipboard Viewer Ignore") OrElse _data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing")
+            End Get
+        End Property
+
+        Public Function Has(format As String) As Boolean Implements IClipboardSource.Has
+            Select Case format
+                Case "CF_HDROP" : Return _data.GetDataPresent(DataFormats.FileDrop, False)
+                Case "PNG" : Return _data.GetDataPresent("PNG", False)
+                Case "CF_DIBV5" : Return _data.GetDataPresent(_dibV5, False)
+                Case "CF_DIB" : Return _data.GetDataPresent(DataFormats.Dib, False) OrElse _data.GetDataPresent(DataFormats.Bitmap)
+                Case Else : Return False
+            End Select
+        End Function
+
+        Public Function FileList() As IList(Of String) Implements IClipboardSource.FileList
+            Try
+                Return TryCast(_data.GetData(DataFormats.FileDrop, False), String())
+            Catch ex As Exception When IsUnreadable(ex)
+                Return Nothing
+            End Try
+        End Function
+
+        Public Function Picture(format As String) As Byte() Implements IClipboardSource.Picture
+            Select Case format
+                Case "PNG"
+                    Dim raw = Block("PNG")
+                    Return If(DecodedPng(raw) Is Nothing, Nothing, raw)
+                Case "CF_DIBV5" : Return DibAsPng(Block(_dibV5))
+                Case Else : Return If(DibAsPng(Block(DataFormats.Dib)), BitmapAsPng())
+            End Select
+        End Function
+
+        Public Function Text() As String Implements IClipboardSource.Text
+            If Not _data.GetDataPresent(DataFormats.UnicodeText) Then Return ""
+            Return If(TryCast(_data.GetData(DataFormats.UnicodeText), String), "")
+        End Function
+
+        Private Function Block(format As String) As Byte()
+            Try
+                Return TryCast(_data.GetData(format, False), MemoryStream)?.ToArray()
+            Catch ex As Exception When IsUnreadable(ex)
+                Return Nothing
+            End Try
+        End Function
+
+        ' A picture held only as CF_BITMAP.
+        Private Function BitmapAsPng() As Byte()
+            Try
+                Dim image = Clipboard.GetImage()
+                Return If(image Is Nothing, Nothing, EncodePng(BitmapFrame.Create(image)))
+            Catch ex As Exception When IsUnreadable(ex)
+                Return Nothing
+            End Try
+        End Function
+    End Class
+
+    ' A CF_DIB or CF_DIBV5 block as PNG; Nothing when it is no picture.
+    Friend Function DibAsPng(dib As Byte()) As Byte()
+        Dim frame = DecodedPng(DibToBmp(dib))
+        If frame Is Nothing Then Return Nothing
         Try
-            Dim data = Clipboard.GetDataObject()
-            If data Is Nothing Then Return Choose(Nothing, Nothing, "", False)
-            Dim sensitive = data.GetDataPresent("Clipboard Viewer Ignore") OrElse data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing")
-            Dim files As IList(Of String) = Nothing
-            If data.GetDataPresent(DataFormats.FileDrop) Then files = TryCast(data.GetData(DataFormats.FileDrop), String())
-            Dim png As Byte() = Nothing
-            If (files Is Nothing OrElse files.Count = 0) AndAlso (data.GetDataPresent("PNG") OrElse data.GetDataPresent(DataFormats.Bitmap)) Then
-                png = PictureAsPng()
-            End If
-            Dim text = ""
-            If data.GetDataPresent(DataFormats.UnicodeText) Then text = If(TryCast(data.GetData(DataFormats.UnicodeText), String), "")
-            Return Choose(files, png, text, sensitive)
-        Catch ex As Exception When TypeOf ex Is Runtime.InteropServices.ExternalException OrElse
-                                   TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is OutOfMemoryException
-            Return New ClipboardValue() With {.Refusal = "exch.clip.busy"}
+            Return EncodePng(BitmapFrame.Create(Opaque(frame)))
+        Catch ex As Exception When IsUnreadable(ex)
+            Return Nothing
         End Try
     End Function
 
-    ' The registered PNG format as it is; else the bitmap converted to PNG; an empty array when it cannot be read.
-    Private Function PictureAsPng() As Byte()
+    ' A 32-bit DIB whose alpha bytes are all zero has no alpha; it is not a blank picture.
+    Private Function Opaque(frame As BitmapSource) As BitmapSource
+        If frame.Format <> PixelFormats.Bgra32 Then Return frame
+        Dim stride = frame.PixelWidth * 4
+        Dim pixels(stride * frame.PixelHeight - 1) As Byte
+        frame.CopyPixels(pixels, stride, 0)
+        For i = 3 To pixels.Length - 1 Step 4
+            If pixels(i) <> 0 Then Return frame
+        Next
+        Return New FormatConvertedBitmap(frame, PixelFormats.Bgr32, Nothing, 0)
+    End Function
+
+    ' The first frame of an encoded picture; Nothing when the bytes are no picture.
+    Private Function DecodedPng(bytes As Byte()) As BitmapFrame
+        If bytes Is Nothing OrElse bytes.Length = 0 Then Return Nothing
         Try
-            Dim raw = TryCast(Clipboard.GetData("PNG"), MemoryStream)
-            If raw IsNot Nothing Then Return raw.ToArray()
-            Dim image = Clipboard.GetImage()
-            If image Is Nothing Then Return Array.Empty(Of Byte)()
-            Dim encoder As New PngBitmapEncoder()
-            encoder.Frames.Add(BitmapFrame.Create(image))
-            Using ms As New MemoryStream()
-                encoder.Save(ms)
-                Return ms.ToArray()
+            Using ms As New MemoryStream(bytes)
+                Return BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames(0)
             End Using
-        Catch ex As Exception When TypeOf ex Is Runtime.InteropServices.COMException OrElse TypeOf ex Is NotSupportedException OrElse
-                                   TypeOf ex Is InvalidOperationException
-            Return Array.Empty(Of Byte)()
+        Catch ex As Exception When IsUnreadable(ex)
+            Return Nothing
         End Try
+    End Function
+
+    Private Function EncodePng(frame As BitmapFrame) As Byte()
+        Dim encoder As New PngBitmapEncoder()
+        encoder.Frames.Add(frame)
+        Using ms As New MemoryStream()
+            encoder.Save(ms)
+            Return ms.ToArray()
+        End Using
+    End Function
+
+    ' FileFormatException is a FormatException.
+    Private Function IsUnreadable(ex As Exception) As Boolean
+        Return TypeOf ex Is Runtime.InteropServices.ExternalException OrElse TypeOf ex Is NotSupportedException OrElse
+               TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException OrElse
+               TypeOf ex Is FormatException OrElse TypeOf ex Is OverflowException OrElse TypeOf ex Is IOException
     End Function
 
     ' Puts the value on the account. Nothing leaves when the clipboard held nothing that can go.

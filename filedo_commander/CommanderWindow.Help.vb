@@ -4,6 +4,7 @@ Option Infer On
 
 Imports System.Windows.Automation
 Imports System.Windows.Interop
+Imports Sza.UiKit.Help
 
 Friend Module CommanderHelp
     Friend Sub OpenPage(window As Window, surface As String, lang As String, Optional element As String = Nothing)
@@ -12,25 +13,43 @@ Friend Module CommanderHelp
         Help.Open(New WindowInteropHelper(window).Handle, surface, element, language:=lang, dark:=dark)
     End Sub
 
-    Friend Function HelpButton(window As Window, surface As String, lang As String, role As Func(Of String, Brush)) As Button
+    Friend Function HelpButton(window As Window, surface As String, lang As String, role As Func(Of String, Brush),
+                               Optional wireClick As Boolean = True) As Button
         Dim caption = CommanderText.T("menu.help", lang) & " (F1)"
         Dim button As New Button() With {.Content = "?", .ToolTip = caption,
             .MinWidth = 28, .Padding = New Thickness(5, 1, 5, 1),
             .Background = role("Control"), .Foreground = role("TextPrimary"), .BorderBrush = role("Border")}
         AutomationProperties.SetName(button, caption)
         AutomationProperties.SetAutomationId(button, "help:help")
-        AddHandler button.Click, Sub() OpenPage(window, surface, lang)
+        If wireClick Then AddHandler button.Click, Sub() OpenPage(window, surface, lang)
         Return button
     End Function
 
     Friend Function DialogHelp(window As Window, surface As String, lang As String, role As Func(Of String, Brush)) As Button
-        AddHandler window.PreviewKeyDown,
-            Sub(sender, e)
-                If e.Key <> Key.F1 OrElse Keyboard.Modifiers <> ModifierKeys.None Then Return
-                e.Handled = True
-                If Not e.IsRepeat Then OpenPage(window, surface, lang)
-            End Sub
-        Return HelpButton(window, surface, lang, role)
+        Dim button = HelpButton(window, surface, lang, role, wireClick:=False)
+        Dim map = Help.Map()?.Kit
+        Dim normSurface = Help.NormalizeSurfaceId(surface)
+        If map IsNot Nothing AndAlso map.Resolve(normSurface) IsNot Nothing Then
+            AddHandler window.PreviewKeyDown,
+                Sub(sender, e)
+                    If e.Key = Key.F1 AndAlso Keyboard.Modifiers = ModifierKeys.None AndAlso e.IsRepeat Then
+                        e.Handled = True
+                    End If
+                End Sub
+            KitHelpBinding.Attach(window, map, normSurface,
+                                  Sub(target) OpenPage(window, target.SurfaceId, lang),
+                                  helpButton:=button,
+                                  updateButtonEnabled:=False)
+        Else
+            AddHandler window.PreviewKeyDown,
+                Sub(sender, e)
+                    If e.Key <> Key.F1 OrElse Keyboard.Modifiers <> ModifierKeys.None Then Return
+                    e.Handled = True
+                    If Not e.IsRepeat Then OpenPage(window, surface, lang)
+                End Sub
+            AddHandler button.Click, Sub() OpenPage(window, surface, lang)
+        End If
+        Return button
     End Function
 End Module
 

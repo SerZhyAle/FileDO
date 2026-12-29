@@ -863,6 +863,15 @@ Friend Module SelfTestJobHost
                                         entry IsNot Nothing AndAlso entry.Command = ShellCommandId.SafeExit AndAlso label <> "" AndAlso label <> "tray_safe_exit",
               String.Join(",", withJobs) & " | " & label)
 
+        ' FILEDO-1864: a console command is refused and names filedo.exe; every window start stays a window start.
+        Dim refused = {New String() {"commands", "--json"}, New String() {"exchange", "devices"}, New String() {"version"},
+                       New String() {"--help"}, New String() {"--json"}}
+        Dim opened = {New String() {}, New String() {"--disks"}, New String() {"--startup", "--tray"},
+                      New String() {"--page", "rail_job_command"}, New String() {"C:\missing\a.fdd"}, New String() {"a.fd-sec"}}
+        check("cli:foreign-command-refused",
+              refused.All(Function(a) If(Program.ForeignCommandRefusal({"filedo_win.exe"}.Concat(a).ToArray()), "").Contains("filedo.exe")) AndAlso
+              opened.All(Function(a) Program.ForeignCommandRefusal({"filedo_win.exe"}.Concat(a).ToArray()) Is Nothing), "")
+
         ' FILEDO-0424: the installers' --safe-exit switch parses its wait and refuses anything else.
         Dim seDefault = SafeExitCli.Parse({"filedo_win.exe", "--safe-exit"})
         Dim seWait = SafeExitCli.Parse({"filedo_win.exe", "--safe-exit", "--wait", "5"})

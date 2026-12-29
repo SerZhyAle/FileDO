@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/guides/filedoserv.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/guides/filedoserv.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/guides/filedoserv.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
+    <meta property="og:title" content="FileDO Service : l’index de disques facultatif (filedoserv)" />
+    <meta property="og:description" content="Ce que fait le service facultatif filedoserv, comment l’installer depuis GitHub, ce qu’il enregistre, qui peut l’interroger et comment le retirer." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "FileDO Service : l’index de disques facultatif (filedoserv)",
+        "headline": "FileDO Service : l’index de disques facultatif (filedoserv)",
+        "description": "Ce que fait le service facultatif filedoserv, comment l’installer depuis GitHub, ce qu’il enregistre, qui peut l’interroger et comment le retirer.",
+        "url": "https://serzhyale.github.io/FileDO/fr/guides/filedoserv.html",
+        "inLanguage": ["fr"],
+        "image": "https://serzhyale.github.io/FileDO/assets/social-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <title>FileDO Service : l’index de disques facultatif (filedoserv)</title>
+    <meta
+      name="description"
+      content="Ce que fait le service facultatif filedoserv, comment l’installer depuis GitHub, ce qu’il enregistre, qui peut l’interroger et comment le retirer."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Langue">
+        <button data-set-lang="ru" data-go="../../guides/filedoserv.html">RU</button
+        ><button data-set-lang="en" data-go="../../guides/filedoserv.html">EN</button
+        ><button data-set-lang="ua" data-go="../../guides/filedoserv.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="fr">Installer</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Langues"><a href="../../guides/filedoserv.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../guides/filedoserv.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../guides/filedoserv.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><a href="../../de/guides/filedoserv.html" hreflang="de" lang="de">DE</a><span aria-current="page" lang="fr">FR</span></nav>
+    <main id="main" class="container">
+      <section class="hero">
+        <p class="kicker">
+          <span data-l="fr">Guide · Service facultatif</span>
+        </p>
+        <h1>
+          <span data-l="fr">FileDO Service : un index facultatif de vos disques</span>
+        </h1>
+        <p class="lead">
+          <span data-l="fr"><code>filedoserv</code> est un service Windows distinct qui tient un index des disques locaux, afin que <code>filedo list</code> et <code>filedo sizes</code> répondent depuis l’index au lieu de parcourir le disque. FileDO fonctionne sans lui : les mêmes commandes parcourent alors le disque. Le service a son propre programme d’installation sur GitHub. Il ne fait partie ni des programmes d’installation de FileDO, ni du ZIP portable, ni de winget, du Microsoft Store, de Chocolatey ou de Scoop.</span>
+        </p>
+      </section>
+
+      <section class="section" id="what">
+        <h2>
+          <span data-l="fr">1. Ce qu’il fait</span>
+        </h2>
+        <ul>
+          <li>
+            <span data-l="fr"><b>Il indexe les disques locaux.</b> Uniquement les volumes NTFS et ReFS fixes sur un bus interne. Les lecteurs amovibles, réseau et substitués (<code>subst</code>) ainsi que les images de disque montées sont laissés de côté.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Il répond à deux commandes.</b> <code>filedo list</code> et <code>filedo sizes</code> prennent leur réponse dans l’index ; sans le service, elles parcourent le disque. Quand l’enregistrement de l’historique est activé, <code>filedo past</code> peut en plus dire ce qui s’est passé auparavant. Les commandes sont décrites dans le <a href="commands.html">guide pour les scripts et les agents</a>.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Il s’exécute en tant que <code>LocalSystem</code></b> et démarre avec Windows. Il n’ouvre aucun port réseau et n’envoie aucune télémétrie ; FileDO communique avec lui par un canal local sur cet ordinateur.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" id="install">
+        <h2>
+          <span data-l="fr">2. L’installer depuis GitHub</span>
+        </h2>
+        <p class="intro">
+          <span data-l="fr">Windows x64 uniquement. Le programme d’installation demande les droits d’administrateur et installe pour tout l’ordinateur.</span>
+        </p>
+        <ol class="steps">
+          <li>
+            <span data-l="fr"><b>Téléchargez deux fichiers</b> depuis la <a href="https://github.com/SerZhyAle/FileDO/releases/latest" target="_blank" rel="noopener">dernière version</a> : <code>FileDOServ-&lt;version&gt;-x64.msi</code> et <code>FileDOServ-&lt;version&gt;-x64.msi.sha256</code>.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Vérifiez le fichier.</b> Dans PowerShell, <code>Get-FileHash .\FileDOServ-&lt;version&gt;-x64.msi</code> doit afficher la même valeur SHA-256 que celle du fichier <code>.sha256</code>.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Lancez le programme d’installation.</b> Le fichier n’est pas signé, Windows avertit donc avant de le démarrer. <a href="install-trust.html#what-to-click">Où cliquer</a>.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Choisissez les fonctions facultatives</b> dans l’arborescence des composants, ou laissez-les désactivées : enregistrement de l’historique et requêtes d’administrateur. Les deux sont désactivées par défaut.</span>
+          </li>
+        </ol>
+        <ul>
+          <li>
+            <span data-l="fr">Le programme va dans <code>%ProgramFiles%\FileDO Service\</code> et apparaît dans Windows sous le nom « FileDO Service ».</span>
+          </li>
+          <li>
+            <span data-l="fr">L’installation porte le journal des modifications de chaque volume indexé à au moins 128 Mo.</span>
+          </li>
+          <li>
+            <span data-l="fr">Pour changer les fonctions plus tard, ouvrez Paramètres &gt; Applications &gt; Applications installées, trouvez « FileDO Service » et choisissez « Modifier ». Un programme d’installation plus récent met le service à jour et conserve ses paramètres et son historique.</span>
+          </li>
+          <li>
+            <span data-l="fr">Pour voir ce que tient le service, exécutez dans PowerShell, depuis le compte autorisé : <code>&amp; "$env:ProgramFiles\FileDO Service\filedoserv.exe" status</code>.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" id="stored">
+        <h2>
+          <span data-l="fr">3. Ce qu’il enregistre</span>
+        </h2>
+        <p class="intro">
+          <span data-l="fr">Tout reste sur cet ordinateur, dans <code>%ProgramData%\FileDO Service\</code>. Seuls <code>SYSTEM</code> et les administrateurs peuvent lire ce dossier.</span>
+        </p>
+        <div class="grid guide-grid">
+          <article class="card">
+            <h3>
+              <span data-l="fr">Toujours</span>
+            </h3>
+            <p>
+              <span data-l="fr">Ses paramètres ; l’index enregistré - les noms des dossiers et des fichiers avec leurs tailles ; et <code>service.log</code>, 5 Mo au plus, qui ne contient aucun nom de programme, de dossier ou de fichier.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="fr">Historique - désactivé par défaut</span>
+            </h3>
+            <p>
+              <span data-l="fr">Les démarrages et les fins de processus avec leurs lignes de commande, où les mots de passe, jetons et clés reconnus sont remplacés par <code>***</code> ; la charge du système et les processus les plus lourds ; ce qui a changé dans chaque dossier. Conservé 14 jours, 500 Mo au plus. <code>filedoserv erase-history</code>, exécuté par un administrateur, l’efface.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="fr">Requêtes d’administrateur - désactivées par défaut</span>
+            </h3>
+            <p>
+              <span data-l="fr">Elles permettent au seul compte autorisé de demander ce qui exige sinon les droits d’administrateur : état des disques, processus, qui détient un fichier, événements système, lecture d’un fichier verrouillé et machines virtuelles Hyper-V. Changer l’état d’une machine virtuelle demande en plus votre interrupteur dans les Paramètres de la fenêtre FileDO : « Permettre à d’autres programmes de demander à FileDO de travailler avec mes fichiers, l’écran, le presse-papiers ou le réseau ». Chaque requête est notée dans un journal conservé 14 jours, sans chemins ni noms de fichiers ; <code>filedoserv questions</code>, exécuté par un administrateur, l’affiche.</span>
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="access">
+        <h2>
+          <span data-l="fr">4. Qui peut l’interroger</span>
+        </h2>
+        <p class="intro">
+          <span data-l="fr">Un seul compte, et <code>SYSTEM</code>. Par défaut, c’est le compte qui installe le service ; une installation en ligne de commande peut en désigner un autre : <code>msiexec /i FileDOServ-&lt;version&gt;-x64.msi ACCOUNT="PC\name"</code>. Les autres administrateurs ne figurent pas sur la liste, et l’accès par le réseau est refusé.</span>
+        </p>
+      </section>
+
+      <section class="section" id="remove">
+        <h2>
+          <span data-l="fr">5. Le retirer</span>
+        </h2>
+        <p class="intro">
+          <span data-l="fr">Ouvrez Paramètres &gt; Applications &gt; Applications installées, trouvez « FileDO Service » et choisissez « Désinstaller ». Le service, son dossier de programme et son dossier de données, historique compris, sont supprimés. Les journaux des modifications des disques restent tels quels. FileDO lui-même n’est pas touché : <code>list</code> et <code>sizes</code> parcourent de nouveau le disque.</span>
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span><a href="index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="support.html"><span data-l="fr">Assistance</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        fr: {
+          title: "FileDO Service : l’index de disques facultatif (filedoserv)",
+          description:
+            "Ce que fait le service facultatif filedoserv, comment l’installer depuis GitHub, ce qu’il enregistre, qui peut l’interroger et comment le retirer.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
+  </body>
+</html>

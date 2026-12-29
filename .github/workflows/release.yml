@@ -51,6 +51,8 @@ jobs:
       zip_sha: ${{ steps.pkg.outputs.sha }}
       msi_name: ${{ steps.msi.outputs.name }}
       msi_sha: ${{ steps.msi.outputs.sha }}
+      serv_msi_name: ${{ steps.serv_msi.outputs.name }}
+      serv_msi_sha: ${{ steps.serv_msi.outputs.sha }}
 
     steps:
       # Every action is pinned by commit SHA (CI-02): a moved tag on a third-party action
@@ -72,7 +74,7 @@ jobs:
           # One toolchain for every channel (CI-03): equal to go.mod's `toolchain` line.
           # setup-go's go-version-file reads only the `go` line (the language floor), so the
           # version is spelled here, and build.ps1's gate fails when the two differ.
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           # setup-go enables module/build caching by default but only keys off the
           # root go.sum. This repo has 4 modules, so list each go.sum to keep the
           # cache key correct (a stale key = silent cache misses on every release).
@@ -269,12 +271,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "go test ./lazyre/ failed - nothing is built or published" }
           go test ./sysfolders/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./sysfolders/ failed - nothing is built or published" }
-          # The runner's TEMP is an 8.3 name (C:\Users\RUNNER~1\..); these tests compare it with long names.
-          $shortTemp = $env:TEMP
-          $env:TEMP = $env:TMP = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
           go test ./cmd/filedoserv/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./cmd/filedoserv/ failed - nothing is built or published" }
-          $env:TEMP = $env:TMP = $shortTemp
           # A package with tests that no gate runs is a regression that ships green (AUD-92-F1).
           & .\packaging\check-gated-packages.ps1
           if ($LASTEXITCODE -ne 0) { throw "packaging\check-gated-packages.ps1 failed - nothing is built or published" }
@@ -677,18 +675,38 @@ jobs:
           "name=$setupName"  | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Setup EXE SHA256: $sha"
 
+      # Standalone service MSI for GitHub Release only (never in dist\FileDO, ZIP, main MSI, or setup EXE).
+      - name: Build filedoserv MSI
+        id: serv_msi
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          pwsh -NoProfile -File scripts\build-filedoserv-installer.ps1 -Version $env:VERSION -OutDir dist
+          if ($LASTEXITCODE -ne 0) { throw "build-filedoserv-installer.ps1 failed (exit $LASTEXITCODE)" }
+          # The service is built by the line above, after the govulncheck step, so it is scanned here.
+          & (Join-Path (go env GOPATH) 'bin\govulncheck.exe') -mode=binary dist\filedoserv\filedoserv.exe
+          if ($LASTEXITCODE -ne 0) { throw "govulncheck reports a vulnerability in filedoserv.exe - nothing is published" }
+          $servMsiName = "FileDOServ-$env:VERSION-x64.msi"
+          $servMsiPath = Join-Path $env:GITHUB_WORKSPACE "dist\$servMsiName"
+          $sha = (Get-FileHash -Algorithm SHA256 $servMsiPath).Hash
+          "serv_msi=$servMsiPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sha=$sha"              | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "name=$servMsiName"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "FileDOServ MSI SHA256: $sha"
+
       # Every .sha256 beside an asset is the download page's integrity contract:
       # it is what a user is told to compare against, and what the winget
-      # manifest's InstallerSha256 is synced from. Three steps above wrote one
+      # manifest's InstallerSha256 is synced from. Four steps above wrote one
       # each; this one re-reads all of them and re-hashes the asset they name,
       # so a sidecar that drifted from its file never reaches a release.
       - name: Verify .sha256 sidecars
         shell: pwsh
         run: |
-          pwsh -NoProfile -File packaging\verify-sha256-sidecars.ps1 -Path dist -Expect 3
+          pwsh -NoProfile -File packaging\verify-sha256-sidecars.ps1 -Path dist -Expect 4
           if ($LASTEXITCODE -ne 0) { throw "a .sha256 sidecar does not match its asset - nothing published" }
 
-      # The six files, and nothing else, go to the publish job.
+      # The eight files, and nothing else, go to the publish job.
       - name: Hand the assets to the publish job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -700,12 +718,14 @@ jobs:
             dist/${{ steps.pkg.outputs.name }}.sha256
             dist/${{ steps.msi.outputs.name }}
             dist/${{ steps.msi.outputs.name }}.sha256
+            dist/FileDOServ-${{ steps.ver.outputs.version }}-x64.msi
+            dist/FileDOServ-${{ steps.ver.outputs.version }}-x64.msi.sha256
           if-no-files-found: error
           retention-days: 1
 
   publish:
     # The only job with write access. It checks out nothing and builds nothing: it takes
-    # the six verified files from the build job and publishes them (CI-02).
+    # the eight verified files from the build job and publishes them (CI-02).
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -720,9 +740,9 @@ jobs:
 
       # AUD-20-F1: a published release is never overwritten. The build is not reproducible
       # (zip mtimes, MSI/bundle codes and timestamps), and winget-pkgs and every user who
-      # compared a SHA256 hold the first run's hashes, so re-uploading the six assets breaks
+      # compared a SHA256 hold the first run's hashes, so re-uploading the eight assets breaks
       # `winget install` and the download page. A tag whose release already carries any of the
-      # six names is refused here, before anything is written; a run that failed before
+      # eight names is refused here, before anything is written; a run that failed before
       # publishing (no release, or a release with none of them) still goes through. A broken
       # published release is fixed by a new stamp; a partial one is deleted by hand first (the
       # release, never the tag) - RELEASE.md. Names come in through env only (CI-01).
@@ -735,9 +755,10 @@ jobs:
           SETUP_NAME: ${{ needs.build.outputs.setup_name }}
           ZIP_NAME: ${{ needs.build.outputs.zip_name }}
           MSI_NAME: ${{ needs.build.outputs.msi_name }}
+          SERV_MSI_NAME: ${{ needs.build.outputs.serv_msi_name }}
         run: |
           if ($env:TAG -cnotmatch '^v\d{10}$') { throw "'$env:TAG' is not a release tag - nothing is published." }
-          $six = foreach ($n in $env:SETUP_NAME, $env:ZIP_NAME, $env:MSI_NAME) {
+          $eight = foreach ($n in $env:SETUP_NAME, $env:ZIP_NAME, $env:MSI_NAME, $env:SERV_MSI_NAME) {
             if (-not $n) { throw "an asset name is missing from the build job's outputs - nothing is published." }
             $n; "$n.sha256"
           }
@@ -750,16 +771,16 @@ jobs:
             exit 0
           }
           $have = @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-          $clash = @($six | Where-Object { $have -ccontains $_ })
+          $clash = @($eight | Where-Object { $have -ccontains $_ })
           if ($clash.Count) {
             Write-Host "::error title=Release already published::$env:TAG already carries $($clash -join ', ')"
-            throw ("release $env:TAG already carries $($clash.Count) of the six assets ($($clash -join ', ')). " +
+            throw ("release $env:TAG already carries $($clash.Count) of the eight assets ($($clash -join ', ')). " +
                    "A published release is never overwritten: its hashes are in winget-pkgs and on users' screens. " +
                    "Fix a broken release with a NEW stamp. If this is a partial release from a run that failed " +
                    "mid-upload, delete that release by hand (gh release delete $env:TAG - the release, NOT the tag) " +
                    "and re-dispatch. See RELEASE.md.")
           }
-          Write-Host "release $env:TAG exists with none of the six assets ($($have.Count) other asset(s)) - publishing"
+          Write-Host "release $env:TAG exists with none of the eight assets ($($have.Count) other asset(s)) - publishing"
 
       # CI-01: "Latest" is what the site's download button and releases/latest serve. It
       # moves only forward: a re-dispatched or back-dated tag is published, but it never
@@ -806,6 +827,8 @@ jobs:
             dist/${{ needs.build.outputs.zip_name }}.sha256
             dist/${{ needs.build.outputs.msi_name }}
             dist/${{ needs.build.outputs.msi_name }}.sha256
+            dist/FileDOServ-${{ needs.build.outputs.version }}-x64.msi
+            dist/FileDOServ-${{ needs.build.outputs.version }}-x64.msi.sha256
           body: |
             **Download `${{ needs.build.outputs.setup_name }}`** and run it - that is
             the installer. It carries the MSI below inside it; the bare `.msi`
@@ -843,3 +866,11 @@ jobs:
 
             **SHA256** (`${{ needs.build.outputs.msi_name }}`):
             `${{ needs.build.outputs.msi_sha }}`
+
+            **Optional standalone service installer**: installed separately from
+            the main package (Windows x64, administrator rights required, not
+            code-signed, optional history recording and administrator queries
+            default off; not in winget, Microsoft Store, Chocolatey, or Scoop).
+
+            **SHA256** (`FileDOServ-${{ needs.build.outputs.version }}-x64.msi`):
+            `${{ needs.build.outputs.serv_msi_sha }}`

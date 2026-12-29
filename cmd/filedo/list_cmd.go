@@ -27,7 +27,7 @@ import (
 //	            [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>]
 //	            [--asc|--desc] [--limit <N>] [--depth <N>] [--exclude-dir <glob>] [--exclude-file <glob>]
 //	            [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint]
-//	            [--links] [--exclude-hidden] [--full-walk] [--json] [nohist]
+//	            [--links] [--exclude-hidden] [--gitignore] [--full-walk] [--json] [nohist]
 
 type listOpts struct {
 	target      string
@@ -50,6 +50,7 @@ type listOpts struct {
 	fullWalk    bool   // --full-walk: never ask the index
 	links       bool   // --links: name the links too, without entering them
 	noHidden    bool   // --exclude-hidden: leave out what carries the Hidden attribute
+	gitignore   bool   // --gitignore: respect .gitignore and .git/info/exclude
 	summaryOnly bool   // --summary-only: totals and unreadable entries, no rows
 	hashAlgo    string // --hash[=<algo>]: a checksum on every file row; "" none
 	fingerprint bool   // --fingerprint: deterministic fp1: SHA-256 over sorted matched rows
@@ -110,7 +111,15 @@ func parseListArgs(args []string, now time.Time) (*listOpts, error) {
 				o.noHidden = true
 				continue
 
-			case "--name", "-name":
+			case "--gitignore", "-gitignore":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.gitignore = b
+				continue
+
+			case "--name", "-name", "--glob", "-glob":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
@@ -118,11 +127,11 @@ func parseListArgs(args []string, now time.Time) (*listOpts, error) {
 				if strings.TrimSpace(v) == "" {
 					return nil, exitClassf(10, "%s pattern cannot be empty", key)
 				}
-				normPat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
-				if _, err := filepath.Match(normPat, "test"); err != nil {
-					return nil, exitClassf(10, "invalid %s pattern %q: %v", key, v, err)
+				patterns, err := parseNameGlob(key, v)
+				if err != nil {
+					return nil, err
 				}
-				o.names = append(o.names, normPat)
+				o.names = append(o.names, patterns...)
 				continue
 
 			case "--newer", "-newer", "--since", "-since":
@@ -689,6 +698,10 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 			return nil, nil
 		}
 
+		gi, _ := task.tag.(*gitignoreStack)
+		if gi != nil {
+			gi = gi.extendFromEntries(task.dir, task.rel, des)
+		}
 		var (
 			subs         []walkDirTask
 			localMatched []listFileEntry
@@ -738,19 +751,25 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 				if e.IsDir {
 					wanted, excluded = inspectrule.WantsFolders(o.kind), o.excludes.matchesDir(name, relS)
 				}
-				if wanted && !excluded && inspectrule.MatchName(o.names, name, relS) && bounds.TimeFits(e.ModAt) &&
+				if wanted && !excluded && !gi.isIgnored(name, relS, e.IsDir) && inspectrule.MatchName(o.names, name, relS) && bounds.TimeFits(e.ModAt) &&
 					(e.IsDir || bounds.SizeFits(e.SizeBytes)) {
 					localMatched = append(localMatched, e)
 				}
 				continue
 			}
 			if fi.IsDir() {
+				if o.gitignore && strings.EqualFold(name, ".git") {
+					continue
+				}
 				if o.excludes.matchesDir(name, relS) {
+					continue
+				}
+				if gi.isIgnored(name, relS, true) {
 					continue
 				}
 				localFolders++
 				if inspectrule.ListDescends(task.depth, o.maxDepth) {
-					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1})
+					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1, tag: gi})
 				}
 				if inspectrule.WantsFolders(o.kind) && inspectrule.MatchName(o.names, name, relS) {
 					if fi, lerr = w.exactly(full, fi); lerr != nil {
@@ -778,6 +797,9 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 				continue
 			}
 			if o.excludes.matchesFile(name, relS) {
+				continue
+			}
+			if gi.isIgnored(name, relS, false) {
 				continue
 			}
 			localScanned++
@@ -824,7 +846,11 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 		return subs, nil
 	}
 	var werr error
-	rootTask := walkDirTask{dir: absRoot, rel: "", depth: 1}
+	var rootGI *gitignoreStack
+	if o.gitignore {
+		rootGI = newGitignoreStack(absRoot)
+	}
+	rootTask := walkDirTask{dir: absRoot, rel: "", depth: 1, tag: rootGI}
 	if chooseWorkers == nil {
 		werr = walkDirParallel(1, rootTask, w.stopped, read, visit)
 	} else {

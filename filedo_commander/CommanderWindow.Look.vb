@@ -179,6 +179,13 @@ Partial Public NotInheritable Class CommanderWindow
         KeepLook()
     End Sub
 
+    ' Ctrl + wheel over a panel: the next or the previous size of the Settings list, for both panels.
+    Friend Sub StepPanelFont(direction As Integer)
+        Dim current = Options.FontSize
+        Dim wanted = LookOptions.StepFontSize(current, direction)
+        If wanted <> current Then SetLookNumber(LookOptions.FontSizeSetting, wanted)
+    End Sub
+
     Friend Sub SetRule(ruleId As String, value As Boolean)
         _rules.SetOn(ruleId, value)
         _rules.Write(_store.SharedPart)

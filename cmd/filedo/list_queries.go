@@ -55,6 +55,7 @@ type listQuerySpec struct {
 	ExcludePath   queryStringList `json:"excludePath,omitempty"`
 	Links         *bool           `json:"links,omitempty"`
 	ExcludeHidden *bool           `json:"excludeHidden,omitempty"`
+	Gitignore     *bool           `json:"gitignore,omitempty"`
 	FullWalk      *bool           `json:"fullWalk,omitempty"`
 	SummaryOnly   *bool           `json:"summaryOnly,omitempty"`
 	Fingerprint   *bool           `json:"fingerprint,omitempty"`
@@ -415,6 +416,9 @@ func buildPreparedListQueries(baseArgs []string, specs []listQuerySpec, now time
 		if q.ExcludeHidden != nil && *q.ExcludeHidden {
 			qArgs = append(qArgs, "--exclude-hidden")
 		}
+		if q.Gitignore != nil && *q.Gitignore {
+			qArgs = append(qArgs, "--gitignore")
+		}
 		if q.FullWalk != nil && *q.FullWalk {
 			qArgs = append(qArgs, "--full-walk")
 		}
@@ -453,6 +457,9 @@ func buildPreparedListQueries(baseArgs []string, specs []listQuerySpec, now time
 		}
 		if q.ExcludeHidden != nil && !*q.ExcludeHidden {
 			o.noHidden = false
+		}
+		if q.Gitignore != nil && !*q.Gitignore {
+			o.gitignore = false
 		}
 		if q.FullWalk != nil && !*q.FullWalk {
 			o.fullWalk = false

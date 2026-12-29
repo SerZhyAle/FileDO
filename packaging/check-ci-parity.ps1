@@ -57,7 +57,7 @@ function Done([int]$code, [string]$text) {
 # The build job's steps and what this script does with each. A step missing here stops the check.
 $runSteps = @(
     'Check the toolchain pin', 'Build binaries', 'govulncheck', 'Build GUI', 'Build FileDOShell.dll', 'Smoke staged release artifacts',
-    'Check the staged files carry no index service (FILEDO-1011)', 'Package zip', 'Build MSI', 'Build setup EXE', 'Verify .sha256 sidecars')
+    'Check the staged files carry no index service (FILEDO-1011)', 'Package zip', 'Build MSI', 'Build setup EXE', 'Build filedoserv MSI', 'Verify .sha256 sidecars')
 $notRun = [ordered]@{
     'Checkout'                        = 'the clean clone is the checkout'
     'Set up Go'                       = 'the local Go; the toolchain pin step checks it'
@@ -180,6 +180,8 @@ if ($askedGo.Success) {
 }
 $code = 0; $ran = 0; $failedStep = ''
 $savedPath = $env:Path
+$logEntries = [System.Collections.Generic.List[string]]::new()
+$catchErr = ''
 try {
     $n = 0
     foreach ($s in $steps) {
@@ -212,7 +214,7 @@ try {
             $env:Path = $savedPath
         }
         $ran++
-        Add-FileDoLine -Path $log -Text "== STEP $n $($s.Name) (exit $stepCode)`n$stepOut"
+        $logEntries.Add("== STEP $n $($s.Name) (exit $stepCode)`n$stepOut")
         if ($stepCode -ne 0) {
             Write-Host ("STEP {0} {1}: FAIL ({2:N0} s, exit {3})" -f $n, $s.Name, $clock.Elapsed.TotalSeconds, $stepCode) -ForegroundColor Red
             ($stepOut.TrimEnd() -split "`r?`n" | Select-Object -Last 30) | ForEach-Object { Write-Host "    $_" }
@@ -228,9 +230,14 @@ try {
         foreach ($l in Get-Content -LiteralPath $pathFile) { if ($l.Trim()) { $pathAdd.Insert(0, $l.Trim()) } }
     }
 } catch {
-    Add-FileDoLine -Path $log -Text "error: $($_.Exception.Message)"
+    $catchErr = $_.Exception.Message
+    $logEntries.Add("error: $catchErr")
+} finally {
+    if ($logEntries.Count -gt 0) { Add-FileDoLine -Path $log -Text ($logEntries -join "`n"); $logEntries.Clear() }
+}
+if ($catchErr) {
     if (-not $Keep) { Remove-FileDoItem -Path $ws -Permanent -IgnoreErrors }
-    Done 2 $_.Exception.Message
+    Done 2 $catchErr
 }
 if (-not $Keep) { Remove-FileDoItem -Path $ws -Permanent -IgnoreErrors }
 $logRel = [IO.Path]::GetRelativePath($root, $log)

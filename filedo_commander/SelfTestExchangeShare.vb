@@ -40,6 +40,37 @@ Friend Module SelfTestExchangeShare
         Check("exch:clip-refusals", two.Refusal = "exch.clip.oneFile" AndAlso none.Refusal = "exch.clip.nothing" AndAlso
               secret.Refusal = "exch.clip.private" AndAlso secret.Kind = ExchangeKitClipboardKind.None)
 
+        ' CLIPBOARD-GUARD's read-order vectors (0.13 items S, U, V), where the contracts catalog is on this PC
+        If File.Exists(ClipboardVectors.ReadOrderPath) Then
+            Dim cases = 0
+            Dim wrong = ClipboardVectors.Run(File.ReadAllText(ClipboardVectors.ReadOrderPath), Path.Combine(folder, "read-order"), cases)
+            Check("exch:clip-read-order", cases > 0 AndAlso wrong.Count = 0, cases.ToString() & " cases; " & String.Join("; ", wrong))
+        Else
+            Check("exch:clip-read-order", True, "skipped: " & ClipboardVectors.ReadOrderPath & " is not on this PC")
+        End If
+
+        ' a 1x1 24-bit DIB becomes a PNG; a block that is no bitmap does not
+        Dim dib(43) As Byte
+        dib(0) = 40
+        dib(4) = 1
+        dib(8) = 1
+        dib(12) = 1
+        dib(14) = 24
+        Check("exch:clip-dib-to-png", ExchangeClipboard.DibAsPng(dib) IsNot Nothing AndAlso ExchangeClipboard.DibAsPng(New Byte(43) {}) Is Nothing)
+
+        ' CLIPBOARD-GUARD item N: the read leaves the calling thread on a dedicated STA reader, and an owner
+        ' that does not render within the bound is abandoned with the plain sentence; a quick one is read whole.
+        Dim quickClock = Diagnostics.Stopwatch.StartNew()
+        Dim quick = ExchangeClipboard.ReadBounded(TimeSpan.FromSeconds(3), Function() New FakeBoundedClipboard(0))
+        Dim slowClock = Diagnostics.Stopwatch.StartNew()
+        Dim slow = ExchangeClipboard.ReadBounded(TimeSpan.FromMilliseconds(400), Function() New FakeBoundedClipboard(30000))
+        Check("exch:clip-read-bound",
+              quick.Refusal = "" AndAlso quick.Kind = ExchangeKitClipboardKind.Image AndAlso quick.Source = "PNG" AndAlso quickClock.ElapsedMilliseconds < 3000 AndAlso
+              slow.Refusal = "exch.clip.noAnswer" AndAlso slowClock.ElapsedMilliseconds >= 400 AndAlso slowClock.ElapsedMilliseconds < 3000 AndAlso
+              ExchangeTexts.T("exch.clip.noAnswer", "en") <> "exch.clip.noAnswer",
+              "quick " & quick.Kind.ToString() & "/" & quick.Source & " " & quickClock.ElapsedMilliseconds & " ms; " &
+              "slow " & slow.Refusal & " " & slowClock.ElapsedMilliseconds & " ms")
+
         ' a text goes out and comes back equal through the kit's stand-in; a private value never reaches it
         Dim stored As ClipboardValue = Nothing
         Dim reached = 0
@@ -340,4 +371,42 @@ Friend Module SelfTestExchangeShare
         Next
         Return made
     End Function
+
+    ' A clipboard for the bound row: one whose owner renders at once, and one that never answers within any
+    ' bound (Windows releases such an owner after about 30 s, research R1 of CLIPBOARD-GUARD item N).
+    Private NotInheritable Class FakeBoundedClipboard
+        Implements IClipboardSource
+
+        Private ReadOnly _renderMs As Integer
+
+        Public Sub New(renderMs As Integer)
+            _renderMs = renderMs
+        End Sub
+
+        Public ReadOnly Property Sensitive As Boolean Implements IClipboardSource.Sensitive
+            Get
+                Return False
+            End Get
+        End Property
+
+        Public Function Has(format As String) As Boolean Implements IClipboardSource.Has
+            Return format = "PNG"
+        End Function
+
+        Public Function FileList() As IList(Of String) Implements IClipboardSource.FileList
+            Return Nothing
+        End Function
+
+        Public Function Picture(format As String) As Byte() Implements IClipboardSource.Picture
+            If _renderMs > 0 Then
+                Thread.Sleep(_renderMs)
+                Return Nothing
+            End If
+            Return New Byte() {1}
+        End Function
+
+        Public Function Text() As String Implements IClipboardSource.Text
+            Return ""
+        End Function
+    End Class
 End Module

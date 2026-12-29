@@ -32,7 +32,8 @@ function Verdict([int]$code, [string]$why = '') {
   $word = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
   $line = "partition-broker: $word (run=$ran skipped=0$(if ($code -eq 1) { " failed=$failedN" })$(if ($code -eq 2 -and $why) { ", $why" }))"
   Write-Host $line
-  if ($log) { try { Add-FileDoLine $log $line } catch { } }
+  if ($logBuf) { $logBuf.Add($line) }
+  if (Get-Command Flush-Log -ErrorAction SilentlyContinue) { Flush-Log }
   exit $code
 }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -114,7 +115,15 @@ $exe = Join-Path $Out 'filedo.exe'
 New-FileDoDirectory -Path (Join-Path $Out 'state')
 $env:FILEDO_STATE_DIR = Join-Path $Out 'state'
 $results = [System.Collections.Generic.List[object]]::new()
-function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-FileDoLine $log $l }
+$logBuf = [System.Collections.Generic.List[string]]::new()
+function Flush-Log {
+  if ($log -and $logBuf -and $logBuf.Count -gt 0) {
+    $text = $logBuf -join "`n"
+    $logBuf.Clear()
+    try { Add-FileDoLine $log $text } catch { }
+  }
+}
+function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; $logBuf.Add($l) }
 function Step([string]$name, [bool]$ok, [string]$detail = '') {
   $results.Add([pscustomobject]@{ Step = $name; Pass = $ok; Detail = $detail })
   Say ('{0}: {1} {2}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $name, $detail)
@@ -123,7 +132,7 @@ function Filedo([string[]]$a) {
   Say ("filedo " + ($a -join ' '))
   $o = & $exe --no-history @a 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Add-FileDoLine $log $o
+  $logBuf.Add($o)
   [pscustomobject]@{ Code = $code; Text = $o }
 }
 function Elevated([string]$phase) {
@@ -133,13 +142,12 @@ function Elevated([string]$phase) {
 }
 
 Say "run $run, evidence in $Out"
-Push-Location $root
+Flush-Log
+$old = $env:GOARCH; $env:GOARCH = 'amd64'
 try {
-  $old = $env:GOARCH; $env:GOARCH = 'amd64'
-  & go build -o $exe ./cmd/filedo 2>&1 | Tee-Object -Append $log
-  $env:GOARCH = $old
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Verdict 2 'the build failed' }
-} finally { Pop-Location }
+  $buildCode = Invoke-FileDoRun -Program 'go' -Arguments @('build', '-o', $exe, './cmd/filedo') -LogPath $log -Append -WorkingDirectory $root -Step 'build-filedo'
+} finally { $env:GOARCH = $old }
+if ($buildCode -ne 0 -or -not (Test-Path $exe)) { Verdict 2 'the build failed' }
 
 [void](Elevated 'setup')
 $setup = try { Get-FileDoText (Join-Path $Out 'setup.json') | ConvertFrom-Json } catch { $null }
@@ -190,7 +198,9 @@ try {
 $td = try { Get-FileDoText (Join-Path $Out 'teardown.json') | ConvertFrom-Json } catch { $null }
 Step 'no FileDO partition left, sentinels unchanged' ([bool]($td -and $td.fileDOLeft -eq 0 -and $td.sentinelsUnchanged)) ($td | ConvertTo-Json -Compress)
 $failed = @($results | Where-Object { -not $_.Pass })
-$results | Format-Table -AutoSize | Out-String | Tee-Object -Append $log | Write-Host
+$table = ($results | Format-Table -AutoSize | Out-String)
+Write-Host $table
+$logBuf.Add($table)
 if ($failed.Count) { Verdict 1 }
 if ($results.Count -eq 0) { Verdict 2 'no step ran' }
 Verdict 0

@@ -129,9 +129,10 @@ var answerFieldCases = map[string][][]string{
 	"query adapters":  {{"query", "adapters", "--all"}},
 	"query neighbors": {{"query", "neighbors"}},
 	"query dns":       {{"query", "dns", "localhost", "--timeout", "1s"}},
-	"query drives":    {{"query", "drives"}},
-	"query devices":   {{"query", "devices"}},
-	"query git":       {{"query", "git", "a.txt"}},
+	"query drives":  {{"query", "drives"}},
+	"query devices": {{"query", "devices"}},
+	"query git":     {{"query", "git", "a.txt"}},
+	"power": {{"power", "status"}},
 	"query past": {
 		{"query", "past", "processes"},
 		{"query", "past", "load"},
@@ -372,6 +373,7 @@ var answerFieldCases = map[string][][]string{
 	"tempdir set":     {{"tempdir", "set", "newtemp", "--dry-run"}},
 	"tempdir restore": {{"tempdir", "restore", "--dry-run"}},
 	"probe-port":      {{"probe-port", "127.0.0.1:1", "--timeout", "200ms"}},
+	"ping":            {{"ping", "127.0.0.1", "--count", "1", "--timeout", "1s"}},
 	"fetch check":     {{"fetch", "check", "URL"}},
 	"fetch get":       {{"fetch", "get", "URL", "got.txt"}},
 	// Virtual disk files: a small container in the scratch folder, never mounted.
@@ -452,6 +454,8 @@ var answerFieldSourceOnly = map[string]bool{
 	"assistant": true, "query vm": true, "vm start": true, "vm stop": true, "vm save": true, "vm restart": true, "vm resume": true, "can": true, "copies": true, "mcp": true, "engine serve": true,
 	// A run needs a scheduled task of its own, and a real one removes it.
 	"task remove": true,
+	// Running these commands requires an adb-connected Android device.
+	"android log": true, "android packages": true,
 }
 
 type answerFieldSet struct {

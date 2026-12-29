@@ -4,6 +4,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -194,7 +196,7 @@ func TestMcpBothFormsAnswerAsTheCommandDoes(t *testing.T) {
 	}
 	old.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	old.result(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
-	if tools := old.result(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)["tools"].([]interface{}); len(tools) != len(mcpFuncs) {
+	if tools := old.result(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)["tools"].([]interface{}); len(mcpConstantFunctions(tools)) != len(mcpFuncs)+1 {
 		t.Fatal(tools)
 	}
 	check("older form", old.result(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sizes","arguments":{"path":"tree"}}}`))
@@ -215,6 +217,12 @@ func TestMcpBothFormsAnswerAsTheCommandDoes(t *testing.T) {
 		if !regexp.MustCompile(`\b` + f.name + `\b`).MatchString(mcpInstructions) {
 			t.Errorf("the instructions do not name %s", f.name)
 		}
+	}
+	if !strings.Contains(mcpInstructions, "adb:<serial>") || !strings.Contains(mcpInstructions, "Android") {
+		t.Errorf("the instructions do not describe Android adb hosts: %q", mcpInstructions)
+	}
+	if !strings.Contains(mcpInstructions, "background_run") || !strings.Contains(mcpInstructions, "background: true") {
+		t.Errorf("the instructions do not describe background execution: %q", mcpInstructions)
 	}
 	r := cur.result(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sizes","arguments":{"path":"tree"},` + mcpTestMeta + `}}`)
 	if r["resultType"] != "complete" {
@@ -1756,4 +1764,1608 @@ func TestMcpMoveInProcessParity(t *testing.T) {
 	if _, err := os.Stat(batchDst); err != nil {
 		t.Errorf("expected %s after move_batch: %v", batchDst, err)
 	}
+}
+
+// TestMcpRemoteHostHelperProcess is a local stand-in for `ssh <alias> filedo mcp`
+// used by TestMcpRemoteHostEndToEnd when FILEDO_TEST_MCP_REMOTE_MODE is set.
+func TestMcpRemoteHostHelperProcess(t *testing.T) {
+	mode := os.Getenv("FILEDO_TEST_MCP_REMOTE_MODE")
+	if mode == "" {
+		return
+	}
+	logFile := os.Getenv("FILEDO_TEST_MCP_REMOTE_LOG")
+	var logMu sync.Mutex
+	logLine := func(s string) {
+		if logFile == "" {
+			return
+		}
+		logMu.Lock()
+		defer logMu.Unlock()
+		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		_, _ = f.WriteString(s + "\n")
+		_ = f.Close()
+	}
+	logLine(fmt.Sprintf("PID=%d MODE=%s", os.Getpid(), mode))
+
+	switch mode {
+	case "unreachable":
+		_, _ = os.Stderr.WriteString("ssh: connect to host box port 22: Connection timed out\n")
+		os.Exit(255)
+	case "no_mcp":
+		_, _ = os.Stderr.WriteString("Unknown command mcp\n")
+		os.Exit(1)
+	}
+
+	versionStr := os.Getenv("FILEDO_TEST_MCP_REMOTE_VERSION")
+	if versionStr == "" {
+		versionStr = "2612271500"
+	}
+	hostTag := os.Getenv("FILEDO_TEST_MCP_TAG")
+	barrierDir := os.Getenv("FILEDO_TEST_MCP_BARRIER")
+	exitOnPing := os.Getenv("FILEDO_TEST_MCP_EXIT_ON_PING") == "1"
+	readTools := []map[string]interface{}{}
+	for _, name := range []string{"sizes", "list", "checksum", "find_text", "read_text", "read_archive", "wait", "file_info", "processes", "past", "exists"} {
+		readTools = append(readTools, map[string]interface{}{"name": name})
+	}
+
+	var outMu sync.Mutex
+	writeMsg := func(v interface{}) {
+		b, _ := json.Marshal(v)
+		outMu.Lock()
+		_, _ = os.Stdout.Write(append(b, '\n'))
+		outMu.Unlock()
+	}
+	var waitMu sync.Mutex
+	waiters := map[string]chan struct{}{}
+
+	reader := bufio.NewReader(os.Stdin)
+	for {
+		line, err := reader.ReadBytes('\n')
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 {
+			var req struct {
+				JSONRPC string          `json:"jsonrpc"`
+				ID      json.RawMessage `json:"id"`
+				Method  string          `json:"method"`
+				Params  struct {
+					Name      string                     `json:"name"`
+					Arguments json.RawMessage            `json:"arguments"`
+					RequestID json.RawMessage            `json:"requestId"`
+					Meta      map[string]json.RawMessage `json:"_meta"`
+				} `json:"params"`
+			}
+			if json.Unmarshal(line, &req) != nil {
+				continue
+			}
+			logLine("METHOD=" + req.Method)
+			switch req.Method {
+			case "initialize":
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result": map[string]interface{}{
+						"protocolVersion": remoteMCPHandshakeVersion,
+						"capabilities": map[string]interface{}{
+							"tools":        map[string]interface{}{},
+							"experimental": map[string]interface{}{mcpMetaAnswerOnce: map[string]interface{}{}},
+						},
+						"serverInfo": map[string]interface{}{"name": "filedo", "version": versionStr},
+					},
+				})
+			case "notifications/initialized":
+			case "ping":
+				if exitOnPing {
+					os.Exit(99)
+				}
+				writeMsg(map[string]interface{}{"jsonrpc": "2.0", "id": req.ID, "result": map[string]interface{}{}})
+			case "tools/list":
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result":  map[string]interface{}{"tools": readTools},
+				})
+			case "notifications/cancelled":
+				key := strings.TrimSpace(string(req.Params.RequestID))
+				logLine("CANCELLED=" + key)
+				waitMu.Lock()
+				if ch, ok := waiters[key]; ok {
+					close(ch)
+					delete(waiters, key)
+				}
+				waitMu.Unlock()
+			case "tools/call":
+				logLine("CALL=" + req.Params.Name)
+				logLine("ARGS=" + string(bytes.TrimSpace(req.Params.Arguments)))
+				if mode == "drop_on_first" {
+					os.Exit(99)
+				}
+				if mode == "is_error" {
+					writeMsg(map[string]interface{}{
+						"jsonrpc": "2.0",
+						"id":      req.ID,
+						"result": map[string]interface{}{
+							"content":           []map[string]interface{}{{"type": "text", "text": "target does not exist"}},
+							"structuredContent": map[string]interface{}{"command": req.Params.Name, "exitCode": 10},
+							"isError":           true,
+						},
+					})
+					continue
+				}
+				if mode == "wait_cancel" && req.Params.Name == "wait" {
+					key := strings.TrimSpace(string(req.ID))
+					ch := make(chan struct{})
+					waitMu.Lock()
+					waiters[key] = ch
+					waitMu.Unlock()
+					go func() {
+						select {
+						case <-ch:
+						case <-time.After(15 * time.Second):
+						}
+					}()
+					continue
+				}
+				if barrierDir != "" && hostTag != "" {
+					_ = os.WriteFile(filepath.Join(barrierDir, hostTag+".entered"), []byte("1"), 0o600)
+					deadline := time.Now().Add(5 * time.Second)
+					for time.Now().Before(deadline) {
+						entries, _ := os.ReadDir(barrierDir)
+						if len(entries) >= 2 {
+							break
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+				}
+				var argsObj interface{}
+				_ = json.Unmarshal(req.Params.Arguments, &argsObj)
+				payload := map[string]interface{}{
+					"command":  req.Params.Name,
+					"exitCode": 0,
+					"data": map[string]interface{}{
+						"pid":   os.Getpid(),
+						"tag":   hostTag,
+						"args":  argsObj,
+						"large": int64(9007199254740993),
+					},
+				}
+				payloadBytes, _ := json.Marshal(payload)
+				textVal := string(payloadBytes)
+				if string(req.Params.Meta[mcpMetaAnswerOnce]) == "true" {
+					textVal = mcpAnswerOnceText
+				}
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result": map[string]interface{}{
+						"content":           []map[string]interface{}{{"type": "text", "text": textVal}},
+						"structuredContent": json.RawMessage(payloadBytes),
+						"isError":           false,
+					},
+				})
+			}
+		}
+		if err != nil {
+			os.Exit(0)
+		}
+	}
+}
+
+type chanLineWriter struct {
+	ch  chan map[string]interface{}
+	buf bytes.Buffer
+}
+
+func (w *chanLineWriter) Write(p []byte) (int, error) {
+	w.buf.Write(p)
+	for {
+		data := w.buf.Bytes()
+		i := bytes.IndexByte(data, '\n')
+		if i < 0 {
+			break
+		}
+		line := bytes.TrimSpace(data[:i])
+		var m map[string]interface{}
+		if err := json.Unmarshal(line, &m); err == nil {
+			w.ch <- m
+		}
+		w.buf.Next(i + 1)
+	}
+	return len(p), nil
+}
+
+func startMcpRemoteHelper(envPairs ...string) (*remoteMCPProcess, error) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMcpRemoteHostHelperProcess$")
+	cmd.Env = append(os.Environ(), envPairs...)
+	return startRemoteMCPCmd(cmd, nil, false)
+}
+
+func newTestInProcMcpServer(t *testing.T, factory func() *remoteMCPPool) (*mcpServer, chan map[string]interface{}) {
+	t.Helper()
+	out := &chanLineWriter{ch: make(chan map[string]interface{}, 64)}
+	s := &mcpServer{
+		stopDir:           t.TempDir(),
+		out:               out,
+		slots:             make(chan struct{}, mcpParallel),
+		running:           map[*mcpCall]bool{},
+		remotePoolFactory: factory,
+		remoteDone:        make(chan struct{}),
+	}
+	t.Cleanup(func() { s.shutdown() })
+	return s, out.ch
+}
+
+func waitMcpMsg(t *testing.T, ch chan map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	select {
+	case m := <-ch:
+		return m
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for MCP message")
+		return nil
+	}
+}
+
+func TestMcpRemoteHostEndToEnd(t *testing.T) {
+	t.Run("reuse_strip_verbatim_and_answer_once", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"box-a"}]}`)
+		logPath := filepath.Join(t.TempDir(), "boxa.log")
+		var launches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+					launches.Add(1)
+					return startMcpRemoteHelper(
+						"FILEDO_TEST_MCP_REMOTE_MODE=serve",
+						"FILEDO_TEST_MCP_REMOTE_LOG="+logPath,
+					)
+				},
+			})
+		})
+
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_text","arguments":{"host":"BoxA","files":[{"path":"D:\\remote\\note.txt","lines":"1-5"}]},` + mcpTestMeta + `}}`))
+		r1 := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if r1["isError"] != false {
+			t.Fatalf("r1 error: %v", r1)
+		}
+		sc1 := r1["structuredContent"].(map[string]interface{})
+		if sc1["host"] != "BoxA" {
+			t.Fatalf("r1 host = %v, want BoxA", sc1["host"])
+		}
+		text1 := r1["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if text1 == mcpAnswerOnceText || !strings.Contains(text1, `"host":"BoxA"`) || !strings.Contains(text1, "9007199254740993") {
+			t.Fatalf("r1 content text was not expanded with host/precision: %q", text1)
+		}
+		args1 := sc1["data"].(map[string]interface{})["args"].(map[string]interface{})
+		if _, leaked := args1["host"]; leaked {
+			t.Fatalf("host leaked to remote arguments: %v", args1)
+		}
+		files1 := args1["files"].([]interface{})[0].(map[string]interface{})
+		if files1["path"] != `D:\remote\note.txt` || files1["lines"] != "1-5" {
+			t.Fatalf("remote path mangled: %v", files1)
+		}
+		pid1 := sc1["data"].(map[string]interface{})["pid"].(float64)
+
+		// Second call with case-insensitive host, relative path, and local filedo/answerOnce=true.
+		onceMeta := `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"filedo/answerOnce":true}`
+		s.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list","arguments":{"host":"boxa","path":"relative\\sub"}` + onceMeta + `}}`))
+		r2 := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if r2["isError"] != false {
+			t.Fatalf("r2 error: %v", r2)
+		}
+		sc2 := r2["structuredContent"].(map[string]interface{})
+		if sc2["host"] != "BoxA" || sc2["data"].(map[string]interface{})["pid"].(float64) != pid1 {
+			t.Fatalf("r2 did not reuse session/host: %v", sc2)
+		}
+		if gotText := r2["content"].([]interface{})[0].(map[string]interface{})["text"].(string); gotText != mcpAnswerOnceText {
+			t.Fatalf("r2 answerOnce text = %q, want %q", gotText, mcpAnswerOnceText)
+		}
+		if gotPath := sc2["data"].(map[string]interface{})["args"].(map[string]interface{})["path"]; gotPath != `relative\sub` {
+			t.Fatalf("relative path was rewritten: %v", gotPath)
+		}
+
+		// Third call with UNC path reuses the same child.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BOXA","paths":["\\\\srv\\share\\file.txt"]},` + mcpTestMeta + `}}`))
+		r3 := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if r3["isError"] != false || r3["structuredContent"].(map[string]interface{})["data"].(map[string]interface{})["pid"].(float64) != pid1 {
+			t.Fatalf("r3 did not reuse session: %v", r3)
+		}
+		if got := launches.Load(); got != 1 {
+			t.Fatalf("launches = %d, want 1", got)
+		}
+		s.shutdown()
+		if !waitForProcessExit(int(pid1), 5*time.Second) {
+			t.Fatalf("persistent remote child pid %d stayed alive after shutdown", int(pid1))
+		}
+	})
+
+	t.Run("parallel_two_hosts", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"a"},{"name":"BoxB","ssh":"b"}]}`)
+		barrierDir := t.TempDir()
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, host remoteHost) (*remoteMCPProcess, error) {
+					return startMcpRemoteHelper(
+						"FILEDO_TEST_MCP_REMOTE_MODE=serve",
+						"FILEDO_TEST_MCP_BARRIER="+barrierDir,
+						"FILEDO_TEST_MCP_TAG="+host.Name,
+					)
+				},
+			})
+		})
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BoxA","paths":["D:\\a"]},` + mcpTestMeta + `}}`))
+		s.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BoxB","paths":["D:\\b"]},` + mcpTestMeta + `}}`))
+		got := map[float64]string{}
+		for range 2 {
+			m := waitMcpMsg(t, ch)
+			r := m["result"].(map[string]interface{})
+			if r["isError"] != false {
+				t.Fatalf("parallel call failed: %v", m)
+			}
+			got[m["id"].(float64)] = r["structuredContent"].(map[string]interface{})["host"].(string)
+		}
+		if got[1] != "BoxA" || got[2] != "BoxB" {
+			t.Fatalf("parallel hosts = %v, want {1:BoxA, 2:BoxB}", got)
+		}
+	})
+
+	t.Run("reconnect_once_on_drop", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"a"}]}`)
+		var launches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+					mode := "serve"
+					if launches.Add(1) == 1 {
+						mode = "drop_on_first"
+					}
+					return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=" + mode)
+				},
+			})
+		})
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BoxA","paths":["D:\\a"]},` + mcpTestMeta + `}}`))
+		r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if r["isError"] != false || r["structuredContent"].(map[string]interface{})["host"] != "BoxA" {
+			t.Fatalf("reconnect call failed: %v", r)
+		}
+		if got := launches.Load(); got != 2 {
+			t.Fatalf("launches = %d, want 2", got)
+		}
+	})
+
+	t.Run("cancel_forwarding", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"a"}]}`)
+		logPath := filepath.Join(t.TempDir(), "cancel.log")
+		var launches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+					launches.Add(1)
+					return startMcpRemoteHelper(
+						"FILEDO_TEST_MCP_REMOTE_MODE=wait_cancel",
+						"FILEDO_TEST_MCP_REMOTE_LOG="+logPath,
+					)
+				},
+			})
+		})
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"host":"BoxA","path":"D:\\flag","exists":true,"timeout":"30s"},` + mcpTestMeta + `}}`))
+		deadline := time.Now().Add(5 * time.Second)
+		for countPrefix(readLogLines(t, logPath), "CALL=wait") == 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("remote wait never arrived; log=%v", readLogLines(t, logPath))
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		s.handle([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`))
+		deadline = time.Now().Add(5 * time.Second)
+		for countPrefix(readLogLines(t, logPath), "CANCELLED=") == 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("cancellation was not forwarded; log=%v", readLogLines(t, logPath))
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		// Follow-up call must arrive first (cancelled call emits no answer) on the same helper PID.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BoxA","paths":["D:\\ok"]},` + mcpTestMeta + `}}`))
+		m := waitMcpMsg(t, ch)
+		if m["id"].(float64) != 2 || m["result"].(map[string]interface{})["isError"] != false {
+			t.Fatalf("expected follow-up id=2 answer after cancel, got %v", m)
+		}
+		if got := launches.Load(); got != 1 {
+			t.Fatalf("launches = %d, want 1", got)
+		}
+	})
+
+	t.Run("errors_no_local_fallback_and_answer_once", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"a"},{"name":"BrokenBox","ssh":"broken"},{"name":"OldBox","ssh":"old"},{"name":"ErrBox","ssh":"err"}]}`)
+		localFile := filepath.Join(t.TempDir(), "exists-locally.txt")
+		if err := os.WriteFile(localFile, []byte("local"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var launches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, host remoteHost) (*remoteMCPProcess, error) {
+					launches.Add(1)
+					switch host.Name {
+					case "BrokenBox":
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=unreachable")
+					case "OldBox":
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=no_mcp")
+					case "ErrBox":
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=is_error")
+					default:
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=serve")
+					}
+				},
+			})
+		})
+		// Raw device and drive root refused locally before launching SSH.
+		for i, p := range []string{`\\.\PhysicalDrive0`, `C:\`} {
+			pJSON, _ := json.Marshal(p)
+			s.handle([]byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"sizes","arguments":{"host":"BoxA","path":%s},%s}}`, 1+i, pJSON, mcpTestMeta)))
+			r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+			if r["isError"] != true {
+				t.Errorf("sizes %s should fail: %v", p, r)
+			}
+		}
+		if launches.Load() != 0 {
+			t.Fatalf("device/drive refusals launched %d helper(s), want 0", launches.Load())
+		}
+		// Unknown host on existing local file must fail naming host and configured hosts.
+		localJSON, _ := json.Marshal([]string{localFile})
+		s.handle([]byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"exists","arguments":{"host":"UnknownBox","paths":%s},%s}}`, localJSON, mcpTestMeta)))
+		rUnk := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		unkText := rUnk["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if rUnk["isError"] != true || !strings.Contains(unkText, "UnknownBox") || !strings.Contains(unkText, "BoxA") {
+			t.Fatalf("unknown host result = %v", rUnk)
+		}
+		// Unreachable and no_mcp errors name the computer.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"exists","arguments":{"host":"BrokenBox","paths":["D:\\x"]},` + mcpTestMeta + `}}`))
+		rBroken := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		brokenText := rBroken["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if rBroken["isError"] != true || !strings.Contains(brokenText, "BrokenBox") {
+			t.Fatalf("broken host result = %v", rBroken)
+		}
+		s.handle([]byte(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"exists","arguments":{"host":"OldBox","paths":["D:\\x"]},` + mcpTestMeta + `}}`))
+		rOld := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		oldText := rOld["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if rOld["isError"] != true || !strings.Contains(oldText, "OldBox") || !strings.Contains(strings.ToLower(oldText), "mcp") {
+			t.Fatalf("old host result = %v", rOld)
+		}
+		// Remote isError keeps full diagnostic even when local caller sets filedo/answerOnce=true.
+		onceMeta := `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"filedo/answerOnce":true}`
+		s.handle([]byte(`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"exists","arguments":{"host":"ErrBox","paths":["D:\\missing"]}` + onceMeta + `}}`))
+		rErr := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		errText := rErr["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if rErr["isError"] != true || errText == mcpAnswerOnceText || !strings.Contains(errText, "ErrBox") || rErr["structuredContent"].(map[string]interface{})["host"] != "ErrBox" {
+			t.Fatalf("remote isError with answerOnce = %v", rErr)
+		}
+		// Empty host, host+from-host conflict, and unsupported tool with from-host return -32602.
+		for i, line := range []string{
+			`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"exists","arguments":{"host":"","paths":["D:\\x"]},` + mcpTestMeta + `}}`,
+			`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"compare","arguments":{"host":"BoxA","from-host":"BoxB","source":"a","destination":"b"},` + mcpTestMeta + `}}`,
+			`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"list","arguments":{"from-host":"BoxA","path":"D:\\x"},` + mcpTestMeta + `}}`,
+		} {
+			s.handle([]byte(line))
+			m := waitMcpMsg(t, ch)
+			e, ok := m["error"].(map[string]interface{})
+			if !ok || int(e["code"].(float64)) != mcpInvalidParams {
+				t.Errorf("case %d: got %v, want error code %d", i, m, mcpInvalidParams)
+			}
+		}
+	})
+
+	t.Run("wait_reboot_online_absent_and_condition_forward", func(t *testing.T) {
+		writePoolHosts(t, `{"hosts":[{"name":"RebootBox","ssh":"rb"},{"name":"AbsentBox","ssh":"ab"},{"name":"CondBox","ssh":"cb"}]}`)
+		var rebootCalls, absentCalls atomic.Int32
+		condLog := filepath.Join(t.TempDir(), "cond.log")
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, host remoteHost) (*remoteMCPProcess, error) {
+					switch host.Name {
+					case "RebootBox":
+						if rebootCalls.Add(1) <= 2 {
+							return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=unreachable")
+						}
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=serve", "FILEDO_TEST_MCP_REMOTE_VERSION=2612271500")
+					case "AbsentBox":
+						if absentCalls.Add(1) == 1 {
+							return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=serve", "FILEDO_TEST_MCP_EXIT_ON_PING=1")
+						}
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=unreachable")
+					default:
+						return startMcpRemoteHelper("FILEDO_TEST_MCP_REMOTE_MODE=serve", "FILEDO_TEST_MCP_REMOTE_LOG="+condLog)
+					}
+				},
+			})
+		})
+
+		// Online recovery after 2 failed probes.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"host":"RebootBox","timeout":"20s","poll":"15ms"},` + mcpTestMeta + `}}`))
+		rOn := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		scOn := rOn["structuredContent"].(map[string]interface{})
+		dataOn := scOn["data"].(map[string]interface{})
+		if rOn["isError"] != false || scOn["host"] != "RebootBox" || dataOn["condition"] != "host-online" || dataOn["satisfied"] != true || dataOn["attempts"].(float64) != 3 || dataOn["remoteVersion"] != "2612271500" {
+			t.Fatalf("wait host-online = %v", rOn)
+		}
+
+		// Absent: first probe succeeds (still up), second ping drops and reconnect is unreachable -> satisfied.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"host":"AbsentBox","absent":true,"timeout":"20s","poll":"15ms"},` + mcpTestMeta + `}}`))
+		rAb := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		scAb := rAb["structuredContent"].(map[string]interface{})
+		dataAb := scAb["data"].(map[string]interface{})
+		if rAb["isError"] != false || scAb["host"] != "AbsentBox" || dataAb["condition"] != "host-absent" || dataAb["satisfied"] != true || dataAb["attempts"].(float64) != 2 {
+			t.Fatalf("wait host-absent = %v", rAb)
+		}
+
+		// Wait with a file condition forwards to the remote host verbatim.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"host":"CondBox","path":"D:\\ready.flag","exists":true,"timeout":"20s"},` + mcpTestMeta + `}}`))
+		rCond := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		scCond := rCond["structuredContent"].(map[string]interface{})
+		condArgs := scCond["data"].(map[string]interface{})["args"].(map[string]interface{})
+		if rCond["isError"] != false || scCond["host"] != "CondBox" || condArgs["path"] != `D:\ready.flag` || condArgs["host"] != nil {
+			t.Fatalf("wait condition forward = %v", rCond)
+		}
+		if countPrefix(readLogLines(t, condLog), "CALL=wait") != 1 {
+			t.Fatalf("expected wait tool call forwarded to CondBox; log=%v", readLogLines(t, condLog))
+		}
+	})
+}
+
+func TestMcpHostSubprocess(t *testing.T) {
+	dir := sizesTree(t)
+	if err := os.WriteFile(filepath.Join(dir, cliSettingsFileName), []byte(`{"hosts":[{"name":"BoxA","ssh":"box-a"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := startMcp(t, dir)
+	list := c.result(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + mcpTestMeta + `}}`)["tools"].([]interface{})
+	list = mcpConstantFunctions(list)
+	if len(list) != len(mcpFuncs)+1 {
+		t.Fatalf("tools/list count = %d, want %d", len(list), len(mcpFuncs)+1)
+	}
+	bgSet := map[string]bool{
+		"copy": true, "move": true, "copy_batch": true, "move_batch": true, "delete": true,
+		"compare": true, "checksum": true, "sizes": true, "find_text": true,
+	}
+	hostSet := map[string]bool{
+		"sizes": true, "list": true, "checksum": true, "compare": true, "find_text": true, "read_text": true, "read_archive": true,
+		"replace_text": true, "write_text": true, "copy": true, "move": true, "copy_batch": true, "move_batch": true, "delete": true, "undo": true,
+		"wait": true, "file_info": true, "processes": true, "past": true, "exists": true,
+		"android_log": true, "android_packages": true, "power": true,
+	}
+	crossHostSet := map[string]bool{
+		"compare": true, "copy": true, "move": true, "copy_batch": true, "move_batch": true,
+	}
+	for _, raw := range list {
+		tool := raw.(map[string]interface{})
+		name := tool["name"].(string)
+		props := tool["inputSchema"].(map[string]interface{})["properties"].(map[string]interface{})
+		if _, has := props["host"]; has != hostSet[name] {
+			t.Errorf("%s: hasHost=%v, want %v", name, has, hostSet[name])
+		}
+		if _, has := props["from-host"]; has != crossHostSet[name] {
+			t.Errorf("%s: hasFromHost=%v, want %v", name, has, crossHostSet[name])
+		}
+		if _, has := props["to-host"]; has != crossHostSet[name] {
+			t.Errorf("%s: hasToHost=%v, want %v", name, has, crossHostSet[name])
+		}
+		if _, has := props["background"]; has != bgSet[name] {
+			t.Errorf("%s: hasBackground=%v, want %v", name, has, bgSet[name])
+		}
+	}
+	// Local read without host stays unchanged and carries no "host" key.
+	localJSON, _ := json.Marshal([]string{filepath.Join(dir, "tree")})
+	rLocal := c.result(fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"exists","arguments":{"paths":%s},%s}}`, localJSON, mcpTestMeta))
+	if rLocal["isError"] != false {
+		t.Fatalf("local exists failed: %v", rLocal)
+	}
+	if _, has := rLocal["structuredContent"].(map[string]interface{})["host"]; has {
+		t.Fatalf("local answer unexpectedly carried host: %v", rLocal["structuredContent"])
+	}
+	// Unknown host never falls back to local file.
+	rUnk := c.result(fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"exists","arguments":{"host":"MissingBox","paths":%s},%s}}`, localJSON, mcpTestMeta))
+	unkText := rUnk["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+	if rUnk["isError"] != true || !strings.Contains(unkText, "MissingBox") || !strings.Contains(unkText, "BoxA") {
+		t.Fatalf("unknown host in subprocess = %v", rUnk)
+	}
+	// Combining host with from-host/to-host is refused with -32602.
+	if code := c.errorCode(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"compare","arguments":{"host":"BoxA","from-host":"BoxB","source":"a","destination":"b"},` + mcpTestMeta + `}}`); code != mcpInvalidParams {
+		t.Fatalf("compare with host+from-host code = %d, want %d", code, mcpInvalidParams)
+	}
+	// Android-only tools refuse missing host and Windows SSH host with exit 10.
+	rNoHost := c.result(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"android_log","arguments":{},` + mcpTestMeta + `}}`)
+	noHostSC, _ := rNoHost["structuredContent"].(map[string]interface{})
+	if rNoHost["isError"] != true || noHostSC["exitCode"].(float64) != 10 || !strings.Contains(noHostSC["message"].(string), "Android") {
+		t.Fatalf("android_log without host = %v", rNoHost)
+	}
+	rWinPkg := c.result(`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"android_packages","arguments":{"host":"BoxA"},` + mcpTestMeta + `}}`)
+	winPkgSC, _ := rWinPkg["structuredContent"].(map[string]interface{})
+	if rWinPkg["isError"] != true || winPkgSC["exitCode"].(float64) != 10 || !strings.Contains(winPkgSC["message"].(string), "BoxA") {
+		t.Fatalf("android_packages on Windows SSH host = %v", rWinPkg)
+	}
+}
+
+// TestMcpRemoteWriteHelperProcess is a local stand-in for `ssh <alias> filedo mcp`
+// supporting the 8 write/undo tools plus exists(resolve=true), undo dry-run, and past.
+func TestMcpRemoteWriteHelperProcess(t *testing.T) {
+	mode := os.Getenv("FILEDO_TEST_MCP_REMOTE_WRITE_MODE")
+	if mode == "" {
+		return
+	}
+	logFile := os.Getenv("FILEDO_TEST_MCP_REMOTE_LOG")
+	var logMu sync.Mutex
+	logLine := func(s string) {
+		if logFile == "" {
+			return
+		}
+		logMu.Lock()
+		defer logMu.Unlock()
+		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		_, _ = f.WriteString(s + "\n")
+		_ = f.Close()
+	}
+	logLine(fmt.Sprintf("PID=%d MODE=%s", os.Getpid(), mode))
+
+	var existsMap map[string]remoteExistsEntry
+	if raw := os.Getenv("FILEDO_TEST_MCP_EXISTS_MAP"); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &existsMap)
+	}
+	var undoAffected []string
+	hasUndoAffected := false
+	if raw := os.Getenv("FILEDO_TEST_MCP_UNDO_AFFECTED"); raw != "" {
+		hasUndoAffected = json.Unmarshal([]byte(raw), &undoAffected) == nil
+	}
+
+	toolNames := []string{
+		"sizes", "list", "checksum", "find_text", "read_text", "read_archive",
+		"replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo",
+		"wait", "file_info", "processes", "past", "exists",
+	}
+	tools := make([]map[string]interface{}, 0, len(toolNames))
+	for _, name := range toolNames {
+		tools = append(tools, map[string]interface{}{"name": name})
+	}
+
+	writeMsg := func(v interface{}) {
+		b, _ := json.Marshal(v)
+		_, _ = os.Stdout.Write(append(b, '\n'))
+	}
+	reader := bufio.NewReader(os.Stdin)
+	for {
+		line, err := reader.ReadBytes('\n')
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 {
+			var req struct {
+				JSONRPC string          `json:"jsonrpc"`
+				ID      json.RawMessage `json:"id"`
+				Method  string          `json:"method"`
+				Params  struct {
+					Name      string                     `json:"name"`
+					Arguments map[string]json.RawMessage `json:"arguments"`
+					Meta      map[string]json.RawMessage `json:"_meta"`
+				} `json:"params"`
+			}
+			if json.Unmarshal(line, &req) != nil {
+				continue
+			}
+			switch req.Method {
+			case "initialize":
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result": map[string]interface{}{
+						"protocolVersion": remoteMCPHandshakeVersion,
+						"capabilities": map[string]interface{}{
+							"tools":        map[string]interface{}{},
+							"experimental": map[string]interface{}{mcpMetaAnswerOnce: map[string]interface{}{}},
+						},
+						"serverInfo": map[string]interface{}{"name": "filedo", "version": "2612271600"},
+					},
+				})
+			case "notifications/initialized":
+			case "ping":
+				writeMsg(map[string]interface{}{"jsonrpc": "2.0", "id": req.ID, "result": map[string]interface{}{}})
+			case "tools/list":
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result":  map[string]interface{}{"tools": tools},
+				})
+			case "tools/call":
+				argsBytes, _ := json.Marshal(req.Params.Arguments)
+				logLine("CALL=" + req.Params.Name + " ARGS=" + string(argsBytes))
+				isUndoRestore := false
+				if req.Params.Name == "undo" {
+					_, isUndoRestore = req.Params.Arguments["run-id"]
+				}
+				isUndoDryRun := isUndoRestore && mcpBoolOn(req.Params.Arguments["dry-run"])
+				isMutatingCall := req.Params.Name == "replace_text" || req.Params.Name == "write_text" ||
+					req.Params.Name == "copy" || req.Params.Name == "move" ||
+					req.Params.Name == "copy_batch" || req.Params.Name == "move_batch" ||
+					req.Params.Name == "delete" || (isUndoRestore && !isUndoDryRun)
+
+				if mode == "drop_on_write" && (isMutatingCall || (isUndoRestore && isUndoDryRun && os.Getenv("FILEDO_TEST_MCP_DROP_ON_DRY") == "1")) {
+					os.Exit(99)
+				}
+				if mode == "drop_on_undo_list_once" && req.Params.Name == "undo" && !isUndoRestore {
+					os.Exit(99)
+				}
+
+				var payload map[string]interface{}
+				switch req.Params.Name {
+				case "exists":
+					var paths []string
+					_ = json.Unmarshal(req.Params.Arguments["paths"], &paths)
+					entries := make([]remoteExistsEntry, 0, len(paths))
+					for _, p := range paths {
+						if e, ok := existsMap[strings.ToLower(p)]; ok {
+							e.Path = p
+							entries = append(entries, e)
+						} else {
+							f := false
+							entries = append(entries, remoteExistsEntry{Path: p, Exists: &f})
+						}
+					}
+					payload = map[string]interface{}{
+						"command":  "exists",
+						"exitCode": 0,
+						"verdict":  "Done",
+						"data":     map[string]interface{}{"paths": entries},
+					}
+				case "undo":
+					if isUndoRestore {
+						data := map[string]interface{}{
+							"pid":    os.Getpid(),
+							"args":   req.Params.Arguments,
+							"source": "remote-undo-journal",
+						}
+						if isUndoDryRun && hasUndoAffected {
+							data["affectedPaths"] = undoAffected
+						}
+						payload = map[string]interface{}{
+							"command":  "undo",
+							"exitCode": 0,
+							"verdict":  "Done",
+							"data":     data,
+						}
+					} else {
+						payload = map[string]interface{}{
+							"command":  "undo",
+							"exitCode": 0,
+							"verdict":  "Done",
+							"data": map[string]interface{}{
+								"pid":  os.Getpid(),
+								"runs": []map[string]interface{}{{"id": 42, "command": "delete", "origin": "remote"}},
+							},
+						}
+					}
+				case "past":
+					payload = map[string]interface{}{
+						"command":  "query past",
+						"exitCode": 0,
+						"verdict":  "Done",
+						"data": map[string]interface{}{
+							"entries": []map[string]interface{}{{"command": "write-text", "origin": "remote-history"}},
+						},
+					}
+				default:
+					payload = map[string]interface{}{
+						"command":  req.Params.Name,
+						"exitCode": 0,
+						"verdict":  "Done",
+						"numbers":  map[string]interface{}{"changed": 1},
+						"message":  "ok",
+						"data": map[string]interface{}{
+							"pid":  os.Getpid(),
+							"args": req.Params.Arguments,
+						},
+					}
+				}
+				payloadBytes, _ := json.Marshal(payload)
+				textVal := string(payloadBytes)
+				if string(req.Params.Meta[mcpMetaAnswerOnce]) == "true" {
+					textVal = mcpAnswerOnceText
+				}
+				writeMsg(map[string]interface{}{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result": map[string]interface{}{
+						"content":           []map[string]interface{}{{"type": "text", "text": textVal}},
+						"structuredContent": json.RawMessage(payloadBytes),
+						"isError":           false,
+					},
+				})
+			}
+		}
+		if err != nil {
+			os.Exit(0)
+		}
+	}
+}
+
+func startMcpRemoteWriteHelper(envPairs ...string) (*remoteMCPProcess, error) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMcpRemoteWriteHelperProcess$")
+	cmd.Env = append(os.Environ(), envPairs...)
+	return startRemoteMCPCmd(cmd, nil, false)
+}
+
+func TestMcpRemoteHostWriteEndToEnd(t *testing.T) {
+	t.Run("all_8_tools_forward_verbatim_tag_host_answer_once_and_history", func(t *testing.T) {
+		savedNoHist := noHistoryFlag
+		noHistoryFlag = false
+		t.Cleanup(func() { noHistoryFlag = savedNoHist })
+
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"box-a"}]}`)
+		stateDir := os.Getenv(statedir.EnvOverride)
+		logPath := filepath.Join(t.TempDir(), "write.log")
+		var launches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+					launches.Add(1)
+					return startMcpRemoteWriteHelper(
+						"FILEDO_TEST_MCP_REMOTE_WRITE_MODE=serve",
+						"FILEDO_TEST_MCP_REMOTE_LOG="+logPath,
+					)
+				},
+			})
+		})
+
+		onceMeta := `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"filedo/answerOnce":true}`
+		calls := []struct {
+			id      int
+			name    string
+			args    string
+			once    bool
+			wantCmd string
+			wantTgt string
+		}{
+			{1, "replace_text", `{"host":"BoxA","paths":["D:\\remote\\a.txt"],"pairs":[{"old":"foo","new":"bar"}]}`, false, "replace_text", `D:\remote\a.txt`},
+			{2, "write_text", `{"host":"BoxA","path":"D:\\remote\\note.txt","text":"hi","mode":"replace"}`, true, "write_text", `D:\remote\note.txt`},
+			{3, "write_text", `{"host":"BoxA","writes":[{"path":"relative\\one.txt","text":"1"},{"path":"\\\\srv\\share\\two.txt","text":"2"}]}`, false, "write_text", `relative\one.txt (+1 more)`},
+			{4, "copy", `{"host":"BoxA","sources":["D:\\src\\a.txt"],"destination":"D:\\dst"}`, false, "copy", `D:\src\a.txt -> D:\dst`},
+			{5, "move", `{"host":"BoxA","sources":["D:\\src\\b.txt"],"to":"D:\\dst\\b2.txt","yes":true}`, false, "move", `D:\src\b.txt -> D:\dst\b2.txt`},
+			{6, "copy_batch", `{"host":"BoxA","items":[{"src":"D:\\s1.txt","dst":"D:\\d1.txt"},{"src":"D:\\s2.txt","dst":"D:\\d2.txt"}]}`, false, "copy_batch", `D:\s1.txt -> D:\d1.txt (+1 more)`},
+			{7, "move_batch", `{"host":"BoxA","items":[{"src":"D:\\m1.txt","dst":"D:\\n1.txt"}],"yes":true}`, false, "move_batch", `D:\m1.txt -> D:\n1.txt`},
+			{8, "delete", `{"host":"BoxA","paths":["D:\\tmp\\gone.txt"],"yes":true}`, false, "delete", `D:\tmp\gone.txt`},
+			{9, "undo", `{"host":"BoxA","limit":5}`, false, "", ""},
+			{10, "undo", `{"host":"BoxA","run-id":42}`, false, "undo", "run 42"},
+			{11, "past", `{"host":"BoxA","topic":"processes"}`, false, "", ""},
+		}
+		for _, tc := range calls {
+			meta := "," + mcpTestMeta
+			if tc.once {
+				meta = onceMeta
+			}
+			s.handle([]byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":%s%s}}`, tc.id, tc.name, tc.args, meta)))
+			r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+			if r["isError"] != false {
+				t.Fatalf("call %d (%s) error: %v", tc.id, tc.name, r)
+			}
+			sc := r["structuredContent"].(map[string]interface{})
+			if sc["host"] != "BoxA" {
+				t.Fatalf("call %d (%s) host = %v, want BoxA", tc.id, tc.name, sc["host"])
+			}
+			text := r["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+			if tc.once && text != mcpAnswerOnceText {
+				t.Fatalf("call %d (%s) expected answerOnce text, got %q", tc.id, tc.name, text)
+			}
+			if !tc.once && (text == mcpAnswerOnceText || !strings.Contains(text, `"host":"BoxA"`)) {
+				t.Fatalf("call %d (%s) expected expanded content with host, got %q", tc.id, tc.name, text)
+			}
+			if dataArgs, ok := sc["data"].(map[string]interface{})["args"].(map[string]interface{}); ok {
+				if _, leaked := dataArgs["host"]; leaked {
+					t.Fatalf("call %d (%s) leaked host to remote: %v", tc.id, tc.name, dataArgs)
+				}
+			}
+			if tc.id == 3 {
+				writes := sc["data"].(map[string]interface{})["args"].(map[string]interface{})["writes"].([]interface{})
+				p0 := writes[0].(map[string]interface{})["path"].(string)
+				p1 := writes[1].(map[string]interface{})["path"].(string)
+				if p0 != `relative\one.txt` || p1 != `\\srv\share\two.txt` {
+					t.Fatalf("write_text paths mangled: %q %q", p0, p1)
+				}
+			}
+			if tc.id == 9 {
+				runs := sc["data"].(map[string]interface{})["runs"].([]interface{})
+				if runs[0].(map[string]interface{})["origin"] != "remote" {
+					t.Fatalf("undo list did not use remote journal: %v", runs)
+				}
+			}
+			if tc.id == 10 {
+				if sc["data"].(map[string]interface{})["source"] != "remote-undo-journal" {
+					t.Fatalf("undo restore did not use remote journal: %v", sc)
+				}
+			}
+			if tc.id == 11 {
+				entries := sc["data"].(map[string]interface{})["entries"].([]interface{})
+				if entries[0].(map[string]interface{})["origin"] != "remote-history" {
+					t.Fatalf("past did not use remote history: %v", entries)
+				}
+			}
+		}
+		if got := launches.Load(); got != 1 {
+			t.Fatalf("launches = %d, want 1 (session reused)", got)
+		}
+
+		// Local history holds strictly the 9 mutating calls (not undo list, not past).
+		hist, err := readMergedHistory(filepath.Join(stateDir, "history.json"))
+		if err != nil {
+			t.Fatalf("readMergedHistory: %v", err)
+		}
+		if len(hist) != 9 {
+			t.Fatalf("got %d local history entries, want 9: %+v", len(hist), hist)
+		}
+		idx := 0
+		for _, tc := range calls {
+			if tc.wantCmd == "" {
+				continue
+			}
+			e := hist[idx]
+			idx++
+			if e.Host != "BoxA" || e.Operation != tc.wantCmd || e.Target != tc.wantTgt || e.ExitCode != 0 {
+				t.Errorf("history[%d] = {host:%q op:%q target:%q exit:%d}, want {BoxA %s %s 0}", idx-1, e.Host, e.Operation, e.Target, e.ExitCode, tc.wantCmd, tc.wantTgt)
+			}
+		}
+
+		// s.noHistory suppresses local recording.
+		s.noHistory = true
+		s.handle([]byte(`{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"write_text","arguments":{"host":"BoxA","path":"D:\\remote\\nohist.txt","text":"skip"},` + mcpTestMeta + `}}`))
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("noHistory write failed: %v", r)
+		}
+		histAfter, err := readMergedHistory(filepath.Join(stateDir, "history.json"))
+		if err != nil || len(histAfter) != 9 {
+			t.Fatalf("s.noHistory leaked entry: len=%d err=%v", len(histAfter), err)
+		}
+
+		// Unknown nested key returns -32602 without calling remote.
+		beforeLog := len(readLogLines(t, logPath))
+		s.handle([]byte(`{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"copy_batch","arguments":{"host":"BoxA","items":[{"src":"D:\\a","dst":"D:\\b","bad":1}]},` + mcpTestMeta + `}}`))
+		m := waitMcpMsg(t, ch)
+		if e, ok := m["error"].(map[string]interface{}); !ok || int(e["code"].(float64)) != mcpInvalidParams {
+			t.Fatalf("nested unknown arg = %v, want code %d", m, mcpInvalidParams)
+		}
+		if len(readLogLines(t, logPath)) != beforeLog {
+			t.Fatalf("nested unknown arg reached remote")
+		}
+	})
+
+	t.Run("readonly_guard_all_bypasses_and_flags", func(t *testing.T) {
+		savedNoHist := noHistoryFlag
+		noHistoryFlag = false
+		t.Cleanup(func() { noHistoryFlag = savedNoHist })
+
+		writePoolHosts(t, `{"hosts":[{"name":"BoxA","ssh":"box-a","readOnly":["D:\\Safe"]},{"name":"BoxB","ssh":"box-b","readOnly":["D:\\Parent\\Safe"]}]}`)
+		stateDir := os.Getenv(statedir.EnvOverride)
+		trueVal := true
+		existsMap := map[string]remoteExistsEntry{
+			`d:\safe`:             {Exists: &trueVal, Kind: "dir", Final: `D:\Safe`},
+			`d:\safe\a.txt`:       {Exists: &trueVal, Kind: "file", Final: `D:\Safe\a.txt`},
+			`d:\safe\x.txt`:       {Exists: &trueVal, Kind: "file", Final: `D:\Safe\x.txt`},
+			`d:\safe~1\x.txt`:     {Exists: &trueVal, Kind: "file", Final: `D:\Safe\x.txt`},
+			`d:\safe~1\a.txt`:     {Exists: &trueVal, Kind: "file", Final: `D:\Safe\a.txt`},
+			`d:\linktosafe\x.txt`: {Exists: &trueVal, Kind: "file", Final: `D:\Safe\x.txt`},
+			`d:\parent`:           {Exists: &trueVal, Kind: "dir", Final: `D:\Parent`},
+			`d:\parent\safe`:      {Exists: &trueVal, Kind: "dir", Final: `D:\Parent\Safe`},
+			`d:\work`:             {Exists: &trueVal, Kind: "dir", Final: `D:\Work`},
+			`d:\work\ok.txt`:      {Exists: &trueVal, Kind: "file", Final: `D:\Work\ok.txt`},
+		}
+		existsJSON, _ := json.Marshal(existsMap)
+
+		logA := filepath.Join(t.TempDir(), "boxa.log")
+		logB := filepath.Join(t.TempDir(), "boxb.log")
+		undoEnv := `["D:\\Safe\\restored.txt"]`
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, host remoteHost) (*remoteMCPProcess, error) {
+					logPath := logA
+					if host.Name == "BoxB" {
+						logPath = logB
+					}
+					return startMcpRemoteWriteHelper(
+						"FILEDO_TEST_MCP_REMOTE_WRITE_MODE=serve",
+						"FILEDO_TEST_MCP_REMOTE_LOG="+logPath,
+						"FILEDO_TEST_MCP_EXISTS_MAP="+string(existsJSON),
+						"FILEDO_TEST_MCP_UNDO_AFFECTED="+undoEnv,
+					)
+				},
+			})
+		})
+
+		onceMeta := `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"filedo/answerOnce":true}`
+		refusals := []struct {
+			name   string
+			args   string
+			host   string
+			folder string
+			once   bool
+		}{
+			{"write_text", `{"host":"BoxA","path":"d:/safe/x.txt","text":"no","mode":"replace","create-parents":true}`, "BoxA", `D:\Safe`, true},
+			{"write_text", `{"host":"BoxA","path":"\\\\?\\D:\\Safe\\x.txt","text":"no"}`, "BoxA", `D:\Safe`, false},
+			{"write_text", `{"host":"BoxA","path":"D:\\Work\\..\\Safe\\x.txt","text":"no"}`, "BoxA", `D:\Safe`, false},
+			{"write_text", `{"host":"BoxA","path":"D:\\SAFE~1\\x.txt","text":"no"}`, "BoxA", `D:\Safe`, false},
+			{"write_text", `{"host":"BoxA","path":"D:\\LinkToSafe\\x.txt","text":"no"}`, "BoxA", `D:\Safe`, false},
+			{"write_text", `{"host":"BoxA","writes":[{"path":"D:\\Work\\ok.txt","text":"ok"},{"path":"D:\\Safe\\x.txt","text":"no"}]}`, "BoxA", `D:\Safe`, false},
+			{"replace_text", `{"host":"BoxA","paths":["D:\\Safe\\*.txt"],"pairs":[{"old":"a","new":"b"}],"dry-run":true}`, "BoxA", `D:\Safe`, false},
+			{"copy", `{"host":"BoxA","sources":["D:\\Work\\ok.txt"],"destination":"D:\\Safe","replace":true}`, "BoxA", `D:\Safe`, false},
+			{"move", `{"host":"BoxA","sources":["D:\\Safe\\a.txt"],"destination":"D:\\Work","yes":true,"replace":true}`, "BoxA", `D:\Safe`, false},
+			{"move", `{"host":"BoxA","sources":["D:\\Work\\ok.txt"],"to":"D:\\Safe\\x.txt","yes":true}`, "BoxA", `D:\Safe`, false},
+			{"move", `{"host":"BoxB","sources":["D:\\Parent"],"destination":"D:\\Other","yes":true}`, "BoxB", `D:\Parent\Safe`, false},
+			{"copy_batch", `{"host":"BoxA","items":[{"src":"D:\\Work\\ok.txt","dst":"D:\\Safe\\x.txt"}]}`, "BoxA", `D:\Safe`, false},
+			{"move_batch", `{"host":"BoxA","items":[{"src":"D:\\SAFE~1\\a.txt","dst":"D:\\Work\\a.txt"}],"yes":true}`, "BoxA", `D:\Safe`, false},
+			{"delete", `{"host":"BoxA","paths":["D:\\Safe\\x.txt"],"yes":true,"allow-missing":true,"dry-run":true}`, "BoxA", `D:\Safe`, false},
+			{"delete", `{"host":"BoxA","paths":["D:\\SAFE~1\\x.txt"],"yes":true}`, "BoxA", `D:\Safe`, false},
+			{"delete", `{"host":"BoxB","paths":["D:\\Parent"],"yes":true,"dry-run":true}`, "BoxB", `D:\Parent\Safe`, false},
+			{"undo", `{"host":"BoxA","run-id":42,"dry-run":true}`, "BoxA", `D:\Safe`, false},
+		}
+		for i, rc := range refusals {
+			meta := "," + mcpTestMeta
+			if rc.once {
+				meta = onceMeta
+			}
+			s.handle([]byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s","arguments":%s%s}}`, i+1, rc.name, rc.args, meta)))
+			r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+			if r["isError"] != true {
+				t.Fatalf("refusal %d (%s %s) unexpectedly succeeded: %v", i, rc.name, rc.args, r)
+			}
+			sc := r["structuredContent"].(map[string]interface{})
+			data := sc["data"].(map[string]interface{})
+			msg := sc["message"].(string)
+			text := r["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+			if sc["status"] != "refused" || sc["exitCode"].(float64) != 10 || sc["reason"] != reasonRemoteReadOnly {
+				t.Fatalf("refusal %d unexpected envelope: %v", i, sc)
+			}
+			if data["readOnlyFolder"] != rc.folder || data["host"] != rc.host {
+				t.Fatalf("refusal %d data = %v, want folder=%s host=%s", i, data, rc.folder, rc.host)
+			}
+			if !strings.Contains(msg, rc.folder) || !strings.Contains(msg, rc.host) || text == mcpAnswerOnceText {
+				t.Fatalf("refusal %d msg=%q text=%q missing folder/host or shortened by answerOnce", i, msg, text)
+			}
+		}
+
+		// Zero mutating RPCs reached BoxA or BoxB (only exists and undo dry-run probes).
+		for _, logPath := range []string{logA, logB} {
+			for _, line := range readLogLines(t, logPath) {
+				if strings.HasPrefix(line, "PID=") || strings.HasPrefix(line, "CALL=exists ") {
+					continue
+				}
+				if strings.HasPrefix(line, "CALL=undo ") && strings.Contains(line, `"dry-run":true`) {
+					continue
+				}
+				t.Fatalf("refused call leaked remote RPC in %s: %s", logPath, line)
+			}
+		}
+
+		// Every refusal was recorded in local history.
+		hist, err := readMergedHistory(filepath.Join(stateDir, "history.json"))
+		if err != nil {
+			t.Fatalf("readMergedHistory: %v", err)
+		}
+		if len(hist) != len(refusals) {
+			t.Fatalf("got %d refusal history entries, want %d", len(hist), len(refusals))
+		}
+		for i, rc := range refusals {
+			if hist[i].Host != rc.host || hist[i].ExitCode != 10 || hist[i].Reason != reasonRemoteReadOnly {
+				t.Errorf("refusal history[%d] = {host:%q exit:%d reason:%q}, want {%s 10 %s}", i, hist[i].Host, hist[i].ExitCode, hist[i].Reason, rc.host, reasonRemoteReadOnly)
+			}
+		}
+
+		// Copy FROM a readOnly folder TO a writable folder is allowed, and undo list is allowed.
+		s.handle([]byte(`{"jsonrpc":"2.0","id":100,"method":"tools/call","params":{"name":"copy","arguments":{"host":"BoxA","sources":["D:\\Safe\\a.txt"],"destination":"D:\\Work"},` + mcpTestMeta + `}}`))
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("copy from readOnly to writable failed: %v", r)
+		}
+		s.handle([]byte(`{"jsonrpc":"2.0","id":101,"method":"tools/call","params":{"name":"undo","arguments":{"host":"BoxA"},` + mcpTestMeta + `}}`))
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("undo list with readOnly failed: %v", r)
+		}
+		// s.noHistory suppresses recording read-only refusals too.
+		s.noHistory = true
+		s.handle([]byte(`{"jsonrpc":"2.0","id":102,"method":"tools/call","params":{"name":"delete","arguments":{"host":"BoxA","paths":["D:\\Safe\\x.txt"],"yes":true},` + mcpTestMeta + `}}`))
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != true {
+			t.Fatalf("noHistory refusal unexpectedly succeeded: %v", r)
+		}
+		histAfter, err := readMergedHistory(filepath.Join(stateDir, "history.json"))
+		if err != nil || len(histAfter) != len(refusals)+1 {
+			t.Fatalf("s.noHistory leaked refusal entry: len=%d want=%d err=%v", len(histAfter), len(refusals)+1, err)
+		}
+	})
+
+	t.Run("mid_change_drop_unknown_no_retry_and_undo_list_retries", func(t *testing.T) {
+		savedNoHist := noHistoryFlag
+		noHistoryFlag = false
+		t.Cleanup(func() { noHistoryFlag = savedNoHist })
+
+		writePoolHosts(t, `{"hosts":[{"name":"DropBox","ssh":"drop"},{"name":"UndoListBox","ssh":"ul"}]}`)
+		stateDir := os.Getenv(statedir.EnvOverride)
+		for i, tc := range []struct {
+			name    string
+			args    string
+			wantCmd string
+			wantTgt string
+		}{
+			{"write_text", `{"host":"DropBox","path":"D:\\a.txt","text":"x"}`, "write-text", `D:\a.txt`},
+			{"delete", `{"host":"DropBox","paths":["D:\\a.txt"],"yes":true}`, "delete", `D:\a.txt`},
+			{"undo", `{"host":"DropBox","run-id":9}`, "undo", "run 9"},
+		} {
+			logPath := filepath.Join(t.TempDir(), fmt.Sprintf("drop-%d.log", i))
+			var launches atomic.Int32
+			s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+				return newRemoteMCPPool(remoteMCPPoolOptions{
+					Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+						launches.Add(1)
+						return startMcpRemoteWriteHelper(
+							"FILEDO_TEST_MCP_REMOTE_WRITE_MODE=drop_on_write",
+							"FILEDO_TEST_MCP_REMOTE_LOG="+logPath,
+						)
+					},
+				})
+			})
+			s.handle([]byte(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":%s,%s}}`, tc.name, tc.args, mcpTestMeta)))
+			r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+			if r["isError"] != true {
+				t.Fatalf("drop %s isError = %v, want true", tc.name, r)
+			}
+			sc := r["structuredContent"].(map[string]interface{})
+			data := sc["data"].(map[string]interface{})
+			if sc["status"] != remoteUnknownDropStatus || sc["status"] == "done" || sc["exitCode"].(float64) != float64(remoteUnknownDropExitCode) || sc["reason"] != reasonRemoteConnectionLost || sc["host"] != "DropBox" {
+				t.Fatalf("drop %s envelope = %v", tc.name, sc)
+			}
+			if data["host"] != "DropBox" || data["remoteState"] != remoteStateUnknown || data["retried"] != false {
+				t.Fatalf("drop %s data = %v", tc.name, data)
+			}
+			if next, ok := sc["next"].(map[string]interface{}); ok && next["retryable"] == true {
+				t.Fatalf("drop %s must not be retryable: %v", tc.name, next)
+			}
+			if got := launches.Load(); got != 1 {
+				t.Fatalf("drop %s launches = %d, want 1 (never retried)", tc.name, got)
+			}
+			if gotCalls := countPrefix(readLogLines(t, logPath), "CALL="+tc.name+" "); gotCalls != 1 {
+				t.Fatalf("drop %s RPC count = %d, want 1 (log=%v)", tc.name, gotCalls, readLogLines(t, logPath))
+			}
+			s.shutdown()
+		}
+
+		// Local history recorded all 3 unknown-drop entries.
+		hist, err := readMergedHistory(filepath.Join(stateDir, "history.json"))
+		if err != nil {
+			t.Fatalf("readMergedHistory: %v", err)
+		}
+		if len(hist) != 3 {
+			t.Fatalf("got %d unknown-drop history entries, want 3: %+v", len(hist), hist)
+		}
+		for i, want := range []struct {
+			cmd, tgt string
+		}{
+			{"write-text", `D:\a.txt`},
+			{"delete", `D:\a.txt`},
+			{"undo", "run 9"},
+		} {
+			if hist[i].Host != "DropBox" || hist[i].Command != want.cmd || hist[i].Target != want.tgt || hist[i].ExitCode != remoteUnknownDropExitCode || hist[i].Reason != reasonRemoteConnectionLost || hist[i].Results["remoteState"] != remoteStateUnknown || hist[i].Results["retried"] != false {
+				t.Errorf("drop history[%d] = %+v, want host=DropBox cmd=%s tgt=%s exit=15 unknown/not-retried", i, hist[i], want.cmd, want.tgt)
+			}
+		}
+
+		// undo without run-id (list-only read) retries once on transport drop and succeeds.
+		var ulLaunches atomic.Int32
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newRemoteMCPPool(remoteMCPPoolOptions{
+				Launch: func(_ context.Context, _ remoteHost) (*remoteMCPProcess, error) {
+					mode := "serve"
+					if ulLaunches.Add(1) == 1 {
+						mode = "drop_on_undo_list_once"
+					}
+					return startMcpRemoteWriteHelper("FILEDO_TEST_MCP_REMOTE_WRITE_MODE=" + mode)
+				},
+			})
+		})
+		s.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"undo","arguments":{"host":"UndoListBox"},` + mcpTestMeta + `}}`))
+		r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if r["isError"] != false || r["structuredContent"].(map[string]interface{})["host"] != "UndoListBox" {
+			t.Fatalf("undo list reconnect failed: %v", r)
+		}
+		if got := ulLaunches.Load(); got != 2 {
+			t.Fatalf("undo list launches = %d, want 2", got)
+		}
+	})
+}
+
+func TestMcpCrossHostEndToEnd(t *testing.T) {
+	t.Run("copy_move_batches_progress_readonly_and_answer_once", func(t *testing.T) {
+		savedInterval := crossHostProgressInterval
+		crossHostProgressInterval = 0
+		t.Cleanup(func() { crossHostProgressInterval = savedInterval })
+
+		root := t.TempDir()
+		localDir := filepath.Join(root, "local")
+		boxADir := filepath.Join(root, "boxA")
+		boxARO := filepath.Join(boxADir, "ro")
+		boxBDir := filepath.Join(root, "boxB")
+		boxBRO := filepath.Join(boxBDir, "ro")
+		stateA := filepath.Join(root, "stateA")
+		stateB := filepath.Join(root, "stateB")
+		for _, d := range []string{localDir, boxADir, boxARO, boxBDir, boxBRO, stateA, stateB} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Large multi-chunk file for monotonic notifications/progress.
+		bigSrc := filepath.Join(localDir, "big.bin")
+		bigData := make([]byte, maxXferDataChunk*2+1234)
+		for i := range bigData {
+			bigData[i] = byte(i%251 + 1)
+		}
+		if err := os.WriteFile(bigSrc, bigData, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		roSrc := filepath.Join(boxARO, "keep.txt")
+		if err := os.WriteFile(roSrc, []byte("from-readonly"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		moveSrc := filepath.Join(boxADir, "move-me.txt")
+		if err := os.WriteFile(moveSrc, []byte("move-payload"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		batch1 := filepath.Join(localDir, "b1.txt")
+		batch2 := filepath.Join(localDir, "b2.txt")
+		if err := os.WriteFile(batch1, []byte("batch-one"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(batch2, []byte("batch-two"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		hosts := []remoteHost{
+			{Name: "BoxA", SSH: "box-a", ReadOnly: []string{boxARO}},
+			{Name: "BoxB", SSH: "box-b", ReadOnly: []string{boxBRO}},
+		}
+		stateDirs := map[string]string{"boxa": stateA, "boxb": stateB}
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newXTGuardPool(t, hosts, nil, nil)
+		})
+		s.remoteXferFactory = func() *remoteXferClientFactory {
+			return newXTXferFactory(t, stateDirs, nil)
+		}
+		s.noHistory = true
+
+		// 1. Multi-chunk local -> BoxA copy with progressToken and answerOnce.
+		bigDst := filepath.Join(boxADir, "big-copy.bin")
+		req1, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "copy",
+				"arguments": map[string]interface{}{
+					"from-host": "local",
+					"to-host":   "BoxA",
+					"sources":   []string{bigSrc},
+					"to":        bigDst,
+				},
+				"_meta": map[string]interface{}{
+					mcpMetaVersion:      mcpCurrentVersion,
+					mcpMetaCapabilities: map[string]interface{}{},
+					"progressToken":     "xfer-1",
+					mcpMetaAnswerOnce:   true,
+				},
+			},
+		})
+		s.handle(req1)
+
+		var progressVals []float64
+		var res1 map[string]interface{}
+		for {
+			msg := waitMcpMsg(t, ch)
+			if msg["method"] == "notifications/progress" {
+				p := msg["params"].(map[string]interface{})
+				if p["progressToken"] != "xfer-1" {
+					t.Fatalf("unexpected progressToken: %v", p)
+				}
+				progressVals = append(progressVals, p["progress"].(float64))
+				continue
+			}
+			res1 = msg["result"].(map[string]interface{})
+			break
+		}
+		if res1["isError"] != false {
+			t.Fatalf("multi-chunk copy failed: %v", res1)
+		}
+		if gotText := res1["content"].([]interface{})[0].(map[string]interface{})["text"].(string); gotText != mcpAnswerOnceText {
+			t.Fatalf("expected answerOnce text on copy, got %q", gotText)
+		}
+		if len(progressVals) < 2 {
+			t.Fatalf("expected multiple progress notifications, got %v", progressVals)
+		}
+		for i := 1; i < len(progressVals); i++ {
+			if progressVals[i] <= progressVals[i-1] {
+				t.Fatalf("progress not strictly increasing: %v", progressVals)
+			}
+		}
+		if int(progressVals[len(progressVals)-1]) != len(bigData) {
+			t.Fatalf("final progress = %v, want %d", progressVals[len(progressVals)-1], len(bigData))
+		}
+
+		// 2. Copy FROM BoxA readOnly folder to writable BoxB succeeds.
+		roDst := filepath.Join(boxBDir, "from-ro.txt")
+		req2, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      2,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "copy",
+				"arguments": map[string]interface{}{
+					"from-host": "BoxA",
+					"to-host":   "BoxB",
+					"sources":   []string{roSrc},
+					"to":        roDst,
+				},
+				"_meta": map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(req2)
+		res2 := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if res2["isError"] != false {
+			t.Fatalf("copy from readOnly failed: %v", res2)
+		}
+
+		// 3. Move FROM BoxA readOnly folder refuses with remote-read-only and keeps full content under answerOnce.
+		req3, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      3,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "move",
+				"arguments": map[string]interface{}{
+					"from-host": "BoxA",
+					"to-host":   "BoxB",
+					"sources":   []string{roSrc},
+					"to":        filepath.Join(boxBDir, "nope.txt"),
+					"yes":       true,
+				},
+				"_meta": map[string]interface{}{
+					mcpMetaVersion:      mcpCurrentVersion,
+					mcpMetaCapabilities: map[string]interface{}{},
+					mcpMetaAnswerOnce:   true,
+				},
+			},
+		})
+		s.handle(req3)
+		res3 := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		sc3 := res3["structuredContent"].(map[string]interface{})
+		txt3 := res3["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		if res3["isError"] != true || sc3["exitCode"].(float64) != 10 || sc3["reason"] != reasonRemoteReadOnly || txt3 == mcpAnswerOnceText {
+			t.Fatalf("move from readOnly = %v", res3)
+		}
+
+		// 4. Destination readOnly refusal on copy, copy_batch, and move_batch.
+		for id, call := range []struct {
+			name string
+			args map[string]interface{}
+		}{
+			{"copy", map[string]interface{}{"from-host": "local", "to-host": "BoxB", "sources": []string{batch1}, "to": filepath.Join(boxBRO, "x.txt")}},
+			{"copy_batch", map[string]interface{}{"from-host": "local", "to-host": "BoxB", "items": []map[string]string{{"src": batch1, "dst": filepath.Join(boxBRO, "x.txt")}}}},
+			{"move_batch", map[string]interface{}{"from-host": "BoxA", "to-host": "BoxB", "items": []map[string]string{{"src": roSrc, "dst": filepath.Join(boxBDir, "y.txt")}}, "yes": true}},
+		} {
+			b, _ := json.Marshal(map[string]interface{}{
+				"jsonrpc": "2.0",
+				"id":      10 + id,
+				"method":  "tools/call",
+				"params": map[string]interface{}{
+					"name":      call.name,
+					"arguments": call.args,
+					"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+				},
+			})
+			s.handle(b)
+			r := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+			sc := r["structuredContent"].(map[string]interface{})
+			if r["isError"] != true || sc["exitCode"].(float64) != 10 || sc["reason"] != reasonRemoteReadOnly {
+				t.Fatalf("readOnly refusal %s = %v", call.name, r)
+			}
+		}
+
+		// 5. Writable copy_batch, move, and move_batch succeed.
+		bDst1 := filepath.Join(boxADir, "b1-dst.txt")
+		bDst2 := filepath.Join(boxADir, "b2-dst.txt")
+		reqCB, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      20,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "copy_batch",
+				"arguments": map[string]interface{}{
+					"from-host": "local",
+					"to-host":   "BoxA",
+					"items":     []map[string]string{{"src": batch1, "dst": bDst1}, {"src": batch2, "dst": bDst2}},
+				},
+				"_meta": map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqCB)
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("copy_batch failed: %v", r)
+		}
+
+		moveDst := filepath.Join(boxBDir, "moved.txt")
+		reqMV, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      21,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "move",
+				"arguments": map[string]interface{}{
+					"from-host": "BoxA",
+					"to-host":   "BoxB",
+					"sources":   []string{moveSrc},
+					"to":        moveDst,
+					"yes":       true,
+				},
+				"_meta": map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqMV)
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("move failed: %v", r)
+		}
+		if _, err := os.Stat(moveSrc); !os.IsNotExist(err) {
+			t.Fatalf("expected move source removed, err=%v", err)
+		}
+
+		mbDst := filepath.Join(boxBDir, "b1-moved.txt")
+		reqMB, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      22,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name": "move_batch",
+				"arguments": map[string]interface{}{
+					"from-host": "BoxA",
+					"to-host":   "BoxB",
+					"items":     []map[string]string{{"src": bDst1, "dst": mbDst}},
+					"yes":       true,
+				},
+				"_meta": map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqMB)
+		if r := waitMcpMsg(t, ch)["result"].(map[string]interface{}); r["isError"] != false {
+			t.Fatalf("move_batch failed: %v", r)
+		}
+		if _, err := os.Stat(bDst1); !os.IsNotExist(err) {
+			t.Fatalf("expected move_batch source removed, err=%v", err)
+		}
+	})
+
+	t.Run("compare_single_host_same_host_cross_host_and_local", func(t *testing.T) {
+		root := t.TempDir()
+		localDir := filepath.Join(root, "local")
+		boxADir := filepath.Join(root, "boxA")
+		boxBDir := filepath.Join(root, "boxB")
+		for _, d := range []string{localDir, boxADir, boxBDir} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(d, "same.txt"), []byte("identical"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		logPath := filepath.Join(root, "cmp.log")
+		hosts := []remoteHost{{Name: "BoxA", SSH: "box-a"}, {Name: "BoxB", SSH: "box-b"}}
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newCrossCompareTestPool(t, hosts, nil, logPath)
+		})
+		s.noHistory = true
+
+		// Single-host compare via host.
+		reqHost, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name":      "compare",
+				"arguments": map[string]interface{}{"host": "BoxA", "source": boxADir, "destination": boxBDir, "strict": true},
+				"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqHost)
+		rHost := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if rHost["isError"] != false || rHost["structuredContent"].(map[string]interface{})["host"] != "BoxA" {
+			t.Fatalf("compare host = %v", rHost)
+		}
+
+		// Same remote host via from-host == to-host delegates to callRemote.
+		reqSame, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      2,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name":      "compare",
+				"arguments": map[string]interface{}{"from-host": "BoxA", "to-host": "BoxA", "source": boxADir, "destination": boxBDir, "by-hash": true, "strict": true},
+				"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqSame)
+		rSame := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		if rSame["isError"] != false || rSame["structuredContent"].(map[string]interface{})["host"] != "BoxA" {
+			t.Fatalf("compare same remote host = %v", rSame)
+		}
+
+		// Cross-host BoxA -> BoxB compare.
+		reqCross, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      3,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name":      "compare",
+				"arguments": map[string]interface{}{"from-host": "BoxA", "to-host": "BoxB", "source": boxADir, "destination": boxBDir, "by-hash": true, "strict": true},
+				"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(reqCross)
+		rCross := waitMcpMsg(t, ch)["result"].(map[string]interface{})
+		scCross := rCross["structuredContent"].(map[string]interface{})
+		if rCross["isError"] != false || scCross["host"] != "BoxA->BoxB" || scCross["verdict"] != string(VerdictPassed) {
+			t.Fatalf("compare cross-host = %v", rCross)
+		}
+	})
+
+	t.Run("cancellation_suppresses_response", func(t *testing.T) {
+		root := t.TempDir()
+		src := filepath.Join(root, "src.bin")
+		if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		entered := make(chan struct{})
+		canceled := make(chan struct{})
+		hosts := []remoteHost{{Name: "SlowBox", SSH: "slow-box"}}
+		s, ch := newTestInProcMcpServer(t, func() *remoteMCPPool {
+			return newXTGuardPool(t, hosts, nil, nil)
+		})
+		s.remoteXferFactory = func() *remoteXferClientFactory {
+			return newRemoteXferClientFactory(remoteXferClientFactoryOptions{
+				Launch: func(ctx context.Context, _ remoteHost) (*remoteXferProcess, error) {
+					close(entered)
+					<-ctx.Done()
+					close(canceled)
+					return nil, ctx.Err()
+				},
+			})
+		}
+		s.noHistory = true
+
+		req, _ := json.Marshal(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      77,
+			"method":  "tools/call",
+			"params": map[string]interface{}{
+				"name":      "copy",
+				"arguments": map[string]interface{}{"from-host": "local", "to-host": "SlowBox", "sources": []string{src}, "to": filepath.Join(root, "dst.bin")},
+				"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+			},
+		})
+		s.handle(req)
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("transfer launch was not entered")
+		}
+		s.handle([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":77}}`))
+		select {
+		case <-canceled:
+		case <-time.After(5 * time.Second):
+			t.Fatal("transfer context was not canceled")
+		}
+		select {
+		case msg := <-ch:
+			t.Fatalf("unexpected message after cancellation: %v", msg)
+		case <-time.After(100 * time.Millisecond):
+		}
+	})
 }

@@ -219,7 +219,8 @@ if ($Fast) {
     $fastSteps = [ordered]@{
         'check-placement' = 'check-placement.ps1'
         'command-catalog' = 'check-command-catalog.ps1'
-        'internal-docs'   = @{ Path = 'packaging\check-internal-docs.ps1'; Args = @{ Release = $ReleaseDocs } }
+        # internal-docs moved to the release tier (-Test step 1d): 11.38 s with its 8 generators and 4.51 s even
+        # without them (FILEDO-1801).
         'build-inputs'    = 'check-build-inputs.ps1'
         'service-excluded' = 'check-no-filedoserv.ps1'
         'lazy-init'       = 'check-lazy-init.ps1'
@@ -235,7 +236,7 @@ if ($Fast) {
     foreach ($name in $fastSteps.Keys) {
         Write-Host "$name ..." -NoNewline
         $stepClock = [System.Diagnostics.Stopwatch]::StartNew()
-        if ($NoGit -and $name -in 'internal-docs', 'build-inputs') {
+        if ($NoGit -and $name -eq 'build-inputs') {
             $stepOut = "${name}: COULD NOT VERIFY (Git prohibited for this run)"
             $stepCode = 2
         } else {
@@ -1748,7 +1749,27 @@ function Build-FileDOInstaller {
     Write-Host "  `"$setupPath`" /uninstall"
 }
 
-if ($buildInstaller -and $wixPresent) { Build-FileDOInstaller }
+if ($buildInstaller -and $wixPresent) {
+    Build-FileDOInstaller
+    # Standalone service MSI (separate GitHub Release asset; never in dist\bin, dist\FileDO, or -DeployTo).
+    $dist = "$root\dist"
+    New-FileDoDirectory -Path $dist
+    foreach ($stale in @(Get-FileDoListing -Path $dist -Name 'FileDOServ-*' |
+                         Where-Object { (Split-Path $_ -Leaf) -notlike "FileDOServ-$version*" })) {
+        try {
+            Remove-FileDoItem -Path $stale -Permanent
+        } catch {
+            Write-Host "  kept $(Split-Path $stale -Leaf) - in use (an installer from that build is open)." -ForegroundColor Yellow
+        }
+    }
+    $servMsiPath = "$dist\FileDOServ-$version-x64.msi"
+    Write-Host "FileDOServ-$version-x64.msi -> $dist"
+    & "$root\scripts\build-filedoserv-installer.ps1" -Version $version -OutDir $dist
+    if ($LASTEXITCODE -ne 0) { Exit-Gate 1 'installer: filedoserv msi' }
+    if (Test-FileDoPath -Path $servMsiPath -PathType Leaf) {
+        Write-Host "  SHA256: $(Get-FileDoSha256 -Path $servMsiPath -Upper)"
+    }
+}
 
 # The build is done and its installer is built: record it before -Install and -Commit, so a -Commit carries the ledger.
 Write-BuildLedger

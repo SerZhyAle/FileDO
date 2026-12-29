@@ -1,15 +1,16 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Builds filedoserv (the FileDO index service) into dist\filedoserv\ - never into dist\bin\ or a package.
+  Builds filedoserv (the FileDO index service) into dist\filedoserv\ - never into dist\bin\ or the main packages.
 
 .DESCRIPTION
-  filedoserv is for the owner's own computers and is never part of a shipped package (FILEDO-1011;
-  packaging\check-no-filedoserv.ps1 proves it). It is built apart from the release set:
-  dist\filedoserv\filedoserv.exe, with the toolchain that go.mod's `toolchain` line pins (the same pin build.ps1
-  and release.yml use; GOTOOLCHAIN is set to it, and the build stops when the Go it runs is another one) and the
-  version stamp given or made from the current time (yyMMddHHmm). The PE version resource (yy.M.d.HHmm, as in
-  build.ps1) comes from cmd\filedoserv\versioninfo.json through goversioninfo.
+  filedoserv may be shipped only as the separate GitHub Release installer FileDOServ-<version>-x64.msi
+  (FILEDO-1777, narrowing FILEDO-1011); it is never included in dist\bin\, the main MSI, setup EXE, portable ZIP,
+  winget, Microsoft Store (MSIX), Chocolatey, or Scoop (packaging\check-no-filedoserv.ps1 proves it). It is built
+  apart from the release set: dist\filedoserv\filedoserv.exe, with the toolchain that go.mod's `toolchain` line
+  pins (the same pin build.ps1 and release.yml use; GOTOOLCHAIN is set to it, and the build stops when the Go it
+  runs is another one) and the version stamp given or made from the current time (yyMMddHHmm). The PE version
+  resource (yy.M.d.HHmm, as in build.ps1) comes from cmd\filedoserv\versioninfo.json through goversioninfo.
 
   Exit code: 0 = built, 1 = the go build failed, 2 = could not build (cmd\filedoserv does not exist yet, go.mod
   has no toolchain pin, the version is not yyMMddHHmm, the pinned Go is not the one that ran, or goversioninfo

@@ -6,20 +6,19 @@ Imports System.Globalization
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 
-' The kit 0.15.0 words of Commander's Settings window (FILEDO-0472): "Reset this page", "Export all
-' settings" / "Import settings" and "Press a key", in FileDO's five languages: en | ru | uk | de | fr.
+' The kit words of Commander's Settings window (FILEDO-0472): "Reset this page", "Export all settings" /
+' "Import settings" and "Press a key", in FileDO's five languages: en | ru | uk | de | fr.
+' SettingsWords keeps only the 36 rows where Commander wording or house style (..) differs from
+' Sza.UiKit.Host.KitDefaultStrings; the remaining 10 identical rows delegate directly to _defaults.
 Partial Public NotInheritable Class CommanderKitStrings
     Implements IKitResetStrings
     Implements IKitTransferStrings
     Implements IKitKeyTesterStrings
 
     Private Shared ReadOnly SettingsWords As New Dictionary(Of String, String())(StringComparer.Ordinal) From {
-        {"reset_page", {"Reset this page", "Сбросить эту страницу", "Скинути цю сторінку", "Diese Seite zurücksetzen", "Réinitialiser cette page"}},
-        {"undo_reset", {"Undo reset", "Отменить сброс", "Скасувати скидання", "Zurücksetzen rückgängig machen", "Annuler la réinitialisation"}},
         {"reset_question", {"Settings on this page that will return to their defaults: {0}.", "Настроек на этой странице вернутся к исходным: {0}.",
                             "Налаштувань на цій сторінці повернуться до початкових: {0}.", "Einstellungen dieser Seite, die auf den Standard zurückgehen: {0}.",
                             "Paramètres de cette page qui reviendront à leur valeur par défaut : {0}."}},
-        {"change_line", {"{0}: {1} -> {2}", "{0}: {1} -> {2}", "{0}: {1} -> {2}", "{0}: {1} -> {2}", "{0} : {1} -> {2}"}},
         {"reset_nothing", {"Every setting on this page already has its default.", "Все настройки на этой странице уже исходные.",
                            "Усі налаштування на цій сторінці вже початкові.", "Alle Einstellungen dieser Seite haben schon ihren Standard.",
                            "Tous les paramètres de cette page ont déjà leur valeur par défaut."}},
@@ -27,13 +26,9 @@ Partial Public NotInheritable Class CommanderKitStrings
                         "Paramètres réinitialisés : {0}."}},
         {"undo_done", {"Settings back as they were: {0} of {1}.", "Возвращено как было: {0} из {1}.", "Повернуто як було: {0} із {1}.",
                        "Wiederhergestellte Einstellungen: {0} von {1}.", "Paramètres rétablis : {0} sur {1}."}},
-        {"value_on", {"On", "Включено", "Увімкнено", "Ein", "Activé"}},
-        {"value_off", {"Off", "Выключено", "Вимкнено", "Aus", "Désactivé"}},
-        {"value_empty", {"(empty)", "(пусто)", "(порожньо)", "(leer)", "(vide)"}},
         {"export", {"Export all settings..", "Экспорт всех настроек..", "Експорт усіх налаштувань..", "Alle Einstellungen exportieren..",
                     "Exporter tous les paramètres.."}},
         {"import", {"Import settings..", "Импорт настроек..", "Імпорт налаштувань..", "Einstellungen importieren..", "Importer des paramètres.."}},
-        {"undo_import", {"Undo import", "Отменить импорт", "Скасувати імпорт", "Import rückgängig machen", "Annuler l'importation"}},
         {"export_title", {"Export all settings", "Экспорт всех настроек", "Експорт усіх налаштувань", "Alle Einstellungen exportieren",
                           "Exporter tous les paramètres"}},
         {"export_subject", {"The file is not encrypted. It never holds passwords, folders of this PC, found programs, window positions, caches or history.",
@@ -77,7 +72,6 @@ Partial Public NotInheritable Class CommanderKitStrings
                           "Замінити: те, чого немає у файлі, стане початковим", "Ersetzen: Nicht Erwähntes geht auf den Standard zurück",
                           "Remplacer : ce que le fichier ne mentionne pas revient à sa valeur par défaut"}},
         {"parts", {"What to take", "Что взять", "Що взяти", "Was übernehmen", "Quoi prendre"}},
-        {"part", {"{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})"}},
         {"replace_only", {"{0}: {1} -> {2} (Replace only)", "{0}: {1} -> {2} (только при замене)", "{0}: {1} -> {2} (лише під час заміни)",
                           "{0}: {1} -> {2} (nur beim Ersetzen)", "{0} : {1} -> {2} (remplacement seulement)"}},
         {"skipped", {"Left out", "Не взято", "Не взято", "Ausgelassen", "Laissé de côté"}},
@@ -99,17 +93,26 @@ Partial Public NotInheritable Class CommanderKitStrings
                            "Одне з налаштувань не вдалося записати. Усе повернуто як було.",
                            "Eine Einstellung konnte nicht geschrieben werden. Alles wurde zurückgesetzt.",
                            "Un paramètre n'a pas pu être écrit. Tout a été remis comme avant."}},
-        {"tester_prompt", {"Press a key..", "Нажмите клавишу..", "Натисніть клавішу..", "Taste drücken..", "Appuyez sur une touche.."}},
         {"tester_nothing", {"{0} does nothing here.", "{0} здесь ничего не делает.", "{0} тут нічого не робить.", "{0} bewirkt hier nichts.",
-                            "{0} ne fait rien ici."}},
-        {"tester_unreadable", {"This key cannot be tested.", "Эту клавишу нельзя проверить.", "Цю клавішу не можна перевірити.",
-                               "Diese Taste kann nicht geprüft werden.", "Cette touche ne peut pas être testée."}}
+                            "{0} ne fait rien ici."}}
     }
 
-    ' Every row has five non-empty words (the self-test reads it).
+    Private Shared ReadOnly DefaultSettingsKeys As String() = {
+        "ResetPage", "UndoReset", "ResetChange", "ChangeLine",
+        "ValueOn", "ValueOff", "ValueEmpty", "UndoImportCaption",
+        "PartCaption", "TesterPrompt", "TesterUnreadable"
+    }
+
+    ' Every override row has five non-empty words and every delegated key exists in KitDefaultStrings (the self-test reads it).
     Friend Shared Function MissingSettingsWords() As List(Of String)
-        Return SettingsWords.Where(Function(p) p.Value.Length <> 5 OrElse p.Value.Any(Function(v) String.IsNullOrWhiteSpace(v))).
+        Dim result = SettingsWords.Where(Function(p) p.Value.Length <> 5 OrElse p.Value.Any(Function(v) String.IsNullOrWhiteSpace(v))).
             Select(Function(p) "kit settings: " & p.Key).ToList()
+        For Each key In DefaultSettingsKeys
+            For Each lang In SharedPrefs.Languages
+                If Not KitDefaultStrings.HasKey(lang, key) Then result.Add("kit settings default: " & lang & "/" & key)
+            Next
+        Next
+        Return result
     End Function
 
     Private Shared Function SW(id As String, ParamArray args As Object()) As String
@@ -124,13 +127,13 @@ Partial Public NotInheritable Class CommanderKitStrings
 
     Public ReadOnly Property ResetPage As String Implements IKitResetStrings.ResetPage
         Get
-            Return SW("reset_page")
+            Return _defaults.ResetPage
         End Get
     End Property
 
     Public ReadOnly Property UndoReset As String Implements IKitResetStrings.UndoReset
         Get
-            Return SW("undo_reset")
+            Return _defaults.UndoReset
         End Get
     End Property
 
@@ -139,7 +142,7 @@ Partial Public NotInheritable Class CommanderKitStrings
     End Function
 
     Public Function ResetChange(caption As String, current As String, target As String) As String Implements IKitResetStrings.ResetChange
-        Return SW("change_line", caption, current, target)
+        Return _defaults.ResetChange(caption, current, target)
     End Function
 
     Public ReadOnly Property ResetNothing As String Implements IKitResetStrings.ResetNothing
@@ -158,19 +161,19 @@ Partial Public NotInheritable Class CommanderKitStrings
 
     Public ReadOnly Property ValueOn As String Implements IKitResetStrings.ValueOn
         Get
-            Return SW("value_on")
+            Return _defaults.ValueOn
         End Get
     End Property
 
     Public ReadOnly Property ValueOff As String Implements IKitResetStrings.ValueOff
         Get
-            Return SW("value_off")
+            Return _defaults.ValueOff
         End Get
     End Property
 
     Public ReadOnly Property ValueEmpty As String Implements IKitResetStrings.ValueEmpty
         Get
-            Return SW("value_empty")
+            Return _defaults.ValueEmpty
         End Get
     End Property
 
@@ -190,7 +193,7 @@ Partial Public NotInheritable Class CommanderKitStrings
 
     Public ReadOnly Property UndoImportCaption As String Implements IKitTransferStrings.UndoImportCaption
         Get
-            Return SW("undo_import")
+            Return _defaults.UndoImportCaption
         End Get
     End Property
 
@@ -288,11 +291,11 @@ Partial Public NotInheritable Class CommanderKitStrings
     End Property
 
     Public Function PartCaption(title As String, count As Integer) As String Implements IKitTransferStrings.PartCaption
-        Return SW("part", title, count)
+        Return _defaults.PartCaption(title, count)
     End Function
 
     Public Function ChangeLine(caption As String, current As String, target As String) As String Implements IKitTransferStrings.ChangeLine
-        Return SW("change_line", caption, current, target)
+        Return _defaults.ChangeLine(caption, current, target)
     End Function
 
     Public Function ReplaceOnlyLine(caption As String, current As String, target As String) As String Implements IKitTransferStrings.ReplaceOnlyLine
@@ -336,7 +339,7 @@ Partial Public NotInheritable Class CommanderKitStrings
 
     Public ReadOnly Property TesterPrompt As String Implements IKitKeyTesterStrings.TesterPrompt
         Get
-            Return SW("tester_prompt")
+            Return _defaults.TesterPrompt
         End Get
     End Property
 
@@ -346,7 +349,7 @@ Partial Public NotInheritable Class CommanderKitStrings
 
     Public ReadOnly Property TesterUnreadable As String Implements IKitKeyTesterStrings.TesterUnreadable
         Get
-            Return SW("tester_unreadable")
+            Return _defaults.TesterUnreadable
         End Get
     End Property
 

@@ -11,6 +11,7 @@ Imports System.Windows
 Imports System.Windows.Interop
 Imports System.Windows.Threading
 Imports Sza.ActivationKit
+Imports Sza.DiagnosticsKit
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 
@@ -339,7 +340,17 @@ Public Module Program
             Return contextCall.ExitCode
         End If
 
+        ' A console command asked of the window program is refused, never answered with a window (FILEDO-1864).
+        If openCall Is Nothing AndAlso contextCall Is Nothing Then
+            Dim refusal = ForeignCommandRefusal(argv)
+            If refusal IsNot Nothing Then
+                Console.Error.WriteLine(refusal)
+                Return 10
+            End If
+        End If
+
         AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException
+        Dim crashCaptureHandle = FileDoDiagnostics.InstallCrashCapture()
 
         Dim target = If(openCall IsNot Nothing, openCall.TargetPath,
                         If(contextCall IsNot Nothing, contextCall.TargetPath, StartupTargetFrom(argv)))
@@ -426,6 +437,7 @@ Public Module Program
             CommandListener.Shutdown(1500)
             appHostInstance?.Dispose()
             host.Dispose()
+            crashCaptureHandle?.Dispose()
             ReleaseSingleInstanceMutex()
         End Try
     End Function
@@ -468,6 +480,23 @@ Public Module Program
         jobController.PendingJobId = key
         jobController.PendingJobTarget = target
         Return key
+    End Function
+
+    ' The refusal for a command line this program does not take, or Nothing when the window may open. Refused: a
+    ' first word that is neither a switch nor anything path-like nor an existing file or folder ("commands",
+    ' "exchange"), and the console-only switches. A path, even a missing one, still opens the window as before.
+    Public Function ForeignCommandRefusal(argv As String()) As String
+        If argv Is Nothing OrElse argv.Length < 2 Then Return Nothing
+        Dim first = If(argv(1), "")
+        Dim consoleSwitch = argv.Skip(1).Any(Function(a) String.Equals(a, "--json", StringComparison.OrdinalIgnoreCase)) OrElse
+                            {"--help", "-h", "/?", "--version"}.Contains(first, StringComparer.OrdinalIgnoreCase)
+        If Not consoleSwitch Then
+            If String.IsNullOrWhiteSpace(first) OrElse first.StartsWith("-", StringComparison.Ordinal) OrElse
+               first.StartsWith("/", StringComparison.Ordinal) Then Return Nothing
+            If first.IndexOfAny({"\"c, "/"c, ":"c, "."c}) >= 0 Then Return Nothing
+            If File.Exists(first) OrElse Directory.Exists(first) Then Return Nothing
+        End If
+        Return "filedo_win.exe is the window program and does not take '" & first & "'; run it with filedo.exe."
     End Function
 
     Public Function WantsDiskManager(args As String()) As Boolean
@@ -603,6 +632,10 @@ Public Module Program
 
     Private Sub OnDispatcherUnhandledException(sender As Object, e As DispatcherUnhandledExceptionEventArgs)
         e.Handled = True
+        Try
+            FileDoDiagnostics.CrashLog().Record(CrashKind.Fatal, e.Exception)
+        Catch
+        End Try
         ShellLog.Write("unhandled on the window thread", e.Exception)
         Try
             Dim ownerHandle = IntPtr.Zero

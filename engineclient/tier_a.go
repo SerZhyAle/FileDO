@@ -46,6 +46,9 @@ type RunRequest struct {
 	// to Tier A before completion.
 	ReadOnly bool
 	Copy     *ResolvedCopy
+	// SourceSeen says the host has just seen the source of this call. It lets
+	// target-missing count as a Controlled Folder Access block (rule 16).
+	SourceSeen bool
 }
 
 // PreparedInvocation is the validated argv, env, and flag set produced for a

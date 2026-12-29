@@ -112,7 +112,7 @@ Public NotInheritable Class CommanderExchange
     ' The host values handed to the kit (pure: the self-test reads them). DriveConfig is the build's Google Drive
     ' client pair (FILEDO-0570), Nothing in a build without one.
     Public Shared Function HostValues() As ExchangeKitHost
-        Return New ExchangeKitHost With {.Product = Product, .Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn()), .RegistryKeyPath = RegistryKey(),
+        Return New ExchangeKitHost With {.Product = Product, .Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn() OrElse ExchangeOffered.IsOfferingNow()), .RegistryKeyPath = RegistryKey(),
                                          .SecretsDirectory = SecretsDirectory(), .DriveConfig = CommanderDrive.ClientConfig()}
     End Function
 
@@ -140,7 +140,7 @@ Public NotInheritable Class CommanderExchange
     ' The kit reads the host's roles at each hello: the publishing switch changes them in place.
     Friend Shared Sub RefreshRoles()
         SyncLock _gate
-            If _host IsNot Nothing Then _host.Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn())
+            If _host IsNot Nothing Then _host.Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn() OrElse ExchangeOffered.IsOfferingNow())
         End SyncLock
     End Sub
 
@@ -183,6 +183,7 @@ Public NotInheritable Class CommanderExchange
 
     ' Forgets the client and the cached list (the self-test, between its scratch places).
     Friend Shared Sub ResetForTest()
+        ExchangeOffered.ResetForTest()
         ExchangeLocalHandover.ResetForTest()
         ExchangeCircle.ResetForTest()
         ExchangeConnection.ResetForTest()

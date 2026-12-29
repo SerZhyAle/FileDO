@@ -530,31 +530,17 @@ Public Module ShellLog
 
     Friend ReportsDirForTest As String = Nothing
     Private ReadOnly sync As New Object()
-    Private pruned As Boolean = False
-    Private Const MaxKeptOldSessionLogs As Integer = 7
+    Private session As Sza.DiagnosticsKit.DiagnosticSessionLog = Nothing
+    Private sessionDir As String = ""
+    Private unavailable As Boolean = False
 
-    Private Sub PruneOldSessionLogsLocked()
-        If pruned Then Return
-        pruned = True
-        Try
-            Dim dir = GetAppDataDir()
-            Dim currentName = $"filedo_wpf.session-{Environment.ProcessId}.log"
-            Dim files = New DirectoryInfo(dir).GetFiles("filedo_wpf.session-*.log")
-            If files.Length <= MaxKeptOldSessionLogs Then Return
-            Array.Sort(files, Function(a, b) b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc))
-            Dim kept = 0
-            For Each f In files
-                If String.Equals(f.Name, currentName, StringComparison.OrdinalIgnoreCase) Then Continue For
-                kept += 1
-                If kept <= MaxKeptOldSessionLogs Then Continue For
-                Try
-                    f.Delete()
-                Catch
-                End Try
-            Next
-        Catch
-        End Try
-    End Sub
+    Friend ReadOnly Property IsUnavailable As Boolean
+        Get
+            SyncLock sync
+                Return unavailable
+            End SyncLock
+        End Get
+    End Property
 
     Public Const AppDataDirEnvVar As String = "FILEDO_APP_DATA_DIR"
 
@@ -585,40 +571,68 @@ Public Module ShellLog
         Return dir
     End Function
 
-    Public Sub Write(context As String, ex As Exception)
+    Private Sub EnsureSessionLocked()
+        Dim targetDir = ResolveAppDataDir()
+        If session IsNot Nothing AndAlso String.Equals(sessionDir, targetDir, StringComparison.OrdinalIgnoreCase) Then Return
+        session?.Dispose()
+        session = Nothing
+        sessionDir = ""
         Try
-            Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
-            Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [{context}] {ex?.GetType().Name}: {ex?.Message}{Environment.NewLine}"
+            Dim limits As New Sza.DiagnosticsKit.LogLimits() With {
+                .MaxFileBytes = 16L * 1024L * 1024L,
+                .HeadBytes = 1024L * 1024L,
+                .TailBytes = 7L * 1024L * 1024L
+            }
+            ' DIAGNOSTIC-REPORT rule 4 and section 8 D: ten sessions total, live sessions preserved,
+            ' redacted before write and compacted above 16 MB via Sza.DiagnosticsKit.
+            session = New Sza.DiagnosticsKit.DiagnosticSessionLog(
+                targetDir,
+                FileDoDiagnostics.SessionLogPrefix,
+                FileDoDiagnostics.Redactor,
+                limits,
+                Sza.DiagnosticsKit.DiagnosticSessionLog.DefaultMaxSessionFiles)
+            sessionDir = targetDir
+            unavailable = False
+        Catch
+            unavailable = True
+        End Try
+    End Sub
+
+    Private Sub Append(level As String, text As String)
+        Try
             SyncLock sync
-                PruneOldSessionLogsLocked()
-                File.AppendAllText(path, line)
+                EnsureSessionLocked()
+                If session Is Nothing Then Return
+                session.WriteEntry(level, text)
             End SyncLock
         Catch
         End Try
+    End Sub
+
+    Private Function FormatFailure(context As String, failure As Exception) As String
+        Return $"{context}: {failure?.GetType().Name}: {failure?.Message}"
+    End Function
+
+    Public Sub Write(context As String, ex As Exception)
+        Append("ERROR", FormatFailure(context, ex))
     End Sub
 
     Public Sub Info(message As String)
-        Try
-            Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
-            Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [info] {If(message, "")}{Environment.NewLine}"
-            SyncLock sync
-                PruneOldSessionLogsLocked()
-                File.AppendAllText(path, line)
-            End SyncLock
-        Catch
-        End Try
+        Append("INFO", If(message, ""))
     End Sub
 
     Public Sub Debug(message As String)
-        Try
-            Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
-            Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [debug] {If(message, "")}{Environment.NewLine}"
-            SyncLock sync
-                PruneOldSessionLogsLocked()
-                File.AppendAllText(path, line)
-            End SyncLock
-        Catch
-        End Try
+        Append("DEBUG", If(message, ""))
+    End Sub
+
+    ' Lets the self-test reopen and prune again, releasing the active session log handle.
+    Friend Sub ResetForTest()
+        SyncLock sync
+            session?.Dispose()
+            session = Nothing
+            sessionDir = ""
+            unavailable = False
+        End SyncLock
     End Sub
 
 End Module

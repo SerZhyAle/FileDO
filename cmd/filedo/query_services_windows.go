@@ -17,15 +17,17 @@ import (
 )
 
 type queryService struct {
-	Name           string `json:"name"`
-	DisplayName    string `json:"displayName"`
-	State          string `json:"state"`
-	Startup        string `json:"startup,omitempty"` // automatic, automatic-delayed, manual, disabled
-	PID            uint32 `json:"pid,omitempty"`
-	Executable     string `json:"executable,omitempty"`
-	Account        string `json:"account,omitempty"`
-	DetailsRefused bool   `json:"detailsRefused,omitempty"` // Windows did not let this user read them
-	Error          string `json:"error,omitempty"`
+	Name                    string  `json:"name"`
+	DisplayName             string  `json:"displayName"`
+	State                   string  `json:"state"`
+	Startup                 string  `json:"startup,omitempty"` // automatic, automatic-delayed, manual, disabled
+	PID                     uint32  `json:"pid,omitempty"`
+	Win32ExitCode           uint32  `json:"win32ExitCode"`
+	ServiceSpecificExitCode *uint32 `json:"serviceSpecificExitCode,omitempty"`
+	Executable              string  `json:"executable,omitempty"`
+	Account                 string  `json:"account,omitempty"`
+	DetailsRefused          bool    `json:"detailsRefused,omitempty"` // Windows did not let this user read them
+	Error                   string  `json:"error,omitempty"`
 }
 
 var queryServiceStates = map[uint32]string{
@@ -83,6 +85,7 @@ func queryServices(ctx context.Context, args []string) (map[string]any, []string
 				State:       queryServiceStates[e.ServiceStatusProcess.CurrentState],
 				PID:         e.ServiceStatusProcess.ProcessId,
 			}
+			fillQueryServiceExitCodes(&s, e.ServiceStatusProcess)
 			if !set.match(s.Name, s.DisplayName) || state != "" && s.State != state {
 				continue
 			}
@@ -109,6 +112,17 @@ func queryServices(ctx context.Context, args []string) (map[string]any, []string
 		lines = append(lines, strings.TrimRight(fmt.Sprintf("%-8s  %-17s  %s  %s", s.State, s.Startup, s.Name, detail), " "))
 	}
 	return map[string]any{"services": items}, lines, nil
+}
+
+func fillQueryServiceExitCodes(s *queryService, status windows.SERVICE_STATUS_PROCESS) {
+	s.Win32ExitCode = status.Win32ExitCode
+	// Win32 ignores ServiceSpecificExitCode unless Win32ExitCode is ERROR_SERVICE_SPECIFIC_ERROR (1066).
+	if status.Win32ExitCode == uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR) {
+		code := status.ServiceSpecificExitCode
+		s.ServiceSpecificExitCode = &code
+	} else {
+		s.ServiceSpecificExitCode = nil
+	}
 }
 
 func fillQueryService(scm windows.Handle, name *uint16, s *queryService) {
