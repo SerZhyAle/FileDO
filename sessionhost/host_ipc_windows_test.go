@@ -476,7 +476,10 @@ func TestHostIPC_SDDLAndSameUserGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UserPipeSDDL failed: %v", err)
 	}
-	want := "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sidStr + ")"
+	want := "O:" + sidStr + "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sidStr + ")"
+	if windows.GetCurrentProcessToken().IsElevated() {
+		want += "S:(ML;;NWNR;;;HI)"
+	}
 	if sddl != want {
 		t.Fatalf("UserPipeSDDL = %q, want %q", sddl, want)
 	}
@@ -518,6 +521,8 @@ func TestHostIPC_SDDLAndSameUserGuards(t *testing.T) {
 		t.Fatalf("GetSecurityInfo failed: %v", err)
 	}
 	liveSDDL := sd.String()
+	// Windows writes the built-in Administrator account as LA.
+	liveSDDL = strings.ReplaceAll(liveSDDL, ";;;LA)", ";;;"+sidStr+")")
 	// Windows maps generic pipe rights GA->FA and GRGW->0x12019f in the live kernel DACL.
 	for _, needle := range []string{"D:P", "(D;;FA;;;NU)", "(A;;FA;;;SY)", "(A;;0x12019f;;;" + sidStr + ")"} {
 		if !strings.Contains(liveSDDL, needle) {
@@ -770,6 +775,9 @@ func TestDefaultPipeAndMutexStateDirScope(t *testing.T) {
 		t.Fatalf("CurrentUserSID: %v", err)
 	}
 	sessStr := strconv.FormatUint(uint64(CurrentSessionID()), 10)
+	if windows.GetCurrentProcessToken().IsElevated() {
+		sessStr += "_elevated"
+	}
 	wantBasePipe := `\\.\pipe\` + sessionHostPrefix + sid.String() + "_" + sessStr
 	wantBaseMutex := `Local\` + sessionHostPrefix + sid.String() + "_" + sessStr
 

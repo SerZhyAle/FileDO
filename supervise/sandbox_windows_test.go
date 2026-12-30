@@ -461,7 +461,7 @@ func TestRunSandboxStrictWorkspaceSecretNetworkAndCancel(t *testing.T) {
 		if time.Now().After(waitDeadline) {
 			cancel()
 			<-done
-			t.Fatalf("sandbox-hang-tree did not announce grandchild")
+			t.Fatalf("sandbox-hang-tree did not announce grandchild: res=%+v err=%v", cancelRes, cancelErr)
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
@@ -524,7 +524,7 @@ func TestDetachedSandboxPersistenceAndCancelCleanup(t *testing.T) {
 	}
 	waited, err := WaitRun(ctx, started.ID)
 	if err != nil || waited.Status != StatusPassed || waited.Result == nil || waited.Result.SandboxTier != "strict" {
-		t.Fatalf("WaitRun strict: %+v, %v", waited, err)
+		t.Fatalf("WaitRun strict: %+v, result %+v, %v", waited, waited.Result, err)
 	}
 	if got, rerr := os.ReadFile(outFile); rerr != nil || string(got) != "sandbox-ok" {
 		t.Fatalf("detached output file = %q, %v", got, rerr)

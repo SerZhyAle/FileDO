@@ -43,6 +43,10 @@ func writeFakeExe(t *testing.T, path string) string {
 	if err := os.WriteFile(path, []byte("fake"), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
+	// The resolver answers with the long path; TEMP may hold a short one (RUNNER~1).
+	if long, err := filepath.EvalSymlinks(path); err == nil {
+		return long
+	}
 	return path
 }
 

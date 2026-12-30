@@ -81,36 +81,53 @@ func stateDirScopeSuffix() string {
 	return "_" + hex.EncodeToString(sum[:6])
 }
 
+// elevationScopeSuffix keeps the host of an elevated process apart from the
+// ordinary one: neither may be started by, or run programs for, the other.
+func elevationScopeSuffix() string {
+	if windows.GetCurrentProcessToken().IsElevated() {
+		return "_elevated"
+	}
+	return ""
+}
+
 // DefaultMutexName returns Local\FileDO_SessionHost_<userSid>_<sessionId>
-// (plus a deterministic hash suffix when FILEDO_STATE_DIR is set).
+// (plus "_elevated" in an elevated process, plus a deterministic hash suffix
+// when FILEDO_STATE_DIR is set).
 func DefaultMutexName() (string, error) {
 	sid, _, err := CurrentUserSID()
 	if err != nil {
 		return "", err
 	}
-	return `Local\` + sessionHostPrefix + sid + "_" + strconv.FormatUint(uint64(CurrentSessionID()), 10) + stateDirScopeSuffix(), nil
+	return `Local\` + sessionHostPrefix + sid + "_" + strconv.FormatUint(uint64(CurrentSessionID()), 10) + elevationScopeSuffix() + stateDirScopeSuffix(), nil
 }
 
 // DefaultPipePath returns \\.\pipe\FileDO_SessionHost_<userSid>_<sessionId>
-// (plus a deterministic hash suffix when FILEDO_STATE_DIR is set).
+// with the suffixes of DefaultMutexName.
 func DefaultPipePath() (string, error) {
 	sid, _, err := CurrentUserSID()
 	if err != nil {
 		return "", err
 	}
-	return `\\.\pipe\` + sessionHostPrefix + sid + "_" + strconv.FormatUint(uint64(CurrentSessionID()), 10) + stateDirScopeSuffix(), nil
+	return `\\.\pipe\` + sessionHostPrefix + sid + "_" + strconv.FormatUint(uint64(CurrentSessionID()), 10) + elevationScopeSuffix() + stateDirScopeSuffix(), nil
 }
 
 // UserPipeSDDL builds the private named-pipe security descriptor denying
 // Network logon, granting SYSTEM full access, and granting read/write (GRGW,
 // required so the same-user host process can accept multiple instances) solely
-// to accountSID.
+// to accountSID. The owner is named, because Windows makes the Administrators
+// group the owner of what an elevated process creates and the client then
+// refuses the pipe. An elevated host also takes the High label, so that an
+// ordinary process of the same account cannot run programs through it.
 func UserPipeSDDL(accountSID string) (string, error) {
 	sid, err := windows.StringToSid(accountSID)
 	if err != nil {
 		return "", fmt.Errorf("invalid account SID %q: %w", accountSID, err)
 	}
-	return "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid.String() + ")", nil
+	sddl := "O:" + sid.String() + "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid.String() + ")"
+	if windows.GetCurrentProcessToken().IsElevated() {
+		sddl += "S:(ML;;NWNR;;;HI)"
+	}
+	return sddl, nil
 }
 
 // HostMutex holds ownership of the single-instance per-user per-session mutex.

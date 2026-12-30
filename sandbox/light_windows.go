@@ -394,7 +394,47 @@ func createLightToken() (windows.Token, error) {
 		return 0, fmt.Errorf("set token Low integrity level: %w", err)
 	}
 
+	if current.IsElevated() {
+		if err := openDefaultDACLToUser(current, restricted); err != nil {
+			_ = restricted.Close()
+			return 0, err
+		}
+	}
+
 	return restricted, nil
+}
+
+// openDefaultDACLToUser gives the account itself access to what a sandboxed
+// process creates. The default DACL of an elevated token names only SYSTEM and
+// the Administrators group; that group is disabled in restricted, so a program
+// could not open even its own console and ended with 0xC0000142.
+func openDefaultDACLToUser(current, restricted windows.Token) error {
+	user, err := current.GetTokenUser()
+	if err != nil {
+		return fmt.Errorf("query token user: %w", err)
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:(A;;GA;;;SY)(A;;GA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		return fmt.Errorf("build token default DACL: %w", err)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return fmt.Errorf("read token default DACL: %w", err)
+	}
+	var pinner runtime.Pinner
+	defer pinner.Unpin()
+	pinner.Pin(dacl)
+	info := struct{ dacl *windows.ACL }{dacl}
+	if err := windows.SetTokenInformation(
+		restricted,
+		windows.TokenDefaultDacl,
+		(*byte)(unsafe.Pointer(&info)),
+		uint32(unsafe.Sizeof(info)),
+	); err != nil {
+		return fmt.Errorf("set token default DACL: %w", err)
+	}
+	runtime.KeepAlive(sd)
+	return nil
 }
 
 func tokenGroupsContain(groups []windows.SIDAndAttributes, target *windows.SID) bool {

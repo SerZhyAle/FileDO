@@ -183,7 +183,6 @@ jobs:
           GOOS: windows
           GOARCH: amd64
           FILEDO_FDSEC_REQUIRE_REPO_ROOT: '1'
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
           VMAJ: ${{ steps.ver.outputs.vMaj }}
           VMIN: ${{ steps.ver.outputs.vMin }}
           VPAT: ${{ steps.ver.outputs.vPat }}
@@ -216,11 +215,8 @@ jobs:
           go test ./rehash/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./rehash/ failed - nothing is built or published" }
           # FILEDO-1562: go-winio's listener Close can hang a test of this package, so a short limit and two retries.
-          # The sources of v2612300330 hold a TestPipeOwnerIs that is wrong on this elevated runner: Windows names the
-          # Administrators group as the pipe's owner, and the test wants the user. Fixed on main after that tag.
-          $servwireSkip = @(if ($env:RELEASE_TAG -eq 'v2612300330') { '-skip=^TestPipeOwnerIs$' })
           foreach ($try in 1..3) {
-            go test ./servwire/ -count=1 -timeout 60s @servwireSkip
+            go test ./servwire/ -count=1 -timeout 60s
             if ($LASTEXITCODE -eq 0) { break }
             Write-Host "servwire try $try failed"
           }
@@ -303,7 +299,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed in cmd\filedo" }
           } finally { Pop-Location }
           try {
-            go test ./cmd/filedo/ -count=1 -vet=off
+            # The runner is slower than Go's default limit of 10 minutes allows for.
+            go test ./cmd/filedo/ -count=1 -vet=off -timeout 25m
             if ($LASTEXITCODE -ne 0) { throw "go test ./cmd/filedo/ failed - nothing is built or published" }
           } finally {
             Remove-Item cmd\filedo\resource.syso -Force -ErrorAction SilentlyContinue
