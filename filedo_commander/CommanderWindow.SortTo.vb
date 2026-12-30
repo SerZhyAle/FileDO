@@ -185,6 +185,7 @@ Partial Public Class CommanderWindow
                         For i = 0 To plan.Steps.Count - 1
                             If plan.Steps(i)(0) = "copy" Then plan.Steps(i) = plan.Steps(i).Concat({"--on-conflict", "keep"}).ToArray()
                         Next
+                        RunPlanner.FindClashes(plan)
                         clashes.AddRange(plan.Clashes)
                         Return plan
                     End Function

@@ -62,6 +62,14 @@ Friend Module SelfTestJobs
         Dim nothingToStart = PipeJobSink.HandInTurn(Function(ms) Nothing, Function() Nothing, 5000)
         Check("jobs:cold-start-once-in-order", all AndAlso starts = 1 AndAlso order.SequenceEqual({1, 2, 3}) AndAlso never.NoHost AndAlso nothingToStart.NoHost,
               $"accepted={jobs.Where(Function(t) t.Result.Accepted).Count()}/3 starts={starts} order={String.Join(",", order)} never={never.NoHost} none={nothingToStart.NoHost}")
+
+        ' FILEDO-1986: a pipe nobody made is told apart at once; a made one is seen without taking its instance.
+        Dim pipeName = "FileDO_selftest_" & Guid.NewGuid().ToString("N")
+        Dim absent = Not PipeJobSink.PipeListens(pipeName)
+        Using server As New IO.Pipes.NamedPipeServerStream(pipeName)
+            Dim present = PipeJobSink.PipeListens(pipeName) AndAlso Not server.IsConnected
+            Check("jobs:pipe-looked-up", absent AndAlso present, $"absent={absent} present={present}")
+        End Using
     End Sub
 
     Friend Sub Run(root As String)

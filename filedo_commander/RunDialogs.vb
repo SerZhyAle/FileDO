@@ -217,6 +217,8 @@ Public NotInheritable Class TextPrompt
                                  lang As String, role As Func(Of String, Brush), selectLength As Integer, helpSurface As String,
                                  offered As List(Of String), ByRef line As TextBox) As Window
         Dim pal = DialogPalette.Resolve(owner, role)
+        title = DevicePlace.SanitizeText(title, lang)
+        label = DevicePlace.SanitizeText(label, lang)
         Dim w = MakeWindow(title, pal)
         If owner IsNot Nothing Then
             w.Owner = owner
@@ -224,13 +226,14 @@ Public NotInheritable Class TextPrompt
         End If
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
         stack.Children.Add(New TextBlock() With {.Text = label, .Margin = New Thickness(0, 0, 0, 6), .MaxWidth = 640, .TextWrapping = TextWrapping.Wrap})
-        Dim input As New TextBox() With {.Text = If(initial, ""), .MinWidth = 480, .Background = pal.EditSurface,
+        Dim input As New TextBox() With {.Text = DevicePlace.DisplayPath(If(initial, ""), lang), .MinWidth = 480, .Background = pal.EditSurface,
                                          .Foreground = pal.EditText, .CaretBrush = pal.EditText, .BorderBrush = pal.Accent}
         AutomationProperties.SetName(input, label)
         stack.Children.Add(input)
         line = input
         If offered IsNot Nothing AndAlso offered.Count > 0 Then
-            Dim names As New ListBox() With {.ItemsSource = offered, .MaxHeight = 160, .Margin = New Thickness(0, 6, 0, 0),
+            Dim displayOffered = offered.Select(Function(x) DevicePlace.DisplayPath(x, lang)).ToList()
+            Dim names As New ListBox() With {.ItemsSource = displayOffered, .MaxHeight = 160, .Margin = New Thickness(0, 6, 0, 0),
                                              .Background = If(pal.IsClassic, pal.WindowSurface, pal.EditSurface), .Foreground = pal.TextPrimary}
             If pal.IsClassic Then names.BorderBrush = pal.Border
             AutomationProperties.SetName(names, CommanderText.T("dlg.offeredNames", lang))
@@ -257,25 +260,35 @@ End Class
 ' A question before acting: the safe answer (Cancel) is the default and has the focus, so Enter and Esc
 ' both leave everything as it was; only a click or Alt+ the underlined letter acts. With confirmIsDefault
 ' (the delete questions, FILEDO-1619) the action has both, so Del, Enter deletes; Esc still cancels.
+' An elementId names the parts for a screen reader or a test: <id>-title, <id>-body, <id> and cancel.
 Public NotInheritable Class ConfirmPrompt
     Public Shared Function Ask(owner As Window, title As String, text As String, yesText As String, lang As String,
                                role As Func(Of String, Brush), Optional helpSurface As String = "",
-                               Optional confirmIsDefault As Boolean = False) As Boolean
-        Dim w = Build(owner, title, text, yesText, lang, role, helpSurface, confirmIsDefault)
+                               Optional confirmIsDefault As Boolean = False, Optional elementId As String = "") As Boolean
+        Dim w = Build(owner, title, text, yesText, lang, role, helpSurface, confirmIsDefault, elementId)
         Return w.ShowDialog().GetValueOrDefault()
     End Function
 
     Friend Shared Function Build(owner As Window, title As String, text As String, yesText As String, lang As String,
                                  role As Func(Of String, Brush), Optional helpSurface As String = "",
-                                 Optional confirmIsDefault As Boolean = False) As Window
+                                 Optional confirmIsDefault As Boolean = False, Optional elementId As String = "") As Window
         Dim pal = DialogPalette.Resolve(owner, role)
+        title = DevicePlace.SanitizeText(title, lang)
+        text = DevicePlace.SanitizeText(text, lang)
         Dim w = MakeWindow(title, pal)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
-        stack.Children.Add(New TextBlock() With {.Text = text, .MaxWidth = 560, .TextWrapping = TextWrapping.Wrap})
+        Dim body As New TextBlock() With {.Text = text, .MaxWidth = 560, .TextWrapping = TextWrapping.Wrap}
+        stack.Children.Add(body)
         Dim yes = MakeButton("_" & yesText, pal)
         Dim no = MakeButton(CommanderText.T("hed.cancel", lang), pal)
+        If elementId <> "" Then
+            AutomationProperties.SetAutomationId(w, elementId & "-title")
+            AutomationProperties.SetAutomationId(body, elementId & "-body")
+            AutomationProperties.SetAutomationId(yes, elementId)
+            AutomationProperties.SetAutomationId(no, "cancel")
+        End If
         Dim defaultButton = If(confirmIsDefault, yes, no)
         defaultButton.IsDefault = True
         no.IsCancel = True
@@ -409,6 +422,10 @@ End Class
 ' The files a run kept as they were, one path per line, to read or copy.
 Public NotInheritable Class KeptListWindow
     Public Shared Sub Show(owner As Window, record As RunRecord, lang As String, role As Func(Of String, Brush))
+        Build(owner, record, lang, role).ShowDialog()
+    End Sub
+
+    Friend Shared Function Build(owner As Window, record As RunRecord, lang As String, role As Func(Of String, Brush)) As Window
         Dim pal = DialogPalette.Resolve(owner, role)
         Dim w = MakeWindow(CommanderText.T("kept.title", lang), pal)
         w.Owner = owner
@@ -417,7 +434,7 @@ Public NotInheritable Class KeptListWindow
         w.ResizeMode = ResizeMode.CanResizeWithGrip
         w.Width = Math.Min(900, SystemParameters.WorkArea.Width * 0.6)
         w.Height = Math.Min(560, SystemParameters.WorkArea.Height * 0.6)
-        Dim lines As New List(Of String)(record.Clashes)
+        Dim lines As New List(Of String)(record.Clashes.Select(Function(p) DevicePlace.DisplayPath(p, lang)))
         If Not record.ClashesComplete OrElse record.ClashCount > record.Clashes.Count Then
             lines.Add(String.Format(CultureInfo.CurrentCulture, CommanderText.T("kept.more", lang), record.Clashes.Count))
         End If
@@ -436,6 +453,6 @@ Public NotInheritable Class KeptListWindow
         layout.Children.Add(box)
         w.Content = layout
         AddHandler w.Loaded, Sub() box.Focus()
-        w.ShowDialog()
-    End Sub
+        Return w
+    End Function
 End Class

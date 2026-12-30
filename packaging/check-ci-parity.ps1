@@ -56,7 +56,7 @@ function Done([int]$code, [string]$text) {
 
 # The build job's steps and what this script does with each. A step missing here stops the check.
 $runSteps = @(
-    'Check the toolchain pin', 'Build binaries', 'govulncheck', 'Build GUI', 'Build FileDOShell.dll', 'Smoke staged release artifacts',
+    'Check the toolchain pin', 'Build binaries', 'govulncheck', 'Build GUI', 'Build FileDOShell.dll', 'Build filedo_thin.exe', 'Smoke staged release artifacts',
     'Check the staged files carry no index service (FILEDO-1011)', 'Package zip', 'Build MSI', 'Build setup EXE', 'Build filedoserv MSI', 'Verify .sha256 sidecars')
 $notRun = [ordered]@{
     'Checkout'                        = 'the clean clone is the checkout'

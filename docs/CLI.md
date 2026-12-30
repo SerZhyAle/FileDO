@@ -1494,7 +1494,7 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | Operation | Synopsis | Options | What it does | Exit codes |
 | --- | --- | --- | --- | --- |
 | `info` | `filedo <target> [info\|short\|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--stop-file <path>] [--json] \| filedo info (<path>.. \| --items-from <file\|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--stop-file <path>] [--json]` | `--hash`, `--checksum`, `--text`, `--text-info`, `--acl`, `--also`, `--stop-file`, `--json`, `short`, `health`, `json`, `nohist` | Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files). | 0, 2, 10-12, 14-16 |
-| `copy` | `filedo copy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--map-from`, `--pairs-from`, `--create-parents`, `--verify-sha256`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--stop-file`, `--json`, `nohist`, `--dry-run`, `--plan-out` | Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from. | 0-2, 10-16 |
+| `copy` | `filedo copy (<src>.. \| --items-from <file\|->) <dst> [--into\|--to] [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `--into`, `--to`, `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--map-from`, `--pairs-from`, `--create-parents`, `--verify-sha256`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--stop-file`, `--json`, `nohist`, `--dry-run`, `--plan-out` | Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from. | 0-2, 10-16 |
 | `fastcopy` | `filedo fastcopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--stop-file`, `--json`, `nohist` | Copy files or folders using the fast multi-threaded strategy. | 0-2, 10-16 |
 | `synccopy` | `filedo synccopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--stop-file`, `--json`, `nohist` | Copy files or folders with synchronized I/O. | 0-2, 10-16 |
 | `balanced` | `filedo balanced (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--stop-file`, `--json`, `nohist` | Copy files or folders with balanced HDD-to-HDD I/O. | 0-2, 10-16 |
@@ -1546,13 +1546,13 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `process stop` | `filedo process stop --pid <N>.. (--name <exe>.. \| --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--stop-file <path>] [--json]` | `--pid`, `--name`, `--started`, `--path-under`, `--cmdline-contains`, `--tree`, `--force`, `--wait`, `--settle`, `--allow-missing`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Stop one or more verified local processes (or their descendant trees with --tree) after pinning each handle and checking identity and safety guards. | 0-2, 10-12, 16 |
 | `process watch` | `filedo process watch (--pid <N> \| --name <exe>) [--tree] [--interval <dur>] [--duration <dur>] [--max-working-set <size>] [--max-private <size>] [--max-handles <N>] [--max-growth <size>/<time>] [--samples <file.csv\|file.jsonl>] [--stop-file <path>] [--json]` | `--pid`, `--name`, `--tree`, `--interval`, `--duration`, `--max-working-set`, `--max-private`, `--max-handles`, `--max-growth`, `--samples`, `--stop-file`, `--json`, `nohist` | Sample one local process or its tree for a while and give a pass or fail verdict against optional budgets. | 0-2, 10, 16 |
 | `hash` | `filedo hash (<path>.. \| --items-from <file\|->) [--algo <sha256\|sha384\|sha512\|sha1\|md5\|crc32>] [--sha256\|--sha384\|--sha512\|--sha1\|--md5\|--crc32] [--expect <hex> \| --expect-from <file\|-> \| --write <file> [--force] [--verified] \| --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--resume] [--stop-file <path>] [--json]` | `--algo`, `--sha256`, `--sha384`, `--sha512`, `--sha1`, `--md5`, `--crc32`, `--expect`, `--write`, `--check`, `--exclude-dir`, `--exclude-file`, `--force`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--resume`, `--stop-file`, `--json`, `nohist` | Compute SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash). | 0-2, 10-16 |
-| `replace-text` | `filedo replace-text <target>.. (--old-file <path> --new-file <path> \| --pairs <file.json> \| --insert-after <text\|line> --new-file <path> \| --insert-before <text\|line> --new-file <path> \| --append --new-file <path> \| --delete-lines <from>-<to>) [--regex] [--expect <N\|all>] [--dry-run] [--summary\|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json] \| filedo replace-text --plan <file\|-> [--dry-run] [--no-undo] [--stop-file <path>] [--json]` | `--old-file`, `--new-file`, `--pairs`, `--plan`, `--regex`, `--insert-after`, `--insert-before`, `--append`, `--delete-lines`, `--expect`, `--all`, `--dry-run`, `--allow-shrink`, `--max-shrink`, `--allow-empty`, `--encoding`, `--literal-newlines`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--stop-file`, `--json`, `nohist` | Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes. | 0-2, 10-16 |
+| `replace-text` | `filedo replace-text <target>.. (--old-file <path> --new-file <path> \| --pairs <file.json> \| --insert-after <text\|line> --new-file <path> \| --insert-before <text\|line> --new-file <path> \| --append --new-file <path> \| --delete-lines <from>-<to> \| --line-endings <auto\|crlf\|lf>) [--regex] [--expect <N\|all>] [--dry-run] [--summary\|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--line-endings <auto\|crlf\|lf>] [--no-undo] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json] \| filedo replace-text --plan <file\|-> [--line-endings <auto\|crlf\|lf>] [--dry-run] [--no-undo] [--stop-file <path>] [--json]` | `--old-file`, `--new-file`, `--pairs`, `--plan`, `--regex`, `--insert-after`, `--insert-before`, `--append`, `--delete-lines`, `--expect`, `--all`, `--dry-run`, `--allow-shrink`, `--max-shrink`, `--allow-empty`, `--encoding`, `--literal-newlines`, `--line-endings`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--stop-file`, `--json`, `nohist` | Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes. | 0-2, 10-16 |
 | `text-info` | `filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--stop-file <path>] [--json]` | `--name`, `--depth`, `--only-mixed`, `--only-issues`, `--include-binary`, `--include-git`, `--limit`, `--encoding`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--stop-file`, `--json`, `nohist` | Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only). | 0, 2, 10-12, 14-16 |
 | `read-text` | `filedo read-text (<file>.. \| --items-from <file\|->) [--lines <from>-<to>[,<from>-<to>] \| --head <N> \| --tail <N> \| --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text\|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--max-line-chars <N>] [--include-line <pattern>].. [--exclude-line <pattern>].. [--regex] [--ignore-case] [--ranges-stdin] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--stop-file <path>] [--json]` | `--items-from`, `--lines`, `--head`, `--tail`, `--offset`, `--length`, `--base64`, `--keep-eol`, `--only`, `--if-exists`, `--include-stat`, `--max-line-chars`, `--include-line`, `--exclude-line`, `--regex`, `--ignore-case`, `--ranges-stdin`, `--from-dir`, `--name`, `--exclude-dir`, `--exclude-file`, `--exclude-hidden`, `--depth`, `--max-file-bytes`, `--max-files`, `--max-bytes`, `--encoding`, `--stop-file`, `--json`, `nohist` | Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only). | 0, 2, 10-12, 14-16 |
-| `write-text` | `filedo write-text <file>[:<stream>] (--text <string> \| --stdin) [--replace \| --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--fill <size> \| --set-length <size>] [--no-flush] [--max-bytes <size>] [--stop-file <path>] [--json] \| filedo write-text --writes-from <manifest\|-> [--replace] [--encoding <name>] [--bom] [--no-flush] [--stop-file <path>] [--json]` | `--text`, `--stdin`, `--replace`, `--append`, `--at`, `--truncate`, `--encoding`, `--bom`, `--base64`, `--writes-from`, `--create-parents`, `--if-changed`, `--fill`, `--set-length`, `--max-bytes`, `--retry-locked`, `--stop-file`, `--json`, `nohist` | Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it. | 0, 2, 10-16 |
+| `write-text` | `filedo write-text <file>[:<stream>] (--text <string> \| --stdin) [--replace \| --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--expect-version <token>] [--line-endings <auto\|crlf\|lf>] [--fill <size> \| --set-length <size>] [--no-flush] [--max-bytes <size>] [--stop-file <path>] [--json] \| filedo write-text --writes-from <manifest\|-> [--replace] [--encoding <name>] [--bom] [--line-endings <auto\|crlf\|lf>] [--no-flush] [--stop-file <path>] [--json]` | `--text`, `--stdin`, `--replace`, `--append`, `--at`, `--truncate`, `--encoding`, `--bom`, `--base64`, `--writes-from`, `--create-parents`, `--if-changed`, `--expect-version`, `--line-endings`, `--fill`, `--set-length`, `--max-bytes`, `--retry-locked`, `--stop-file`, `--json`, `nohist` | Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it. | 0, 2, 10-16 |
 | `find-text` | `filedo find-text <path>.. --pattern <text>.. [--context <N>] [--before <N>] [--after <N>] [--regex] [--ignore-case] [--multiline] [--type <name>] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur\|date>] [--older <dur\|date>] [--encoding <name>] [--max-matches <N>] [--offset <N>] [--max-file-bytes <size>] [--files-only] [--count] [--only-matching] [--max-line-chars <N>] [--exclude-line <pattern>].. [--binary] [--in-archive] [--gitignore] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--stop-file <path>] [--json]` | `--pattern`, `--context`, `--before`, `--after`, `--regex`, `--ignore-case`, `--multiline`, `--type`, `--name`, `--exclude`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--depth`, `--min-size`, `--max-size`, `--newer`, `--older`, `--encoding`, `--max-matches`, `--offset`, `--max-file-bytes`, `--files-only`, `--count`, `--only-matching`, `--binary`, `--in-archive`, `--gitignore`, `--include-git`, `--list-out`, `--overwrite`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--stop-file`, `--json`, `nohist` | Search literal text or .NET regex across a folder tree with encoding detection, filters, streaming events, cooperative stop and optional found-files list export (read-only). | 0, 2, 10-12, 14-16 |
-| `wait` | `filedo wait [<path>] (--exists \| --absent \| --stable [<dur>] \| --unlocked \| --contains <text>.. [--from-start] \| --pid <N>.. [--any \| --all] [--allow-missing] \| --name <program> [--absent] \| --device <text> [--absent] \| --port <host:port\|port> [--closed\|--absent] [--probe-timeout <dur>] [--while-pid <N>] \| --listen-pid <N> \| --url <http(s)://..> [--status <codes>] [--method <HEAD\|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--stop-file <path>] [--json] \| filedo wait --for <dur> [--stop-file <path>] [--json]` | `--exists`, `--absent`, `--stable`, `--stable-for`, `--unlocked`, `--contains`, `--from-start`, `--pid`, `--any`, `--all`, `--allow-missing`, `--name`, `--device`, `--port`, `--closed`, `--probe-timeout`, `--while-pid`, `--listen-pid`, `--url`, `--status`, `--method`, `--no-follow`, `--request-timeout`, `--timeout`, `--poll`, `--for`, `--stop-file`, `--json`, `nohist` | Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only). | 0, 2, 10-16 |
-| `run` | `filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--echo] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--stop-file <path>] [--json] -- <program> [args..] \| filedo run (status <id> \| wait <id> [--timeout <dur>] \| cancel <id> \| list [--running] [--limit <N>]) [--stop-file <path>] [--json]` | `--timeout`, `--silence-timeout`, `--log`, `--err-log`, `--max-log-bytes`, `--tail`, `--max-errors`, `--error-pattern`, `--cwd`, `--keep-descendants`, `--echo`, `--detach`, `--lock`, `--lock-wait`, `--lock-reason`, `--running`, `--limit`, `--stop-file`, `--json`, `nohist` | Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number. | 0-2, 10-12, 16 |
+| `wait` | `filedo wait [<path>] (--exists \| --absent \| --stable [<dur>] \| --unlocked \| --contains <text>.. [--from-start] \| --pid <N>.. [--any \| --all] [--allow-missing] \| --name <program> [--absent] \| --device <text> [--absent] \| --port <host:port\|port> [--closed\|--absent] [--probe-timeout <dur>] [--while-pid <N>] \| --listen-pid <N> \| --url <http(s)://..> [--status <codes>] [--method <HEAD\|GET>] [--no-follow] [--request-timeout <dur>] \| --message [--kind <stop\|pause\|attention\|info>..] [--agent-id <id>] [--project <key>] [--ticket <id>]) --timeout <dur> [--poll <dur>] [--stop-file <path>] [--json] \| filedo wait --for <dur> [--stop-file <path>] [--json]` | `--exists`, `--absent`, `--stable`, `--stable-for`, `--unlocked`, `--contains`, `--from-start`, `--pid`, `--any`, `--all`, `--allow-missing`, `--name`, `--device`, `--port`, `--closed`, `--probe-timeout`, `--while-pid`, `--listen-pid`, `--url`, `--status`, `--method`, `--no-follow`, `--request-timeout`, `--message`, `--kind`, `--agent-id`, `--project`, `--ticket`, `--timeout`, `--poll`, `--for`, `--stop-file`, `--json`, `nohist` | Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only). | 0, 2, 10-16 |
+| `run` | `filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--echo] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--sandbox <none\|light\|strict\|vm> [--sandbox-ro <path>].. [--sandbox-rw <path>].. [--sandbox-net] [--sandbox-max-memory <size>] [--sandbox-max-processes <N>] [--sandbox-cpu <1-100>]] [--stop-file <path>] [--json] -- <program> [args..] \| filedo run (status <id> \| wait <id> [--timeout <dur>] \| cancel <id> \| list [--running] [--limit <N>]) [--stop-file <path>] [--json]` | `--timeout`, `--silence-timeout`, `--log`, `--err-log`, `--max-log-bytes`, `--tail`, `--max-errors`, `--error-pattern`, `--cwd`, `--keep-descendants`, `--echo`, `--detach`, `--lock`, `--lock-wait`, `--lock-reason`, `--sandbox`, `--sandbox-ro`, `--sandbox-rw`, `--sandbox-net`, `--sandbox-max-memory`, `--sandbox-max-processes`, `--sandbox-cpu`, `--running`, `--limit`, `--stop-file`, `--json`, `nohist` | Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number. | 0-2, 10-12, 16 |
 | `speed` | `filedo <target> speed [size\|max] [nodel] [short] [--stop-file <path>] [--json]` | `size`, `max`, `nodel`, `short`, `--stop-file`, `--json`, `nohist` | Measure sequential write and read speed on a drive, folder or share. | 0, 2, 10-16 |
 | `fill` | `filedo <target> fill [size] [del] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--stop-file <path>] [--json]` | `size`, `del`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--stop-file`, `--json`, `nohist` | Fill free space with verifiable FileDO test files. | 0-2, 10-16 |
 | `fill verify` | `filedo <target> fill verify [--background\|--bg] [--stop-file <path>] [--json]` | `--background`, `--bg`, `--stop-file`, `--json`, `nohist` | Verify FileDO fill test files on a target. | 0-2, 10-16 |
@@ -1588,6 +1588,53 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `data query` | `filedo data query <file> [--path <path>] [--where "<field> <op> <value>"].. [--columns <f1,f2>] [--sort <field[:asc\|:desc]>] [--limit <N>\|--all] [--tail <N>] [--count] [--format json\|jsonl\|xml\|ini\|csv] [--encoding <name>] [--delimiter <char\|tab>] [--no-header] [--stop-file <path>] [--json] [nohist]` | `--path`, `--where`, `--columns`, `--sort`, `--limit`, `--all`, `--tail`, `--count`, `--format`, `--encoding`, `--delimiter`, `--no-header`, `--stop-file`, `--json`, `nohist` | Query structured rows with filters, column projection, sorting, limit, tail or count, tolerating damaged JSONL lines (read-only). | 0, 2, 10-12, 14-16 |
 | `data append` | `filedo data append <file.jsonl> (--record <json> \| --stdin \| --record-file <path>) [--lines] [--retry-locked <dur>] [--encoding <name>] [--stop-file <path>] [--json] [nohist]` | `--record`, `--stdin`, `--record-file`, `--lines`, `--format`, `--encoding`, `--retry-locked`, `--stop-file`, `--json`, `nohist` | Validate and append compact JSON lines to a JSONL journal under an exclusive Windows file lock, preserving encoding and line endings. | 0, 2, 10-16 |
 | `data patch` | `filedo data patch <file> (--set <path>=<value> \| --delete <path> \| --ops <json\|@file>).. [--string] [--create] [--dry-run] [--no-undo] [--format json\|xml\|ini\|csv] [--encoding <name>] [--delimiter <char\|tab>] [--no-header] [--retry-locked <dur>] [--stop-file <path>] [--json] [nohist]` | `--set`, `--delete`, `--ops`, `--string`, `--create`, `--dry-run`, `--no-undo`, `--format`, `--encoding`, `--delimiter`, `--no-header`, `--retry-locked`, `--stop-file`, `--json`, `nohist` | Apply targeted field updates or deletions to a JSON, XML, INI or CSV file atomically, with --dry-run diff preview and undo journal restore. | 0, 2, 10-16 |
+| `agents list` | `filedo agents list [--project <key>] [--state alive\|silent] [--stop-file <path>] [--json]` | `--project`, `--state`, `--stop-file`, `--json`, `nohist` | List agents across all configured projects. | 0, 2, 10, 16 |
+| `agents send` | `filedo agents send --kind stop\|pause\|attention\|info (--to-agent <id>\|--to-project <key>\|--to-ticket <id>) --text <msg> [--ticket <id>] [--path <p>] [--ttl-minutes <N>\|--expires-at <ts>] [--msg-id <id>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--sender-ticket <id>] [--stop-file <path>] [--json]` | `--kind`, `--to-agent`, `--to-project`, `--to-ticket`, `--text`, `--ticket`, `--path`, `--ttl-minutes`, `--expires-at`, `--msg-id`, `--agent-id`, `--agent-name`, `--program`, `--project`, `--sender-ticket`, `--stop-file`, `--json`, `nohist` | Send a targeted agent coordination message. | 0, 2, 10, 16 |
+| `agents read` | `filedo agents read [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--kind <k>] [--target-type agent\|project\|ticket] [--target-value <v>] [--include-confirmed] [--include-others] [--include-expired] [--sent-by-me] [--no-delivery-ack] [--stop-file <path>] [--json]` | `--agent-id`, `--agent-name`, `--program`, `--project`, `--ticket`, `--kind`, `--target-type`, `--target-value`, `--include-confirmed`, `--include-others`, `--include-expired`, `--sent-by-me`, `--no-delivery-ack`, `--stop-file`, `--json`, `nohist` | Read targeted agent coordination messages. | 0, 2, 10, 16 |
+| `agents confirm` | `filedo agents confirm (--msg-id <id> \| <msg-id>) [--note <text>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]` | `--msg-id`, `--note`, `--agent-id`, `--agent-name`, `--program`, `--project`, `--ticket`, `--stop-file`, `--json`, `nohist` | Confirm a coordination message. | 0, 2, 10, 16 |
+| `agents ask` | `filedo agents ask (--to-agent <id> \| --exchange <id>) --ticket <id> --text <question> [--max-rounds <n>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--sender-ticket <id>] [--stop-file <path>] [--json]` | `--to-agent`, `--exchange`, `--ticket`, `--text`, `--max-rounds`, `--agent-id`, `--agent-name`, `--program`, `--project`, `--sender-ticket`, `--stop-file`, `--json`, `nohist` | Ask a question in a bounded agent Q&A exchange. | 0, 2, 10, 16 |
+| `agents answer` | `filedo agents answer --exchange <id> --text <answer> [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]` | `--exchange`, `--text`, `--agent-id`, `--agent-name`, `--program`, `--project`, `--ticket`, `--stop-file`, `--json`, `nohist` | Answer a question in an open agent Q&A exchange. | 0, 2, 10, 16 |
+| `agents exchanges` | `filedo agents exchanges [--id <id>] [--ticket <id>] [--status open\|closed] [--project <key>] [--stop-file <path>] [--json]` | `--id`, `--ticket`, `--status`, `--project`, `--stop-file`, `--json`, `nohist` | List agent Q&A exchanges. | 0, 2, 10, 16 |
+| `session start` | `filedo session start --profile <name> [--cwd <dir>] [--prompt <text>] [--title <text>] [--model <name>] [--env K=V] [--slot <name>] [--wait <dur>] [--sender <id>] [--agent-id <id>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]` | `--profile`, `--cwd`, `--prompt`, `--title`, `--model`, `--env`, `--slot`, `--wait`, `--sender`, `--agent-id`, `--project`, `--ticket`, `--stop-file`, `--json`, `nohist` | Start a managed session from a named profile. | 0, 2, 10, 12, 16 |
+| `session list` | `filedo session list [--all] [--stop-file <path>] [--json]` | `--all`, `--stop-file`, `--json`, `nohist` | List managed sessions. | 0, 2, 10, 12, 16 |
+| `session status` | `filedo session status <id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Inspect status of one managed session. | 0, 2, 10-12, 16 |
+| `session output` | `filedo session output <id> [--offset <bytes>] [--max-bytes <n>] [--follow <dur>] [--stop-file <path>] [--json]` | `--offset`, `--max-bytes`, `--follow`, `--stop-file`, `--json`, `nohist` | Read session output from a byte offset. | 0, 2, 10-12, 16 |
+| `session message` | `filedo session message <id> --text <text> [--sender <id>] [--stop-file <path>] [--json]` | `--text`, `--sender`, `--stop-file`, `--json`, `nohist` | Send a message to a running session. | 0, 2, 10-12, 16 |
+| `session interrupt` | `filedo session interrupt <id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Interrupt a session turn. | 0, 2, 10-12, 16 |
+| `session stop` | `filedo session stop <id> [--grace <dur>] [--stop-file <path>] [--json]` | `--grace`, `--stop-file`, `--json`, `nohist` | Stop a managed session. | 0, 2, 10-12, 16 |
+| `session resources` | `filedo session resources [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Show live host resources, session slots, and devices. | 0, 2, 10, 16 |
+| `gateway status` | `filedo gateway status [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Show the state of the shared MCP engine. | 0, 2, 10, 16 |
+| `gateway stop` | `filedo gateway stop [--force] [--stop-file <path>] [--json]` | `--force`, `--stop-file`, `--json`, `nohist` | Stop the shared MCP engine. | 0, 2, 10, 16 |
+| `gateway enable` | `filedo gateway enable [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Enable the shared MCP gateway. | 0, 2, 10, 16 |
+| `gateway disable` | `filedo gateway disable [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Disable the shared MCP gateway. | 0, 2, 10, 16 |
+| `devices` | `filedo devices [list] [--fresh] [--kind <windows\|android>] [--name <name-or-serial>] [--timeout <dur>] [--stop-file <path>] [--json]` | `--fresh`, `--kind`, `--name`, `--timeout`, `--stop-file`, `--json`, `nohist` | Show configured computers, Android devices, live reachability, and current lease holder. | 0, 2, 10, 15, 16 |
+| `devices claim` | `filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]` | `--any`, `--reason`, `--holder`, `--session`, `--project`, `--owner-pid`, `--transcript`, `--stop-file`, `--json`, `nohist` | Claim device lease(s) exclusively for this session and holder. | 0, 2, 10, 15, 16 |
+| `devices release` | `filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--owner-session`, `--stop-file`, `--json`, `nohist` | Release one or more device leases after verifying ownership. | 0, 2, 10, 15, 16 |
+| `devices renew` | `filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--stop-file`, `--json`, `nohist` | Renew heartbeat timestamps on one or more owned device leases. | 0, 2, 10, 15, 16 |
+| `devices sweep` | `filedo devices sweep [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Clean up expired or dead-owner lease files in the configured lease store. | 0, 2, 10, 15, 16 |
+| `priv status` | `filedo priv status [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Show effective privileged operation switches for this account. | 0, 2, 10-12, 16 |
+| `priv service` | `filedo priv service start\|stop\|restart <name> \| startup <name> <automatic\|manual\|disabled> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Perform typed, audited Windows service actions through the background service. | 0, 2, 10-12, 16 |
+| `priv env` | `filedo priv env set <name> <value> [--expand] \| remove <name> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--expand`, `--stop-file`, `--json`, `nohist` | Manage typed, reversible machine environment variables through the background service. | 0, 2, 10-12, 16 |
+| `priv firewall` | `filedo priv firewall add <name> [--direction in\|out] [--action allow\|block] [--protocol tcp\|udp\|any] [--local-ports <ports>] [--remote-ports <ports>] [--program <path>] [--profile domain\|private\|public\|any] \| remove <name> \| list [--stop-file <path>] [--json]` | `--direction`, `--action`, `--protocol`, `--local-ports`, `--remote-ports`, `--program`, `--profile`, `--stop-file`, `--json`, `nohist` | Manage ownership-tagged Windows Firewall rules through the background service. | 0, 2, 10-12, 16 |
+| `priv hosts` | `filedo priv hosts set <block-id> --entry <ip=hosts> [--entry ...] \| remove <block-id> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--entry`, `--stop-file`, `--json`, `nohist` | Edit a managed, reversible hosts-file block through the background service. | 0, 2, 10-12, 16 |
+| `priv installer` | `filedo priv installer run <path> --sha256 <hex> [--timeout <sec\|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]` | `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute a local installer silently after mandatory SHA-256 verification. | 0-2, 10-12, 16 |
+| `priv run` | `filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec\|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]` | `--cwd`, `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute an approved executable under the separate elevated-run switch. | 0-2, 10-12, 16 |
+| `priv rollback` | `filedo priv rollback list \| [restore] <snapshot-id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | List or restore reversal snapshots created by privileged service operations. | 0, 2, 10-12, 16 |
+| `shell open` | `filedo shell open <target> [--verb <v>] [--params <p>] [--working-dir <d>] [--show <normal\|minimized\|maximized\|hidden>] [--dry-run] [--stop-file <path>] [--json]` | `--verb`, `--params`, `--working-dir`, `--show`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Open a file, folder, or URL via Windows ShellExecuteExW without blocking. | 0, 2, 10-12, 16 |
+| `shell reveal` | `filedo shell reveal <path> [--app <auto\|commander\|explorer>] [--dry-run] [--stop-file <path>] [--json]` | `--app`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Reveal a file or folder in FileDO Commander (default when installed) or Windows File Explorer. | 0, 2, 10-12, 16 |
+| `shell shortcut read` | `filedo shell shortcut read <path> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Read target, arguments, working folder, description, icon, and window style from a .lnk file. | 0, 2, 10-12, 16 |
+| `shell shortcut create` | `filedo shell shortcut create <path> --target <p> [--args <a>] [--working-dir <d>] [--description <desc>] [--icon <p>] [--icon-index <n>] [--window-style <normal\|minimized\|maximized\|hidden>] [--overwrite] [--dry-run] [--stop-file <path>] [--json]` | `--target`, `--args`, `--working-dir`, `--description`, `--icon`, `--icon-index`, `--window-style`, `--overwrite`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Create a .lnk shortcut file with target, arguments, working folder, icon, and window style. | 0, 2, 10-12, 16 |
+| `shell shortcut update` | `filedo shell shortcut update <path> [--target <p>] [--args <a>] [--working-dir <d>] [--description <desc>] [--icon <p>] [--icon-index <n>] [--window-style <normal\|minimized\|maximized\|hidden>] [--dry-run] [--stop-file <path>] [--json]` | `--target`, `--args`, `--working-dir`, `--description`, `--icon`, `--icon-index`, `--window-style`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Partially update target, arguments, working folder, description, icon, or window style of a .lnk file. | 0, 2, 10-12, 16 |
+| `shell recycle list` | `filedo shell recycle list [--drive <X:>] [--match <pat>] [--limit <n>] [--stop-file <path>] [--json]` | `--drive`, `--match`, `--limit`, `--stop-file`, `--json`, `nohist` | List Recycle Bin items with original path, size, deletion time, and ID. | 0, 2, 10-12, 16 |
+| `shell recycle restore` | `filedo shell recycle restore [--id <id>] [--original-path <path>] [--target-dir <dir>] [--drive <X:>] [--dry-run] [--stop-file <path>] [--json]` | `--id`, `--original-path`, `--target-dir`, `--drive`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Selectively restore one Recycle Bin item by ID or original path. | 0, 2, 10-12, 16 |
+| `shell recycle empty` | `filedo shell recycle empty [--drive <X:>] [--confirm <EMPTY>] [--force] [--yes] [--dry-run] [--stop-file <path>] [--json]` | `--drive`, `--confirm`, `--force`, `--yes`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Permanently empty the Recycle Bin; requires --confirm EMPTY. | 0, 2, 10-12, 16 |
+| `shell handler` | `filedo shell handler <target> [--verb <v>] [--stop-file <path>] [--json]` | `--verb`, `--stop-file`, `--json`, `nohist` | Read-only lookup of the Windows app associated with an extension, path, or URI scheme. | 0, 2, 10-12, 16 |
+| `shell drive list` | `filedo shell drive list [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | List current and saved Windows network drive mappings. | 0, 2, 10-12, 16 |
+| `shell drive connect` | `filedo shell drive connect <remote> [--drive <X:\|*>] [--username <u>] [--password-env <VAR>] [--persistent] [--prompt] [--dry-run] [--stop-file <path>] [--json]` | `--drive`, `--username`, `--password-env`, `--persistent`, `--prompt`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Connect a UNC share to a drive letter using --password-env or interactive --prompt. | 0, 2, 10-12, 16 |
+| `shell drive disconnect` | `filedo shell drive disconnect <target> [--update-profile] [--force] [--dry-run] [--stop-file <path>] [--json]` | `--update-profile`, `--force`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Remove a mapped drive letter or every mapping for a UNC share. | 0, 2, 10-12, 16 |
+| `shell clipboard read` | `filedo shell clipboard read [--format <auto\|text\|files>] [--max-bytes <size>] [--max-files <n>] [--secret-mode <warn\|refuse\|mask>] [--stop-file <path>] [--json]` | `--format`, `--max-bytes`, `--max-files`, `--secret-mode`, `--stop-file`, `--json`, `nohist` | Read local clipboard text or CF_HDROP file list with size limits and secret detection. | 0, 2, 10-12, 16 |
+| `shell clipboard write` | `filedo shell clipboard write [--text <text>] [--file <path>] [--format <auto\|text\|files>] [--max-bytes <size>] [--max-files <n>] [--secret-mode <warn\|refuse>] [--private] [--dry-run] [--stop-file <path>] [--json]` | `--text`, `--file`, `--format`, `--max-bytes`, `--max-files`, `--secret-mode`, `--private`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Write text or CF_HDROP file list with size cap, secret check, and optional privacy flags. | 0, 2, 10-12, 16 |
+| `shell clipboard clear` | `filedo shell clipboard clear [--dry-run] [--stop-file <path>] [--json]` | `--dry-run`, `--stop-file`, `--json`, `nohist` | Empty the local Windows clipboard with bounded retry. | 0, 2, 10-12, 16 |
 
 What a code means for one operation. Every other code has the meaning of the table under Exit codes.
 
@@ -1632,6 +1679,7 @@ What a code means for one operation. Every other code has the meaning of the tab
 | `wait` | 2 | The condition was not met in the time of --timeout, or the run could not judge |
 | `run` | 1 | The program failed, reached its time limit or printed nothing for too long |
 | `run` | 11 | The program or its folder was not found, or there is no run with this number |
+| `run` | 12 | Windows refused the access the run needs, or the sandbox asked for cannot be used; nothing was started |
 | `fill` | 1 | With del: a test file could not be deleted. With --verified: a test file did not read back as it was written |
 | `fill verify` | 1 | Test files do not hold the data written to them: the real capacity is smaller than the drive claims |
 | `checkup` | 1 | The check judged the drive faulty |
@@ -2020,6 +2068,7 @@ Each element of `data.queries[]` also carries the `data` members above that desc
 | `data.modTime` | Last change time, with --include-stat. |
 | `data.kind` | file, with --include-stat. |
 | `data.sizeBytes` | Its size in bytes. |
+| `data.version` | Content version token (sha256:<64-hex>, or missing with --if-exists); omitted for partial byte windows. |
 | `data.encoding.name` | The encoding used to read it. |
 | `data.encoding.bom` | True when the file starts with a byte order mark. |
 | `data.encodingDetected` | How that encoding was chosen. |
@@ -2807,6 +2856,88 @@ The same members as the answer of `filedo copy`.
 | `data.atomic.unreverted[].status` | Its state. |
 | `data.atomic.unreverted[].reason` | Why it stayed. |
 
+### Answer of `filedo gateway status`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.connectedAgents` | Agent servers connected to the gateway. |
+| `numbers.activeOperations` | Calls in progress. |
+| `numbers.activeSessions` | Sessions the gateway manages. |
+| `numbers.privateMB` | Private memory of the gateway process in MiB. |
+| `data.running` | True when the shared engine is running. |
+| `data.enabled` | True when the settings allow the gateway to start. |
+| `data.elevated` | True when the process runs with administrator rights. |
+| `data.budgetMB` | Memory budget in MiB from the local settings. |
+| `data.configError` | Why FileDO could not load the settings. |
+| `data.pid` | Process ID of the running gateway. |
+| `data.version` | Version of the running gateway. |
+| `data.pipePath` | Named pipe used to reach the gateway. |
+| `data.unifiedSessionHost` | True when the gateway also hosts managed sessions. |
+| `data.uptimeMs` | Milliseconds since the gateway started. |
+| `data.connectedAgents` | Agent servers connected to the gateway. |
+| `data.activeOperations` | Calls in progress. |
+| `data.idleSpares` | Standby workers ready to take a call. |
+| `data.activeSessions` | Sessions the gateway manages. |
+| `data.memory.workingSetMB` | Physical memory in use by the process in MiB. |
+| `data.memory.privateMB` | Private memory of the process in MiB. |
+| `data.memory.heapAllocMB` | Memory allocated to heap objects in MiB. |
+| `data.memory.budgetMB` | Memory budget of the running gateway in MiB. |
+| `data.memory.pressureLevel` | Memory use relative to the budget: normal, elevated or pressure. |
+| `data.memory.trimCount` | Times the gateway ran its cache trimmers. |
+| `data.memory.elevatedCount` | Memory samples at the elevated level. |
+| `data.memory.pressureCount` | Memory samples at the pressure level. |
+| `data.memory.totalEvicted` | Entries removed by the trimmers. |
+| `data.memory.memoryLimitBytes` | Memory limit applied to the Go runtime in bytes. |
+| `data.caches.workers.idle` | Workers standing by. |
+| `data.caches.workers.max` | Maximum number of standby workers. |
+| `data.caches.workers.warmStarts` | Calls that used a standby worker. |
+| `data.caches.workers.coldStarts` | Calls that started a new worker. |
+| `data.caches.sshPool.knownHosts` | Hosts tracked by the SSH connection pool. |
+| `data.caches.sshPool.activeSessions` | Open SSH sessions. |
+| `data.caches.sshPool.busySessions` | SSH sessions handling calls. |
+| `data.caches.sshPool.idleSessions` | SSH sessions waiting for a call. |
+| `data.caches.sshPool.inFlightCalls` | SSH calls in progress. |
+| `data.caches.sshPool.dials` | SSH connection attempts. |
+| `data.caches.sshPool.reuses` | Times a call reused an SSH connection. |
+| `data.caches.sshPool.totalCalls` | Calls through the SSH pool. |
+| `data.caches.sshPool.reconnects` | Times the pool reconnected to a host. |
+| `data.caches.sshPool.idleTimeouts` | Sessions closed after the idle timeout. |
+| `data.caches.sshPool.idleTrims` | Idle sessions closed to free memory. |
+| `data.caches.sshPool.closed` | True when the SSH pool has closed. |
+| `data.config.enabled` | True when the running configuration enables the gateway. |
+| `data.config.memoryBudgetMB` | Configured memory budget in MiB. |
+| `data.config.maxCacheEntries` | Maximum number of shared cache entries. |
+| `data.config.maxIdleSpares` | Maximum number of workers to keep on standby. |
+| `data.config.maxConcurrentCalls` | Maximum number of calls at once. |
+| `data.config.idleShutdownSeconds` | Seconds of inactivity before shutdown. Zero disables automatic shutdown. |
+
+### Answer of `filedo gateway stop`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.activeSessions` | Managed sessions at the time of the stop request. |
+| `data.running` | False after a successful stop, even if sessions keep the process alive. |
+| `data.stopped` | True when this request stopped the gateway. False when it was already stopped. |
+| `data.pid` | Process ID of the gateway that received the request. |
+| `data.processExited` | True when FileDO confirmed that the process ended. |
+| `data.activeSessions` | Managed sessions at the time of the stop request. |
+| `data.connectedAgents` | Connected agent servers that now work independently. |
+| `data.forced` | True when the caller supplied --force to end managed sessions. |
+
+### Answer of `filedo gateway enable`
+
+| Member | Meaning |
+| --- | --- |
+| `data.enabled` | True after gateway enable, false after gateway disable. |
+| `data.previous` | Value of gateway.enabled before this command ran. |
+| `data.changed` | True when cli-settings.json was updated; false when it already matched. |
+| `data.settingsPath` | Path to the cli-settings.json file that was read or updated. |
+| `data.note` | Explains that MCP servers already open pick up the change after a reconnect. |
+
+### Answer of `filedo gateway disable`
+
+The same members as the answer of `filedo gateway enable`.
+
 ### Answer of `filedo hash`
 
 | Member | Meaning |
@@ -2872,6 +3003,12 @@ The same members as the answer of `filedo copy`.
 | `data.replaced` | True when an existing file was overwritten. |
 | `data.appended` | True when the text was added to an existing file. |
 | `data.sizeBytes` | Size of the file afterwards. |
+| `data.version` | Content version token after the write (sha256:<64-hex>). |
+| `data.expectedVersion` | Expected version token supplied on a refused stale write. |
+| `data.actualVersion` | Actual version token found on disk on a refused stale write (sha256:<64-hex> or missing). |
+| `data.actualSizeBytes` | Actual file size in bytes found on disk on a refused stale write. |
+| `data.actualModTime` | Actual modification time (RFC3339Nano) found on disk on a refused stale write. |
+| `data.changeKind` | What changed on disk on a refused stale write: modified, deleted or created. |
 | `data.lineEndings` | The kind of line ends of the written text. |
 | `data.trailingNewline` | True when the written text ends with a line end. |
 | `data.lines` | Lines of the written text. |
@@ -2885,6 +3022,7 @@ The same members as the answer of `filedo copy`.
 | `data.status` | written or skipped-unchanged, with --if-changed. |
 | `data.files[].bytesWritten` | Bytes written to it. |
 | `data.files[].sha256` | SHA-256 of its bytes. |
+| `data.files[].version` | Content version token after the write (sha256:<64-hex>). |
 | `data.files[].created` | True when it was not there before. |
 | `data.files[].replaced` | True when it was overwritten. |
 | `data.files[].error` | Why it could not be written; absent for a written file. |
@@ -2900,7 +3038,7 @@ The same members as the answer of `filedo copy`.
 | `numbers.matchCount` | Matches. |
 | `numbers.skippedBinary` | Binary files left out. |
 | `numbers.skippedEncoding` | Files that could not be decoded. |
-| `numbers.skippedTooLarge` | Files over --max-file-bytes. |
+| `numbers.skippedTooLarge` | Files over --max-file-bytes, not searched; the answer is incomplete. |
 | `numbers.unreadableCount` | Files and folders that could not be read. |
 | `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
 | `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
@@ -2912,7 +3050,7 @@ The same members as the answer of `filedo copy`.
 | `data.filesOnly` | True with --files-only. |
 | `data.truncated` | True when --max-matches cut the answer. |
 | `data.stopped` | True when the run was stopped. |
-| `data.incomplete` | True when something could not be read. |
+| `data.incomplete` | True when something could not be read or was over the size limit. |
 | `data.files` | Files with a match; with --in-archive, archive!entry. With --compact, one entry per file with its hits or blocks. |
 | `data.contextTruncated` | True when blocks were cut at the size limit. |
 | `data.listOut` | The list file written by --list-out. |
@@ -2957,6 +3095,9 @@ The same members as the answer of `filedo copy`.
 | `data.results[].blocks[].cut` | True when the block was shortened to the size limit. |
 | `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
 | `data.onlineOnly[].reason` | Always online-only. |
+| `data.tooLarge[].path` | A file or archive entry over the size limit, not searched. Every file named in the call, and the first 20 others. |
+| `data.tooLarge[].sizeBytes` | Its size in bytes. |
+| `data.maxFileBytes` | The size limit; present when a file was over it. |
 
 ### Answer of `filedo sizes`
 
@@ -3160,6 +3301,18 @@ The member names below `data.rows` come from the run itself.
 | `data.probe.matched` | URL probe: true when the status is the expected one. |
 | `data.probe.elapsedMs` | Time of the last probe. |
 | `data.probe.error` | What the last probe failed with. |
+| `data.status` | With --message: ok, not-configured, or unknown. |
+| `data.message.id` | With --message: unique identifier of the new matching message. |
+| `data.message.kind` | With --message: stop, pause, attention, or info. |
+| `data.message.sender.id` | With --message: sender agent identifier. |
+| `data.message.sender.name` | With --message: sender display name. |
+| `data.message.sender.program` | With --message: sender program name. |
+| `data.message.sender.project` | With --message: sender project key. |
+| `data.message.sender.ticket` | With --message: sender ticket identifier. |
+| `data.message.at` | With --message: UTC send timestamp. |
+| `data.message.target.type` | With --message: target scope (agent, project, or ticket). |
+| `data.message.target.value` | With --message: target identifier. |
+| `data.message.readWith` | With --message: command name that reads the full message (agents). |
 
 ### Answer of `filedo info`
 
@@ -3609,6 +3762,7 @@ The member names below `data.rows` come from the run itself.
 | `numbers.unchangedFiles` | Files with nothing to change. |
 | `numbers.replacements` | Replacements made or planned. |
 | `numbers.alreadyThere` | Edits of an edit plan that were already in place. |
+| `numbers.lineEndingsChanged` | Line endings that --line-endings gave another form. |
 | `numbers.runId` | The undo run of the change. |
 | `numbers.atomicRevertedItems` | Changes undone by --atomic after a failure. |
 | `numbers.atomicUnrevertedItems` | Changes --atomic could not undo. |
@@ -3631,11 +3785,13 @@ The member names below `data.rows` come from the run itself.
 | `data.files[].hunks[].afterLines[]` | The lines after. |
 | `data.files[].previewTruncated` | True when not every changed block is listed. |
 | `data.files[].alreadyThere[]` | Numbers of the edits that were already in place. |
+| `data.files[].lineEndingsChanged` | Line endings of this file that --line-endings gave another form. |
 | `data.mismatches[].path` | A file where the number of matches is not the expected one. |
 | `data.mismatches[].pair` | Which old and new pair, or edit, it is. |
 | `data.mismatches[].expected` | Matches expected. |
 | `data.mismatches[].found` | Matches found. |
 | `data.mismatches[].lines[]` | Lines of the matches. |
+| `data.mismatches[].note` | Why the pattern cannot match as written. |
 | `data.mismatches[].closest.line` | Edit plan: line of the nearest text when the old text is not found. |
 | `data.mismatches[].closest.similarityPercent` | How alike that text is, in percent. |
 | `data.mismatches[].closest.text[]` | That text. |
@@ -3795,6 +3951,642 @@ The member names below `data.encodings` come from the run itself.
 | `data.holder.acquiredAt` | When the lock was taken. |
 | `data.holder.ageSeconds` | Age of the lock in seconds. |
 | `data.holder.reason` | The --reason text given when it was taken. |
+
+### Answer of `filedo agents list`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.agentCount` | Number of agents returned after applying filters. |
+| `numbers.unknownRoots` | Number of configured activity roots that could not be read. |
+| `data.status` | ok, not-configured, or unknown. |
+| `data.silentMinutes` | Age threshold in minutes after which an agent is marked silent. |
+| `data.retentionMinutes` | Maximum age in minutes for listed activity records. |
+| `data.unknownRoots` | Number of configured activity roots that could not be read. |
+| `data.agents[].name` | Display name of the agent. |
+| `data.agents[].id` | Identifier of the agent. |
+| `data.agents[].program` | Runtime or program name reported by the agent. |
+| `data.agents[].model` | Model name reported by the agent, when present. |
+| `data.agents[].instance` | Instance label reported by the agent, when present. |
+| `data.agents[].project` | Project key for the activity root. |
+| `data.agents[].ticket` | Active ticket identifier, when present. |
+| `data.agents[].activity.kind` | Activity record kind. |
+| `data.agents[].activity.phase` | Current phase name, when present. |
+| `data.agents[].activity.note` | Short activity note, when present. |
+| `data.agents[].activity.domains` | Active domain labels, when present. |
+| `data.agents[].at` | UTC timestamp of the newest activity record. |
+| `data.agents[].ageSeconds` | Age of the newest activity record in seconds. |
+| `data.agents[].ageMinutes` | Age of the newest activity record in minutes. |
+| `data.agents[].state` | alive or silent. |
+| `data.roots[].project` | Project key for the root status entry. |
+| `data.roots[].path` | Configured or discovered activity root path. |
+| `data.roots[].status` | ok or unknown. |
+| `data.roots[].agentCount` | Number of agents found in this root. |
+| `data.roots[].skippedFiles` | Number of unreadable or invalid activity files skipped. |
+| `data.roots[].error` | Error detail when the root status is unknown. |
+
+### Answer of `filedo agents send`
+
+| Member | Meaning |
+| --- | --- |
+| `data.status` | ok, not-configured, invalid, or unknown. |
+| `data.authority` | Literal message authority label (always agent, never owner). |
+| `data.caller.id` | Resolved sender agent identifier. |
+| `data.caller.source` | How the caller identifier was resolved. |
+| `data.caller.hostWalk` | Outcome of the ancestor-process identity walk. |
+| `data.caller.program` | Resolved caller program name. |
+| `data.caller.clientName` | Optional client name from handshake. |
+| `data.caller.clientVersion` | Optional client version from handshake. |
+| `data.caller.project` | Resolved caller project key. |
+| `data.caller.ticket` | Resolved caller ticket identifier. |
+| `data.caller.name` | Resolved caller display name. |
+| `data.path` | Path to the written message JSON file. |
+| `data.sent.schema` | Message schema version. |
+| `data.sent.id` | Unique message identifier. |
+| `data.sent.at` | UTC send timestamp. |
+| `data.sent.kind` | Message kind: stop, pause, attention, or info. |
+| `data.sent.target.type` | Target scope: agent, project, or ticket. |
+| `data.sent.target.value` | Target identifier. |
+| `data.sent.sender.id` | Sender agent identifier. |
+| `data.sent.sender.name` | Sender display name. |
+| `data.sent.sender.program` | Sender program name. |
+| `data.sent.sender.project` | Sender project key. |
+| `data.sent.sender.ticket` | Sender ticket identifier. |
+| `data.sent.authority` | Literal message authority label (always agent). |
+| `data.sent.text` | Redacted message text. |
+| `data.sent.ticket` | Optional ticket identifier the message refers to. |
+| `data.sent.paths` | Optional paths the message refers to. |
+| `data.sent.expiresAt` | Optional UTC expiry timestamp (required for pause). |
+| `data.delivery[].receiverId` | Target agent identifier or target label for the delivery outcome. |
+| `data.delivery[].sessionId` | Managed session identifier that received a live push, when matched. |
+| `data.delivery[].channel` | Delivery channel: session-host or store-pending. |
+| `data.delivery[].status` | Delivery outcome status: delivered, already-delivered, failed, or store-pending. |
+| `data.delivery[].via` | Channel recorded on the delivery receipt, when available. |
+| `data.delivery[].deliveryMode` | Session delivery mode: immediate, mid_turn, or next_turn, when pushed. |
+| `data.delivery[].interrupted` | Whether the live push interrupted an active turn for a stop message. |
+| `data.delivery[].paused` | Whether the session entered a timed pause for a pause message. |
+| `data.delivery[].pausedUntil` | UTC timestamp when the timed pause expires, when paused. |
+| `data.delivery[].error` | Redacted error detail when live delivery failed or fell back to store-pending. |
+
+### Answer of `filedo agents read`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.messageCount` | Number of matching messages returned. |
+| `numbers.skippedFiles` | Number of unreadable or invalid message or ack files skipped. |
+| `data.status` | ok, not-configured, invalid, or unknown. |
+| `data.skippedFiles` | Number of unreadable or invalid message or ack files skipped. |
+| `data.caller.id` | Resolved caller agent identifier. |
+| `data.caller.source` | How the caller identifier was resolved. |
+| `data.caller.hostWalk` | Outcome of the ancestor-process identity walk. |
+| `data.caller.program` | Resolved caller program name. |
+| `data.caller.clientName` | Optional client name from handshake. |
+| `data.caller.clientVersion` | Optional client version from handshake. |
+| `data.caller.project` | Resolved caller project key. |
+| `data.caller.ticket` | Resolved caller ticket identifier. |
+| `data.caller.name` | Resolved caller display name. |
+| `data.messages[].schema` | Message schema version. |
+| `data.messages[].id` | Unique message identifier. |
+| `data.messages[].at` | UTC send timestamp. |
+| `data.messages[].kind` | Message kind: stop, pause, attention, or info. |
+| `data.messages[].target.type` | Target scope: agent, project, or ticket. |
+| `data.messages[].target.value` | Target identifier. |
+| `data.messages[].sender.id` | Sender agent identifier. |
+| `data.messages[].sender.name` | Sender display name. |
+| `data.messages[].sender.program` | Sender program name. |
+| `data.messages[].sender.project` | Sender project key. |
+| `data.messages[].sender.ticket` | Sender ticket identifier. |
+| `data.messages[].authority` | Literal message authority label (always agent). |
+| `data.messages[].text` | Redacted message text. |
+| `data.messages[].ticket` | Optional ticket identifier the message refers to. |
+| `data.messages[].paths` | Optional paths the message refers to. |
+| `data.messages[].expiresAt` | Optional UTC expiry timestamp. |
+| `data.messages[].deliveredTo[].receiverId` | Agent identifier that received the message. |
+| `data.messages[].deliveredTo[].receiverName` | Display name of the receiver. |
+| `data.messages[].deliveredTo[].at` | UTC delivery receipt timestamp. |
+| `data.messages[].deliveredTo[].via` | Delivery channel that recorded the receipt: session-host, hook, mcp-note, or read. |
+| `data.messages[].deliveredTo[].note` | Optional receipt note. |
+| `data.messages[].confirmedBy[].receiverId` | Agent identifier that confirmed the message. |
+| `data.messages[].confirmedBy[].receiverName` | Display name of the confirming agent. |
+| `data.messages[].confirmedBy[].at` | UTC confirmation timestamp. |
+| `data.messages[].confirmedBy[].via` | Optional delivery channel recorded on the ack. |
+| `data.messages[].confirmedBy[].note` | Optional redacted confirmation note. |
+
+### Answer of `filedo agents confirm`
+
+| Member | Meaning |
+| --- | --- |
+| `data.status` | ok, not-configured, invalid, or unknown. |
+| `data.alreadyConfirmed` | Whether this receiver had already confirmed the message. |
+| `data.path` | Path to the confirmation ack JSON file. |
+| `data.caller.id` | Resolved caller agent identifier. |
+| `data.caller.source` | How the caller identifier was resolved. |
+| `data.caller.hostWalk` | Outcome of the ancestor-process identity walk. |
+| `data.caller.program` | Resolved caller program name. |
+| `data.caller.clientName` | Optional client name from handshake. |
+| `data.caller.clientVersion` | Optional client version from handshake. |
+| `data.caller.project` | Resolved caller project key. |
+| `data.caller.ticket` | Resolved caller ticket identifier. |
+| `data.caller.name` | Resolved caller display name. |
+| `data.ack.schema` | Ack schema version. |
+| `data.ack.msgId` | Confirmed message identifier. |
+| `data.ack.receiverId` | Confirming agent identifier. |
+| `data.ack.receiverName` | Confirming agent display name. |
+| `data.ack.state` | Ack state (confirmed). |
+| `data.ack.at` | UTC confirmation timestamp. |
+| `data.ack.via` | Optional delivery channel recorded on the ack. |
+| `data.ack.note` | Optional redacted confirmation note. |
+
+### Answer of `filedo agents ask`
+
+| Member | Meaning |
+| --- | --- |
+| `data.status` | ok, not-configured, invalid, or unknown. |
+| `data.authority` | Literal message authority label (always agent, never owner). |
+| `data.caller.id` | Resolved sender agent identifier. |
+| `data.caller.source` | How the caller identifier was resolved. |
+| `data.caller.hostWalk` | Outcome of the ancestor-process identity walk. |
+| `data.caller.program` | Resolved caller program name. |
+| `data.caller.clientName` | Optional client name from handshake. |
+| `data.caller.clientVersion` | Optional client version from handshake. |
+| `data.caller.project` | Resolved caller project key. |
+| `data.caller.ticket` | Resolved caller ticket identifier. |
+| `data.caller.name` | Resolved caller display name. |
+| `data.path` | Path to the exchange JSON transcript file. |
+| `data.exchange.schema` | Exchange schema version. |
+| `data.exchange.id` | Unique Q&A exchange identifier. |
+| `data.exchange.ticket` | Ticket identifier the exchange is scoped to. |
+| `data.exchange.initiator.id` | Initiating agent identifier. |
+| `data.exchange.initiator.name` | Initiating agent display name. |
+| `data.exchange.initiator.program` | Initiating agent program name. |
+| `data.exchange.initiator.project` | Initiating agent project key. |
+| `data.exchange.initiator.ticket` | Initiating agent ticket identifier. |
+| `data.exchange.responderId` | Responding agent identifier. |
+| `data.exchange.authority` | Literal exchange authority label (always agent). |
+| `data.exchange.status` | Exchange state: open or closed. |
+| `data.exchange.closeReason` | Reason the exchange closed (such as round-limit), when closed. |
+| `data.exchange.maxRounds` | Maximum question/answer rounds allowed for this exchange. |
+| `data.exchange.roundsUsed` | Number of completed question/answer rounds so far. |
+| `data.exchange.createdAt` | UTC timestamp when the exchange started. |
+| `data.exchange.updatedAt` | UTC timestamp of the latest exchange update. |
+| `data.exchange.closedAt` | UTC timestamp when the exchange closed, when closed. |
+| `data.exchange.turns[].round` | 1-based round number for this turn. |
+| `data.exchange.turns[].role` | Turn role: question or answer. |
+| `data.exchange.turns[].at` | UTC timestamp of this turn. |
+| `data.exchange.turns[].sender.id` | Turn sender agent identifier. |
+| `data.exchange.turns[].sender.name` | Turn sender display name. |
+| `data.exchange.turns[].sender.program` | Turn sender program name. |
+| `data.exchange.turns[].sender.project` | Turn sender project key. |
+| `data.exchange.turns[].sender.ticket` | Turn sender ticket identifier. |
+| `data.exchange.turns[].authority` | Literal turn authority label (always agent). |
+| `data.exchange.turns[].text` | Redacted turn text. |
+| `data.exchange.turns[].messageId` | Message identifier dispatched for this turn. |
+| `data.sent.schema` | Message schema version. |
+| `data.sent.id` | Unique message identifier. |
+| `data.sent.at` | UTC send timestamp. |
+| `data.sent.kind` | Message kind (attention). |
+| `data.sent.target.type` | Target scope (agent). |
+| `data.sent.target.value` | Target agent identifier. |
+| `data.sent.sender.id` | Sender agent identifier. |
+| `data.sent.sender.name` | Sender display name. |
+| `data.sent.sender.program` | Sender program name. |
+| `data.sent.sender.project` | Sender project key. |
+| `data.sent.sender.ticket` | Sender ticket identifier. |
+| `data.sent.authority` | Literal message authority label (always agent). |
+| `data.sent.text` | Redacted dispatched message text. |
+| `data.sent.ticket` | Ticket identifier the message refers to. |
+| `data.sent.paths` | Optional paths the message refers to. |
+| `data.sent.expiresAt` | Optional UTC expiry timestamp. |
+| `data.delivery[].receiverId` | Target agent identifier or target label for the delivery outcome. |
+| `data.delivery[].sessionId` | Managed session identifier that received a live push, when matched. |
+| `data.delivery[].channel` | Delivery channel: session-host or store-pending. |
+| `data.delivery[].status` | Delivery outcome status: delivered, already-delivered, failed, or store-pending. |
+| `data.delivery[].via` | Channel recorded on the delivery receipt, when available. |
+| `data.delivery[].deliveryMode` | Session delivery mode: immediate, mid_turn, or next_turn, when pushed. |
+| `data.delivery[].interrupted` | Whether the live push interrupted an active turn. |
+| `data.delivery[].paused` | Whether the session entered a timed pause. |
+| `data.delivery[].pausedUntil` | UTC timestamp when the timed pause expires, when paused. |
+| `data.delivery[].error` | Redacted error detail when live delivery failed or fell back to store-pending. |
+
+### Answer of `filedo agents answer`
+
+The same members as the answer of `filedo agents ask`.
+
+### Answer of `filedo agents exchanges`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.exchangeCount` | Number of matching Q&A exchanges returned. |
+| `numbers.skippedFiles` | Number of unreadable or invalid exchange files skipped. |
+| `data.status` | ok, not-configured, invalid, or unknown. |
+| `data.skippedFiles` | Number of unreadable or invalid exchange files skipped. |
+| `data.exchanges[].schema` | Exchange schema version. |
+| `data.exchanges[].id` | Unique Q&A exchange identifier. |
+| `data.exchanges[].ticket` | Ticket identifier the exchange is scoped to. |
+| `data.exchanges[].initiator.id` | Initiating agent identifier. |
+| `data.exchanges[].initiator.name` | Initiating agent display name. |
+| `data.exchanges[].initiator.program` | Initiating agent program name. |
+| `data.exchanges[].initiator.project` | Initiating agent project key. |
+| `data.exchanges[].initiator.ticket` | Initiating agent ticket identifier. |
+| `data.exchanges[].responderId` | Responding agent identifier. |
+| `data.exchanges[].authority` | Literal exchange authority label (always agent). |
+| `data.exchanges[].status` | Exchange state: open or closed. |
+| `data.exchanges[].closeReason` | Reason the exchange closed (such as round-limit), when closed. |
+| `data.exchanges[].maxRounds` | Maximum question/answer rounds allowed for this exchange. |
+| `data.exchanges[].roundsUsed` | Number of completed question/answer rounds so far. |
+| `data.exchanges[].createdAt` | UTC timestamp when the exchange started. |
+| `data.exchanges[].updatedAt` | UTC timestamp of the latest exchange update. |
+| `data.exchanges[].closedAt` | UTC timestamp when the exchange closed, when closed. |
+| `data.exchanges[].turns[].round` | 1-based round number for this turn. |
+| `data.exchanges[].turns[].role` | Turn role: question or answer. |
+| `data.exchanges[].turns[].at` | UTC timestamp of this turn. |
+| `data.exchanges[].turns[].sender.id` | Turn sender agent identifier. |
+| `data.exchanges[].turns[].sender.name` | Turn sender display name. |
+| `data.exchanges[].turns[].sender.program` | Turn sender program name. |
+| `data.exchanges[].turns[].sender.project` | Turn sender project key. |
+| `data.exchanges[].turns[].sender.ticket` | Turn sender ticket identifier. |
+| `data.exchanges[].turns[].authority` | Literal turn authority label (always agent). |
+| `data.exchanges[].turns[].text` | Redacted turn text. |
+| `data.exchanges[].turns[].messageId` | Message identifier dispatched for this turn. |
+
+### Answer of `filedo session start`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.availableMB` | Available physical memory in MiB when a memory-floor refusal occurred. |
+| `numbers.totalMB` | Total physical memory in MiB when a memory-floor refusal occurred. |
+| `numbers.minFreeMemoryMB` | Configured minimum free physical memory floor in MiB when a memory-floor refusal occurred. |
+| `data.status` | Outcome token: started when launched, or slot-full when a requested slot was at capacity. |
+| `data.session.id` | Unique identifier of the started session. |
+| `data.session.profile` | Name of the configured profile used to start the session. |
+| `data.session.program` | Executable launched for the session. |
+| `data.session.model` | Selected model name, when configured or overridden. |
+| `data.session.cwd` | Working folder of the session process, when set. |
+| `data.session.title` | Redacted display title of the session, when set. |
+| `data.session.startedAt` | UTC start timestamp. |
+| `data.session.lastOutputAt` | UTC timestamp of the most recent output, when present. |
+| `data.session.lastOutputAgeSeconds` | Seconds since last output or start. |
+| `data.session.state` | Session state: working, waiting_input, ended, or failed. |
+| `data.session.exitCode` | Process exit code once ended, when available. |
+| `data.session.stopReason` | Stop or exit reason token once ended, when available. |
+| `data.session.parentSessionId` | Parent session identifier when started from another session. |
+| `data.session.depth` | Nesting depth of the session (0 for top-level). |
+| `data.session.slots` | Named slots held by the session, when any. |
+| `data.session.logPath` | Path to the saved session output log file. |
+| `data.session.agentId` | Optional agent identity attached to the session. |
+| `data.session.project` | Optional project key attached to the session. |
+| `data.session.ticket` | Optional ticket identifier attached to the session. |
+| `data.session.paused` | Whether the session is currently paused by a timed pause signal. |
+| `data.session.pausedUntil` | UTC timestamp when the active pause expires, when paused. |
+| `data.session.pauseMsgId` | Message identifier that caused the active pause, when paused. |
+| `data.session.pauseSender` | Sender label of the active pause message, when paused. |
+| `data.slotFull.fullSlots[].name` | Name of a slot that prevented starting the session. |
+| `data.slotFull.fullSlots[].limit` | Configured capacity limit of the full slot. |
+| `data.slotFull.fullSlots[].used` | Number of units currently held in the full slot. |
+| `data.slotFull.fullSlots[].holders[].sessionId` | Session identifier holding the full slot. |
+| `data.slotFull.fullSlots[].holders[].profile` | Profile name of the holder session. |
+| `data.slotFull.fullSlots[].holders[].title` | Redacted title of the holder session, when set. |
+| `data.slotFull.fullSlots[].holders[].startedAt` | UTC start timestamp of the holder session. |
+| `data.slotFull.waitedMs` | Milliseconds spent waiting for a free slot before timing out, when waited. |
+| `data.slotFull.timedOut` | Whether the bounded wait expired while the slot stayed full. |
+| `data.memoryFloor.status` | Memory floor check result: below-floor or unknown. |
+| `data.memoryFloor.availableMB` | Available physical memory in MiB, when readable. |
+| `data.memoryFloor.totalMB` | Total physical memory in MiB, when readable. |
+| `data.memoryFloor.minFreeMemoryMB` | Configured minimum free physical memory floor in MiB. |
+| `data.memoryFloor.reason` | Human-readable explanation of the memory-floor refusal. |
+
+### Answer of `filedo session list`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.sessionCount` | Number of sessions returned. |
+| `data.hostRunning` | Whether the per-user resident session host is currently running. |
+| `data.hostPid` | Process id of the running session host, when running. |
+| `data.sessions[].id` | Unique identifier of the session. |
+| `data.sessions[].profile` | Configured profile name. |
+| `data.sessions[].program` | Executable launched for the session. |
+| `data.sessions[].model` | Selected model name, when present. |
+| `data.sessions[].cwd` | Working folder of the session, when present. |
+| `data.sessions[].title` | Redacted display title, when present. |
+| `data.sessions[].startedAt` | UTC start timestamp. |
+| `data.sessions[].lastOutputAt` | UTC timestamp of the most recent output, when present. |
+| `data.sessions[].lastOutputAgeSeconds` | Seconds since last output or start. |
+| `data.sessions[].state` | Session state: working, waiting_input, ended, or failed. |
+| `data.sessions[].exitCode` | Process exit code once ended, when available. |
+| `data.sessions[].stopReason` | Stop or exit reason token once ended, when available. |
+| `data.sessions[].parentSessionId` | Parent session identifier when nested. |
+| `data.sessions[].depth` | Nesting depth of the session. |
+| `data.sessions[].slots` | Named slots held by the session, when any. |
+| `data.sessions[].logPath` | Path to the saved session output log file. |
+| `data.sessions[].agentId` | Optional agent identity attached to the session. |
+| `data.sessions[].project` | Optional project key attached to the session. |
+| `data.sessions[].ticket` | Optional ticket identifier attached to the session. |
+| `data.sessions[].paused` | Whether the session is currently paused by a timed pause signal. |
+| `data.sessions[].pausedUntil` | UTC timestamp when the active pause expires, when paused. |
+| `data.sessions[].pauseMsgId` | Message identifier that caused the active pause, when paused. |
+| `data.sessions[].pauseSender` | Sender label of the active pause message, when paused. |
+
+### Answer of `filedo session status`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.messageCount` | Number of sender-attributed message records recorded for this session. |
+| `data.session.id` | Unique identifier of the session. |
+| `data.session.profile` | Configured profile name. |
+| `data.session.program` | Executable launched for the session. |
+| `data.session.model` | Selected model name, when present. |
+| `data.session.cwd` | Working folder of the session, when present. |
+| `data.session.title` | Redacted display title, when present. |
+| `data.session.startedAt` | UTC start timestamp. |
+| `data.session.lastOutputAt` | UTC timestamp of the most recent output, when present. |
+| `data.session.lastOutputAgeSeconds` | Seconds since last output or start. |
+| `data.session.state` | Session state: working, waiting_input, ended, or failed. |
+| `data.session.exitCode` | Process exit code once ended, when available. |
+| `data.session.stopReason` | Stop or exit reason token once ended, when available. |
+| `data.session.parentSessionId` | Parent session identifier when nested. |
+| `data.session.depth` | Nesting depth of the session. |
+| `data.session.slots` | Named slots held by the session, when any. |
+| `data.session.logPath` | Path to the saved session output log file. |
+| `data.session.agentId` | Optional agent identity attached to the session. |
+| `data.session.project` | Optional project key attached to the session. |
+| `data.session.ticket` | Optional ticket identifier attached to the session. |
+| `data.session.paused` | Whether the session is currently paused by a timed pause signal. |
+| `data.session.pausedUntil` | UTC timestamp when the active pause expires, when paused. |
+| `data.session.pauseMsgId` | Message identifier that caused the active pause, when paused. |
+| `data.session.pauseSender` | Sender label of the active pause message, when paused. |
+| `data.providerSessionId` | Redacted provider-reported session identifier, when available. |
+| `data.messages[].sender` | Redacted sender label. |
+| `data.messages[].senderRole` | Sender role: owner or agent. |
+| `data.messages[].deliveryMode` | How the message was delivered: immediate, mid_turn, or next_turn. |
+| `data.messages[].sentAt` | UTC timestamp when the message was sent. |
+
+### Answer of `filedo session output`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.bytes` | Number of bytes returned in this chunk. |
+| `numbers.offset` | Starting byte offset of the read. |
+| `numbers.nextOffset` | Byte offset to pass on the next read. |
+| `numbers.totalSize` | Total saved output log size in bytes. |
+| `data.id` | Session identifier. |
+| `data.data` | Redacted output text chunk. |
+| `data.offset` | Starting byte offset of the read. |
+| `data.nextOffset` | Byte offset to pass on the next read. |
+| `data.totalSize` | Total saved output log size in bytes. |
+| `data.eof` | Whether the read reached the current end of the output log. |
+| `data.done` | Whether the session has ended and all saved output has been read. |
+| `data.state` | Session state when the host holds this session. |
+| `data.logPath` | Path to the saved session output log file. |
+
+### Answer of `filedo session message`
+
+| Member | Meaning |
+| --- | --- |
+| `data.id` | Session identifier. |
+| `data.state` | Session state after sending the message. |
+| `data.record.sender` | Redacted sender label. |
+| `data.record.senderRole` | Sender role: owner or agent (forced to agent inside agent sessions). |
+| `data.record.deliveryMode` | How the message was delivered: immediate, mid_turn, or next_turn. |
+| `data.record.sentAt` | UTC timestamp when the message was sent. |
+
+### Answer of `filedo session interrupt`
+
+| Member | Meaning |
+| --- | --- |
+| `data.id` | Session identifier. |
+| `data.supported` | Whether the session protocol supports turn interruption. |
+| `data.state` | Session state after the interrupt request. |
+
+### Answer of `filedo session stop`
+
+| Member | Meaning |
+| --- | --- |
+| `data.session.id` | Unique identifier of the stopped session. |
+| `data.session.profile` | Configured profile name. |
+| `data.session.program` | Executable launched for the session. |
+| `data.session.model` | Selected model name, when present. |
+| `data.session.cwd` | Working folder of the session, when present. |
+| `data.session.title` | Redacted display title, when present. |
+| `data.session.startedAt` | UTC start timestamp. |
+| `data.session.lastOutputAt` | UTC timestamp of the most recent output, when present. |
+| `data.session.lastOutputAgeSeconds` | Seconds since last output or start. |
+| `data.session.state` | Final session state (ended or failed). |
+| `data.session.exitCode` | Process exit code once ended, when available. |
+| `data.session.stopReason` | Stop or exit reason token. |
+| `data.session.parentSessionId` | Parent session identifier when nested. |
+| `data.session.depth` | Nesting depth of the session. |
+| `data.session.slots` | Named slots held by the session, when any. |
+| `data.session.logPath` | Path to the saved session output log file. |
+| `data.session.agentId` | Optional agent identity attached to the session. |
+| `data.session.project` | Optional project key attached to the session. |
+| `data.session.ticket` | Optional ticket identifier attached to the session. |
+| `data.session.paused` | Whether the session is currently paused by a timed pause signal. |
+| `data.session.pausedUntil` | UTC timestamp when the active pause expires, when paused. |
+| `data.session.pauseMsgId` | Message identifier that caused the active pause, when paused. |
+| `data.session.pauseSender` | Sender label of the active pause message, when paused. |
+
+### Answer of `filedo session resources`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.slotCount` | Number of configured named slots reported. |
+| `numbers.slotsUsed` | Total number of slot units currently held across reported slots. |
+| `numbers.deviceCount` | Number of devices returned. |
+| `numbers.devicesConnected` | Number of devices currently connected. |
+| `numbers.devicesInUse` | Number of devices currently marked in-use by a lease. |
+| `data.hostRunning` | Whether the per-user resident session host is currently running. |
+| `data.hostStatus` | Session host state: running, stopped, or unknown. |
+| `data.hostPid` | Process id of the running session host, when running. |
+| `data.hostError` | Redacted error message when session host state could not be read. |
+| `data.memory.status` | Physical memory reading status: ok or unknown. |
+| `data.memory.availableMB` | Available physical memory in MiB, when readable. |
+| `data.memory.totalMB` | Total physical memory in MiB, when readable. |
+| `data.memory.availableBytes` | Available physical memory in bytes, when readable. |
+| `data.memory.totalBytes` | Total physical memory in bytes, when readable. |
+| `data.memory.minFreeMemoryMB` | Configured minimum free physical memory floor in MiB. |
+| `data.memory.error` | Redacted error message when physical memory could not be read. |
+| `data.cpu.status` | CPU load reading status: ok or unknown. |
+| `data.cpu.percent` | Host CPU utilization percentage, when readable. |
+| `data.cpu.sampleMs` | Duration of the CPU sample window in milliseconds, when readable. |
+| `data.cpu.error` | Redacted error message when CPU load could not be read. |
+| `data.slotsStatus` | Slot snapshot status: ok or unknown. |
+| `data.slotsError` | Redacted error message when slot settings or host slot state could not be read. |
+| `data.slots[].name` | Configured slot name. |
+| `data.slots[].limit` | Configured capacity limit of the slot. |
+| `data.slots[].used` | Number of units currently held in the slot. |
+| `data.slots[].free` | Number of units currently free in the slot. |
+| `data.slots[].holders[].sessionId` | Session identifier holding the slot. |
+| `data.slots[].holders[].profile` | Profile name of the holder session. |
+| `data.slots[].holders[].title` | Redacted title of the holder session, when set. |
+| `data.slots[].holders[].startedAt` | UTC start timestamp of the holder session. |
+| `data.devicesStatus` | Device snapshot status: ok or unknown. |
+| `data.devicesError` | Redacted error message when device status could not be read. |
+| `data.leasesStatus` | Lease store read status: ok, not-configured, or unknown. |
+| `data.adbStatus` | Android adb probe status: ok, not-found, timeout, error, skipped, or unknown. |
+| `data.probeCached` | Whether device connectivity results were served from the short-lived shared cache. |
+| `data.probeAgeMs` | Age of the device connectivity probe result in milliseconds. |
+| `data.checkedAt` | UTC timestamp when device connectivity was last probed. |
+| `data.devices[].name` | Device name or serial identifier. |
+| `data.devices[].kind` | Device kind: windows or android. |
+| `data.devices[].configured` | Whether the device is configured in cli-settings.json. |
+| `data.devices[].ssh` | Configured SSH target for a windows device, when set. |
+| `data.devices[].serial` | Android adb serial, when present. |
+| `data.devices[].avd` | Configured Android virtual device name, when set. |
+| `data.devices[].model` | Reported Android device model, when available. |
+| `data.devices[].product` | Reported Android product name, when available. |
+| `data.devices[].leaseKey` | Key used to match a read-only lease file, when present. |
+| `data.devices[].connected` | Whether the device is currently connected. |
+| `data.devices[].connectionState` | Connection state: connected, disconnected, offline, unauthorized, or unknown. |
+| `data.devices[].checkedAt` | UTC timestamp when this device was probed. |
+| `data.devices[].probeAgeMs` | Age of this device probe result in milliseconds. |
+| `data.devices[].probeCached` | Whether this device connectivity state came from cache. |
+| `data.devices[].use` | Read-only lease occupancy: free, in-use, or unknown. |
+| `data.devices[].lease.id` | Lease file identifier. |
+| `data.devices[].lease.sessionId` | Session identifier holding the lease, when recorded. |
+| `data.devices[].lease.holder` | Holder label recorded in the lease, when present. |
+| `data.devices[].lease.project` | Project key recorded in the lease, when present. |
+| `data.devices[].lease.host` | Host recorded in the lease, when present. |
+| `data.devices[].lease.pid` | Owner process id recorded in the lease, when present. |
+| `data.devices[].lease.reason` | Reason recorded in the lease, when present. |
+| `data.devices[].lease.claimedAt` | UTC timestamp when the lease was claimed. |
+| `data.devices[].lease.lastSeenAt` | UTC timestamp when the lease was last refreshed. |
+| `data.devices[].lease.lastActivityAt` | UTC timestamp of the latest recorded activity. |
+| `data.devices[].lease.lastActivityAgeSeconds` | Seconds since the latest recorded activity. |
+| `data.devices[].lease.ownerProcessAlive` | Read-only owner process liveness: yes, no, or unknown. |
+
+### Answer of `filedo devices`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.devices` | Number of devices returned. |
+| `numbers.connected` | Number of devices currently connected. |
+| `numbers.inUse` | Number of devices currently marked in-use by a lease. |
+| `numbers.probeAgeMs` | Age of the device connectivity probe result in milliseconds. |
+| `data.leasesStatus` | Lease store read status: ok, not-configured, or unknown. |
+| `data.adbStatus` | Android adb probe status: ok, not-found, timeout, error, skipped, or unknown. |
+| `data.probeCached` | Whether device connectivity results were served from the short-lived shared cache. |
+| `data.probeAgeMs` | Age of the device connectivity probe result in milliseconds. |
+| `data.checkedAt` | UTC timestamp when device connectivity was last probed. |
+| `data.devices[].name` | Device name or serial identifier. |
+| `data.devices[].kind` | Device kind: windows or android. |
+| `data.devices[].configured` | Whether the device is configured in cli-settings.json. |
+| `data.devices[].ssh` | Configured SSH target for a windows device, when set. |
+| `data.devices[].serial` | Android adb serial, when present. |
+| `data.devices[].avd` | Configured Android virtual device name, when set. |
+| `data.devices[].model` | Reported Android device model, when available. |
+| `data.devices[].product` | Reported Android product name, when available. |
+| `data.devices[].leaseKey` | Key used to match a read-only lease file, when present. |
+| `data.devices[].connected` | Whether the device is currently connected. |
+| `data.devices[].connectionState` | Connection state: connected, disconnected, offline, unauthorized, or unknown. |
+| `data.devices[].checkedAt` | UTC timestamp when this device was probed. |
+| `data.devices[].probeAgeMs` | Age of this device probe result in milliseconds. |
+| `data.devices[].probeCached` | Whether this device connectivity state came from cache. |
+| `data.devices[].use` | Read-only lease occupancy: free, in-use, or unknown. |
+| `data.devices[].lease.id` | Lease file identifier. |
+| `data.devices[].lease.sessionId` | Session identifier holding the lease, when recorded. |
+| `data.devices[].lease.holder` | Holder label recorded in the lease, when present. |
+| `data.devices[].lease.project` | Project key recorded in the lease, when present. |
+| `data.devices[].lease.host` | Host recorded in the lease, when present. |
+| `data.devices[].lease.pid` | Owner process id recorded in the lease, when present. |
+| `data.devices[].lease.reason` | Reason recorded in the lease, when present. |
+| `data.devices[].lease.claimedAt` | UTC timestamp when the lease was claimed. |
+| `data.devices[].lease.lastSeenAt` | UTC timestamp when the lease was last refreshed. |
+| `data.devices[].lease.lastActivityAt` | UTC timestamp of the latest recorded activity. |
+| `data.devices[].lease.lastActivityAgeSeconds` | Seconds since the latest recorded activity. |
+| `data.devices[].lease.ownerProcessAlive` | Read-only owner process liveness: yes, no, or unknown. |
+
+### Answer of `filedo devices claim`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.claimed` | Number of target keys held by the caller after the claim. |
+| `numbers.created` | Number of new lease files created by this call. |
+| `numbers.alreadyMine` | Number of requested keys already owned by the caller. |
+| `numbers.busy` | Number of busy holders reported when the claim did not win. |
+| `numbers.swept` | Number of dead or stale leases removed before claiming. |
+| `data.outcome` | Claim outcome: claimed, already-mine, or busy. |
+| `data.claimed` | Whether the caller holds the requested lease(s) after the call. |
+| `data.identity.sessionId` | Resolved owning session identifier. |
+| `data.identity.holder` | Optional sub-owner holder label. |
+| `data.identity.project` | Project key recorded on created leases. |
+| `data.identity.host` | Machine hostname recorded on created leases. |
+| `data.identity.pid` | Writer process identifier. |
+| `data.identity.ownerPid` | Persistent owning process identifier, when resolved or supplied. |
+| `data.identity.ownerPidStartTicks` | Windows FILETIME start ticks for ownerPid, when available. |
+| `data.identity.transcriptPath` | Optional transcript path recorded on created leases. |
+| `data.identity.reason` | Reason recorded on created leases. |
+| `data.keys` | Lease keys claimed or already owned by the caller. |
+| `data.created` | Lease keys newly created by this call. |
+| `data.alreadyMine` | Requested keys already owned by the caller. |
+| `data.busy[].key` | Requested lease key that could not be claimed. |
+| `data.busy[].existingId` | Existing lease identifier stored in the blocking file. |
+| `data.busy[].sessionId` | Owning session identifier of the blocking lease. |
+| `data.busy[].holder` | Holder label of the blocking lease, when present. |
+| `data.busy[].project` | Project key of the blocking lease, when present. |
+| `data.busy[].host` | Host name of the blocking lease, when present. |
+| `data.busy[].reason` | Reason text recorded in the blocking lease, when present. |
+| `data.busy[].claimedAt` | Claim creation time in Unix epoch milliseconds. |
+| `data.busy[].lastSeenAt` | Last heartbeat time in Unix epoch milliseconds. |
+| `data.busy[].lastActivityAgeSeconds` | Seconds since the last recorded activity. |
+| `data.busy[].message` | Human-readable description of the blocking holder. |
+| `data.swept` | Identifiers or filenames removed by the pre-claim sweep. |
+
+### Answer of `filedo devices release`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.released` | Number of leases released. |
+| `numbers.absent` | Number of requested leases that were already absent. |
+| `numbers.refused` | Number of requested leases refused due to ownership mismatch or owner-hold. |
+| `data.outcome` | Release outcome: released, absent, or refused. |
+| `data.released` | Lease keys released by this call. |
+| `data.absent` | Requested lease keys that were not present. |
+| `data.refused[].key` | Requested lease key whose release was refused. |
+| `data.refused[].existingId` | Existing lease identifier stored in the blocking file. |
+| `data.refused[].sessionId` | Owning session identifier of the blocking lease. |
+| `data.refused[].holder` | Holder label of the blocking lease, when present. |
+| `data.refused[].project` | Project key of the blocking lease, when present. |
+| `data.refused[].host` | Host name of the blocking lease, when present. |
+| `data.refused[].reason` | Reason text recorded in the blocking lease, when present. |
+| `data.refused[].claimedAt` | Claim creation time in Unix epoch milliseconds. |
+| `data.refused[].lastSeenAt` | Last heartbeat time in Unix epoch milliseconds. |
+| `data.refused[].lastActivityAgeSeconds` | Seconds since the last recorded activity. |
+| `data.refused[].message` | Human-readable reason why release was refused. |
+
+### Answer of `filedo devices renew`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.renewed` | Number of owned leases whose lastSeenAt was refreshed. |
+| `numbers.absent` | Number of requested leases that were absent. |
+| `numbers.refused` | Number of requested leases refused due to ownership mismatch or owner-hold. |
+| `data.outcome` | Renew outcome: renewed, absent, or refused. |
+| `data.renewed` | Lease keys refreshed by this call. |
+| `data.absent` | Requested lease keys that were not present. |
+| `data.refused[].key` | Requested lease key whose renewal was refused. |
+| `data.refused[].existingId` | Existing lease identifier stored in the blocking file. |
+| `data.refused[].sessionId` | Owning session identifier of the blocking lease. |
+| `data.refused[].holder` | Holder label of the blocking lease, when present. |
+| `data.refused[].project` | Project key of the blocking lease, when present. |
+| `data.refused[].host` | Host name of the blocking lease, when present. |
+| `data.refused[].reason` | Reason text recorded in the blocking lease, when present. |
+| `data.refused[].claimedAt` | Claim creation time in Unix epoch milliseconds. |
+| `data.refused[].lastSeenAt` | Last heartbeat time in Unix epoch milliseconds. |
+| `data.refused[].lastActivityAgeSeconds` | Seconds since the last recorded activity. |
+| `data.refused[].message` | Human-readable reason why renewal was refused. |
+
+### Answer of `filedo devices sweep`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.removed` | Number of dead, stale, or old corrupt lease files removed. |
+| `numbers.kept` | Number of lease files preserved. |
+| `numbers.skippedUnknown` | Number of unknown-schema lease files skipped untouched. |
+| `data.outcome` | Sweep outcome token: swept. |
+| `data.removed[].file` | Filename removed from the lease directory. |
+| `data.removed[].id` | Lease identifier removed, when parsed. |
+| `data.removed[].reason` | Why the file was removed (owner-dead, owner-pid-reused, legacy-dead-owner, session-stale, lease-ceiling, or corrupt). |
+| `data.kept` | Number of lease files preserved. |
+| `data.skippedUnknown` | Number of unknown-schema lease files skipped untouched. |
 
 ### Answer of `filedo receipt verify`
 
@@ -6583,6 +7375,383 @@ The same members as the answer of `filedo vd seal`.
 | `data.errorCode` | INSTALL_FAILED_* or INSTALL_PARSE_FAILED_* code on install failure. |
 | `data.rawOutput` | Bounded adb install output, with credentials redacted. |
 
+### Answer of `filedo priv status`
+
+| Member | Meaning |
+| --- | --- |
+| `data.masterNoAdmin` | True when the FileDO service master switch NoAdminQueries disables all administrator queries and privileged operations. |
+| `data.callerSid` | Windows security identifier (SID) of the calling account. |
+| `data.categories.services` | True when the services privileged category is enabled for the caller. |
+| `data.categories.env` | True when the machine environment privileged category is enabled for the caller. |
+| `data.categories.firewall` | True when the firewall privileged category is enabled for the caller. |
+| `data.categories.hosts` | True when the hosts-file privileged category is enabled for the caller. |
+| `data.categories.installer` | True when the silent installer privileged category is enabled for the caller. |
+| `data.categories.elevated-run` | True when the allow-listed elevated-run category is enabled for the caller. |
+| `data.elevatedAllowList[].name` | Owner-configured allow-list entry name. |
+| `data.elevatedAllowList[].program` | Absolute path of the allow-listed executable. |
+| `data.elevatedAllowList[].sha256` | Pinned lowercase SHA-256 hex digest required for the executable, when set. |
+| `data.elevatedAllowList[].allowArgs` | True when the caller may pass arguments to this executable. |
+| `data.elevatedAllowList[].folders` | Allowed working directory roots for this executable, when restricted. |
+| `data.elevatedAllowList[].timeoutSeconds` | Per-entry maximum execution timeout in seconds, when set. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv service`
+
+| Member | Meaning |
+| --- | --- |
+| `data.action` | Service action performed: start, stop, restart, set-startup, or restore. |
+| `data.name` | Windows service name acted on. |
+| `data.previousMode` | Service startup mode before the change, when set-startup or restore changed it. |
+| `data.mode` | Service startup mode after the change: automatic, manual, or disabled. |
+| `data.state` | Observed Windows service state after the operation (such as running or stopped). |
+| `data.rollbackId` | Reversal snapshot identifier created before mutating the service, when applicable. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv env`
+
+| Member | Meaning |
+| --- | --- |
+| `data.action` | Machine environment action performed: set, remove, or restore. |
+| `data.name` | Machine environment variable name acted on. |
+| `data.existed` | True when the variable existed before the operation. |
+| `data.rollbackId` | Reversal snapshot identifier created before mutating the variable, when applicable. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv firewall`
+
+| Member | Meaning |
+| --- | --- |
+| `data.action` | Firewall action performed: add, remove, or list. |
+| `data.name` | Firewall rule name added or removed. |
+| `data.rules[].name` | Full Windows Firewall rule name (for list). |
+| `data.rules[].shortName` | Unprefixed rule name without the FileDO ownership prefix, when present. |
+| `data.rules[].direction` | Traffic direction: in or out. |
+| `data.rules[].action` | Rule action: allow or block. |
+| `data.rules[].protocol` | Protocol matched by the rule: tcp, udp, or any. |
+| `data.rules[].localPorts` | Local port list or range matched by the rule, when set. |
+| `data.rules[].remotePorts` | Remote port list or range matched by the rule, when set. |
+| `data.rules[].program` | Executable path matched by the rule, when set. |
+| `data.rules[].profile` | Firewall profile scope: domain, private, public, or any. |
+| `data.rules[].group` | Windows Firewall rule group name, when set. |
+| `data.rules[].owned` | True when the rule is owned and managed by FileDO. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv hosts`
+
+| Member | Meaning |
+| --- | --- |
+| `data.action` | Hosts-file action performed: set, remove, or restore. |
+| `data.blockId` | Managed hosts block identifier acted on. |
+| `data.entries` | Number of host mapping entries written in the block. |
+| `data.rollbackId` | Reversal snapshot identifier created before editing the hosts file, when applicable. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv installer`
+
+| Member | Meaning |
+| --- | --- |
+| `data.path` | Absolute path of the verified installer that ran. |
+| `data.sha256` | Verified lowercase SHA-256 hex digest of the installer file. |
+| `data.exitCode` | Process exit code returned by the installer. |
+| `data.timedOut` | True when the installer exceeded its timeout and was terminated. |
+| `data.stdout` | Captured standard output of the installer. |
+| `data.stderr` | Captured standard error of the installer. |
+| `data.truncated` | True when captured stdout or stderr was truncated at the output byte limit. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv run`
+
+| Member | Meaning |
+| --- | --- |
+| `data.matchedName` | Allow-list entry name that authorized the executable. |
+| `data.program` | Absolute path of the allow-listed executable that ran. |
+| `data.sha256` | Verified lowercase SHA-256 hex digest of the executable. |
+| `data.exitCode` | Process exit code returned by the executable. |
+| `data.timedOut` | True when the executable exceeded its timeout and was terminated. |
+| `data.stdout` | Captured standard output of the executable. |
+| `data.stderr` | Captured standard error of the executable. |
+| `data.truncated` | True when captured stdout or stderr was truncated at the output byte limit. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo priv rollback`
+
+| Member | Meaning |
+| --- | --- |
+| `data.action` | Rollback action performed: list or restore. |
+| `data.restored.id` | Identifier of the restored snapshot (for restore). |
+| `data.restored.category` | Privileged category of the restored snapshot. |
+| `data.restored.action` | Original privileged action reversed by the snapshot. |
+| `data.restored.target` | Target resource (service, variable, or hosts block) restored. |
+| `data.restored.restored` | True when the snapshot was restored. |
+| `data.snapshots[].id` | Saved reversal snapshot identifier (for list). |
+| `data.snapshots[].createdAt` | UTC timestamp when the snapshot was created. |
+| `data.snapshots[].category` | Privileged category that created the snapshot. |
+| `data.snapshots[].action` | Original privileged action captured in the snapshot. |
+| `data.snapshots[].target` | Target resource recorded in the snapshot. |
+| `data.snapshots[].restored` | True when this snapshot has already been restored. |
+| `data.snapshots[].restoredAt` | UTC timestamp when this snapshot was restored, when applicable. |
+| `data.privRefusal.code` | Closed refusal code returned by the FileDO service or local switch check. |
+| `data.privRefusal.detail` | Human-readable explanation of why the privileged operation was refused. |
+| `data.privRefusal.adminScript` | Owner administrator helper script path used to enable or configure privileged switches. |
+| `data.privRefusal.category` | Privileged operation category that was refused, when a single category applies. |
+| `data.privRefusal.switchName` | Registry DWORD or configuration switch name that blocked the operation, when refused by a switch. |
+| `data.privRefusal.switchPath` | Registry key or configuration path holding the controlling switch, when refused by a switch. |
+
+### Answer of `filedo shell open`
+
+| Member | Meaning |
+| --- | --- |
+| `data.target` | Target as given: a file, a folder or a URL. |
+| `data.resolved` | Target after resolution: the absolute path or the URL that is opened. |
+| `data.targetKind` | What the target is: file, dir or url. |
+| `data.verb` | Shell verb used, when one was given. |
+| `data.parameters` | Parameters passed to the handling program, when given. |
+| `data.workingDir` | Working folder of the launched program, when given. |
+| `data.dryRun` | True when nothing was launched because of --dry-run. |
+| `data.launched` | True when Windows accepted the launch. |
+| `data.session.sessionId` | Windows session id of this process. |
+| `data.session.activeConsoleSessionId` | Id of the session attached to the physical console. |
+| `data.session.interactiveDesktop` | True when this process runs in the session that shows on the console. |
+| `data.session.headlessWarning` | Why a launched window may not be seen, when that is the case. |
+| `data.commandLine` | Preview of the open command: verb, target and parameters. |
+
+### Answer of `filedo shell reveal`
+
+| Member | Meaning |
+| --- | --- |
+| `data.path` | Path as given. |
+| `data.resolved` | Absolute path that is revealed. |
+| `data.isDir` | True when the path is a folder. |
+| `data.requestedApp` | Application asked for: auto, commander or explorer. |
+| `data.usedApp` | Application chosen: commander or explorer. |
+| `data.executable` | Program that was, or would be, started. |
+| `data.args` | Arguments of that program. |
+| `data.dryRun` | True when nothing was launched because of --dry-run. |
+| `data.launched` | True when the program was started. |
+| `data.session.sessionId` | Windows session id of this process. |
+| `data.session.activeConsoleSessionId` | Id of the session attached to the physical console. |
+| `data.session.interactiveDesktop` | True when this process runs in the session that shows on the console. |
+| `data.session.headlessWarning` | Why a launched window may not be seen, when that is the case. |
+
+### Answer of `filedo shell handler`
+
+| Member | Meaning |
+| --- | --- |
+| `data.target` | Extension, protocol or file as given. |
+| `data.queryKey` | Extension or protocol that was looked up. |
+| `data.queryKind` | What was looked up: an extension or a protocol. |
+| `data.verb` | Shell verb that was looked up. |
+| `data.friendlyAppName` | Display name of the handling application, when Windows has one. |
+| `data.executable` | Program registered for the verb, when Windows names one. |
+| `data.command` | Registered command line, when Windows names one. |
+| `data.progId` | Registered program id, when there is one. |
+| `data.readOnly` | True: the lookup changes nothing. |
+
+### Answer of `filedo shell shortcut read`
+
+| Member | Meaning |
+| --- | --- |
+| `data.path` | Shortcut file that was read. |
+| `data.targetPath` | Target of the shortcut. |
+| `data.arguments` | Arguments passed to the target, when set; credentials are masked in the history. |
+| `data.workingDir` | Working folder, when set. |
+| `data.description` | Description, when set. |
+| `data.iconPath` | Icon file, when set. |
+| `data.iconIndex` | Index of the icon inside the icon file. |
+| `data.windowStyle` | Window style: normal, minimized, maximized or hidden. |
+| `data.showCmd` | Windows show command number behind the window style. |
+| `data.summary` | One line that names the shortcut and its target. |
+
+### Answer of `filedo shell shortcut create`
+
+| Member | Meaning |
+| --- | --- |
+| `data.path` | Shortcut file that is written. |
+| `data.targetPath` | Target of the shortcut. |
+| `data.arguments` | Arguments passed to the target, when set. |
+| `data.workingDir` | Working folder, when set. |
+| `data.description` | Description, when set. |
+| `data.iconPath` | Icon file, when set. |
+| `data.iconIndex` | Index of the icon inside the icon file. |
+| `data.windowStyle` | Window style: normal, minimized, maximized or hidden. |
+| `data.showCmd` | Windows show command number behind the window style. |
+| `data.summary` | One line that says what was, or would be, written. |
+| `data.dryRun` | True when nothing was written because of --dry-run. |
+| `data.written` | True when the shortcut file was written. |
+| `data.overwrote` | True when an existing shortcut file is replaced, or would be in a dry run. |
+| `data.changedFields` | Names of the members that an update changes. |
+
+### Answer of `filedo shell shortcut update`
+
+The same members as the answer of `filedo shell shortcut create`.
+
+### Answer of `filedo shell recycle list`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.totalCount` | Items in the Recycle Bin that match, before --limit. |
+| `numbers.totalBytes` | Size of those items in bytes. |
+| `data.items[].id` | Identifier of the item, the value for restore --id. |
+| `data.items[].originalPath` | Path the item was deleted from. |
+| `data.items[].sizeBytes` | Size of the item in bytes. |
+| `data.items[].deletedAt` | Time the item was deleted. |
+| `data.items[].volumeRoot` | Drive whose Recycle Bin holds the item. |
+| `data.items[].payloadExists` | True when the deleted content is still there. |
+| `data.items[].isDir` | True when the item is a folder. |
+| `data.items[].infoVersion` | Version of the Recycle Bin record of the item. |
+| `data.totalCount` | Items that match, before --limit. |
+| `data.totalBytes` | Size of those items in bytes. |
+| `data.truncated` | True when --limit cut the list. |
+| `data.drive` | Drive filter, when one was given. |
+
+### Answer of `filedo shell recycle restore`
+
+| Member | Meaning |
+| --- | --- |
+| `data.item.id` | Identifier of the restored item. |
+| `data.item.originalPath` | Path the item was deleted from. |
+| `data.item.sizeBytes` | Size of the item in bytes. |
+| `data.item.deletedAt` | Time the item was deleted. |
+| `data.item.volumeRoot` | Drive whose Recycle Bin held the item. |
+| `data.item.payloadExists` | True when the deleted content was there. |
+| `data.item.isDir` | True when the item is a folder. |
+| `data.item.infoVersion` | Version of the Recycle Bin record of the item. |
+| `data.destinationPath` | Path the item is restored to. |
+| `data.dryRun` | True when nothing was restored because of --dry-run. |
+| `data.restored` | True when the item was restored. |
+| `data.createdParents` | True when missing parent folders were created. |
+| `data.infoRemoved` | True when the Recycle Bin record of the item was removed. |
+
+### Answer of `filedo shell recycle empty`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.itemCount` | Items that were, or would be, removed for good. |
+| `numbers.totalBytes` | Size of those items in bytes. |
+| `data.drive` | Drive filter, when one was given. |
+| `data.itemCount` | Items that were, or would be, removed for good. |
+| `data.totalBytes` | Size of those items in bytes. |
+| `data.dryRun` | True when nothing was removed because of --dry-run. |
+| `data.emptied` | True when the Recycle Bin was emptied. |
+
+### Answer of `filedo shell drive list`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.count` | Mapped network drives found. |
+| `data.count` | Mapped network drives found. |
+| `data.drives[].drive` | Drive letter, when the connection has one. |
+| `data.drives[].remote` | Network path of the connection. |
+| `data.drives[].provider` | Network provider, when Windows names one. |
+| `data.drives[].scope` | connected for a live connection, remembered for a saved one that is not connected. |
+| `data.drives[].persistent` | True when the connection is restored at sign-in. |
+
+### Answer of `filedo shell drive connect`
+
+| Member | Meaning |
+| --- | --- |
+| `data.drive` | Drive letter of the connection, empty when it has none. |
+| `data.remote` | Network path that is connected. |
+| `data.persistent` | True when the connection is restored at sign-in. |
+| `data.dryRun` | True when nothing was connected because of --dry-run. |
+| `data.connected` | True when the connection was made. |
+| `data.summary` | One line that says what was, or would be, connected; it never holds a password. |
+
+### Answer of `filedo shell drive disconnect`
+
+| Member | Meaning |
+| --- | --- |
+| `data.target` | Drive letter or network path as resolved. |
+| `data.names` | Connection names that are cancelled. |
+| `data.dryRun` | True when nothing was disconnected because of --dry-run. |
+| `data.disconnected` | True when the connection was cancelled. |
+| `data.summary` | One line that says what was, or would be, disconnected. |
+
+### Answer of `filedo shell clipboard read`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.byteCount` | Size of the clipboard content in bytes. |
+| `numbers.fileCount` | Files on the clipboard. |
+| `data.format` | Content kind: text, files or empty. |
+| `data.empty` | True when the clipboard holds neither text nor files. |
+| `data.text` | Clipboard text, masked when --secret-mode mask found a secret. |
+| `data.files` | Paths of the files on the clipboard. |
+| `data.byteCount` | Size of the content in bytes. |
+| `data.fileCount` | Files on the clipboard. |
+| `data.maxBytes` | Byte limit that applied. |
+| `data.maxFiles` | File limit that applied. |
+| `data.secretMode` | Secret handling: refuse or mask. |
+| `data.secretWarning` | True when a possible secret was detected. |
+| `data.secretCategory` | First category of the detected secret. |
+| `data.secretCategories` | All categories of the detected secrets. |
+| `data.masked` | True when the text in this answer is masked. |
+| `data.openAttempts` | Attempts it took to open the clipboard. |
+
+### Answer of `filedo shell clipboard write`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.byteCount` | Size of the content in bytes. |
+| `numbers.fileCount` | Files in the content. |
+| `data.format` | Content kind: text or files. |
+| `data.byteCount` | Size of the content in bytes. |
+| `data.fileCount` | Files in the content. |
+| `data.maxBytes` | Byte limit that applied. |
+| `data.maxFiles` | File limit that applied. |
+| `data.secretMode` | Secret handling: refuse or mask. |
+| `data.secretWarning` | True when a possible secret was detected. |
+| `data.secretCategory` | First category of the detected secret. |
+| `data.secretCategories` | All categories of the detected secrets. |
+| `data.private` | True when the content is kept out of clipboard history and cloud sync. |
+| `data.privacyFormats` | Privacy format names set on the clipboard. |
+| `data.dryRun` | True when nothing was written because of --dry-run. |
+| `data.written` | True when the content was put on the clipboard. |
+| `data.openAttempts` | Attempts it took to open the clipboard. |
+
+### Answer of `filedo shell clipboard clear`
+
+| Member | Meaning |
+| --- | --- |
+| `data.dryRun` | True when nothing was cleared because of --dry-run. |
+| `data.cleared` | True when the clipboard was emptied. |
+| `data.openAttempts` | Attempts it took to open the clipboard. |
+
 ## Reason tokens
 
 The short fixed words FileDO writes where an answer, an event or a report says why. `filedo help reasons` prints the same list, with `--json` too. The list is kept in `catalog/commands.json`.
@@ -6613,17 +7782,22 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `connection-lost` | The connection to the remote computer dropped during a change, so the remote state is unknown and the change was not retried. |
 | `container-busy` | The virtual disk container is mounted, open or locked. |
 | `container-insufficient-space` | The volume has no room for the virtual disk container. |
+| `corrupt` | The record is damaged and cannot be read. |
 | `corrupt-entry` | An entry of an archive is damaged and could not be read correctly. |
 | `count-mismatch` | The number of matches differs from the number the caller expected. |
 | `created` | A restored item was created because nothing stood in its place. |
 | `credential-or-tamper` | The password or key is wrong, or the container was altered. |
+| `custom-command` | A session start was refused because caller-supplied command lines are not allowed. |
 | `damaged` | The container is damaged or truncated. |
 | `damaged-files` | The check found files that cannot be read correctly. |
 | `declined` | The person declined the change for this item. |
 | `defect` | The command ran and found a defect that has no more specific token. |
+| `depth-limit` | A session start was refused because the nesting depth exceeds the configured limit. |
 | `destination-name` | A name stored in the container cannot safely be used as a destination name. |
 | `destination_exists` | An item of a plan was skipped because something already stands at its destination. |
+| `did-not-start` | The program did not start. |
 | `direct-file` | A sensitive file was packed because it was named as a source itself. |
+| `disabled` | Managed sessions are disabled in cli-settings.json. |
 | `duplicate-guid` | Another disk carries the same GPT disk id, so the two cannot be told apart. |
 | `dynamic` | The disk is a dynamic disk. |
 | `elevation` | The running FileDO window program is elevated and the caller is not. |
@@ -6631,9 +7805,13 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `empty-source-refused` | The source is empty and the change was refused. |
 | `encoding-refused` | The text encoding of the input cannot be read or written safely. |
 | `entry-missing` | The archive holds no entry with the asked name. |
+| `env-invalid` | An environment variable name or value for a session start is malformed. |
+| `env-not-allowed` | An environment variable override is not allowed by the selected session profile. |
 | `exceeds-keep-newest` | The item is removed because it is beyond the number of newest items to keep. |
 | `excluded` | The item is kept because it matches an exclusion. |
 | `excluded-default` | A sensitive file was left out of the backup by the default rule. |
+| `exited` | The managed session process exited normally with code zero. |
+| `exited-nonzero` | The managed session process exited with a non-zero exit code. |
 | `fake-capacity` | The drive holds less data than it reports. |
 | `file-changed` | A file kept changing while it was being read. |
 | `file-in-use` | A file is held open by another program. |
@@ -6651,16 +7829,20 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `install-failed` | The package could not be installed on the Android device. |
 | `install-unconfirmed` | The install was sent but its result could not be confirmed, so the package state on the device is not known. |
 | `interrupted` | The run ended without recording a result because it was interrupted. |
+| `invalid-input` | A session request carried an invalid identifier, offset, or text input. |
 | `io-error` | Reading or writing the hardware failed. |
 | `iscsi` | The disk is an iSCSI disk. |
 | `keep-newest` | The item is kept because it is one of the newest items to keep. |
 | `keeper_changed` | A duplicate was left alone because the copy to be kept has changed. |
 | `keeper_missing` | A duplicate was left alone because the copy to be kept is gone. |
 | `kept` | The item was kept in place by the duplicate policy. |
+| `lease-ceiling` | The device lease was older than the longest lifetime allowed. |
+| `legacy-dead-owner` | The process that held a device lease of the old format has ended. |
 | `line-endings-refused` | The line endings of the input do not allow the change to be made safely. |
 | `link-entry` | An archive entry was refused because it is a link and --reject-links was given. |
 | `locked` | The item is kept because another program holds it. |
 | `mbr` | The disk uses MBR partitioning, and partition disks need GPT. |
+| `memory-floor` | A session start was refused because available physical memory is below the configured floor or could not be read. |
 | `metadata-only` | Automatic tuning does not apply to a comparison that reads no file content. |
 | `missing` | The item is no longer where it was expected. |
 | `missing-binding` | A chain step refers to a value that no earlier step provides. |
@@ -6678,8 +7860,10 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `non-ram-profile` | Saving was skipped because the disk profile is not a RAM disk. |
 | `nosave-requested` | Saving was skipped because the caller asked for no save. |
 | `nosave-rollback` | Verification was skipped because the changes were discarded on request. |
+| `not-configured` | The required FileDO settings for this command are not configured. |
 | `not-dated` | The item is kept because no date can be read for it. |
 | `not-initialized` | The disk is not initialized. |
+| `not-listed` | The action is not on the list the owner approved. |
 | `not-proven` | The command could not prove its result and no more specific token applies. |
 | `not-queueable` | The command cannot be run as a job and has to be run directly. |
 | `not-running` | The FileDO window program or the service the command needs is not running. |
@@ -6690,15 +7874,21 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `older-than` | The item is removed because it is older than the age limit. |
 | `online-only` | The file is online-only (its data is not on this disk), so it was skipped and not downloaded. |
 | `original` | The restore target is the original path, because no remap rule applied. |
+| `outside-folder` | The working folder is outside the folders the owner allows. |
+| `outside-project` | The approved script is not a PowerShell script inside its project folder. |
 | `over-file-cap` | The item is removed because the total number of items is over the cap. |
 | `over-size-cap` | The item is removed because the total size is over the cap. |
+| `owner-dead` | The process that held the device lease has ended. |
+| `owner-pid-reused` | The process that held the device lease has ended and another process has its number. |
 | `packaged` | The function is not available in the packaged build of FileDO. |
 | `packaged-menu-installed` | Explorer integration was not written because the installed package already provides it. |
 | `partial-cleared` | The unfinished output of a failed backup was removed. |
 | `partial-not-cleared` | The unfinished output of a failed backup could not be removed. |
 | `permanent-delete` | Automatic tuning does not apply to a permanent delete. |
 | `permission` | Windows denied the access the command needs. |
+| `permission-denied` | Windows refused access. |
 | `pinned` | The item is kept because it is pinned. |
+| `policy-denied` | The program policy of the owner does not allow this program or its arguments. |
 | `prior-step-failed` | A chain step was skipped because an earlier step failed. |
 | `probe-budget-exceeded` | Automatic tuning kept the defaults because measuring the files took too long. |
 | `process-exited` | The process the wait depends on exited before the condition was met. |
@@ -6711,10 +7901,16 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `reparse-link` | The entry is a link or junction and is not followed. |
 | `replaced-newer` | An existing item was replaced because the restored one is newer. |
 | `repository-filter` | The repository configures a filter program, so the file status was not asked. |
+| `round-limit` | The question and answer exchange reached the number of rounds allowed. |
+| `run-cancelled` | The program was stopped before it finished. |
+| `run-failed` | The program ended with a failure. |
 | `same-volume-move` | Automatic tuning does not apply to a move within one volume. |
 | `same_file` | The source and the destination are the same file. |
+| `sandbox-unavailable` | The sandbox asked for cannot be used, so the program was not started. |
 | `save-failed` | Verification was skipped because saving failed. |
 | `service_manager` | The Windows service manager could not be asked about the iSCSI service. |
+| `session-limit` | A session start was refused because the configured maximum active session count is reached. |
+| `session-stale` | The session that held the device lease did not renew it for too long. |
 | `shrink-refused` | The change would shrink the file more than allowed and was refused. |
 | `shutdown-pending` | A shutdown, restart or sleep is already waiting. |
 | `signature-mismatch` | The APK is signed with a different key than the installed app, so the install was refused and nothing was changed. |
@@ -6732,13 +7928,16 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `store-build` | The Microsoft Store build does not offer this function. |
 | `switch-off` | The setting that allows this command is turned off. |
 | `target-missing` | The target is not there or is not ready. |
+| `terminated` | The managed session process tree was terminated after stop grace elapsed. |
 | `test-insufficient-space` | The free space is not enough for the capacity test. |
 | `timeout` | The time limit passed before the work was done or an answer came. |
 | `too-large` | The request is larger than FileDO accepts. |
 | `too-small` | The free space on the disk is too small for a partition disk. |
 | `transport-unavailable` | The virtual disk transport is not available. |
 | `unclean-unmount` | Verification was skipped because the disk was not unmounted cleanly. |
+| `unknown-profile` | The requested session profile is not defined in cli-settings.json. |
 | `unknown-run` | No run is recorded with the given id. |
+| `unknown-slot` | A session start requested a named slot that is not defined in cli-settings.json. |
 | `unknown-verb` | The window program does not take this command. |
 | `unmeasured-high-count` | Automatic tuning kept the defaults because this many files were never measured. |
 | `unmeasured-media` | Automatic tuning kept the defaults because this kind of drive was never measured. |
@@ -6751,6 +7950,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `verify-mismatch` | The data read back differs from the data written. |
 | `version-downgrade` | The APK is older than the installed app, so the install was refused and nothing was changed. |
 | `volume-full` | The destination volume ran out of space. |
+| `went-silent` | The program was stopped after it printed nothing for the silence limit. |
 | `within-age` | The item is kept because it is not older than the age limit. |
 | `within-file-cap` | The item is kept because the total number of items is within the cap. |
 | `within-rules` | The item is kept because no removal rule reaches it. |

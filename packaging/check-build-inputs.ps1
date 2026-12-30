@@ -14,7 +14,7 @@
   (`git ls-files --others --ignored --exclude-standard`) and reports every one that is a build
   input:
     * anything under assets\glyphs\ or assets\menu-icons\, and the files directly in assets\;
-    * the files directly in packaging\wix\, shellext\ and msix\, and under msix\listing\,
+    * the files directly in packaging\wix\, shellext\, thinclient\ and msix\, and under msix\listing\,
       msix\screenshots\ and msix\testdata\;
     * a source or project file of any language (.go .vb .vbproj .wxs .wxl .cpp .h .rc .def
       .manifest .resx .ps1 .yml) outside the build-output folders (bin, obj, dist, out, stage)
@@ -46,7 +46,7 @@ if ($LASTEXITCODE -ne 0) {
     exit 2
 }
 
-$folderInput = '^(assets/(glyphs|menu-icons)/|assets/[^/]+$|packaging/wix/[^/]+$|shellext/[^/]+$|msix/[^/]+$|msix/(listing|screenshots|testdata)/)'
+$folderInput = '^(assets/(glyphs|menu-icons)/|assets/[^/]+$|packaging/wix/[^/]+$|shellext/[^/]+$|thinclient/[^/]+$|msix/[^/]+$|msix/(listing|screenshots|testdata)/)'
 $sourceInput = '\.(go|vb|vbproj|wxs|wxl|cpp|h|rc|def|manifest|resx|ps1|yml)$'
 $outputFolder = '(^|/)(bin|obj|dist|out|stage)/'
 $notInput = '^((PLAN|\.claude|temp|tmp)/|(r[0-3]|rs|rm|rw)\.ps1$|(tools|scripts)/harness\.ps1$)'

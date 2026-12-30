@@ -54,12 +54,22 @@ func (service) Execute(_ []string, requests <-chan svc.ChangeRequest, states cha
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	set := &volumeSet{data: dirs.data, logf: log.Printf, byRoot: map[byte]*followed{}}
+	set := &volumeSet{
+		data:     dirs.data,
+		logf:     log.Printf,
+		byRoot:   map[byte]*followed{},
+		activity: newFileActivityStore(time.Now),
+	}
 	set.noAdmin = conf.NoAdminQueries
 	// Without the log every question is refused; the rest of the service goes on.
 	if set.questions, err = openQuestionLog(filepath.Join(dirs.data, questionsFolder), time.Now); err != nil {
 		log.Printf("questions: %v", withoutPath(err))
 	}
+	// Without the audit log every privileged operation is refused.
+	if set.priv, err = openPrivileged(dirs.data, conf.NoAdminQueries); err != nil {
+		log.Printf("priv-audit: %v", withoutPath(err))
+	}
+	go set.priv.audit.RunTidy(ctx)
 	var rec *recorder
 	if !conf.NoHistory {
 		rec, err = openRecorder(dirs.data, log.Printf, set.folderStates, recorderOptions{})

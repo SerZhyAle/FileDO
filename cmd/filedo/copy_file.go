@@ -124,6 +124,13 @@ type fileCopyOptions struct {
 	// BufferSize takes a pooled buffer of this size when Buffer is nil and the
 	// file is not handed to Windows (FILEDO-0924); it goes back by itself.
 	BufferSize int
+
+	// Host routes global state reads/writes and output for this copy call.
+	// Nil delegates to existing CLI globals with unchanged behavior (FILEDO-2003).
+	Host *copyHost
+	// BeforeCommit, when set, runs immediately before the final rename/commit
+	// so callers can enforce TOCTOU handle/link checks.
+	BeforeCommit func(dst string) error
 }
 
 // copyDiscardWait is how long a failed or stopped copy waits for its handles to
@@ -200,9 +207,9 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	shadowWritten.Delete(shadowKey(dst))
+	opt.Host.deleteShadowWritten(dst)
 	err := copyOneFileDirect(ctx, src, info, dst, opt)
-	if err == nil || shadowReadAllowed.Load() == 0 || !lockedSource(ctx, src, err) {
+	if err == nil || !opt.Host.shadowReadEnabled() || !lockedSource(ctx, src, err) {
 		return err
 	}
 	used, serr := copyFromShadow(ctx, src, info, dst, opt)
@@ -210,7 +217,7 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		return err
 	}
 	if serr == nil {
-		runForgetLockConflict(src)
+		opt.Host.forgetLockConflict(src)
 	}
 	return serr
 }
@@ -218,11 +225,11 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 // copiesThroughWindows says a file of this size is handed to CopyFileExW, which
 // needs no buffer of this process.
 func (opt *fileCopyOptions) copiesThroughWindows(size int64) bool {
-	useOSCopy := benchWantsOSCopy() ||
+	useOSCopy := opt.Host.benchWantsOSCopy() ||
 		(opt.UseOSCopyLarge && size > adaptiveLargeFileThreshold) ||
 		(opt.UseOSCopySmall && size <= adaptiveLargeFileThreshold) ||
 		(opt.CloneCopy && size > cloneCopyMinSize)
-	return useOSCopy && !opt.Verify && !isReceiptEnabled()
+	return useOSCopy && !opt.Verify && !opt.Host.isReceiptEnabled()
 }
 
 // copyOneFileDirect is copyOneFile reading the file itself.
@@ -251,7 +258,7 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 	resumable := opt.Resume && info.Size() >= resumeMinBytesThreshold()
 	if !resumable && opt.copiesThroughWindows(info.Size()) {
 		cacheMode := ""
-		if k := activeBenchKnobs(); k != nil {
+		if k := opt.Host.benchKnobs(); k != nil {
 			cacheMode = k.CacheMode
 		}
 		return copyFileViaOS(ctx, src, info, dst, opt, cacheMode)
@@ -260,7 +267,7 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 	// Only from here on the file is read into a buffer of this process.
 	buf := opt.Buffer
 	if buf == nil && opt.BufferSize > 0 {
-		buf, release = takeCopyBuffer(opt.BufferSize)
+		buf, release = opt.Host.takeCopyBuffer(opt.BufferSize)
 	}
 	if len(buf) < minCopyBuffer {
 		buf = make([]byte, minCopyBuffer)
@@ -269,11 +276,11 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 		return copyOneFileResumable(ctx, src, info, dst, opt, buf, release, &loopStarted)
 	}
 
-	in, err := openBenchSource(ctx, src)
+	in, err := opt.Host.openBenchSource(ctx, src)
 	if err != nil {
 		return fmt.Errorf("cannot open the source: %w", err)
 	}
-	out, err := createBenchPartial(dst)
+	out, err := opt.Host.createBenchPartial(dst)
 	if err != nil {
 		in.Close()
 		return fmt.Errorf("cannot create the target: %w", err)
@@ -296,7 +303,7 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 		io.Writer
 		Sum([]byte) []byte
 	}
-	wantReceipt := isReceiptEnabled()
+	wantReceipt := opt.Host.isReceiptEnabled()
 	if opt.Verify || wantReceipt || opt.WantHash {
 		h := sha256.New()
 		srcHasher = h
@@ -311,6 +318,12 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 		return err
 	}
 	in.Close()
+	if opt.BeforeCommit != nil {
+		if berr := opt.BeforeCommit(dst); berr != nil {
+			handles.discard(copyDiscardWait)
+			return berr
+		}
+	}
 	var verifyFn func(string) error
 	var expected [sha256.Size]byte
 	if srcHasher != nil {
@@ -321,7 +334,7 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 			return verifyWrittenFile(ctx, p, expected, info.Size())
 		}
 	}
-	if err := commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), opt.Replace, verifyFn); err != nil {
+	if err := opt.Host.commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), opt.Replace, verifyFn); err != nil {
 		if ctx.Err() != nil {
 			return errRunStopped
 		}
@@ -346,14 +359,14 @@ func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst st
 		opt.OnHash(written, hashHex)
 	}
 	if wantReceipt {
-		recordReceiptFile("copied", src, dst, info.Size(), hashHex, opt.Verify)
+		opt.Host.recordReceiptFile("copied", src, dst, info.Size(), hashHex, opt.Verify)
 	}
 	return nil
 }
 
 func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst string, opt fileCopyOptions, buf []byte, release func(), loopStarted *bool) error {
 	plan := prepareCopyResume(src, info, dst)
-	in, err := openFileWithLockRetry(ctx, src)
+	in, err := opt.Host.openFileWithLockRetry(ctx, src)
 	if err != nil {
 		return fmt.Errorf("cannot open the source: %w", err)
 	}
@@ -378,8 +391,8 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 		} else {
 			pct := float64(plan.state.ConfirmedBytes) / float64(info.Size()) * 100
 			msg := fmt.Sprintf("Resuming from %.1f%% (%s / %s)", pct, formatFileSize(plan.state.ConfirmedBytes), formatFileSize(info.Size()))
-			fmt.Printf("%s: %s\n", msg, dst)
-			EmitNoteEvent(msg)
+			opt.Host.printf("%s: %s\n", msg, dst)
+			opt.Host.emitNote(msg)
 			if opt.OnResumed != nil {
 				opt.OnResumed(plan.state.ConfirmedBytes)
 			}
@@ -430,11 +443,11 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 				_ = out.File.Truncate(confirmed)
 			}
 			handles.closeKeep(copyDiscardWait)
-			reportResumeInterruption(err, dst, confirmed, info.Size(), true)
+			opt.Host.reportResumeInterruption(err, dst, confirmed, info.Size(), true)
 		} else {
 			handles.discard(copyDiscardWait)
 			removeCopyResumeState(plan.statePath)
-			reportResumeInterruption(err, dst, 0, info.Size(), false)
+			opt.Host.reportResumeInterruption(err, dst, 0, info.Size(), false)
 		}
 		return err
 	}
@@ -445,6 +458,13 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 		return fmt.Errorf("source file changed during copy; discarded partial data so destination stays intact: %s", src)
 	}
 	in.Close()
+	if opt.BeforeCommit != nil {
+		if berr := opt.BeforeCommit(dst); berr != nil {
+			handles.discard(copyDiscardWait)
+			removeCopyResumeState(plan.statePath)
+			return berr
+		}
+	}
 
 	replace := opt.Replace
 	if replace {
@@ -467,7 +487,7 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 			return verifyWrittenFile(ctx, p, expected, info.Size())
 		}
 	}
-	if err := commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), replace, verifyFn); err != nil {
+	if err := opt.Host.commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), replace, verifyFn); err != nil {
 		removeCopyResumeState(plan.statePath)
 		if ctx.Err() != nil {
 			return errRunStopped
@@ -487,11 +507,11 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 	if opt.Verify && hasExpected && opt.OnHash != nil {
 		opt.OnHash(info.Size(), hex.EncodeToString(expected[:]))
 	}
-	if isReceiptEnabled() {
+	if opt.Host.isReceiptEnabled() {
 		if hasExpected {
-			recordReceiptFile("copied", src, dst, info.Size(), hex.EncodeToString(expected[:]), opt.Verify)
+			opt.Host.recordReceiptFile("copied", src, dst, info.Size(), hex.EncodeToString(expected[:]), opt.Verify)
 		} else {
-			recordReceiptFileFromDisk("copied", src, dst, opt.Verify)
+			opt.Host.recordReceiptFileFromDisk("copied", src, dst, opt.Verify)
 		}
 	}
 	return nil
@@ -669,21 +689,27 @@ func newBufferPool(size int) *sync.Pool {
 	}}
 }
 
-// copyBufferCap is the largest buffer one worker may hold, for this build and run mode.
-func copyBufferCap() int {
+// copyBufferCapForModes is the largest buffer one worker may hold for explicit
+// run-mode booleans, avoiding global reads on isolated copy hosts.
+func copyBufferCapForModes(bg, turbo bool) int {
 	if strconv.IntSize == 32 {
-		if isBackgroundMode() {
+		if bg {
 			return 4 << 20
 		}
 		return 16 << 20
 	}
-	if isBackgroundMode() {
+	if bg {
 		return 4 << 20
 	}
-	if isTurboMode() {
+	if turbo {
 		return 256 << 20
 	}
 	return 128 << 20
+}
+
+// copyBufferCap is the largest buffer one worker may hold, for this build and run mode.
+func copyBufferCap() int {
+	return copyBufferCapForModes(isBackgroundMode(), isTurboMode())
 }
 
 // copyBufferBudget is what all workers of one run may hold together.
@@ -722,15 +748,14 @@ func copyBufferLimit(workers, configured int) int {
 	return int(limit)
 }
 
-// takeCopyBuffer returns a buffer of about size bytes - clamped to
-// [minCopyBuffer, the build's cap] and to the capacity of the pooled buffer
-// it is cut from - and the function that returns it to its pool.
-func takeCopyBuffer(size int) ([]byte, func()) {
+// takeCopyBufferWithCap returns a buffer clamped to [minCopyBuffer, capBytes]
+// and to the capacity of the pooled buffer it is cut from.
+func takeCopyBufferWithCap(size, capBytes int) ([]byte, func()) {
 	if size < minCopyBuffer {
 		size = minCopyBuffer
 	}
-	if size > copyBufferCap() {
-		size = copyBufferCap()
+	if size > capBytes {
+		size = capBytes
 	}
 	for _, p := range copyBufferPools {
 		if size <= p.size {
@@ -745,4 +770,11 @@ func takeCopyBuffer(size int) ([]byte, func()) {
 	}
 	b := make([]byte, size)
 	return b, func() {}
+}
+
+// takeCopyBuffer returns a buffer of about size bytes - clamped to
+// [minCopyBuffer, the build's cap] and to the capacity of the pooled buffer
+// it is cut from - and the function that returns it to its pool.
+func takeCopyBuffer(size int) ([]byte, func()) {
+	return takeCopyBufferWithCap(size, copyBufferCap())
 }

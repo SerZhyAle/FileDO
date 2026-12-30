@@ -42,6 +42,7 @@ Friend Module SelfTestBranchView
         CheckCancellationAndBounds(tree, subA, subB)
         CheckUnreadableAndSelectedScope(tree, subA, subANested, subB, fRoot)
         CheckToggleRestoreAndEscape(tree, settingsDir)
+        CheckProgressiveAndFinalSort(root)
     End Sub
 
     Private Sub CheckTextsAndActionWiring(settingsDir As String)
@@ -264,5 +265,250 @@ Friend Module SelfTestBranchView
         Finally
             win.Close()
         End Try
+    End Sub
+
+    Private Function MakeSyntheticBranchItems(root As String, count As Integer) As List(Of PanelItem)
+        Dim exts = New String() {".txt", ".log", ".bin", ".md", ".csv", ".dat"}
+        Dim baseDate = New DateTime(2026, 6, 1, 12, 0, 0)
+        Dim list As New List(Of PanelItem)(count)
+        For i = 0 To count - 1
+            ' Deterministic permutation spreads folder names, extensions and sizes across batches.
+            Dim k = (i * 7919) Mod count
+            Dim dirName = "d" & (k Mod 40).ToString("D2", CultureInfo.InvariantCulture)
+            Dim subName = "s" & ((k \ 40) Mod 20).ToString("D2", CultureInfo.InvariantCulture)
+            Dim ext = exts(k Mod exts.Length)
+            Dim rel = dirName & "\" & subName & "\f" & k.ToString("D5", CultureInfo.InvariantCulture) & ext
+            Dim full = Path.Combine(root, rel)
+            list.Add(New PanelItem(rel, CLng(k) * 17L, baseDate.AddSeconds(-k), False) With {.FullPath = full})
+        Next
+        Return list
+    End Function
+
+    Private Function IsSortedBy(items As IReadOnlyList(Of PanelItem), sort As PanelSort) As Boolean
+        For i = 0 To items.Count - 2
+            If sort.Compare(items(i), items(i + 1)) > 0 Then Return False
+        Next
+        Return True
+    End Function
+
+    Private Function NewSizedBranchView() As PanelView
+        Dim view As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        view.Width = 640
+        view.Height = 400
+        view.Measure(New Size(640, 400))
+        view.Arrange(New Rect(0, 0, 640, 400))
+        view.List.Measure(New Size(640, 400))
+        view.List.Arrange(New Rect(0, 0, 640, 400))
+        Return view
+    End Function
+
+    Private Function DrainDispatcherStep(priority As System.Windows.Threading.DispatcherPriority) As Double
+        Dim sw = Stopwatch.StartNew()
+        Dim frame As New System.Windows.Threading.DispatcherFrame()
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            priority, Sub() frame.Continue = False)
+        System.Windows.Threading.Dispatcher.PushFrame(frame)
+        sw.Stop()
+        Return sw.Elapsed.TotalMilliseconds
+    End Function
+
+    Private Sub CheckProgressiveAndFinalSort(root As String)
+        ' 1. Progressive batch growth doubles batch sizes while preserving non-progressive small batches.
+        Dim progDir = Path.Combine(root, "prog")
+        Directory.CreateDirectory(progDir)
+        For i = 1 To 20
+            File.WriteAllText(Path.Combine(progDir, "p" & i.ToString("D2", CultureInfo.InvariantCulture) & ".txt"), "x")
+        Next
+        Dim progSizes As New List(Of Integer)()
+        Dim progOpts As New BranchViewOptions() With {
+            .BatchSize = 2,
+            .BatchIntervalMs = 60000,
+            .ProgressiveBatching = True,
+            .ProgressiveBatchIntervalMs = 60000
+        }
+        BranchViewScanner.Scan(progDir, {progDir}, CancellationToken.None, progOpts,
+                               Sub(b, p)
+                                   If b.Count > 0 Then progSizes.Add(b.Count)
+                               End Sub)
+        Dim fixedSizes As New List(Of Integer)()
+        Dim fixedOpts As New BranchViewOptions() With {
+            .BatchSize = 2,
+            .BatchIntervalMs = 60000,
+            .ProgressiveBatching = False
+        }
+        BranchViewScanner.Scan(progDir, {progDir}, CancellationToken.None, fixedOpts,
+                               Sub(b, p)
+                                   If b.Count > 0 Then fixedSizes.Add(b.Count)
+                               End Sub)
+        Dim expectedProg = New Integer() {2, 4, 8, 6}
+        Dim expectedFixed = Enumerable.Repeat(2, 10).ToArray()
+        Check("branch:progressive-batch-growth",
+              progSizes.SequenceEqual(expectedProg) AndAlso fixedSizes.SequenceEqual(expectedFixed),
+              "prog=" & String.Join(",", progSizes) & " fixed=" & String.Join(",", fixedSizes))
+
+        ' 2. 50,000-item progressive branch view timing, final sort parity, and UI state preservation.
+        Dim fakeRoot = Path.Combine(root, "synth50k")
+        Dim allItems = MakeSyntheticBranchItems(fakeRoot, 50000)
+        Dim view50k = NewSizedBranchView()
+        Dim batch1Rendered As New ManualResetEventSlim(False)
+        Dim batch2Allowed As New ManualResetEventSlim(False)
+        Dim emittedBatches = 0
+        Dim emittedSizes As New List(Of Integer)()
+        view50k.BranchScanFunc =
+            Function(rf, scopes, tok, opts, onBatch)
+                Dim sw = Stopwatch.StartNew()
+                Dim collected As New List(Of PanelItem)(allItems.Count)
+                Dim idx = 0
+                Dim batchSize = Math.Max(1, opts.BatchSize)
+                Dim firstBatch = True
+                While idx < allItems.Count AndAlso Not tok.IsCancellationRequested
+                    Dim take = Math.Min(batchSize, allItems.Count - idx)
+                    Dim chunk = allItems.GetRange(idx, take)
+                    idx += take
+                    collected.AddRange(chunk)
+                    emittedBatches += 1
+                    emittedSizes.Add(chunk.Count)
+                    Dim prog As New BranchViewProgress With {.FileCount = collected.Count}
+                    onBatch?.Invoke(chunk, prog)
+                    If firstBatch Then
+                        firstBatch = False
+                        batch1Rendered.Set()
+                        batch2Allowed.Wait(5000, tok)
+                    End If
+                    If opts.ProgressiveBatching Then
+                        batchSize = BranchViewScanner.NextProgressiveBatchSize(batchSize, opts.MaxItems)
+                    End If
+                End While
+                sw.Stop()
+                Return New BranchViewResult(rf, collected, 0, 0, tok.IsCancellationRequested, False, opts.MaxItems, sw.Elapsed)
+            End Function
+
+        Dim totalUiMs = 0.0
+        Dim maxUiStepMs = 0.0
+        Dim recordStep = Sub(ms As Double)
+                             totalUiMs += ms
+                             If ms > maxUiStepMs Then maxUiStepMs = ms
+                         End Sub
+
+        Dim startSw = Stopwatch.StartNew()
+        Dim task50k = view50k.BeginBranchView(fakeRoot, {fakeRoot}, False)
+        startSw.Stop()
+        recordStep(startSw.Elapsed.TotalMilliseconds)
+
+        Dim waited1 = Stopwatch.StartNew()
+        While Not batch1Rendered.IsSet AndAlso waited1.ElapsedMilliseconds < 5000
+            Thread.Sleep(5)
+        End While
+        ' Pump until batch 1 is applied on the UI thread.
+        Dim pumped1 = Stopwatch.StartNew()
+        While view50k.List.Items.Count < 251 AndAlso pumped1.ElapsedMilliseconds < 5000
+            recordStep(DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle))
+            If view50k.List.Items.Count < 251 Then Thread.Sleep(5)
+        End While
+        Dim batch1Applied = view50k.List.Items.Count = 251 AndAlso view50k.Branch.IsScanning
+        Dim versionBeforeComplete = view50k.List.ContentVersion
+
+        ' Set cursor, 3 marks, and scroll position after first batch appears.
+        Dim markIndices = New Integer() {5, 60, 120}
+        Dim expectedMarks As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each mi In markIndices
+            view50k.List.ToggleMark(mi)
+            expectedMarks.Add(view50k.List.Items(mi).IdentityKey)
+        Next
+        view50k.List.MoveCursor(60)
+        Dim expectedCursorKey = view50k.List.CursorItem?.IdentityKey
+        view50k.List.ScrollTo(50)
+        Dim expectedTop = view50k.List.TopIndex
+        Dim versionAfterMarks = view50k.List.ContentVersion
+
+        batch2Allowed.Set()
+
+        Dim pumpSw = Stopwatch.StartNew()
+        While Not task50k.IsCompleted AndAlso pumpSw.ElapsedMilliseconds < 15000
+            recordStep(DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle))
+            If Not task50k.IsCompleted Then Thread.Sleep(5)
+        End While
+        ' Drain any remaining queued UI work after completion.
+        recordStep(DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle))
+        Dim updatesAfterMarks = view50k.List.ContentVersion - versionAfterMarks
+        Dim finalItems = view50k.List.Items
+        Dim finalMarked = finalItems.Where(Function(i) i.Marked).Select(Function(i) i.IdentityKey).ToList()
+        Dim marksOk = finalMarked.Count = expectedMarks.Count AndAlso finalMarked.All(Function(k) expectedMarks.Contains(k))
+        Dim cursorOk = expectedCursorKey IsNot Nothing AndAlso String.Equals(view50k.List.CursorItem?.IdentityKey, expectedCursorKey, StringComparison.OrdinalIgnoreCase)
+        Dim topOk = view50k.List.TopIndex = expectedTop
+        Dim sortedOk = finalItems.Count = 50001 AndAlso finalItems(0).IsParent AndAlso IsSortedBy(finalItems, view50k.List.Sort)
+        Dim stateOk = task50k.IsCompleted AndAlso Not task50k.IsFaulted AndAlso view50k.Branch.IsActive AndAlso Not view50k.Branch.IsScanning AndAlso view50k.Branch.FileCount = 50000
+        Dim timingOk = totalUiMs <= 500.0 AndAlso maxUiStepMs <= 100.0
+        Dim progressiveOk = batch1Applied AndAlso emittedBatches >= 2 AndAlso updatesAfterMarks >= 1 AndAlso versionBeforeComplete > 0
+        Check("branch:50k-progressive-timing-and-state",
+              timingOk AndAlso stateOk AndAlso sortedOk AndAlso cursorOk AndAlso marksOk AndAlso topOk AndAlso progressiveOk,
+              $"totalUiMs={totalUiMs:0.0} maxStepMs={maxUiStepMs:0.0} batches={emittedBatches} sizes={String.Join(",", emittedSizes)} updatesAfterMarks={updatesAfterMarks} sorted={sortedOk} cursor={cursorOk} marks={marksOk} top={topOk} ({view50k.List.TopIndex}/{expectedTop}) b1={batch1Applied} state={stateOk}")
+
+        ' 3. Rapid batches arriving while the UI thread is busy are coalesced.
+        Dim coalesceRoot = Path.Combine(root, "coalesce")
+        Dim coalesceItems = MakeSyntheticBranchItems(coalesceRoot, 1000)
+        Dim viewCoalesce = NewSizedBranchView()
+        Dim allQueued As New ManualResetEventSlim(False)
+        Dim releaseFinish As New ManualResetEventSlim(False)
+        viewCoalesce.BranchScanFunc =
+            Function(rf, scopes, tok, opts, onBatch)
+                For i = 0 To 49
+                    Dim chunk = coalesceItems.GetRange(i * 20, 20)
+                    onBatch?.Invoke(chunk, New BranchViewProgress With {.FileCount = (i + 1) * 20})
+                Next
+                allQueued.Set()
+                releaseFinish.Wait(5000, tok)
+                Return New BranchViewResult(rf, New List(Of PanelItem)(coalesceItems), 0, 0, False, False, opts.MaxItems, TimeSpan.Zero)
+            End Function
+        Dim taskCoalesce = viewCoalesce.BeginBranchView(coalesceRoot, {coalesceRoot}, False)
+        Dim baseVer = viewCoalesce.List.ContentVersion
+        allQueued.Wait(5000)
+        DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+        Dim batchDelta = viewCoalesce.List.ContentVersion - baseVer
+        Dim countAfterCoalesce = viewCoalesce.List.Items.Count
+        releaseFinish.Set()
+        Dim waitCoalesce = Stopwatch.StartNew()
+        While Not taskCoalesce.IsCompleted AndAlso waitCoalesce.ElapsedMilliseconds < 5000
+            DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+            If Not taskCoalesce.IsCompleted Then Thread.Sleep(5)
+        End While
+        DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+        Check("branch:coalesce-rapid-batches",
+              batchDelta >= 1 AndAlso batchDelta <= 5 AndAlso countAfterCoalesce = 1001 AndAlso
+              viewCoalesce.List.Items.Count = 1001 AndAlso IsSortedBy(viewCoalesce.List.Items, viewCoalesce.List.Sort),
+              $"batchDelta={batchDelta} midCount={countAfterCoalesce} finalCount={viewCoalesce.List.Items.Count}")
+
+        ' 4. Cooperative cancel mid-scan keeps sorted partial items and IsCancelled=True.
+        Dim cancelRoot = Path.Combine(root, "cancel50k")
+        Dim cancelItems = MakeSyntheticBranchItems(cancelRoot, 250)
+        Dim viewCancel = NewSizedBranchView()
+        Dim cancelBatchSent As New ManualResetEventSlim(False)
+        Dim allowCancelReturn As New ManualResetEventSlim(False)
+        viewCancel.BranchScanFunc =
+            Function(rf, scopes, tok, opts, onBatch)
+                onBatch?.Invoke(New List(Of PanelItem)(cancelItems), New BranchViewProgress With {.FileCount = cancelItems.Count})
+                cancelBatchSent.Set()
+                allowCancelReturn.Wait(5000)
+                Return New BranchViewResult(rf, New List(Of PanelItem)(cancelItems), 0, 0, tok.IsCancellationRequested, False, opts.MaxItems, TimeSpan.Zero)
+            End Function
+        Dim taskCancel = viewCancel.BeginBranchView(cancelRoot, {cancelRoot}, False)
+        cancelBatchSent.Wait(5000)
+        Dim waitCancelUi = Stopwatch.StartNew()
+        While viewCancel.List.Items.Count < 251 AndAlso waitCancelUi.ElapsedMilliseconds < 5000
+            DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+            If viewCancel.List.Items.Count < 251 Then Thread.Sleep(5)
+        End While
+        viewCancel.StopBranchScan()
+        allowCancelReturn.Set()
+        Dim waitCancelDone = Stopwatch.StartNew()
+        While Not taskCancel.IsCompleted AndAlso waitCancelDone.ElapsedMilliseconds < 5000
+            DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+            If Not taskCancel.IsCompleted Then Thread.Sleep(5)
+        End While
+        DrainDispatcherStep(System.Windows.Threading.DispatcherPriority.ContextIdle)
+        Check("branch:cancel-mid-scan-keeps-sorted-partial",
+              viewCancel.Branch.IsActive AndAlso Not viewCancel.Branch.IsScanning AndAlso viewCancel.Branch.IsCancelled AndAlso
+              viewCancel.List.Items.Count = 251 AndAlso IsSortedBy(viewCancel.List.Items, viewCancel.List.Sort),
+              $"active={viewCancel.Branch.IsActive} scanning={viewCancel.Branch.IsScanning} cancelled={viewCancel.Branch.IsCancelled} count={viewCancel.List.Items.Count}")
     End Sub
 End Module

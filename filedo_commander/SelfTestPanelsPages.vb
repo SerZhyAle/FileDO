@@ -212,6 +212,8 @@ Friend Module SelfTestPanelsPages
               FolderWatch.ShouldWatch("\\nas\share\x", defaultOpts.Watch, "", kinds) AndAlso
               FolderWatch.ShouldWatch("Z:\x", defaultOpts.Watch, "", kinds),
               defaultOpts.Watch)
+        Check("panels:watch-refresh-delay", FolderWatch.RefreshDelay(5000).TotalMilliseconds = 50 AndAlso
+              FolderWatch.RefreshDelay(0).TotalMilliseconds = 700 AndAlso FolderWatch.RefreshDelay(300).TotalMilliseconds = 400)
         Using fw As New FolderWatch(w.Dispatcher)
             fw.DriveKindForTest = kinds
             fw.PollInterval = TimeSpan.FromMilliseconds(30)

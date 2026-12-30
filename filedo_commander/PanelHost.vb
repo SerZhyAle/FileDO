@@ -44,6 +44,8 @@ Public NotInheritable Class PanelView
     End Property
     Private _branchCts As CancellationTokenSource
     Private _branchGeneration As Integer
+    ' Injectable branch scanner for deterministic self-tests without 50k real disk files.
+    Friend Property BranchScanFunc As Func(Of String, IEnumerable(Of String), CancellationToken, BranchViewOptions, Action(Of List(Of PanelItem), BranchViewProgress), BranchViewResult) = AddressOf BranchViewScanner.Scan
     Public Event BranchChanged As EventHandler
     ' FILEDO-0712: progressive background thumbnail loader for PanelViewMode.Thumbnails.
     Public Property ThumbnailAutoSwitchEnabled As Boolean
@@ -52,6 +54,41 @@ Public NotInheritable Class PanelView
     Private _columnFiller As ColumnValueFiller
     Private _userViewMode As PanelViewMode = PanelViewMode.Full
     Private _autoSwitchedThumbnails As Boolean
+    Private Const ColumnSortThrottleMs As Long = 500
+    Private _lastColumnSortTick As Long
+    Private _columnValuesDirtySinceSort As Boolean
+    Private _columnNotifyCount As Integer
+    Private _columnMidFillSortCount As Integer
+    Private _columnCompletionSortCount As Integer
+
+    Friend ReadOnly Property ColumnNotifyCount As Integer
+        Get
+            Return _columnNotifyCount
+        End Get
+    End Property
+
+    Friend ReadOnly Property ColumnMidFillSortCount As Integer
+        Get
+            Return _columnMidFillSortCount
+        End Get
+    End Property
+
+    Friend ReadOnly Property ColumnCompletionSortCount As Integer
+        Get
+            Return _columnCompletionSortCount
+        End Get
+    End Property
+
+    Friend Sub ResetColumnSortThrottle()
+        _lastColumnSortTick = Environment.TickCount64
+        _columnValuesDirtySinceSort = False
+    End Sub
+
+    Friend Sub ResetColumnSortStats()
+        _columnNotifyCount = 0
+        _columnMidFillSortCount = 0
+        _columnCompletionSortCount = 0
+    End Sub
 
     Public Property ColumnFiller As ColumnValueFiller
         Get
@@ -59,10 +96,15 @@ Public NotInheritable Class PanelView
         End Get
         Set(value As ColumnValueFiller)
             If _columnFiller Is value Then Return
-            If _columnFiller IsNot Nothing Then RemoveHandler _columnFiller.ValuesReady, AddressOf OnColumnValuesReady
+            If _columnFiller IsNot Nothing Then
+                RemoveHandler _columnFiller.ValuesReady, AddressOf OnColumnValuesReady
+                RemoveHandler _columnFiller.FillCompleted, AddressOf OnColumnFillCompleted
+            End If
             _columnFiller = value
+            ResetColumnSortThrottle()
             If _columnFiller IsNot Nothing Then
                 AddHandler _columnFiller.ValuesReady, AddressOf OnColumnValuesReady
+                AddHandler _columnFiller.FillCompleted, AddressOf OnColumnFillCompleted
                 List.CustomColumnValueLookup = Function(item, fieldId)
                                                    Dim found As ColumnValue = Nothing
                                                    Return If(_columnFiller.TryGetValue(item, fieldId, found), found, Nothing)
@@ -75,17 +117,42 @@ Public NotInheritable Class PanelView
 
     Private Sub OnColumnValuesReady(sender As Object, generation As Integer)
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
-                               Sub()
-                                   If _columnFiller Is Nothing OrElse _columnFiller.Generation <> generation Then Return
-                                   If List.IsCustomColumnsActive Then
-                                       List.NotifyCustomValuesUpdated(True)
-                                   Else
-                                       List.Redraw()
-                                   End If
-                               End Sub)
+                               Sub() ApplyColumnValuesReady(generation, completed:=False))
+    End Sub
+
+    Private Sub OnColumnFillCompleted(sender As Object, generation As Integer)
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                               Sub() ApplyColumnValuesReady(generation, completed:=True))
+    End Sub
+
+    Private Sub ApplyColumnValuesReady(generation As Integer, completed As Boolean)
+        If _columnFiller Is Nothing OrElse _columnFiller.Generation <> generation Then Return
+        If Not List.IsCustomColumnsActive Then
+            If Not completed Then List.Redraw()
+            Return
+        End If
+        If Not completed Then
+            _columnNotifyCount += 1
+            _columnValuesDirtySinceSort = True
+            Dim nowTick = Environment.TickCount64
+            If nowTick - _lastColumnSortTick >= ColumnSortThrottleMs Then
+                _lastColumnSortTick = nowTick
+                _columnValuesDirtySinceSort = False
+                _columnMidFillSortCount += 1
+                List.NotifyCustomValuesUpdated(resort:=True)
+            Else
+                List.NotifyCustomValuesUpdated(resort:=False)
+            End If
+        ElseIf _columnValuesDirtySinceSort Then
+            _lastColumnSortTick = Environment.TickCount64
+            _columnValuesDirtySinceSort = False
+            _columnCompletionSortCount += 1
+            List.NotifyCustomValuesUpdated(resort:=True)
+        End If
     End Sub
 
     Friend Sub TriggerColumnFill()
+        ResetColumnSortThrottle()
         If _columnFiller Is Nothing Then Return
         Dim ruleFields = List.Rules?.RequiredColumnFieldIds(List.Scheme)
         Dim hasRuleFields = ruleFields IsNot Nothing AndAlso ruleFields.Count > 0
@@ -109,10 +176,14 @@ Public NotInheritable Class PanelView
         End Set
     End Property
 
+    Private _thumbRepaintQueued As Integer
+
     Private Sub OnThumbnailReady(fullPath As String, fromCache As Boolean)
         If List.ViewMode <> PanelViewMode.Thumbnails Then Return
+        If Threading.Interlocked.Exchange(_thumbRepaintQueued, 1) <> 0 Then Return
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
                                Sub()
+                                   Threading.Interlocked.Exchange(_thumbRepaintQueued, 0)
                                    If List.ViewMode = PanelViewMode.Thumbnails Then List.InvalidateVisual()
                                End Sub)
     End Sub
@@ -139,10 +210,19 @@ Public NotInheritable Class PanelView
     ' Where Enter on a folder row goes; Nothing = straight to ShowFolder (the host routes it through its tabs).
     Public Property Navigator As Action(Of String, String)
 
+    ' Hook called off the UI thread before Retry rereads a device place (FILEDO-2029).
+    Friend Shared Property BeforeDeviceRetryAsync As Func(Of String, CancellationToken, Task) = AddressOf ExchangeConnection.PrepareDeviceRetryAsync
+
     ' What the panel shows instead of (or over) the list: Nothing, or the message state.
     Public ReadOnly Property MessageState As String
         Get
             Return _messageState
+        End Get
+    End Property
+
+    Friend ReadOnly Property PendingPath As String
+        Get
+            Return _pending
         End Get
     End Property
 
@@ -161,9 +241,114 @@ Public NotInheritable Class PanelView
     Private _pending As String
     Private _messageState As String
     Private _cts As CancellationTokenSource
+    Private _connectingCts As CancellationTokenSource
+    Private _connectingDeviceId As String = ""
+    Private _connectingLabel As String = ""
     Private _raw As List(Of PanelItem) = New List(Of PanelItem)()
+    Private _rawSortedBy As PanelSort
+    Private _listMatchesRaw As Boolean
+    Private _lastListItems As IReadOnlyList(Of PanelItem)
+    Private _inPanelViewSetItems As Boolean
     Private _showHidden As Boolean = False
     Private _dotsInRoots As Boolean
+
+    Public ReadOnly Property IsConnecting As Boolean
+        Get
+            Return _connectingDeviceId.Length > 0 OrElse _messageState = "connecting"
+        End Get
+    End Property
+
+    Public ReadOnly Property ConnectingDeviceId As String
+        Get
+            Return _connectingDeviceId
+        End Get
+    End Property
+
+    Public Function IsConnectingDevice(deviceId As String) As Boolean
+        Return Not String.IsNullOrEmpty(deviceId) AndAlso String.Equals(_connectingDeviceId, deviceId, StringComparison.Ordinal)
+    End Function
+
+    Friend Function IsConnectingToken(token As CancellationToken) As Boolean
+        Return _connectingCts IsNot Nothing AndAlso _connectingCts.Token.Equals(token)
+    End Function
+
+    Friend ReadOnly Property IsDefaultReader As Boolean
+        Get
+            Return ReadFunc IsNot Nothing AndAlso ReadFunc.Target Is Nothing AndAlso
+                   ReadFunc.Method.DeclaringType Is GetType(FolderReader) AndAlso
+                   ReadFunc.Method.Name = NameOf(FolderReader.Read)
+        End Get
+    End Property
+
+    Private Function ConnectingMessageText(label As String) As String
+        Return String.Format(ExchangeTexts.T("exch.connecting", _lang), label) & Environment.NewLine &
+               ExchangeTexts.T("exch.connecting.esc", _lang)
+    End Function
+
+    Private Sub ClearConnectingCts(Optional cancel As Boolean = True)
+        Dim prev = Interlocked.Exchange(_connectingCts, Nothing)
+        If prev IsNot Nothing Then
+            If cancel Then prev.Cancel()
+            prev.Dispose()
+        End If
+    End Sub
+
+    Public Function BeginDeviceConnect(deviceId As String, deviceLabel As String) As CancellationToken
+        CancelBranchScanInternal()
+        Dim previous = Interlocked.Exchange(_cts, Nothing)
+        If previous IsNot Nothing Then
+            previous.Cancel()
+            previous.Dispose()
+        End If
+        ClearConnectingCts(cancel:=True)
+        Dim cts As New CancellationTokenSource()
+        _connectingCts = cts
+        _connectingDeviceId = If(deviceId, "")
+        _connectingLabel = If(deviceLabel, "")
+        _pending = DevicePlace.ListPath(_connectingDeviceId)
+        SetMessage("connecting", ConnectingMessageText(_connectingLabel), False)
+        Return cts.Token
+    End Function
+
+    Public Function CancelConnecting() As Boolean
+        If Not IsConnecting AndAlso _messageState <> "waiting" AndAlso _messageState <> "waking" Then Return False
+        ClearConnectingCts(cancel:=True)
+        Dim previous = Interlocked.Exchange(_cts, Nothing)
+        If previous IsNot Nothing Then
+            previous.Cancel()
+            previous.Dispose()
+        End If
+        _connectingDeviceId = ""
+        _connectingLabel = ""
+        _pending = Folder
+        If Not String.IsNullOrEmpty(Folder) AndAlso List.Items.All(Function(i) i.IsParent) Then
+            Dim emptyKey = If(WorkingListStore.IsWorkingListPath(Folder), "wl.empty", "msg.empty")
+            SetMessage("empty", CommanderText.T(emptyKey, _lang), False)
+        Else
+            SetMessage(Nothing, Nothing, False)
+        End If
+        Return True
+    End Function
+
+    Public Sub FailDeviceConnect(targetPath As String, deviceLabel As String, plainError As String)
+        ClearConnectingCts(cancel:=False)
+        _connectingDeviceId = ""
+        _connectingLabel = ""
+        _pending = targetPath
+        SetMessage("unreadable", deviceLabel & Environment.NewLine & plainError, True)
+    End Sub
+
+    Friend Sub ApplyPreloaded(targetPath As String, result As FolderReader.Result)
+        Dim previous = Interlocked.Exchange(_cts, Nothing)
+        If previous IsNot Nothing Then
+            previous.Cancel()
+            previous.Dispose()
+        End If
+        ClearConnectingCts(cancel:=False)
+        _connectingDeviceId = ""
+        _connectingLabel = ""
+        Apply(New TimedReadResult(ReadOutcome.Shown, targetPath, result), Nothing)
+    End Sub
 
     ' Raised when a folder read is shown, with the read time and the time until the rows were set.
     Public Event FolderShown As EventHandler(Of FolderReader.Result)
@@ -248,13 +433,65 @@ Public NotInheritable Class PanelView
         Grid.SetColumn(MessagePanel, 0)
         Children.Add(MessagePanel)
 
-        AddHandler List.ListChanged, Sub() SyncScrollBar()
+        AddHandler List.ListChanged,
+            Sub()
+                If Not _inPanelViewSetItems AndAlso Not ReferenceEquals(List.Items, _lastListItems) Then
+                    _listMatchesRaw = False
+                End If
+                SyncScrollBar()
+            End Sub
+        AddHandler List.SortChanged, AddressOf OnListSortChanged
+        AddHandler List.CustomSortChanged, AddressOf OnListCustomSortChanged
         AddHandler ScrollBar.ValueChanged,
             Sub(s, e)
                 If Not _syncing Then List.ScrollTo(CInt(Math.Round(e.NewValue)))
             End Sub
         AddHandler List.OpenRequested, AddressOf OnOpen
         List.ThumbnailSource = Function(item As PanelItem, maxEdge As Integer) If(_thumbnails Is Nothing, Nothing, _thumbnails.Request(Folder, item, maxEdge))
+        List.ThumbnailViewportChanged = Sub(items As IReadOnlyList(Of PanelItem), maxEdge As Integer) _thumbnails?.SetVisible(Folder, items, maxEdge)
+    End Sub
+
+    Private Sub OnListCustomSortChanged(sender As Object, e As EventArgs)
+        ResetColumnSortThrottle()
+    End Sub
+
+    Private Sub OnListSortChanged(sender As Object, e As EventArgs)
+        ResetColumnSortThrottle()
+        Dim current = List.Sort
+        If _raw.Count = 0 Then
+            _rawSortedBy = current
+            Return
+        End If
+        If _rawSortedBy IsNot Nothing AndAlso _rawSortedBy.SameOrder(current) Then Return
+        If _listMatchesRaw AndAlso Not List.IsCustomColumnsActive AndAlso List.Items.Count = _raw.Count Then
+            _raw = New List(Of PanelItem)(List.Items)
+            _lastListItems = List.Items
+            _rawSortedBy = current
+            Return
+        End If
+        _raw = PanelSort.SortList(_raw, current)
+        _rawSortedBy = current
+    End Sub
+
+    Private Sub SetListFromRaw(Optional cursorName As String = Nothing)
+        Dim alreadySorted = False
+        If Not List.IsCustomColumnsActive Then
+            If _rawSortedBy Is Nothing OrElse Not _rawSortedBy.SameOrder(List.Sort) Then
+                _raw = PanelSort.SortList(_raw, List.Sort)
+                _rawSortedBy = List.Sort
+            End If
+            alreadySorted = True
+        End If
+        Dim keptAllRaw = False
+        Dim shown = FilteredInternal(_raw, Nothing, keptAllRaw)
+        _inPanelViewSetItems = True
+        Try
+            List.SetItems(shown, cursorName, alreadySorted:=alreadySorted)
+        Finally
+            _inPanelViewSetItems = False
+        End Try
+        _lastListItems = List.Items
+        _listMatchesRaw = keptAllRaw
     End Sub
 
     ' Hidden and system files shown or left out; a change re-shows the folder from what was read.
@@ -266,7 +503,7 @@ Public NotInheritable Class PanelView
             If value = _showHidden Then Return
             _showHidden = value
             Dim keep = List.CursorItem?.Name
-            List.SetItems(Filtered(_raw), keep)
+            SetListFromRaw(keep)
         End Set
     End Property
 
@@ -311,16 +548,24 @@ Public NotInheritable Class PanelView
         If String.IsNullOrEmpty(shown) OrElse Not String.Equals(shown, _pending, StringComparison.OrdinalIgnoreCase) OrElse
            (_messageState IsNot Nothing AndAlso _messageState <> "empty") Then Return
         Dim before = _raw
+        Dim sortSnapshot = List.Sort
+        Dim customColsSnapshot = List.IsCustomColumnsActive
         Dim reader = EffectiveReadFunc(shown)
         Dim outcome = Await TimedRead.RunAsync(shown, reader, CancellationToken.None, GiveUpAfter, GiveUpAfter + TimeSpan.FromSeconds(1),
                                                Sub()
                                                End Sub).ConfigureAwait(False)
         If outcome.Outcome <> ReadOutcome.Shown Then Return
         If SameItems(before, outcome.Result.Items) Then Return
+        Dim sortedItems = outcome.Result.Items
+        Dim sortedBy As PanelSort = Nothing
+        If Not customColsSnapshot AndAlso sortedItems IsNot Nothing Then
+            sortedItems = PanelSort.SortList(sortedItems, sortSnapshot)
+            sortedBy = sortSnapshot
+        End If
         _thumbnails?.CancelPending()
         Await Dispatcher.InvokeAsync(Sub()
                                          If before Is _raw AndAlso String.Equals(Folder, shown, StringComparison.OrdinalIgnoreCase) AndAlso
-                                            String.Equals(_pending, shown, StringComparison.OrdinalIgnoreCase) Then ShowAgain(outcome.Result.Items)
+                                            String.Equals(_pending, shown, StringComparison.OrdinalIgnoreCase) Then ShowAgain(sortedItems, sortedBy)
                                      End Sub).Task.ConfigureAwait(False)
     End Function
 
@@ -356,7 +601,9 @@ Public NotInheritable Class PanelView
                a.Modified = b.Modified AndAlso
                a.Attributes = b.Attributes AndAlso
                a.IsMissing = b.IsMissing AndAlso
+               a.RemoteDriveType.Equals(b.RemoteDriveType) AndAlso
                String.Equals(a.Name, b.Name, StringComparison.Ordinal) AndAlso
+               String.Equals(a.DisplayName, b.DisplayName, StringComparison.Ordinal) AndAlso
                String.Equals(a.IdentityKey, b.IdentityKey, StringComparison.OrdinalIgnoreCase)
     End Function
 
@@ -369,17 +616,18 @@ Public NotInheritable Class PanelView
     End Function
 
     ' Friend so the self-test refreshes without a dispatcher.
-    Friend Sub ShowAgain(items As List(Of PanelItem))
+    Friend Sub ShowAgain(items As List(Of PanelItem), Optional sortedBy As PanelSort = Nothing)
         _thumbnails?.CancelPending()
         Dim marked As New HashSet(Of String)(_raw.Where(Function(i) i.Marked).Select(Function(i) i.IdentityKey), StringComparer.OrdinalIgnoreCase)
         Dim cursor = List.CursorItem?.IdentityKey
         Dim at = List.CursorIndex
         Dim top = List.TopIndex
-        _raw = items
-        For Each item In items
+        _raw = If(items, New List(Of PanelItem)())
+        For Each item In _raw
             item.Marked = marked.Contains(item.IdentityKey)
         Next
-        List.SetItems(Filtered(items), cursor)
+        _rawSortedBy = sortedBy
+        SetListFromRaw(cursor)
         If cursor IsNot Nothing AndAlso Not String.Equals(List.CursorItem?.IdentityKey, cursor, StringComparison.OrdinalIgnoreCase) Then List.MoveCursor(at)
         List.ScrollTo(top)
         List.EnsureCursorVisible()
@@ -401,23 +649,114 @@ Public NotInheritable Class PanelView
             If value = _dotsInRoots Then Return
             _dotsInRoots = value
             If String.IsNullOrEmpty(Folder) Then Return
-            List.SetItems(Filtered(_raw), List.CursorItem?.Name)
+            SetListFromRaw(List.CursorItem?.Name)
         End Set
     End Property
+
+    Private Shared ReadOnly PathSeparators As Char() = {"\"c, "/"c}
+
+    Private Shared Function CanUseAsciiFastPath(needle As String) As Boolean
+        If String.IsNullOrEmpty(needle) Then Return False
+        If Not System.Text.Ascii.IsValid(needle) Then Return False
+        Dim lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName
+        Return Not String.Equals(lang, "tr", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "az", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "cs", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "hu", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "da", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "nb", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "nn", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not String.Equals(lang, "sk", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Shared Function ItemNameMatches(name As String, needle As String, containsMode As Boolean,
+                                            asciiFastPath As Boolean, checkPathLeaf As Boolean) As Boolean
+        If String.IsNullOrEmpty(needle) Then Return True
+        If String.IsNullOrEmpty(name) Then Return False
+        If asciiFastPath AndAlso System.Text.Ascii.IsValid(name) Then
+            If containsMode Then Return name.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0
+            If name.Length >= needle.Length AndAlso System.Text.Ascii.EqualsIgnoreCase(name.AsSpan(0, needle.Length), needle.AsSpan()) Then Return True
+            If checkPathLeaf Then
+                Dim lastSep = name.LastIndexOfAny(PathSeparators)
+                If lastSep >= 0 AndAlso name.Length - (lastSep + 1) >= needle.Length Then
+                    Return System.Text.Ascii.EqualsIgnoreCase(name.AsSpan(lastSep + 1, needle.Length), needle.AsSpan())
+                End If
+            End If
+            Return False
+        End If
+        If containsMode Then Return name.IndexOf(needle, StringComparison.CurrentCultureIgnoreCase) >= 0
+        If name.StartsWith(needle, StringComparison.CurrentCultureIgnoreCase) Then Return True
+        If checkPathLeaf Then
+            Dim lastSep = name.LastIndexOfAny(PathSeparators)
+            If lastSep >= 0 AndAlso lastSep < name.Length - 1 Then
+                Return name.AsSpan(lastSep + 1).StartsWith(needle.AsSpan(), StringComparison.CurrentCultureIgnoreCase)
+            End If
+        End If
+        Return False
+    End Function
 
     ' What the list shows of a read: hidden and system files when they are on, the kind filter
     ' (Ctrl+F10 .. Ctrl+F12) and the type-ahead filter; ".." and folders pass the kind filter, ".."
     ' passes the type-ahead filter.
     Public Function Filtered(items As List(Of PanelItem), Optional typed As String = Nothing) As List(Of PanelItem)
+        Dim keptAllRaw = False
+        Return FilteredInternal(items, typed, keptAllRaw)
+    End Function
+
+    Private Function FilteredInternal(items As List(Of PanelItem), typed As String, ByRef keptAllRaw As Boolean) As List(Of PanelItem)
+        Dim source = If(items, New List(Of PanelItem)())
         Dim text = If(typed, _nameFilter)
-        If _dotsInRoots AndAlso Not String.IsNullOrEmpty(Folder) AndAlso FolderReader.IsRoot(Folder) AndAlso
-           Not items.Any(Function(i) i.IsParent) Then
-            items = New PanelItem() {PanelItem.Parent()}.Concat(items).ToList()
+        Dim hasText = text.Length > 0
+        Dim startsStar = hasText AndAlso text.StartsWith("*", StringComparison.Ordinal)
+        Dim containsMode = hasText AndAlso (MatchAnyPart OrElse startsStar)
+        Dim needle = If(startsStar, text.Substring(1), text)
+        Dim showHidden = _showHidden
+        Dim hasKind = _kindFilter.Length > 0
+        Dim onlyNames = _onlyNames
+        Dim asciiFast = hasText AndAlso CanUseAsciiFastPath(needle)
+        Dim checkPathLeaf = Branch.IsActive
+        Dim addSyntheticParent = False
+        If _dotsInRoots AndAlso Not String.IsNullOrEmpty(Folder) AndAlso FolderReader.IsRoot(Folder) Then
+            Dim hasParent = False
+            For idx = 0 To source.Count - 1
+                If source(idx).IsParent Then
+                    hasParent = True
+                    Exit For
+                End If
+            Next
+            addSyntheticParent = Not hasParent
         End If
-        Return items.Where(Function(i) (_showHidden OrElse i.IsParent OrElse (i.Attributes And (FileAttributes.Hidden Or FileAttributes.System)) = 0) AndAlso
-                                       KindAllows(i) AndAlso
-                                       (_onlyNames Is Nothing OrElse i.IsParent OrElse _onlyNames.Contains(i.Name)) AndAlso
-                                       (text.Length = 0 OrElse i.IsParent OrElse NameMatches(i.Name, text, MatchAnyPart))).ToList()
+        Dim initialCap = If(hasText OrElse hasKind OrElse onlyNames IsNot Nothing,
+                            If(source.Count >= 4096, source.Count \ 4, Math.Min(source.Count, 256)),
+                            source.Count + If(addSyntheticParent, 1, 0))
+        Dim result As New List(Of PanelItem)(initialCap)
+        If addSyntheticParent Then result.Add(PanelItem.Parent())
+        Dim keptCount = 0
+        For idx = 0 To source.Count - 1
+            Dim i = source(idx)
+            If i.IsParent Then
+                result.Add(i)
+                keptCount += 1
+                Continue For
+            End If
+            If Not showHidden AndAlso (i.Attributes And (FileAttributes.Hidden Or FileAttributes.System)) <> 0 Then Continue For
+            If hasKind AndAlso Not KindAllows(i) Then Continue For
+            If onlyNames IsNot Nothing AndAlso Not onlyNames.Contains(i.Name) Then Continue For
+            If hasText Then
+                Dim matched = ItemNameMatches(i.Name, needle, containsMode, asciiFast, checkPathLeaf)
+                If Not matched Then
+                    Dim disp = i.DisplayName
+                    If Not String.IsNullOrEmpty(disp) Then
+                        matched = ItemNameMatches(disp, needle, containsMode, asciiFast, checkPathLeaf)
+                    End If
+                End If
+                If Not matched Then Continue For
+            End If
+            result.Add(i)
+            keptCount += 1
+        Next
+        keptAllRaw = Not addSyntheticParent AndAlso keptCount = source.Count
+        Return result
     End Function
 
     ' ---- typing and kind filters (FILEDO-0402) -----------------------------------------------------
@@ -435,14 +774,9 @@ Public NotInheritable Class PanelView
     ' For relative sub-paths (branch view), also checks the leaf file name so typing "alpha" matches "sub\alpha.txt".
     Public Shared Function NameMatches(name As String, typed As String, Optional anyPart As Boolean = False) As Boolean
         If String.IsNullOrEmpty(typed) Then Return True
-        If anyPart AndAlso Not typed.StartsWith("*", StringComparison.Ordinal) Then typed = "*" & typed
-        If typed.StartsWith("*", StringComparison.Ordinal) Then Return name.IndexOf(typed.Substring(1), StringComparison.CurrentCultureIgnoreCase) >= 0
-        If name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) Then Return True
-        Dim lastSep = name.LastIndexOfAny({"\"c, "/"c})
-        If lastSep >= 0 AndAlso lastSep < name.Length - 1 Then
-            Return name.Substring(lastSep + 1).StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)
-        End If
-        Return False
+        Dim startsStar = typed.StartsWith("*", StringComparison.Ordinal)
+        Dim needle = If(startsStar, typed.Substring(1), typed)
+        Return ItemNameMatches(name, needle, anyPart OrElse startsStar, CanUseAsciiFastPath(needle), True)
     End Function
 
     ' Whether a name fits one of the patterns ("*.jpg *.png" or "*.jpg;*.png").
@@ -527,12 +861,17 @@ Public NotInheritable Class PanelView
 
     ' How many rows typed text would leave (".." not counted) - a key that leaves none is not taken.
     Public Function MatchCount(typed As String) As Integer
-        Return Filtered(_raw, typed).FindAll(Function(i) Not i.IsParent).Count
+        Dim matched = Filtered(_raw, typed)
+        Dim count = 0
+        For idx = 0 To matched.Count - 1
+            If Not matched(idx).IsParent Then count += 1
+        Next
+        Return count
     End Function
 
     Private Sub Refilter()
         Dim keep = List.CursorItem?.Name
-        List.SetItems(Filtered(_raw), keep)
+        SetListFromRaw(keep)
         If _nameFilter.Length > 0 AndAlso (List.CursorItem Is Nothing OrElse List.CursorItem.IsParent) Then
             Dim at = List.FindTyped(_nameFilter)
             If at >= 0 Then List.MoveCursor(at)
@@ -590,6 +929,8 @@ Public NotInheritable Class PanelView
         End If
         If item.IsParent Then
             GoUp()
+        ElseIf Not String.IsNullOrEmpty(item.RemoteResourceId) AndAlso DevicePlace.IsListPath(Folder) Then
+            Go(DevicePlace.PathOf(item.RemoteResourceId), Nothing)
         Else
             Go(Path.Combine(Folder, item.Name), Nothing)
         End If
@@ -626,7 +967,10 @@ Public NotInheritable Class PanelView
         Dim addonId As String = Nothing, addonInner As String = Nothing
         If AddonPlace.Split(full, addonId, addonInner) AndAlso addonInner.Length = 0 Then Return
         ' FILEDO-1652: a linked device's list is a root; its folders' tops lead back to it.
-        If DevicePlace.IsListPath(full) Then Return
+        If DevicePlace.IsListPath(full) Then
+            If _messageState IsNot Nothing AndAlso Not String.IsNullOrEmpty(Folder) AndAlso Not DevicePlace.IsListPath(Folder) Then Go(Folder, Nothing)
+            Return
+        End If
         Dim cursor As String = Nothing
         Dim list = DevicePlace.ListAbove(full, cursor)
         If list IsNot Nothing Then
@@ -643,7 +987,7 @@ Public NotInheritable Class PanelView
         If _messageState = "invalid" Then Return
         Dim target = If(String.IsNullOrEmpty(_pending), Folder, _pending)
         If String.IsNullOrEmpty(target) Then Return
-        Dim pending = ShowFolder(target, List.CursorItem?.Name, keepMarks:=True)
+        Dim pending = ShowFolder(target, List.CursorItem?.Name, keepMarks:=True, isRetry:=True)
     End Sub
 
     ' Stores the typed PIN in session memory, clears the box and returns the target folder to reread (Nothing when empty or not a device folder).
@@ -705,8 +1049,24 @@ Public NotInheritable Class PanelView
     ' Applies a completed BranchViewResult synchronously (used by BeginBranchView and self-tests without a dispatcher).
     Friend Sub ApplyBranchResult(result As BranchViewResult, rootFolder As String, isSelectedScope As Boolean,
                                  Optional restoreFolder As String = Nothing, Optional restoreCursor As String = Nothing,
-                                 Optional scopeFolders As IEnumerable(Of String) = Nothing)
+                                 Optional scopeFolders As IEnumerable(Of String) = Nothing,
+                                 Optional sortedBy As PanelSort = Nothing,
+                                 Optional preserveUiState As Boolean = False)
         CancelBranchScanInternal()
+        Dim keepCursor As String = Nothing
+        Dim top = 0
+        Dim marked As HashSet(Of String) = Nothing
+        If preserveUiState Then
+            keepCursor = List.CursorItem?.IdentityKey
+            top = List.TopIndex
+            For idx = 0 To _raw.Count - 1
+                Dim existing = _raw(idx)
+                If existing.Marked Then
+                    If marked Is Nothing Then marked = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                    marked.Add(existing.IdentityKey)
+                End If
+            Next
+        End If
         If Not Branch.IsActive Then
             Branch.RestoreFolder = If(Not String.IsNullOrEmpty(restoreFolder), restoreFolder, If(Not String.IsNullOrEmpty(Folder), Folder, rootFolder))
             Branch.RestoreCursor = restoreCursor
@@ -727,7 +1087,15 @@ Public NotInheritable Class PanelView
         _raw = New List(Of PanelItem)(result.Items.Count + 1)
         _raw.Add(PanelItem.Parent())
         _raw.AddRange(result.Items)
-        List.SetItems(Filtered(_raw))
+        If marked IsNot Nothing Then
+            For idx = 1 To _raw.Count - 1
+                Dim item = _raw(idx)
+                If marked.Contains(item.IdentityKey) Then item.Marked = True
+            Next
+        End If
+        _rawSortedBy = sortedBy
+        SetListFromRaw(keepCursor)
+        If preserveUiState Then List.ScrollTo(top)
         If List.Items.All(Function(i) i.IsParent) AndAlso Not result.WasCancelled Then
             SetMessage("empty", CommanderText.T("branch.empty", _lang), False)
         Else
@@ -747,10 +1115,22 @@ Public NotInheritable Class PanelView
             prevRead.Cancel()
             prevRead.Dispose()
         End If
+        ClearConnectingCts(cancel:=True)
+        _connectingDeviceId = ""
+        _connectingLabel = ""
         CancelBranchScanInternal()
         _thumbnails?.CancelPending()
 
-        Dim opts = If(options, New BranchViewOptions() With {.IncludeHidden = _showHidden})
+        Dim scanOpts As BranchViewOptions
+        If options Is Nothing Then
+            scanOpts = New BranchViewOptions() With {
+                .IncludeHidden = _showHidden,
+                .ProgressiveBatching = True
+            }
+        Else
+            scanOpts = options.Clone()
+            scanOpts.ProgressiveBatching = options.ProgressiveBatching OrElse (options.BatchSize >= BranchViewOptions.DefaultBatchSize)
+        End If
         Dim scopes = If(scopeFolders, {rootFolder}).Where(Function(f) Not String.IsNullOrWhiteSpace(f)).ToList()
         If scopes.Count = 0 AndAlso Not String.IsNullOrWhiteSpace(rootFolder) Then scopes.Add(rootFolder)
 
@@ -772,7 +1152,7 @@ Public NotInheritable Class PanelView
         Branch.IsScanning = True
         Branch.IsCancelled = False
         Branch.IsTruncated = False
-        Branch.MaxItems = Math.Max(1, opts.MaxItems)
+        Branch.MaxItems = Math.Max(1, scanOpts.MaxItems)
         Branch.UnreadableCount = 0
         Branch.ReparseSkippedCount = 0
         Branch.FileCount = 0
@@ -780,45 +1160,101 @@ Public NotInheritable Class PanelView
         Folder = rootFolder
         _pending = rootFolder
         _raw = New List(Of PanelItem) From {PanelItem.Parent()}
-        List.SetItems(Filtered(_raw))
+        _rawSortedBy = List.Sort
+        SetListFromRaw()
         SetMessage(Nothing, Nothing, False)
         RaiseEvent BranchChanged(Me, EventArgs.Empty)
+
+        Dim sortSnapshot = List.Sort
+        Dim customColsSnapshot = List.IsCustomColumnsActive
+        Dim scanner = If(BranchScanFunc, AddressOf BranchViewScanner.Scan)
+
+        Dim batchGate As New Object()
+        Dim pendingBatches As New List(Of List(Of PanelItem))()
+        Dim latestProgress As New BranchViewProgress()
+        Dim hasPendingProgress = False
+        Dim dispatchScheduled = False
 
         Dim onBatch As Action(Of List(Of PanelItem), BranchViewProgress) =
             Sub(batch, progress)
                 If token.IsCancellationRequested OrElse Volatile.Read(_branchGeneration) <> generation Then Return
+                Dim shouldDispatch = False
+                SyncLock batchGate
+                    If batch IsNot Nothing AndAlso batch.Count > 0 Then
+                        pendingBatches.Add(batch)
+                    End If
+                    latestProgress = progress
+                    hasPendingProgress = True
+                    If Not dispatchScheduled Then
+                        dispatchScheduled = True
+                        shouldDispatch = True
+                    End If
+                End SyncLock
+                If Not shouldDispatch Then Return
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
                                        Sub()
-                                           If token.IsCancellationRequested OrElse Volatile.Read(_branchGeneration) <> generation OrElse Not Branch.IsActive Then Return
-                                           Branch.FileCount = progress.FileCount
-                                           Branch.UnreadableCount = progress.UnreadableCount
-                                           Branch.ReparseSkippedCount = progress.ReparseSkippedCount
-                                           Branch.IsTruncated = progress.WasTruncated
-                                           If batch.Count > 0 Then
-                                               Dim keepCursor = List.CursorItem?.Name
+                                           Dim drained As List(Of List(Of PanelItem)) = Nothing
+                                           Dim progressSnapshot As New BranchViewProgress()
+                                           Dim haveProgress = False
+                                           SyncLock batchGate
+                                               dispatchScheduled = False
+                                               If pendingBatches.Count > 0 Then
+                                                   drained = pendingBatches
+                                                   pendingBatches = New List(Of List(Of PanelItem))()
+                                               End If
+                                               progressSnapshot = latestProgress
+                                               haveProgress = hasPendingProgress
+                                               hasPendingProgress = False
+                                           End SyncLock
+                                           If token.IsCancellationRequested OrElse Volatile.Read(_branchGeneration) <> generation OrElse Not Branch.IsActive OrElse Not Branch.IsScanning Then Return
+                                           If Not haveProgress Then Return
+                                           Branch.FileCount = progressSnapshot.FileCount
+                                           Branch.UnreadableCount = progressSnapshot.UnreadableCount
+                                           Branch.ReparseSkippedCount = progressSnapshot.ReparseSkippedCount
+                                           Branch.IsTruncated = progressSnapshot.WasTruncated
+                                           If drained IsNot Nothing Then
+                                               Dim keepCursor = List.CursorItem?.IdentityKey
                                                Dim top = List.TopIndex
-                                               _raw.AddRange(batch)
-                                               List.SetItems(Filtered(_raw), keepCursor)
+                                               For Each b In drained
+                                                   _raw.AddRange(b)
+                                               Next
+                                               _rawSortedBy = Nothing
+                                               Dim keptAllRaw = False
+                                               Dim shown = FilteredInternal(_raw, Nothing, keptAllRaw)
+                                               _inPanelViewSetItems = True
+                                               Try
+                                                   List.SetItems(shown, keepCursor, alreadySorted:=True)
+                                               Finally
+                                                   _inPanelViewSetItems = False
+                                               End Try
+                                               _lastListItems = List.Items
+                                               _listMatchesRaw = keptAllRaw
                                                List.ScrollTo(top)
                                            End If
                                            RaiseEvent BranchChanged(Me, EventArgs.Empty)
                                        End Sub)
             End Sub
 
-        Dim result = Await Task.Run(Function() BranchViewScanner.Scan(rootFolder, scopes, token, opts, onBatch)).ConfigureAwait(False)
+        Dim outcome = Await Task.Run(Function() As (Result As BranchViewResult, SortedBy As PanelSort)
+                                         Dim scanRes = scanner(rootFolder, scopes, token, scanOpts, onBatch)
+                                         If Volatile.Read(_branchGeneration) = generation AndAlso Not customColsSnapshot AndAlso
+                                            scanRes IsNot Nothing AndAlso scanRes.Items IsNot Nothing Then
+                                             Dim sortedItems = PanelSort.SortList(scanRes.Items, sortSnapshot)
+                                             If Not ReferenceEquals(sortedItems, scanRes.Items) Then
+                                                 scanRes = New BranchViewResult(scanRes.RootFolder, sortedItems, scanRes.UnreadableCount,
+                                                                                scanRes.ReparseSkippedCount, scanRes.WasCancelled,
+                                                                                scanRes.WasTruncated, scanRes.MaxItems, scanRes.Elapsed)
+                                             End If
+                                             Return (scanRes, sortSnapshot)
+                                         End If
+                                         Return (scanRes, CType(Nothing, PanelSort))
+                                     End Function).ConfigureAwait(False)
+        Dim result = outcome.Result
+        Dim sortedBy = outcome.SortedBy
         Await Dispatcher.InvokeAsync(Sub()
                                          If Volatile.Read(_branchGeneration) <> generation OrElse Not Branch.IsActive Then Return
-                                         Dim keepCursor = List.CursorItem?.Name
-                                         Dim top = List.TopIndex
-                                         Dim marked As New HashSet(Of String)(_raw.Where(Function(i) i.Marked).Select(Function(i) i.IdentityKey), StringComparer.OrdinalIgnoreCase)
-                                         ApplyBranchResult(result, rootFolder, isSelectedScope, priorFolder, priorCursor, scopes)
-                                         If marked.Count > 0 Then
-                                             For Each item In _raw
-                                                 If marked.Contains(item.IdentityKey) Then item.Marked = True
-                                             Next
-                                         End If
-                                         List.SetItems(Filtered(_raw), keepCursor)
-                                         List.ScrollTo(top)
+                                         ApplyBranchResult(result, rootFolder, isSelectedScope, priorFolder, priorCursor, scopes,
+                                                           sortedBy:=sortedBy, preserveUiState:=True)
                                      End Sub).Task.ConfigureAwait(False)
         Return result
     End Function
@@ -827,12 +1263,22 @@ Public NotInheritable Class PanelView
     ' rows reach the screen thread through its queue (never a blocking Invoke). The result is the
     ' read (its ErrorCode says why it failed), or Nothing when it was replaced or did not answer.
     Public Async Function ShowFolder(path As String, Optional cursorName As String = Nothing,
-                                     Optional keepMarks As Boolean = False) As Task(Of FolderReader.Result)
+                                     Optional keepMarks As Boolean = False,
+                                     Optional isRetry As Boolean = False,
+                                     Optional connectingDeviceId As String = Nothing,
+                                     Optional connectingLabel As String = Nothing) As Task(Of FolderReader.Result)
         If Branch.IsActive Then
             Interlocked.Increment(_branchGeneration)
             CancelBranchScanInternal()
             Branch.Reset()
             RaiseEvent BranchChanged(Me, EventArgs.Empty)
+        End If
+        If Not String.IsNullOrEmpty(connectingDeviceId) Then
+            ClearConnectingCts(cancel:=False)
+        Else
+            ClearConnectingCts(cancel:=True)
+            _connectingDeviceId = ""
+            _connectingLabel = ""
         End If
         Dim cts As New CancellationTokenSource()
         Dim previous = Interlocked.Exchange(_cts, cts)
@@ -845,8 +1291,16 @@ Public NotInheritable Class PanelView
         PinBox.Clear()
         _pending = path
         Dim token = cts.Token
+        Dim isDevice = DevicePlace.IsListPath(path) OrElse DevicePlace.IsDevicePath(path)
         Dim wakes = Not WorkingListStore.IsWorkingListPath(path) AndAlso NetworkPlaces.Wakes(path)
         Dim giveUp = If(wakes, GiveUpAfter + WakeExtra, GiveUpAfter)
+        If isDevice Then
+            Dim minDeviceGiveUp = TimeSpan.FromMilliseconds(CommanderExchange.ListTimeoutMs) + TimeSpan.FromSeconds(10)
+            If minDeviceGiveUp > giveUp Then giveUp = minDeviceGiveUp
+            _connectingDeviceId = If(Not String.IsNullOrEmpty(connectingDeviceId), connectingDeviceId, If(DevicePlace.DeviceIdOf(path), ""))
+            _connectingLabel = If(Not String.IsNullOrEmpty(connectingLabel), connectingLabel, DevicePlace.DisplayPath(path, _lang))
+            SetMessage("connecting", ConnectingMessageText(_connectingLabel), False)
+        End If
         If AddonPlace.IsAddonPath(path) Then
             Dim addonId As String = Nothing, addonInner As String = Nothing
             If AddonPlace.Split(path, addonId, addonInner) Then
@@ -857,15 +1311,48 @@ Public NotInheritable Class PanelView
                 End If
             End If
         End If
-        Dim reader = EffectiveReadFunc(path)
+        Dim baseReader = EffectiveReadFunc(path)
+        Dim reader = baseReader
+        If isRetry AndAlso (DevicePlace.IsDevicePath(path) OrElse DevicePlace.IsListPath(path)) Then
+            Dim prepare = BeforeDeviceRetryAsync
+            If prepare IsNot Nothing Then
+                reader = Function(p As String, t As CancellationToken) As FolderReader.Result
+                             Try
+                                 prepare.Invoke(p, t).GetAwaiter().GetResult()
+                             Catch ex As OperationCanceledException When t.IsCancellationRequested
+                                 Return Nothing
+                             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                                 ' proceed to read so the panel shows the real failure
+                             End Try
+                             Return baseReader(p, t)
+                         End Function
+            End If
+        End If
+        Dim sortSnapshot = List.Sort
+        Dim customColsSnapshot = List.IsCustomColumnsActive
         Dim outcome = Await TimedRead.RunAsync(path, reader, token, WaitingAfter, giveUp,
             Sub() Dispatcher.BeginInvoke(Sub()
-                                             If token.IsCancellationRequested Then Return
-                                             SetMessage("waiting", String.Format(CommanderText.T("msg.waiting", _lang), path), False)
+                                             If token.IsCancellationRequested OrElse isDevice Then Return
+                                             SetMessage("waiting", String.Format(CommanderText.T("msg.waiting", _lang), DevicePlace.DisplayPath(path, _lang)), False)
                                              If wakes Then WakeLater(path, token)
                                          End Sub)).ConfigureAwait(False)
         If outcome.Outcome = ReadOutcome.Superseded OrElse token.IsCancellationRequested Then Return Nothing
-        Await Dispatcher.InvokeAsync(Sub() Apply(outcome, cursorName, keepMarks)).Task.ConfigureAwait(False)
+        Dim sortedBy As PanelSort = Nothing
+        If outcome.Outcome = ReadOutcome.Shown AndAlso Not customColsSnapshot AndAlso
+           outcome.Result IsNot Nothing AndAlso outcome.Result.Items IsNot Nothing Then
+            Dim r = outcome.Result
+            Dim sortedItems = PanelSort.SortList(r.Items, sortSnapshot)
+            If Not ReferenceEquals(sortedItems, r.Items) Then
+                Dim sortedResult As New FolderReader.Result(r.Folder, sortedItems, r.ErrorCode, r.Elapsed) With {
+                    .Problem = r.Problem,
+                    .NeedsPin = r.NeedsPin
+                }
+                outcome = New TimedReadResult(outcome.Outcome, outcome.Folder, sortedResult)
+            End If
+            sortedBy = sortSnapshot
+        End If
+        If token.IsCancellationRequested Then Return Nothing
+        Await Dispatcher.InvokeAsync(Sub() Apply(outcome, cursorName, keepMarks, sortedBy)).Task.ConfigureAwait(False)
         Return outcome.Result
     End Function
 
@@ -881,7 +1368,10 @@ Public NotInheritable Class PanelView
     End Sub
 
     ' Shows what a timed read came to. Public so the self-test applies an outcome without a dispatcher.
-    Public Sub Apply(outcome As TimedReadResult, cursorName As String, Optional keepMarks As Boolean = False)
+    Public Sub Apply(outcome As TimedReadResult, cursorName As String, Optional keepMarks As Boolean = False, Optional sortedBy As PanelSort = Nothing)
+        ClearConnectingCts(cancel:=False)
+        _connectingDeviceId = ""
+        _connectingLabel = ""
         _pending = outcome.Folder
         Select Case outcome.Outcome
             Case ReadOutcome.Shown
@@ -897,6 +1387,7 @@ Public NotInheritable Class PanelView
                 End If
                 Folder = result.Folder
                 _raw = result.Items
+                _rawSortedBy = sortedBy
                 _thumbnails?.BeginFolder(result.Folder)
                 If ThumbnailPanelView.ShouldAutoSwitch(result.Items, ThumbnailAutoSwitchEnabled, ThumbnailAutoSwitchThresholdPercent) Then
                     If List.ViewMode <> PanelViewMode.Thumbnails Then
@@ -907,7 +1398,7 @@ Public NotInheritable Class PanelView
                     _autoSwitchedThumbnails = False
                     List.ViewMode = _userViewMode
                 End If
-                List.SetItems(Filtered(result.Items), cursorName)
+                SetListFromRaw(cursorName)
                 TriggerColumnFill()
                 If List.Items.All(Function(i) i.IsParent) Then
                     Dim emptyKey = If(WorkingListStore.IsWorkingListPath(result.Folder), "wl.empty", "msg.empty")
@@ -917,14 +1408,22 @@ Public NotInheritable Class PanelView
                 End If
                 RaiseEvent FolderShown(Me, result)
             Case ReadOutcome.NoAnswer
+                ResetColumnSortThrottle()
                 Folder = outcome.Folder
                 _raw = New List(Of PanelItem)()
+                _rawSortedBy = List.Sort
                 List.SetItems(New List(Of PanelItem)())
-                SetMessage("noanswer", String.Format(CommanderText.T("msg.noanswer", _lang), outcome.Folder), True)
+                _lastListItems = List.Items
+                _listMatchesRaw = True
+                SetMessage("noanswer", String.Format(CommanderText.T("msg.noanswer", _lang), DevicePlace.DisplayPath(outcome.Folder, _lang)), True)
             Case ReadOutcome.Unreadable
+                ResetColumnSortThrottle()
                 Folder = outcome.Folder
                 _raw = New List(Of PanelItem)()
+                _rawSortedBy = List.Sort
                 List.SetItems(New List(Of PanelItem)())
+                _lastListItems = List.Items
+                _listMatchesRaw = True
                 Dim code = If(outcome.Result Is Nothing, 0, outcome.Result.ErrorCode)
                 Dim words = If(outcome.Result?.Problem, TimedRead.ErrorText(code, _lang))
                 ' A device's folder is named by its device, not spelled as its inner path.
@@ -941,12 +1440,18 @@ Public NotInheritable Class PanelView
             previous.Cancel()
             previous.Dispose()
         End If
+        ClearConnectingCts(cancel:=True)
+        _connectingDeviceId = ""
+        _connectingLabel = ""
         _thumbnails?.CancelPending()
         _columnFiller?.Cancel()
         PinBox.Clear()
         _pending = rawPath
         _raw = New List(Of PanelItem)()
+        _rawSortedBy = List.Sort
         List.SetItems(New List(Of PanelItem)())
+        _lastListItems = List.Items
+        _listMatchesRaw = True
         SetMessage("invalid", rawPath & Environment.NewLine & CommanderText.T("msg.invalid", _lang), True)
     End Sub
 
@@ -1002,6 +1507,7 @@ Public NotInheritable Class PanelHost
     Public ReadOnly Property InfoStrip As Border
     Public ReadOnly Property InfoText As TextBlock
     Public ReadOnly Property InfoAction As Button
+    Public ReadOnly Property InfoSecondaryAction As Button
     Public ReadOnly Property StatusLine As TextBlock
     Public ReadOnly Property TypingStrip As Border
     Public ReadOnly Property TypingText As TextBlock
@@ -1025,10 +1531,13 @@ Public NotInheritable Class PanelHost
     Private ReadOnly _role As Func(Of String, Brush)
     Private ReadOnly _lang As String
     Private ReadOnly _culture As CultureInfo
+    Private _tallyVersion As Long = -1
+    Private _tallyText As String
     Private _drives As List(Of DriveEntry) = New List(Of DriveEntry)()
     Private _isActive As Boolean
     Private _infoCts As CancellationTokenSource
     Private _infoActionHandler As Action
+    Private _infoSecondaryActionHandler As Action
     Private _infoTone As PanelInfoTone = PanelInfoTone.Normal
     Private _options As New LookOptions()
     Private _activeCue As Brush
@@ -1260,11 +1769,17 @@ Public NotInheritable Class PanelHost
                                         .Focusable = False, .Visibility = Visibility.Collapsed,
                                         .Background = role("Control"), .Foreground = role("TextPrimary"), .BorderBrush = role("Border")}
         AddHandler InfoAction.Click, Sub() _infoActionHandler?.Invoke()
+        InfoSecondaryAction = New Button() With {.Padding = New Thickness(8, 0, 8, 0), .Margin = New Thickness(4, 1, 4, 1),
+                                                 .Focusable = False, .Visibility = Visibility.Collapsed,
+                                                 .Background = role("Control"), .Foreground = role("TextPrimary"), .BorderBrush = role("Border")}
+        AddHandler InfoSecondaryAction.Click, Sub() _infoSecondaryActionHandler?.Invoke()
         Dim infoDock As New DockPanel()
         DockPanel.SetDock(infoClose, Dock.Right)
         infoDock.Children.Add(infoClose)
         DockPanel.SetDock(InfoAction, Dock.Right)
         infoDock.Children.Add(InfoAction)
+        DockPanel.SetDock(InfoSecondaryAction, Dock.Right)
+        infoDock.Children.Add(InfoSecondaryAction)
         infoDock.Children.Add(InfoText)
         InfoStrip = New Border() With {.Child = infoDock, .Visibility = Visibility.Collapsed, .Background = role("SurfaceSelected"),
                                        .BorderBrush = role("Border"), .BorderThickness = New Thickness(0, 1, 0, 0)}
@@ -1365,7 +1880,10 @@ Public NotInheritable Class PanelHost
         End If
         Dim expanded = Environment.ExpandEnvironmentVariables(trimmed)
         Dim full As String = Nothing
-        If Not PanelPath.TryNormalize(expanded, full) Then
+        Dim parsedPlace As String = Nothing
+        If DevicePlace.TryParseDisplay(expanded, parsedPlace, _lang) Then
+            full = parsedPlace
+        ElseIf Not PanelPath.TryNormalize(expanded, full) Then
             View.ShowInvalidPath(trimmed)
             Return
         End If
@@ -1380,6 +1898,41 @@ Public NotInheritable Class PanelHost
         Dim pending = View.ShowFolder(full, cursorName)
         RaiseEvent StateChanged(Me, EventArgs.Empty)
     End Sub
+
+    Friend Sub NavigateToPreloaded(folder As String, preloaded As FolderReader.Result)
+        If String.IsNullOrWhiteSpace(folder) OrElse preloaded Is Nothing Then Return
+        If View.IsBranchView Then View.ExitBranchView(False)
+        If Not _walking AndAlso Not String.IsNullOrEmpty(View.Folder) AndAlso
+           Not String.Equals(View.Folder, folder, StringComparison.OrdinalIgnoreCase) Then
+            _back.Add(View.Folder)
+            _forward.Clear()
+        End If
+        If State.Navigate(folder) Then RebuildTabs() Else UpdateTabCaptions()
+        View.OnlyNames = Nothing
+        View.ApplyPreloaded(folder, preloaded)
+        RaiseEvent StateChanged(Me, EventArgs.Empty)
+    End Sub
+
+    Friend Async Function NavigateToConnectingAsync(folder As String, deviceId As String, deviceLabel As String) As Task(Of FolderReader.Result)
+        If String.IsNullOrWhiteSpace(folder) Then Return Nothing
+        If View.IsBranchView Then View.ExitBranchView(False)
+        Dim full = DevicePlace.Resolve(NetworkDevices.Redirect(folder))
+        Dim previousFolder = View.Folder
+        View.OnlyNames = Nothing
+        Dim result = Await View.ShowFolder(full, cursorName:=Nothing, keepMarks:=False, isRetry:=False,
+                                           connectingDeviceId:=deviceId, connectingLabel:=deviceLabel)
+        If result Is Nothing OrElse result.ErrorCode <> 0 Then Return result
+        If Not _walking AndAlso Not String.IsNullOrEmpty(previousFolder) AndAlso
+           Not String.Equals(previousFolder, full, StringComparison.OrdinalIgnoreCase) Then
+            _back.Add(previousFolder)
+            _forward.Clear()
+        End If
+        If State.Navigate(full) Then RebuildTabs() Else UpdateTabCaptions()
+        UpdatePath()
+        UpdateDriveText()
+        RaiseEvent StateChanged(Me, EventArgs.Empty)
+        Return result
+    End Function
 
     ' ---- back and forward (Alt+Left / Alt+Right, FILEDO-0402) ---------------------------------------
 
@@ -1658,7 +2211,7 @@ Public NotInheritable Class PanelHost
             Dim name = tab.Caption(_choices.TabWidth, _choices.TabDrive)
             Dim caption = If(tab.Locked, "🔒 ", "") & name
             button.Content = If(_choices.TabClose AndAlso State.Tabs.Count > 1, WithCloseMark(caption, i, i = State.ActiveTab), CObj(New TextBlock() With {.Text = caption, .VerticalAlignment = VerticalAlignment.Center}))
-            button.ToolTip = tab.Folder
+            button.ToolTip = If(DevicePlace.IsDevicePath(tab.Folder) OrElse DevicePlace.IsListPath(tab.Folder), DevicePlace.Caption(tab.Folder, _lang), tab.Folder)
             AutomationProperties.SetName(button, name & If(tab.Locked, ", " & CommanderText.T("tab.locked", _lang), ""))
         Next
     End Sub
@@ -1689,12 +2242,12 @@ Public NotInheritable Class PanelHost
         If String.IsNullOrEmpty(folder) Then Return
         Dim crumbFore = If(_scheme IsNot Nothing, _scheme.EffectiveBrush(If(_isActive, "title.active.text", "title.inactive.text"), "header.text"), _role("TextPrimary"))
         Dim sepFore = If(_scheme IsNot Nothing, _scheme.EffectiveBrush(If(_isActive, "title.active.text", "title.inactive.text"), "header.text"), _role("TextMuted"))
-        For Each part In PathParts(folder)
+        For Each part In PathParts(folder, _lang)
             Dim target = part.Item2
             Dim crumb As New Button() With {
                 .Content = New TextBlock() With {.Text = part.Item1, .VerticalAlignment = VerticalAlignment.Center}, .Padding = New Thickness(3, 0, 3, 0), .Focusable = False,
                 .Background = Brushes.Transparent, .BorderThickness = New Thickness(0), .Foreground = crumbFore,
-                .ToolTip = If(DevicePlace.IsDevicePath(target) OrElse DevicePlace.IsListPath(target), DevicePlace.Caption(target), target)
+                .ToolTip = If(DevicePlace.IsDevicePath(target) OrElse DevicePlace.IsListPath(target), DevicePlace.Caption(target, _lang), target)
             }
             AddHandler crumb.Click, Sub() NavigateTo(target)
             OpensWindowsMenu(crumb, Function() target)
@@ -1730,14 +2283,14 @@ Public NotInheritable Class PanelHost
     End Sub
 
     ' "C:\a\b" -> ("C:", "C:\"), ("a", "C:\a"), ("b", "C:\a\b"); a share keeps "\\server\share" as one part.
-    Public Shared Function PathParts(folder As String) As List(Of Tuple(Of String, String))
+    Public Shared Function PathParts(folder As String, Optional lang As String = Nothing) As List(Of Tuple(Of String, String))
         Dim parts As New List(Of Tuple(Of String, String))()
         If String.IsNullOrEmpty(folder) Then Return parts
         If WorkingListStore.IsWorkingListPath(folder) Then
             parts.Add(Tuple.Create(WorkingListStore.NameOfPlace(folder), WorkingListStore.NormalizePlace(folder)))
             Return parts
         End If
-        If DevicePlace.IsListPath(folder) OrElse DevicePlace.IsDevicePath(folder) Then Return DevicePlace.Parts(folder)
+        If DevicePlace.IsListPath(folder) OrElse DevicePlace.IsDevicePath(folder) Then Return DevicePlace.Parts(folder, lang)
         ' FILEDO-0448: the device list is named, not spelled as its path.
         If NetworkDevices.IsDevicesPath(folder) Then
             parts.Add(Tuple.Create(CommanderText.T("net.place"), NetworkDevices.Root))
@@ -1766,7 +2319,8 @@ Public NotInheritable Class PanelHost
     End Function
 
     Public Sub BeginPathEdit()
-        PathEditor.Text = If(View.MessageState = "invalid", If(View.PendingFolder, ""), If(View.Folder, ""))
+        Dim raw = If(View.MessageState = "invalid", If(View.PendingFolder, ""), If(View.Folder, ""))
+        PathEditor.Text = DevicePlace.DisplayPath(raw, _lang)
         _pathRow.Visibility = Visibility.Visible
         PathEditor.Visibility = Visibility.Visible
         PathEditor.Focus()
@@ -1798,9 +2352,11 @@ Public NotInheritable Class PanelHost
     ' the window comes to the front) would throw the menu into the screen's corner without its look. The new drives
     ' wait until it closes (FILEDO-1149).
     Private _waitingDrives As List(Of DriveEntry)
+    Private _waitingPressedButton As ButtonBase
 
     ' The self-test's seam: a menu cannot open there.
     Friend Property MenuIsOpen As Func(Of ContextMenu, Boolean) = Function(m) m.IsOpen
+    Friend Property ButtonIsPressed As Func(Of ButtonBase, Boolean) = Function(b) b.IsPressed OrElse b.IsMouseCaptured
 
     Private Function WaitForOpenMenu(drives As List(Of DriveEntry)) As Boolean
         Dim open = DriveButtons.Children.OfType(Of FrameworkElement)().Select(Function(b) b.ContextMenu).
@@ -1811,6 +2367,39 @@ Public NotInheritable Class PanelHost
         Return True
     End Function
 
+    Private Function WaitForPressedDriveButton(drives As List(Of DriveEntry)) As Boolean
+        Dim pressed = DriveButtons.Children.OfType(Of ButtonBase)().FirstOrDefault(Function(b) ButtonIsPressed(b))
+        If pressed Is Nothing Then Return False
+        _waitingDrives = drives
+        If _waitingPressedButton IsNot pressed Then
+            If _waitingPressedButton IsNot Nothing Then
+                RemoveHandler _waitingPressedButton.LostMouseCapture, AddressOf OnPressedDriveButtonReleased
+                RemoveHandler _waitingPressedButton.Click, AddressOf OnPressedDriveButtonReleased
+                RemoveHandler _waitingPressedButton.Unloaded, AddressOf OnPressedDriveButtonReleased
+            End If
+            _waitingPressedButton = pressed
+            AddHandler _waitingPressedButton.LostMouseCapture, AddressOf OnPressedDriveButtonReleased
+            AddHandler _waitingPressedButton.Click, AddressOf OnPressedDriveButtonReleased
+            AddHandler _waitingPressedButton.Unloaded, AddressOf OnPressedDriveButtonReleased
+        End If
+        Return True
+    End Function
+
+    Private Sub OnPressedDriveButtonReleased(sender As Object, e As RoutedEventArgs)
+        Dim btn = _waitingPressedButton
+        _waitingPressedButton = Nothing
+        If btn IsNot Nothing Then
+            RemoveHandler btn.LostMouseCapture, AddressOf OnPressedDriveButtonReleased
+            RemoveHandler btn.Click, AddressOf OnPressedDriveButtonReleased
+            RemoveHandler btn.Unloaded, AddressOf OnPressedDriveButtonReleased
+        End If
+        Dispatcher.BeginInvoke(Sub()
+                                   Dim drives = _waitingDrives
+                                   _waitingDrives = Nothing
+                                   If drives IsNot Nothing Then SetDrives(drives)
+                               End Sub)
+    End Sub
+
     Private Sub ShowWaitingDrives(sender As Object, e As RoutedEventArgs)
         RemoveHandler DirectCast(sender, ContextMenu).Closed, AddressOf ShowWaitingDrives
         Dim drives = _waitingDrives
@@ -1818,20 +2407,47 @@ Public NotInheritable Class PanelHost
         If drives IsNot Nothing Then SetDrives(drives)
     End Sub
 
+    Friend Shared Function DriveButtonName(entry As DriveEntry, lang As String) As String
+        If entry Is Nothing Then Return ""
+        If Not String.IsNullOrEmpty(entry.Caption) Then
+            If String.Equals(entry.KindText, "phone.drive", StringComparison.Ordinal) Then
+                Return String.Format(CommanderText.T("drive.phoneButton", lang), entry.Caption)
+            End If
+            Return entry.Caption
+        End If
+        Return String.Format(CommanderText.T("drive.button", lang), entry.Letter.TrimEnd(":"c))
+    End Function
+
     Public Sub SetDrives(drives As List(Of DriveEntry))
-        If WaitForOpenMenu(If(drives, New List(Of DriveEntry)())) Then Return
+        Dim list = If(drives, New List(Of DriveEntry)())
+        If WaitForOpenMenu(list) OrElse WaitForPressedDriveButton(list) Then Return
+        Dim focusedName As String = Nothing
+        If DriveButtons.IsKeyboardFocusWithin Then
+            Dim focused = TryCast(Keyboard.FocusedElement, Button)
+            If focused IsNot Nothing AndAlso ReferenceEquals(focused.Parent, DriveButtons) Then
+                focusedName = AutomationProperties.GetName(focused)
+            End If
+        End If
         _drives = If(drives, New List(Of DriveEntry)())
         DriveButtons.Children.Clear()
         For Each d In _drives
             Dim entry = d
-            Dim b As New Button() With {
-                .Content = New TextBlock() With {.Text = If(entry.Caption, entry.Letter.TrimEnd(":"c)), .VerticalAlignment = VerticalAlignment.Center}, .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
+            Dim description = entry.Describe(_lang, _culture)
+            Dim b As New PanelDriveButton(selectable:=True) With {
+                .DriveRoot = entry.Root,
+                .Content = New TextBlock() With {.Text = If(entry.Caption, entry.Letter.TrimEnd(":"c)), .VerticalAlignment = VerticalAlignment.Center},
+                .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
                 .Background = _role("Control"), .Foreground = If(entry.Ready, _role("TextPrimary"), _role("TextMuted")),
-                .BorderBrush = _role("Border"), .ToolTip = entry.Describe(_lang, _culture)
+                .BorderBrush = _role("Border"), .ToolTip = description
             }
-            AutomationProperties.SetName(b, entry.Describe(_lang, _culture))
+            AutomationProperties.SetName(b, DriveButtonName(entry, _lang))
+            AutomationProperties.SetHelpText(b, description)
             If _options.Flat Then b.BorderThickness = New Thickness(0)
-            AddHandler b.Click, Sub() GoToDrive(entry.Root)
+            AddHandler b.Click, Sub()
+                                    RaiseEvent Activated(Me, EventArgs.Empty)
+                                    GoToDrive(entry.Root)
+                                    View.List.Focus()
+                                End Sub
             ' FILEDO-0420: a removable drive's right-click menu holds FileDO's drive tools.
             Dim tools = DriveToolItems?.Invoke(entry)
             Dim space = DriveSpaceItem?.Invoke(entry)
@@ -1857,6 +2473,12 @@ Public NotInheritable Class PanelHost
         Dim extra = ExtraDriveButton?.Invoke()
         If extra IsNot Nothing Then DriveButtons.Children.Add(extra)
         UpdateDriveText()
+        If focusedName IsNot Nothing Then
+            Dim all = DriveButtons.Children.OfType(Of PanelDriveButton)().ToList()
+            Dim restore = all.FirstOrDefault(Function(btn) String.Equals(AutomationProperties.GetName(btn), focusedName, StringComparison.Ordinal))
+            If restore Is Nothing Then restore = all.FirstOrDefault()
+            restore?.FocusTemporarily()
+        End If
     End Sub
 
     ' Shows Windows' own menu of a folder or drive, the button's items after it; False = this place has none, and the
@@ -1895,6 +2517,7 @@ Public NotInheritable Class PanelHost
     Friend Sub RefreshPlaceNames()
         RebuildTabs()
         UpdatePath()
+        UpdateDriveText()
     End Sub
 
     Public Sub ApplyPanelOptions(choices As PanelOptions)
@@ -1919,11 +2542,28 @@ Public NotInheritable Class PanelHost
         ' FILEDO-1863: a linked device's button carries its id and is marked the same way.
         Dim deviceId = DevicePlace.DeviceIdOf(View.Folder)
         For Each driveButton In DriveButtons.Children.OfType(Of Button)()
-            Dim linkedId = TryCast(driveButton.Tag, String)
-            Dim captionBlock = TryCast(driveButton.Content, TextBlock)
-            Dim label = If(captionBlock IsNot Nothing, captionBlock.Text, TryCast(driveButton.Content, String))
-            Dim isCurrent = If(linkedId IsNot Nothing, String.Equals(linkedId, deviceId, StringComparison.Ordinal),
+            Dim panelBtn = TryCast(driveButton, PanelDriveButton)
+            Dim isCurrent As Boolean
+            If panelBtn IsNot Nothing Then
+                If Not panelBtn.IsSelectable Then
+                    isCurrent = False
+                ElseIf panelBtn.LinkedDeviceId IsNot Nothing Then
+                    isCurrent = String.Equals(panelBtn.LinkedDeviceId, deviceId, StringComparison.Ordinal)
+                ElseIf panelBtn.DriveRoot IsNot Nothing Then
+                    isCurrent = If(entry IsNot Nothing,
+                                   String.Equals(panelBtn.DriveRoot, entry.Root, StringComparison.OrdinalIgnoreCase),
+                                   Not String.IsNullOrEmpty(View.Folder) AndAlso View.Folder.StartsWith(panelBtn.DriveRoot, StringComparison.OrdinalIgnoreCase))
+                Else
+                    isCurrent = False
+                End If
+                panelBtn.IsSelected = isCurrent
+            Else
+                Dim linkedId = TryCast(driveButton.Tag, String)
+                Dim captionBlock = TryCast(driveButton.Content, TextBlock)
+                Dim label = If(captionBlock IsNot Nothing, captionBlock.Text, TryCast(driveButton.Content, String))
+                isCurrent = If(linkedId IsNot Nothing, String.Equals(linkedId, deviceId, StringComparison.Ordinal),
                                entry IsNot Nothing AndAlso label IsNot Nothing AndAlso String.Equals(label & ":", entry.Letter, StringComparison.OrdinalIgnoreCase))
+            End If
             If _scheme IsNot Nothing Then
                 driveButton.Background = _scheme.Brush(If(isCurrent, "cursor.bar", "keybar.surface"))
                 driveButton.Foreground = _scheme.Brush(If(isCurrent, "cursor.text", "keybar.text"))
@@ -1937,6 +2577,7 @@ Public NotInheritable Class PanelHost
     End Sub
 
     Private Sub UpdateDriveText()
+        MarkDriveButtons()
         If WorkingListStore.IsWorkingListPath(View.Folder) Then
             Dim missingCount = View.List.Items.Where(Function(i) i.IsMissing).Count()
             Dim countText = String.Format(_culture, CommanderText.T("wl.status.count", _lang), View.List.Items.Count)
@@ -1946,9 +2587,8 @@ Public NotInheritable Class PanelHost
         End If
         Dim root = DriveProbe.RootOf(If(View.Folder, ""))
         Dim entry = _drives.FirstOrDefault(Function(d) String.Equals(d.Root, root, StringComparison.OrdinalIgnoreCase))
-        MarkDriveButtons()
         If DevicePlace.IsListPath(View.Folder) OrElse DevicePlace.IsDevicePath(View.Folder) Then
-            DriveText.Text = DevicePlace.Caption(View.Folder)
+            DriveText.Text = DevicePlace.DriveBarText(View.Folder, _lang)
             Return
         End If
         If NetworkDevices.IsDevicesPath(View.Folder) Then
@@ -2048,7 +2688,12 @@ Public NotInheritable Class PanelHost
             State.SortDescending = sort.Descending
             RaiseEvent StateChanged(Me, EventArgs.Empty)
         End If
-        Dim statusText = PanelCounts.Tally(View.List.Items).Text(_lang, _culture)
+        ' Language and culture are fixed for the lifetime of this host.
+        If _tallyVersion <> View.List.ContentVersion Then
+            _tallyText = PanelCounts.Tally(View.List.Items).Text(_lang, _culture)
+            _tallyVersion = View.List.ContentVersion
+        End If
+        Dim statusText = _tallyText
         If View.Branch.IsActive Then
             statusText = View.Branch.SummaryText(_lang, _culture) & "  |  " & statusText
         ElseIf WorkingListStore.IsWorkingListPath(View.Folder) Then
@@ -2074,15 +2719,24 @@ Public NotInheritable Class PanelHost
     Public Sub ShowSelectionSize()
         Dim folder = View.Folder
         If String.IsNullOrEmpty(folder) Then Return
-        Dim names = SelectedNames()
-        If names.Count = 0 Then names = View.List.Items.Where(Function(i) Not i.IsParent).Select(Function(i) i.Name).ToList()
-        ShowSizeOf(names)
+        Dim items = View.List.Items.Where(Function(i) i.Marked).ToList()
+        If items.Count = 0 Then
+            Dim current = View.List.CursorItem
+            If current IsNot Nothing AndAlso Not current.IsParent Then items.Add(current)
+        End If
+        If items.Count = 0 Then items = View.List.Items.Where(Function(i) Not i.IsParent).ToList()
+        ShowSizeOf(items)
     End Sub
 
     ' The size of the named rows of the shown folder, in the strip under the list.
     Friend Sub ShowSizeOf(names As List(Of String))
+        Dim wanted As New HashSet(Of String)(names, StringComparer.Ordinal)
+        ShowSizeOf(View.List.Items.Where(Function(i) Not i.IsParent AndAlso wanted.Contains(i.Name)).ToList())
+    End Sub
+
+    Friend Sub ShowSizeOf(items As List(Of PanelItem))
         Dim folder = View.Folder
-        If String.IsNullOrEmpty(folder) OrElse names.Count = 0 Then Return
+        If String.IsNullOrEmpty(folder) OrElse items.Count = 0 Then Return
         Dim cts As New CancellationTokenSource()
         Dim previous = Interlocked.Exchange(_infoCts, cts)
         If previous IsNot Nothing Then
@@ -2091,10 +2745,16 @@ Public NotInheritable Class PanelHost
         End If
         SetInfoTone(PanelInfoTone.Normal)
         SetInfoAction(Nothing, Nothing)
+        SetInfoSecondaryAction(Nothing, Nothing)
         InfoText.Text = CommanderText.T("info.counting", _lang)
         InfoStrip.Visibility = Visibility.Visible
         Dim token = cts.Token
-        Task.Run(Function() SelectionSize.Count(folder, names, token), token).ContinueWith(
+        ' The index's numbers of a tree with links, shown while the walk makes them exact.
+        Dim early As Action(Of SelectionSize) =
+            Sub(size) Dispatcher.BeginInvoke(Sub()
+                                                 If Not token.IsCancellationRequested Then InfoText.Text = size.Text(_lang, _culture) & "  " & CommanderText.T("info.counting", _lang)
+                                             End Sub)
+        Task.Run(Function() SelectionSize.Count(folder, items, token, early:=early), token).ContinueWith(
             Sub(t)
                 If t.Status <> TaskStatus.RanToCompletion OrElse t.Result Is Nothing OrElse token.IsCancellationRequested Then Return
                 Dispatcher.BeginInvoke(Sub()
@@ -2114,6 +2774,20 @@ Public NotInheritable Class PanelHost
             _infoActionHandler = Nothing
             InfoAction.Content = ""
             InfoAction.Visibility = Visibility.Collapsed
+        End If
+    End Sub
+
+    ' Optional secondary action button inside the panel info strip (placed left of InfoAction).
+    Public Sub SetInfoSecondaryAction(label As String, action As Action)
+        If Not String.IsNullOrEmpty(label) AndAlso action IsNot Nothing Then
+            _infoSecondaryActionHandler = action
+            InfoSecondaryAction.Content = label
+            AutomationProperties.SetName(InfoSecondaryAction, label)
+            InfoSecondaryAction.Visibility = Visibility.Visible
+        Else
+            _infoSecondaryActionHandler = Nothing
+            InfoSecondaryAction.Content = ""
+            InfoSecondaryAction.Visibility = Visibility.Collapsed
         End If
     End Sub
 
@@ -2152,6 +2826,7 @@ Public NotInheritable Class PanelHost
             previous.Dispose()
         End If
         SetInfoAction(Nothing, Nothing)
+        SetInfoSecondaryAction(Nothing, Nothing)
         SetInfoTone(PanelInfoTone.Normal)
         InfoStrip.Visibility = Visibility.Collapsed
     End Sub

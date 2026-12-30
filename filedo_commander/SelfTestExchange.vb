@@ -94,7 +94,8 @@ Friend Module SelfTestExchange
         Check("exch:device-name-kept", ExchangeDeviceName.ForSignIn(" Desk (old) ", "Stored") = "Desk (old)" AndAlso
               ExchangeDeviceName.ForSignIn("", "MARK") = "MARK" AndAlso ExchangeDeviceName.ForSignIn("", "") = ExchangeDeviceName.DefaultName())
         Check("exch:device-name-host", ExchangeDeviceName.HostPart("MARK (FMS Share)") = "MARK" AndAlso
-              ExchangeDeviceName.HostPart("Desk (old)") = "Desk (old)")
+              ExchangeDeviceName.HostPart("Desk (old)") = "Desk (old)" AndAlso
+              ExchangeDeviceName.HostPart("Galaxy Tab A (8.0"", 2019) (FMS)") = "Galaxy Tab A (8.0"", 2019)")
         Check("exch:program-names", CommanderExchange.ProgramName("filedo-windows", "en") = "FileDO Commander" AndAlso
               CommanderExchange.ProgramName("fms-windows", "en") = "Fast Media Sorter & Sharing for Windows" AndAlso
               CommanderExchange.ProgramName("fms-android", "ru").Contains("FastMediaSorter") AndAlso
@@ -380,7 +381,458 @@ Friend Module SelfTestExchange
         ' 8. Command listener transient-failure retry backoff.
         Dim seq = {0, 5, 15, 30}.Select(Function(n) CommanderWindow.NextCommandRetrySeconds(n)).ToArray()
         Check("exch:conn-command-retry-backoff", seq.SequenceEqual({5, 15, 30, 30}), String.Join(",", seq))
+
+        ' 9-16. FILEDO-2029 recovery, standby takeover, broker sharing, session-replaced words, empty-snapshot guard, and panel Retry hook.
+        CheckSessionRecoveryAndBroker(root)
     End Sub
+
+    Private NotInheritable Class FakeBrokerBackend
+        Implements IExchangeSessionBrokerBackend
+
+        Public Property EntryId As String = "entry-1"
+        Public Property Replaced As Boolean
+        Public Property MidReadGate As TaskCompletionSource(Of Boolean)
+        Public Property CallEntered As TaskCompletionSource(Of Boolean)
+
+        Public Function ActiveEntryId() As String Implements IExchangeSessionBrokerBackend.ActiveEntryId
+            Return EntryId
+        End Function
+
+        Public Function IsSessionReplaced(entryId As String) As Boolean Implements IExchangeSessionBrokerBackend.IsSessionReplaced
+            Return Replaced
+        End Function
+
+        Public Function ListDevicesAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of BrokerCallResult(Of List(Of ExchangeDeviceRow))) Implements IExchangeSessionBrokerBackend.ListDevicesAsync
+            Dim list As New List(Of ExchangeDeviceRow) From {
+                New ExchangeDeviceRow With {.DeviceId = "d-self", .Name = "PC", .Product = "filedo-windows", .Presence = "online", .IsThisDevice = True},
+                New ExchangeDeviceRow With {.DeviceId = "d-peer", .Name = "W25", .Product = "fms-windows", .Presence = "online", .CanReceiveFiles = True}
+            }
+            Return Task.FromResult(BrokerCallResult(Of List(Of ExchangeDeviceRow)).Succeeded(list))
+        End Function
+
+        Public Function ListMyDevicesAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of BrokerCallResult(Of IReadOnlyList(Of ExchangeCircleDeviceInfo))) Implements IExchangeSessionBrokerBackend.ListMyDevicesAsync
+            Dim list As IReadOnlyList(Of ExchangeCircleDeviceInfo) = New List(Of ExchangeCircleDeviceInfo) From {
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-self", .Name = "PC", .Product = "filedo-windows", .Presence = "online", .IsThisDevice = True, .Status = ExchangeKitMyDeviceStatus.ThisDevice},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-peer", .Name = "W25", .Product = "fms-windows", .Presence = "online", .Status = ExchangeKitMyDeviceStatus.LinkedMember, .IsLinked = True, .CanReceiveFiles = True, .CircleEpoch = 3UI}
+            }
+            Return Task.FromResult(BrokerCallResult(Of IReadOnlyList(Of ExchangeCircleDeviceInfo)).Succeeded(list))
+        End Function
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of BrokerCallResult(Of ExchangeCircleHealthInfo)) Implements IExchangeSessionBrokerBackend.GetCircleHealthAsync
+            Return Task.FromResult(BrokerCallResult(Of ExchangeCircleHealthInfo).Succeeded(ExchangeCircleHealthInfo.Unknown(entryId)))
+        End Function
+
+        Public Async Function ListResourcesAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of BrokerCallResult(Of List(Of DeviceFolder))) Implements IExchangeSessionBrokerBackend.ListResourcesAsync
+            If CallEntered IsNot Nothing Then CallEntered.TrySetResult(True)
+            If MidReadGate IsNot Nothing Then
+                Await MidReadGate.Task.WaitAsync(ct).ConfigureAwait(False)
+            End If
+            Dim drive As New ExchangeKitResourceDrive(
+                "D",
+                "Data",
+                ExchangeKitResourceDrive.DriveTypeFixed,
+                1024L,
+                4096L)
+            Dim list As New List(Of DeviceFolder) From {
+                New DeviceFolder With {.ResourceId = "res-1", .DeviceId = "d-peer", .DeviceName = "W25", .Name = "D:", .IsOnline = True, .RequiresPin = True, .CanOpen = True, .RecycleBin = True, .Drive = drive}
+            }
+            Return BrokerCallResult(Of List(Of DeviceFolder)).Succeeded(list)
+        End Function
+
+        Public Function GetResourceAccessAsync(entryId As String, resourceId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of BrokerCallResult(Of DeviceFolderAccess)) Implements IExchangeSessionBrokerBackend.GetResourceAccessAsync
+            Dim access As New DeviceFolderAccess With {
+                .Hosts = {"127.0.0.1"},
+                .Port = 2222,
+                .Username = "u1",
+                .Password = "p1",
+                .Fingerprint = "SHA256:abc",
+                .RootPath = "/share",
+                .RequiresPin = True
+            }
+            Return Task.FromResult(BrokerCallResult(Of DeviceFolderAccess).Succeeded(access))
+        End Function
+    End Class
+
+    Private NotInheritable Class FakeLinkedCirclePorts
+        Implements IExchangeCirclePorts
+
+        Public Property ReadStarted As TaskCompletionSource(Of Boolean)
+        Public Property ReadGate As TaskCompletionSource(Of Boolean)
+        Public Property ReadCount As Integer
+        Public Property ReturnEmpty As Boolean
+
+        Public Event CircleStateChanged As EventHandler(Of ExchangeCircleStatusInfo) Implements IExchangeCirclePorts.CircleStateChanged
+
+        Public Function CurrentEntryId() As String Implements IExchangeCirclePorts.CurrentEntryId
+            Return "entry-1"
+        End Function
+
+        Public Function IsConnectionOwner() As Boolean Implements IExchangeCirclePorts.IsConnectionOwner
+            Return True
+        End Function
+
+        Public Function HeldEntryId() As String Implements IExchangeCirclePorts.HeldEntryId
+            Return "entry-1"
+        End Function
+
+        Public Function GetCircleStatus(entryId As String) As ExchangeCircleStatusInfo Implements IExchangeCirclePorts.GetCircleStatus
+            Return New ExchangeCircleStatusInfo With {.EntryId = "entry-1", .IsActive = True, .CircleId = "circle-1", .Epoch = 1UI}
+        End Function
+
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
+        End Function
+
+        Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
+            Return ExchangeKitAccessMode.Personal
+        End Function
+
+        Public Function SetAccessMode(entryId As String, mode As ExchangeKitAccessMode) As Boolean Implements IExchangeCirclePorts.SetAccessMode
+            Return True
+        End Function
+
+        Public Async Function ListMyDevicesAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of IReadOnlyList(Of ExchangeCircleDeviceInfo)) Implements IExchangeCirclePorts.ListMyDevicesAsync
+            Dim n = Threading.Interlocked.Increment(ReadCount)
+            If n = 1 AndAlso ReadStarted IsNot Nothing Then ReadStarted.TrySetResult(True)
+            If n = 1 AndAlso ReadGate IsNot Nothing Then Await ReadGate.Task.ConfigureAwait(False)
+            If ReturnEmpty Then Return Array.Empty(Of ExchangeCircleDeviceInfo)()
+            Return New List(Of ExchangeCircleDeviceInfo) From {
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-self", .Name = "PC", .Product = "filedo-windows", .Presence = "online", .IsThisDevice = True, .Status = ExchangeKitMyDeviceStatus.ThisDevice},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-peer", .Name = "W25", .Product = "fms-windows", .Presence = "online", .Status = ExchangeKitMyDeviceStatus.LinkedMember, .IsLinked = True}
+            }
+        End Function
+
+        Public Function EnsureCircleAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleStatusInfo) Implements IExchangeCirclePorts.EnsureCircleAsync
+            Return Task.FromResult(GetCircleStatus(entryId))
+        End Function
+
+        Public Function CreateCircleLinkAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of IExchangeCircleLinkInvite) Implements IExchangeCirclePorts.CreateCircleLinkAsync
+            Return Task.FromResult(Of IExchangeCircleLinkInvite)(Nothing)
+        End Function
+
+        Public Function JoinCircleByLinkAsync(input As ExchangeKitCircleLinkInput, deviceName As String, timeoutMs As Integer, confirmTrust As Func(Of String, String, Boolean), ct As Threading.CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleByLinkAsync
+            Return Task.FromResult(ExchangeCircleJoinReply.Failed(ExchangeKitCircleOutcome.Refused, "unused"))
+        End Function
+
+        Public Function StartCircleSasApproverAsync(entryId As String, onPrompt As Func(Of ExchangeCircleSasPromptInfo, Threading.CancellationToken, Task(Of Boolean)), timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of IExchangeCircleSasApprover) Implements IExchangeCirclePorts.StartCircleSasApproverAsync
+            Return Task.FromResult(Of IExchangeCircleSasApprover)(Nothing)
+        End Function
+
+        Public Function StartCircleSasJoinAsync(entryId As String, approverDeviceId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of IExchangeCircleSasJoin) Implements IExchangeCirclePorts.StartCircleSasJoinAsync
+            Return Task.FromResult(Of IExchangeCircleSasJoin)(Nothing)
+        End Function
+
+        Public Function RemoveCircleMemberAsync(entryId As String, targetDeviceId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IExchangeCirclePorts.RemoveCircleMemberAsync
+            Return Task.FromResult(ExchangeCircleRotationReply.Failed(ExchangeKitCircleOutcome.Refused, "unused"))
+        End Function
+
+        Public Function UndoLocalCircleJoinAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IExchangeCirclePorts.UndoLocalCircleJoinAsync
+            Return Task.FromResult(ExchangeCircleRotationReply.Failed(ExchangeKitCircleOutcome.Refused, "unused"))
+        End Function
+
+        Public Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleLocalAsync
+            Return Task.FromResult(ExchangeCircleJoinReply.Failed(ExchangeKitCircleOutcome.Refused, "unused"))
+        End Function
+
+        Public Function StartLocalHandoverServerAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of IExchangeLocalHandoverServer) Implements IExchangeCirclePorts.StartLocalHandoverServerAsync
+            Return Task.FromResult(Of IExchangeLocalHandoverServer)(Nothing)
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+        End Sub
+    End Class
+
+    Private Sub CheckSessionRecoveryAndBroker(root As String)
+        Dim win1 As New Object()
+        Dim win2 As New Object()
+
+        ' 9. Explicit Retry on a session-replaced owner suspends lease holders, disposes hold, reacquires, and resumes.
+        Dim secrets9 = Path.Combine(root, "exchange-rec-9")
+        Directory.CreateDirectory(secrets9)
+        Dim holds9 As New List(Of FakeHold)()
+        Dim beforeCalls9 = 0
+        Dim afterCalls9 = 0
+        Dim isReplaced9 = True
+        Dim owner9 As New ExchangeConnectionOwner(
+            Function() secrets9,
+            Function() "entry-1",
+            Function(id, ct)
+                Dim h As New FakeHold()
+                SyncLock holds9
+                    holds9.Add(h)
+                End SyncLock
+                Return Task.FromResult(Of IAsyncDisposable)(h)
+            End Function,
+            Sub(r)
+            End Sub,
+            25,
+            isSessionReplacedProvider:=Function(id) isReplaced9,
+            beforeRestartAsync:=Function(ct)
+                                    Threading.Interlocked.Increment(beforeCalls9)
+                                    isReplaced9 = False
+                                    Return Task.CompletedTask
+                                End Function,
+            afterRestart:=Sub() Threading.Interlocked.Increment(afterCalls9))
+        Try
+            owner9.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            Dim genBefore = owner9.HoldGeneration
+            Dim recovered9 = owner9.RecoverForRetryAsync().GetAwaiter().GetResult()
+            Dim genAfter = owner9.HoldGeneration
+            Check("exch:conn-session-replaced-retry-restarts",
+                  recovered9 AndAlso owner9.IsOwner AndAlso holds9.Count = 2 AndAlso holds9(0).Disposed = 1 AndAlso
+                  holds9(1).Disposed = 0 AndAlso beforeCalls9 = 1 AndAlso afterCalls9 = 1 AndAlso genAfter > genBefore,
+                  $"recovered={recovered9} holds={holds9.Count} before={beforeCalls9} after={afterCalls9} gen={genBefore}->{genAfter}")
+        Finally
+            owner9.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 10. Standby Retry waits without taking a duplicate hold while owner runs, then takes over immediately once released.
+        Dim secrets10 = Path.Combine(root, "exchange-rec-10")
+        Directory.CreateDirectory(secrets10)
+        Dim acq10A = 0
+        Dim acq10B = 0
+        Dim owner10A As New ExchangeConnectionOwner(
+            Function() secrets10, Function() "entry-1",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acq10A)
+                Return Task.FromResult(Of IAsyncDisposable)(New FakeHold())
+            End Function,
+            Sub(r)
+            End Sub, 5000)
+        Dim owner10B As New ExchangeConnectionOwner(
+            Function() secrets10, Function() "entry-1",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acq10B)
+                Return Task.FromResult(Of IAsyncDisposable)(New FakeHold())
+            End Function,
+            Sub(r)
+            End Sub, 5000)
+        Try
+            owner10A.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            owner10B.AttachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim standbyWhileOwned = owner10B.IsStandby AndAlso Not owner10B.IsOwner AndAlso acq10B = 0
+            Dim retryWhileOwned = owner10B.RecoverForRetryAsync().GetAwaiter().GetResult()
+            owner10A.DetachWindowAsync(win1).GetAwaiter().GetResult()
+            Dim retryAfterClose = owner10B.RecoverForRetryAsync().GetAwaiter().GetResult()
+            Check("exch:conn-standby-retry-takes-over",
+                  standbyWhileOwned AndAlso Not retryWhileOwned AndAlso acq10B = 1 AndAlso
+                  retryAfterClose AndAlso owner10B.IsOwner AndAlso Not owner10B.IsStandby,
+                  $"standby={standbyWhileOwned} retryOwned={retryWhileOwned} retryAfter={retryAfterClose} acqB={acq10B}")
+        Finally
+            owner10A.StopAsync(500).GetAwaiter().GetResult()
+            owner10B.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 11. Same-user named-pipe broker serves concurrent standby browsing over one hold and preserves DTO fidelity.
+        Dim secrets11 = Path.Combine(root, "exchange-rec-11")
+        Directory.CreateDirectory(secrets11)
+        Dim backend11 As New FakeBrokerBackend()
+        Using server11 As New ExchangeSessionBrokerServer(secrets11, backend11)
+            Dim tDevices = ExchangeSessionBrokerClient.ListDevicesAsync(secrets11, "entry-1", 3000)
+            Dim tMy = ExchangeSessionBrokerClient.ListMyDevicesAsync(secrets11, "entry-1", 3000)
+            Dim tRes = ExchangeSessionBrokerClient.ListResourcesAsync(secrets11, "entry-1", 3000)
+            Dim tAcc = ExchangeSessionBrokerClient.GetResourceAccessAsync(secrets11, "entry-1", "res-1", 3000)
+            Task.WaitAll(tDevices, tMy, tRes, tAcc)
+            Dim devOk = tDevices.Result.Outcome = BrokerCallOutcome.Ok AndAlso tDevices.Result.Value.Count = 2
+            Dim myOk = tMy.Result.Outcome = BrokerCallOutcome.Ok AndAlso tMy.Result.Value.Count = 2 AndAlso tMy.Result.Value(1).IsLinked AndAlso tMy.Result.Value(1).CircleEpoch = 3UI
+            Dim resItem = If(tRes.Result.Value IsNot Nothing AndAlso tRes.Result.Value.Count = 1, tRes.Result.Value(0), Nothing)
+            Dim resOk = tRes.Result.Outcome = BrokerCallOutcome.Ok AndAlso resItem IsNot Nothing AndAlso
+                        resItem.RequiresPin AndAlso resItem.RecycleBin AndAlso resItem.Drive IsNot Nothing AndAlso
+                        resItem.Drive.Letter = "D" AndAlso resItem.Drive.VolumeLabel = "Data" AndAlso
+                        resItem.Drive.FreeBytes.HasValue AndAlso resItem.Drive.FreeBytes.Value = 1024L AndAlso
+                        resItem.Drive.TotalBytes.HasValue AndAlso resItem.Drive.TotalBytes.Value = 4096L
+            Dim accOk = tAcc.Result.Outcome = BrokerCallOutcome.Ok AndAlso tAcc.Result.Value IsNot Nothing AndAlso
+                        tAcc.Result.Value.Port = 2222 AndAlso tAcc.Result.Value.Fingerprint = "SHA256:abc" AndAlso
+                        tAcc.Result.Value.RootPath = "/share" AndAlso tAcc.Result.Value.RequiresPin
+            backend11.Replaced = True
+            Dim replacedResp = ExchangeSessionBrokerClient.ListResourcesAsync(secrets11, "entry-1", 3000).GetAwaiter().GetResult()
+            Dim mismatchResp = ExchangeSessionBrokerClient.ListResourcesAsync(secrets11, "other-entry", 3000).GetAwaiter().GetResult()
+            Check("exch:conn-standby-broker-concurrent",
+                  devOk AndAlso myOk AndAlso resOk AndAlso accOk AndAlso
+                  replacedResp.Outcome = BrokerCallOutcome.SessionReplaced AndAlso
+                  mismatchResp.Outcome = BrokerCallOutcome.EntryMismatch,
+                  $"dev={devOk} my={myOk} res={resOk} acc={accOk} repl={replacedResp.Outcome} mis={mismatchResp.Outcome}")
+        End Using
+
+        ' 12. Owner closing broker mid-read gives OwnerUnavailable and standby takes over via TryTakeOverAfterBrokerDropAsync.
+        Dim secrets12 = Path.Combine(root, "exchange-rec-12")
+        Directory.CreateDirectory(secrets12)
+        Dim backend12 As New FakeBrokerBackend() With {
+            .CallEntered = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .MidReadGate = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        Dim acq12B = 0
+        Dim owner12A As New ExchangeConnectionOwner(
+            Function() secrets12, Function() "entry-1",
+            Function(id, ct) Task.FromResult(Of IAsyncDisposable)(New FakeHold()),
+            Sub(r)
+            End Sub, 5000,
+            brokerFactory:=Function(dir) New ExchangeSessionBrokerServer(dir, backend12))
+        Dim owner12B As New ExchangeConnectionOwner(
+            Function() secrets12, Function() "entry-1",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acq12B)
+                Return Task.FromResult(Of IAsyncDisposable)(New FakeHold())
+            End Function,
+            Sub(r)
+            End Sub, 5000)
+        Try
+            owner12A.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            owner12B.AttachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim inflight = ExchangeSessionBrokerClient.ListResourcesAsync(secrets12, "entry-1", 5000)
+            Dim entered = backend12.CallEntered.Task.Wait(1500)
+            owner12A.DetachWindowAsync(win1).GetAwaiter().GetResult()
+            Dim brokerRes12 = inflight.GetAwaiter().GetResult()
+            Dim tookOver = owner12B.TryTakeOverAfterBrokerDropAsync().GetAwaiter().GetResult()
+            Check("exch:conn-owner-close-mid-read-handoff",
+                  entered AndAlso brokerRes12.Outcome = BrokerCallOutcome.OwnerUnavailable AndAlso tookOver AndAlso owner12B.IsOwner AndAlso acq12B = 1,
+                  $"entered={entered} outcome={brokerRes12.Outcome} tookOver={tookOver} acqB={acq12B}")
+        Finally
+            backend12.MidReadGate.TrySetResult(True)
+            owner12A.StopAsync(500).GetAwaiter().GetResult()
+            owner12B.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 13. SessionReplaced failure wording is verbatim across all five languages without PeerDetail; NotConnected stays network wording.
+        Dim sr As New DeviceFailure(DeviceFailureKind.SessionReplaced) With {.Device = "W25", .PeerDetail = "detail-must-not-appear"}
+        Dim badLangs = SharedPrefs.Languages.Where(
+            Function(lang)
+                Dim expected = ExchangeTexts.T("exch.session.replaced", lang)
+                Return Not String.Equals(sr.Words(lang), expected, StringComparison.Ordinal) OrElse
+                       sr.Words(lang).Contains("detail-must-not-appear", StringComparison.Ordinal)
+            End Function).ToList()
+        Dim nc As New DeviceFailure(DeviceFailureKind.NotConnected)
+        Check("exch:conn-session-replaced-failure-words",
+              badLangs.Count = 0 AndAlso sr.IsSessionFatal AndAlso Not sr.IsRetryable AndAlso Not sr.IsTransport AndAlso
+              Not String.Equals(nc.Words("en"), sr.Words("en"), StringComparison.Ordinal) AndAlso
+              nc.Words("en").ToLowerInvariant().Contains("network"),
+              $"badLangs={String.Join(",", badLangs)} fatal={sr.IsSessionFatal} retryable={sr.IsRetryable}")
+
+        ' 14. Sign-out cancels recovery, clears IsStandby, stops broker, and clears IsSessionReplacedFor.
+        Dim secrets14 = Path.Combine(root, "exchange-rec-14")
+        Directory.CreateDirectory(secrets14)
+        Dim entry14 = "entry-1"
+        Dim acq14B = 0
+        Dim brokerDisposed14 = 0
+        Dim owner14A As New ExchangeConnectionOwner(
+            Function() secrets14, Function() "entry-1",
+            Function(id, ct) Task.FromResult(Of IAsyncDisposable)(New FakeHold()),
+            Sub(r)
+            End Sub, 5000,
+            brokerFactory:=Function(dir)
+                               Dim srv As New ExchangeSessionBrokerServer(dir, New FakeBrokerBackend())
+                               Return New DisposableAction(Sub()
+                                                               Threading.Interlocked.Increment(brokerDisposed14)
+                                                               srv.Dispose()
+                                                           End Sub)
+                           End Function)
+        Dim owner14B As New ExchangeConnectionOwner(
+            Function() secrets14, Function() entry14,
+            Function(id, ct)
+                Threading.Interlocked.Increment(acq14B)
+                Return Task.FromResult(Of IAsyncDisposable)(New FakeHold())
+            End Function,
+            Sub(r)
+            End Sub, 25)
+        Try
+            owner14A.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            owner14B.AttachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim wasStandby = owner14B.IsStandby
+            entry14 = ""
+            Dim recAfterSignOut = owner14B.RecoverForRetryAsync().GetAwaiter().GetResult()
+            owner14A.DetachWindowAsync(win1).GetAwaiter().GetResult()
+            Check("exch:conn-sign-out-cancels-recovery",
+                  wasStandby AndAlso Not recAfterSignOut AndAlso Not owner14B.IsStandby AndAlso Not owner14B.IsOwner AndAlso
+                  acq14B = 0 AndAlso brokerDisposed14 = 1 AndAlso Not CommanderExchange.IsSessionReplacedFor("entry-1"),
+                  $"wasStandby={wasStandby} rec={recAfterSignOut} isStandby={owner14B.IsStandby} acqB={acq14B} disposed={brokerDisposed14}")
+        Finally
+            owner14A.StopAsync(500).GetAwaiter().GetResult()
+            owner14B.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 15. LinkedDevices.RefreshSoon(True) queues a follow-up read during in-flight read and keeps buttons on empty snapshot.
+        Dim fakePorts As New FakeLinkedCirclePorts() With {
+            .ReadStarted = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .ReadGate = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        DeviceSessions.EntryIdForTest = "entry-1"
+        LinkedDevices.ResetForTest()
+        ExchangeCircle.UsePortsForTest(fakePorts)
+        Try
+            LinkedDevices.Take("entry-1", {New ExchangeCircleDeviceInfo With {.DeviceId = "d-keep", .Name = "KEEP", .Product = "fms-windows", .Presence = "online", .IsLinked = True}}, {"d-keep"})
+            LinkedDevices.RefreshSoon(True)
+            Dim started15 = fakePorts.ReadStarted.Task.Wait(1500)
+            LinkedDevices.RefreshSoon(True)
+            fakePorts.ReturnEmpty = True
+            fakePorts.ReadGate.TrySetResult(True)
+            Dim sw15 = Stopwatch.StartNew()
+            While Threading.Volatile.Read(fakePorts.ReadCount) < 2 AndAlso sw15.ElapsedMilliseconds < 2000
+                Threading.Thread.Sleep(15)
+            End While
+            Threading.Thread.Sleep(40)
+            Dim kept = LinkedDevices.Current().Any(Function(d) d.DeviceId = "d-keep")
+            Check("exch:linked-refresh-pending-and-empty-guard",
+                  started15 AndAlso fakePorts.ReadCount >= 2 AndAlso kept,
+                  $"started={started15} reads={fakePorts.ReadCount} kept={kept}")
+        Finally
+            fakePorts.ReadGate.TrySetResult(True)
+            ExchangeCircle.ResetForTest()
+            LinkedDevices.ResetForTest()
+            DeviceSessions.EntryIdForTest = Nothing
+        End Try
+
+        ' 16. PanelView.Retry invokes BeforeDeviceRetryAsync on device paths and skips it on local paths.
+        Dim prevHook = PanelView.BeforeDeviceRetryAsync
+        Dim retryCalls As New List(Of String)()
+        Dim retryOffUi = True
+        Dim uiThreadId = Threading.Thread.CurrentThread.ManagedThreadId
+        PanelView.BeforeDeviceRetryAsync = Function(p As String, ct As Threading.CancellationToken) As Task
+                                               SyncLock retryCalls
+                                                   retryCalls.Add(p)
+                                               End SyncLock
+                                               If Threading.Thread.CurrentThread.ManagedThreadId = uiThreadId Then retryOffUi = False
+                                               Return Task.CompletedTask
+                                           End Function
+        Try
+            Dim view As New PanelView(Function(r) System.Windows.Media.Brushes.Transparent, "en") With {
+                .ReadFunc = Function(p As String, ct As Threading.CancellationToken) New FolderReader.Result(p, New List(Of PanelItem)(), 0, TimeSpan.Zero)
+            }
+            Dim devPath = DevicePlace.PathOf("res-retry")
+            Dim done1 = PumpTask(view.ShowFolder(devPath, isRetry:=True), 5000)
+            Dim done2 = PumpTask(view.ShowFolder(root, isRetry:=True), 5000)
+            Dim deviceCalled = done1 AndAlso done2 AndAlso retryCalls.Count = 1 AndAlso String.Equals(retryCalls(0), devPath, StringComparison.Ordinal)
+            Check("exch:panel-retry-runs-device-recovery",
+                  deviceCalled AndAlso retryOffUi,
+                  $"done={done1}/{done2} calls={String.Join(",", retryCalls)} offUi={retryOffUi}")
+        Finally
+            PanelView.BeforeDeviceRetryAsync = prevHook
+        End Try
+    End Sub
+
+    Private Function PumpTask(task As Task, timeoutMs As Integer) As Boolean
+        Dim sw = Stopwatch.StartNew()
+        While Not task.IsCompleted AndAlso sw.ElapsedMilliseconds < timeoutMs
+            Dim frame As New Threading.DispatcherFrame()
+            Threading.Dispatcher.CurrentDispatcher.BeginInvoke(Threading.DispatcherPriority.Background, Sub() frame.Continue = False)
+            Threading.Dispatcher.PushFrame(frame)
+            If Not task.IsCompleted Then Threading.Thread.Sleep(10)
+        End While
+        Return task.IsCompleted
+    End Function
+
+    Private NotInheritable Class DisposableAction
+        Implements IDisposable
+        Private _action As Action
+        Public Sub New(action As Action)
+            _action = action
+        End Sub
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Dim a = Threading.Interlocked.Exchange(_action, Nothing)
+            a?.Invoke()
+        End Sub
+    End Class
 
     Private Function Row(name As String, presence As String, isThis As Boolean) As ExchangeDeviceRow
         Return New ExchangeDeviceRow With {.DeviceId = name.ToLowerInvariant(), .Name = name, .Presence = presence, .IsThisDevice = isThis}

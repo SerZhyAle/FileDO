@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"filedo/servwire"
 )
 
 // `read-text`, `info` and `hash` of small local files, answered inside a
@@ -123,6 +125,12 @@ var speedProofDelay = func() {}
 
 // sessionReadText answers `read-text <args>`.
 func sessionReadText(args []string, workDir string, cancelled func() bool) (ans machineAnswer, answered, wasStopped bool) {
+	return sessionReadTextWithSession(args, workDir, cancelled, fileActivitySession{})
+}
+
+// sessionReadTextWithSession answers `read-text <args>` using sess for
+// cross-session file activity reporting and querying.
+func sessionReadTextWithSession(args []string, workDir string, cancelled func() bool, sess fileActivitySession) (ans machineAnswer, answered, wasStopped bool) {
 	defer leaveToChild(&ans, &answered, &wasStopped)
 	startedAt := time.Now()
 	speedProofDelay()
@@ -140,6 +148,30 @@ func sessionReadText(args []string, workDir string, cancelled func() bool) (ans 
 	left := readTextMaxBytes(o)
 	outputBytes := 0
 	var numbers, data map[string]interface{}
+	var singlePath, singleVersion string
+	var activityEvents []servwire.FileActivityEvent
+	var activityQueries []string
+	activitySeen := make(map[string]int)
+	noteActivity := func(path, version string) {
+		norm, ok := fileActivityLocalPath(path)
+		if !ok {
+			return
+		}
+		key := strings.ToLower(norm)
+		if idx, seen := activitySeen[key]; seen {
+			if activityEvents[idx].Version == "" && version != "" {
+				activityEvents[idx].Version = version
+			}
+			return
+		}
+		activitySeen[key] = len(activityEvents)
+		activityEvents = append(activityEvents, servwire.FileActivityEvent{
+			Path:    norm,
+			Action:  servwire.FileActivityActionRead,
+			Version: version,
+		})
+		activityQueries = append(activityQueries, norm)
+	}
 	for _, t := range plan {
 		if cancelled() {
 			return machineAnswer{}, true, true
@@ -156,6 +188,7 @@ func sessionReadText(args []string, workDir string, cancelled func() bool) (ans 
 			outputBytes += p.size
 			if total == 1 {
 				data = readTextPartData(f, p)
+				singlePath, singleVersion = f.path, f.version
 				numbers = map[string]interface{}{
 					"sizeBytes": f.size, "totalLines": f.lineCount, "selectedLines": p.selected,
 					"startLine": p.startLine, "endLine": p.endLine, "outputBytes": p.size,
@@ -170,13 +203,35 @@ func sessionReadText(args []string, workDir string, cancelled func() bool) (ans 
 				continue
 			}
 			left -= int64(p.size)
+			noteActivity(f.path, f.version)
 			parts = append(parts, readTextPartData(f, p))
 		}
 	}
 	if cancelled() {
 		return machineAnswer{}, true, true
 	}
-	if total > 1 {
+	if total == 1 {
+		if peers := recordFileActivityReadAndQueryWithSession(sess, singlePath, singleVersion); len(peers) > 0 {
+			data["otherSessions"] = peers
+			if hint := formatOtherSessionHint(peers, singleVersion); hint != "" {
+				data["otherSessionHint"] = hint
+			}
+		}
+	} else {
+		if byPath := reportAndQueryFileActivityWithSession(sess, activityEvents, activityQueries); len(byPath) > 0 {
+			for _, entry := range parts {
+				path, _ := entry["path"].(string)
+				peers := lookupFileActivityPeers(byPath, path)
+				if len(peers) == 0 {
+					continue
+				}
+				entry["otherSessions"] = peers
+				ver, _ := entry["version"].(string)
+				if hint := formatOtherSessionHint(peers, ver); hint != "" {
+					entry["otherSessionHint"] = hint
+				}
+			}
+		}
 		numbers = map[string]interface{}{"parts": total, "partsRead": total, "partsFailed": 0, "outputBytes": outputBytes}
 		if o.ifExists {
 			numbers["partsMissing"] = 0 // a missing file is answered by a child

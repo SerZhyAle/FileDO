@@ -5,6 +5,7 @@ Option Infer On
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
+Imports System.Text.Json
 Imports System.Text.Json.Nodes
 Imports System.Threading
 
@@ -118,6 +119,46 @@ Public Module Places
         info.Environment("FILEDO_ORIGIN") = "owner"
     End Sub
 
+    ' Runs FileDO with the arguments and answers raw UTF-8 stdout bytes (exitCode set); Nothing when it could not
+    ' start, was cancelled or did not end within the limit (it is stopped then).
+    Friend Function RunFileDoBytes(cli As String, args As IEnumerable(Of String), token As CancellationToken, limit As TimeSpan,
+                                   ByRef exitCode As Integer) As Byte()
+        exitCode = -1
+        Dim info As New ProcessStartInfo(cli) With {.UseShellExecute = False, .CreateNoWindow = True, .RedirectStandardOutput = True,
+                                                    .RedirectStandardError = True}
+        MarkOwner(info)
+        For Each a In args
+            info.ArgumentList.Add(a)
+        Next
+        Dim p As Process
+        Try
+            p = Process.Start(info)
+        Catch
+            Return Nothing
+        End Try
+        If p Is Nothing Then Return Nothing
+        Using p
+            Using ms As New MemoryStream()
+                Dim output = p.StandardOutput.BaseStream.CopyToAsync(ms)
+                Dim errors = p.StandardError.ReadToEndAsync()
+                Dim watch = Stopwatch.StartNew()
+                Do Until p.WaitForExit(50)
+                    If token.IsCancellationRequested OrElse watch.Elapsed > limit Then
+                        Try
+                            p.Kill(True)
+                        Catch
+                        End Try
+                        Return Nothing
+                    End If
+                Loop
+                p.WaitForExit()
+                output.GetAwaiter().GetResult()
+                exitCode = p.ExitCode
+                Return ms.ToArray()
+            End Using
+        End Using
+    End Function
+
     ' Runs FileDO with the arguments and answers its JSON envelope (exitCode set); Nothing when it could not
     ' start, was cancelled or did not end within the limit (it is stopped then).
     Public Function RunFileDo(cli As String, args As IEnumerable(Of String), token As CancellationToken, limit As TimeSpan,
@@ -223,14 +264,17 @@ Public NotInheritable Class ArchivePlace
                 Return Nothing
             End If
             Dim code = 0
-            Dim answer = Places.RunFileDo(exe, {"archive", "list", archive, "--json", "nohist"}, token, ListLimit, code)
+            Dim raw = Places.RunFileDoBytes(exe, {"archive", "list", archive, "--json", "nohist"}, token, ListLimit, code)
             If token.IsCancellationRequested Then Return Nothing
-            Dim rows = TryCast(answer?("data")?("entries"), JsonArray)
-            If answer Is Nothing OrElse code <> 0 OrElse rows Is Nothing Then
+            If raw Is Nothing OrElse code <> 0 Then
                 errorCode = Unreadable
                 Return Nothing
             End If
-            list = Parse(rows)
+            list = ParseAnswerJson(raw)
+            If list Is Nothing Then
+                errorCode = Unreadable
+                Return Nothing
+            End If
         Else
             ' FILEDO-0445: the other kinds are read from 7-Zip's machine-readable listing.
             Dim answer = SevenZip.Run(SevenZip.ListArgs(archive), token, SevenZip.ListLimit)
@@ -247,36 +291,91 @@ Public NotInheritable Class ArchivePlace
         Return list
     End Function
 
-    Friend Shared Function Parse(rows As JsonArray) As List(Of ArchiveEntry)
-        Dim list As New List(Of ArchiveEntry)(rows.Count)
-        For Each row In rows
-            Dim name = row?("path")?.ToString()
-            If String.IsNullOrEmpty(name) Then Continue For
-            name = name.Replace("\"c, "/"c).TrimStart("/"c)
-            Dim isDir = name.EndsWith("/", StringComparison.Ordinal)
+    Friend Shared ExtractCallCountForTest As Integer
+    Friend Shared LastExtractArgsForTest As String()
+
+    Friend Shared Function ParseAnswerJson(text As String) As List(Of ArchiveEntry)
+        If String.IsNullOrEmpty(text) Then Return Nothing
+        Return ParseAnswerJson(Encoding.UTF8.GetBytes(text))
+    End Function
+
+    Friend Shared Function ParseAnswerJson(utf8 As Byte()) As List(Of ArchiveEntry)
+        If utf8 Is Nothing OrElse utf8.Length = 0 Then Return Nothing
+        Dim startMin = 0
+        If utf8.Length >= 3 AndAlso utf8(0) = &HEF AndAlso utf8(1) = &HBB AndAlso utf8(2) = &HBF Then startMin = 3
+        Dim lineEnd = utf8.Length
+        While lineEnd > startMin
+            Dim nl = Array.LastIndexOf(utf8, CByte(10), lineEnd - 1, lineEnd - startMin)
+            Dim lineStart = If(nl < 0, startMin, nl + 1)
+            Dim s = lineStart
+            Dim e = lineEnd
+            While s < e AndAlso utf8(s) <= 32
+                s += 1
+            End While
+            While e > s AndAlso utf8(e - 1) <= 32
+                e -= 1
+            End While
+            lineEnd = If(nl < 0, startMin, nl)
+            If s >= e OrElse utf8(s) <> CByte(123) Then Continue While ' "{"
             Try
-                isDir = isDir OrElse row("dir").GetValue(Of Boolean)()
-            Catch
+                Using doc = JsonDocument.Parse(New ReadOnlyMemory(Of Byte)(utf8, s, e - s))
+                    Dim root = doc.RootElement
+                    If root.ValueKind <> JsonValueKind.Object Then Continue While
+                    Dim dataEl As JsonElement
+                    If Not root.TryGetProperty("data", dataEl) OrElse dataEl.ValueKind <> JsonValueKind.Object Then Return Nothing
+                    Dim entriesEl As JsonElement
+                    If Not dataEl.TryGetProperty("entries", entriesEl) OrElse entriesEl.ValueKind <> JsonValueKind.Array Then Return Nothing
+                    Dim list As New List(Of ArchiveEntry)(entriesEl.GetArrayLength())
+                    For Each row In entriesEl.EnumerateArray()
+                        If row.ValueKind <> JsonValueKind.Object Then Continue For
+                        Dim name As String = Nothing
+                        Dim isDir = False
+                        Dim size As Long = 0
+                        Dim modified = DateTime.MinValue
+                        For Each p In row.EnumerateObject()
+                            If p.NameEquals("path") Then
+                                If p.Value.ValueKind = JsonValueKind.String Then name = p.Value.GetString()
+                            ElseIf p.NameEquals("dir") Then
+                                isDir = p.Value.ValueKind = JsonValueKind.True
+                            ElseIf p.NameEquals("uncompressedSize") Then
+                                If p.Value.ValueKind = JsonValueKind.Number Then
+                                    Dim vLong As Long
+                                    Dim vDouble As Double
+                                    If p.Value.TryGetInt64(vLong) Then
+                                        size = vLong
+                                    ElseIf p.Value.TryGetDouble(vDouble) Then
+                                        size = CLng(vDouble)
+                                    End If
+                                End If
+                            ElseIf p.NameEquals("modified") Then
+                                If p.Value.ValueKind = JsonValueKind.String Then
+                                    Dim parsed As DateTimeOffset
+                                    If p.Value.TryGetDateTimeOffset(parsed) Then
+                                        modified = If(parsed.Year <= 1, DateTime.MinValue, parsed.LocalDateTime)
+                                    Else
+                                        Dim stamp = p.Value.GetString()
+                                        If Not String.IsNullOrEmpty(stamp) AndAlso
+                                           DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsed) Then
+                                            modified = If(parsed.Year <= 1, DateTime.MinValue, parsed.LocalDateTime)
+                                        End If
+                                    End If
+                                End If
+                            End If
+                        Next
+                        If String.IsNullOrEmpty(name) Then Continue For
+                        name = name.Replace("\"c, "/"c).TrimStart("/"c)
+                        If name.EndsWith("/", StringComparison.Ordinal) Then isDir = True
+                        name = name.TrimEnd("/"c)
+                        If name.Length = 0 Then Continue For
+                        list.Add(New ArchiveEntry() With {.Path = name, .IsFolder = isDir, .Size = size, .Modified = modified})
+                    Next
+                    Return list
+                End Using
+            Catch ex As JsonException
+                Continue While
             End Try
-            name = name.TrimEnd("/"c)
-            If name.Length = 0 Then Continue For
-            Dim size As Long = 0
-            Try
-                size = CLng(row("uncompressedSize").GetValue(Of Double)())
-            Catch
-            End Try
-            ' archive list reports UTC instants ("...Z"); show them in local time like Explorer does.
-            Dim modified = DateTime.MinValue
-            Dim stamp = row?("modified")?.ToString()
-            If Not String.IsNullOrEmpty(stamp) Then
-                Dim parsed As DateTimeOffset
-                If DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsed) Then
-                    modified = If(parsed.Year <= 1, DateTime.MinValue, parsed.LocalDateTime)
-                End If
-            End If
-            list.Add(New ArchiveEntry() With {.Path = name, .IsFolder = isDir, .Size = size, .Modified = modified})
-        Next
-        Return list
+        End While
+        Return Nothing
     End Function
 
     ' The rows of one folder inside the archive: the folders it names (also those only implied by a file's
@@ -349,10 +448,14 @@ Public NotInheritable Class ArchivePlace
         Try
             If zip Then
                 Dim code = 0
-                Dim answer = Places.RunFileDo(exe, {"archive", "extract", archive, "to", staging, "--entry", entry, "--json", "nohist"},
-                                              token, TimeSpan.FromMinutes(30), code)
+                Dim args = {"archive", "extract", archive, "to", staging, "--entry", entry, "--json", "nohist"}
+                Interlocked.Increment(ExtractCallCountForTest)
+                LastExtractArgsForTest = args
+                Dim answer = Places.RunFileDo(exe, args, token, TimeSpan.FromMinutes(30), code)
                 If answer Is Nothing OrElse code <> 0 Then Throw New IOException(Places.ProblemOf(answer, code))
             Else
+                Interlocked.Increment(ExtractCallCountForTest)
+                LastExtractArgsForTest = Nothing
                 Dim done = SevenZip.Extract(archive, {entry}, staging, If(token.CanBeCanceled, token, SevenZip.CopyToken), TimeSpan.FromMinutes(30))
                 If Not done.Ok Then Throw New IOException(done.Problem)
             End If
@@ -366,6 +469,67 @@ Public NotInheritable Class ArchivePlace
             End If
             Return dest
         Finally
+            Try
+                If Directory.Exists(staging) Then Directory.Delete(staging, True)
+            Catch
+            End Try
+        End Try
+    End Function
+
+    ' Extracts several items of one archive folder in a single engine process and moves them up to target\name.
+    Friend Function CopyOutMany(folder As String, names As IList(Of String), target As String, token As CancellationToken) As List(Of String)
+        If names Is Nothing OrElse names.Count = 0 Then Return New List(Of String)()
+        If names.Count = 1 Then Return New List(Of String) From {CopyOut(folder, names(0), target, token)}
+        Dim archive = Places.ArchiveOf(folder)
+        If archive Is Nothing Then Throw New IOException(folder)
+        Dim zip = Places.IsZipName(archive)
+        Dim exe = If(zip, Cli(), Nothing)
+        If zip AndAlso exe Is Nothing Then Throw New IOException(CommanderText.T("arc.noFileDo"))
+        Dim inner = Places.InnerOf(folder, archive)
+        Dim entries As New List(Of String)(names.Count)
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each n In names
+            Dim e = Places.EntryOf(inner, n)
+            If seen.Add(e) Then entries.Add(e)
+        Next
+        Dim shortId = Guid.NewGuid().ToString("N").Substring(0, 8)
+        Dim staging = Path.Combine(target, ".filedo-copy-" & shortId)
+        Dim listFile As String = Nothing
+        Try
+            If zip Then
+                listFile = Path.Combine(target, ".filedo-entries-" & shortId & ".txt")
+                JobPlanner.WriteList(listFile, entries)
+                Dim code = 0
+                Dim args = {"archive", "extract", archive, "to", staging, "--entries-from", listFile, "--json", "nohist"}
+                Interlocked.Increment(ExtractCallCountForTest)
+                LastExtractArgsForTest = args
+                Dim answer = Places.RunFileDo(exe, args, token, TimeSpan.FromMinutes(30), code)
+                If answer Is Nothing OrElse code <> 0 Then Throw New IOException(Places.ProblemOf(answer, code))
+            Else
+                Interlocked.Increment(ExtractCallCountForTest)
+                LastExtractArgsForTest = Nothing
+                Dim done = SevenZip.Extract(archive, entries, staging, If(token.CanBeCanceled, token, SevenZip.CopyToken), TimeSpan.FromMinutes(30))
+                If Not done.Ok Then Throw New IOException(done.Problem)
+            End If
+            token.ThrowIfCancellationRequested()
+            Dim results As New List(Of String)(names.Count)
+            For Each n In names
+                Dim entry = Places.EntryOf(inner, n)
+                Dim from = Path.Combine(staging, entry.Replace("/"c, "\"c))
+                Dim dest = Path.Combine(target, n)
+                If Directory.Exists(from) Then
+                    Directory.Move(from, dest)
+                Else
+                    File.Move(from, dest)
+                End If
+                results.Add(dest)
+            Next
+            Return results
+        Finally
+            Try
+                If listFile IsNot Nothing AndAlso File.Exists(listFile) Then File.Delete(listFile)
+            Catch
+            End Try
             Try
                 If Directory.Exists(staging) Then Directory.Delete(staging, True)
             Catch
@@ -411,9 +575,15 @@ Public NotInheritable Class ArchiveViews
             SyncLock _sessions
                 _sessions.Add(session)
             End SyncLock
-            For Each n In names
-                copies.Add(Source.CopyOut(folder, n, session))
-            Next
+            Dim nameList = names.ToList()
+            Dim arch = TryCast(Source, ArchivePlace)
+            If nameList.Count > 1 AndAlso arch IsNot Nothing Then
+                copies.AddRange(arch.CopyOutMany(folder, nameList, session, CancellationToken.None))
+            Else
+                For Each n In nameList
+                    copies.Add(Source.CopyOut(folder, n, session))
+                Next
+            End If
             Return copies
         Catch ex As Exception
             problem = ex.Message

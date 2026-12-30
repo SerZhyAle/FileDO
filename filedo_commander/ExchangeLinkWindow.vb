@@ -130,15 +130,18 @@ Public NotInheritable Class ExchangeLinkWindow
     Private ReadOnly _inviteWaitMs As Integer
     Private ReadOnly _sasWaitMs As Integer
     Private ReadOnly _confirmTrustOverride As Func(Of String, String, Boolean)
+    Private ReadOnly _forceJoinOnly As Boolean
 
     Private ReadOnly _optInNote As TextBlock
     Private ReadOnly _loadingPanel As StackPanel
     Private ReadOnly _unsupportedPanel As StackPanel
     Private ReadOnly _unsupportedText As TextBlock
     Private ReadOnly _invitePanel As StackPanel
+    Private ReadOnly _inviteHeading As TextBlock
     Private ReadOnly _qrImage As Image
     Private ReadOnly _saveFileButton As Button
     Private ReadOnly _joinPanel As StackPanel
+    Private ReadOnly _joinHeading As TextBlock
     Private ReadOnly _openFileButton As Button
     Private ReadOnly _pasteBox As TextBox
     Private ReadOnly _confirmButton As Button
@@ -240,14 +243,45 @@ Public NotInheritable Class ExchangeLinkWindow
         End Get
     End Property
 
-    Public Sub New(lang As String, role As Func(Of String, Brush))
-        Me.New(New DefaultExchangeLinkOperations(), lang, role)
+    Friend ReadOnly Property IsForceJoinOnly As Boolean
+        Get
+            Return _forceJoinOnly
+        End Get
+    End Property
+
+    Friend ReadOnly Property InviteHeadingControl As TextBlock
+        Get
+            Return _inviteHeading
+        End Get
+    End Property
+
+    Friend ReadOnly Property JoinHeadingControl As TextBlock
+        Get
+            Return _joinHeading
+        End Get
+    End Property
+
+    Friend ReadOnly Property InvitePanelControl As StackPanel
+        Get
+            Return _invitePanel
+        End Get
+    End Property
+
+    Friend ReadOnly Property JoinPanelControl As StackPanel
+        Get
+            Return _joinPanel
+        End Get
+    End Property
+
+    Public Sub New(lang As String, role As Func(Of String, Brush), Optional forceJoinOnly As Boolean = False)
+        Me.New(New DefaultExchangeLinkOperations(), lang, role, forceJoinOnly:=forceJoinOnly)
     End Sub
 
     Friend Sub New(ops As IExchangeLinkOperations, lang As String, role As Func(Of String, Brush),
                    Optional inviteWaitMs As Integer = ExchangeLink.DefaultInviteWaitMs,
                    Optional sasWaitMs As Integer = ExchangeLink.DefaultSasWaitMs,
-                   Optional confirmTrust As Func(Of String, String, Boolean) = Nothing)
+                   Optional confirmTrust As Func(Of String, String, Boolean) = Nothing,
+                   Optional forceJoinOnly As Boolean = False)
         If ops Is Nothing Then Throw New ArgumentNullException(NameOf(ops))
         _ops = ops
         _lang = lang
@@ -255,6 +289,7 @@ Public NotInheritable Class ExchangeLinkWindow
         _inviteWaitMs = If(inviteWaitMs > 0, inviteWaitMs, ExchangeLink.DefaultInviteWaitMs)
         _sasWaitMs = If(sasWaitMs > 0, sasWaitMs, ExchangeLink.DefaultSasWaitMs)
         _confirmTrustOverride = confirmTrust
+        _forceJoinOnly = forceJoinOnly
 
         Dim pal = DialogPalette.Resolve(Nothing, role)
         FlatButtons.Dress(Me)
@@ -305,6 +340,17 @@ Public NotInheritable Class ExchangeLinkWindow
 
         ' Invite state (QR picture + Save link file).
         _invitePanel = New StackPanel() With {.Visibility = Visibility.Collapsed}
+        _inviteHeading = New TextBlock() With {
+            .Text = PersonalTexts.T("link-add-mine", lang),
+            .FontWeight = FontWeights.SemiBold,
+            .TextWrapping = TextWrapping.Wrap,
+            .Margin = New Thickness(0, 0, 0, 8),
+            .Foreground = pal.TextPrimary,
+            .Visibility = Visibility.Collapsed
+        }
+        AutomationProperties.SetAutomationId(_inviteHeading, "link-add-mine")
+        AutomationProperties.SetName(_inviteHeading, _inviteHeading.Text)
+        _invitePanel.Children.Add(_inviteHeading)
         _invitePanel.Children.Add(New TextBlock() With {
             .Text = PersonalTexts.T("link-qr", lang),
             .TextWrapping = TextWrapping.Wrap,
@@ -336,9 +382,20 @@ Public NotInheritable Class ExchangeLinkWindow
         _invitePanel.Children.Add(_saveFileButton)
         stack.Children.Add(_invitePanel)
 
-        ' Join-by-link state (signed out): file/picture opener + paste box + confirm.
+        ' Join-by-link state (signed out or behind): file/picture opener + paste box + confirm.
         ' Intentionally carries no server address, login, or password field.
         _joinPanel = New StackPanel() With {.Visibility = Visibility.Collapsed}
+        _joinHeading = New TextBlock() With {
+            .Text = PersonalTexts.T("link-join-mine", lang),
+            .FontWeight = FontWeights.SemiBold,
+            .TextWrapping = TextWrapping.Wrap,
+            .Margin = New Thickness(0, 0, 0, 8),
+            .Foreground = pal.TextPrimary,
+            .Visibility = Visibility.Collapsed
+        }
+        AutomationProperties.SetAutomationId(_joinHeading, "link-join-mine")
+        AutomationProperties.SetName(_joinHeading, _joinHeading.Text)
+        _joinPanel.Children.Add(_joinHeading)
         _openFileButton = MakeButton(PersonalTexts.T("link-file-open", lang), pal.HelpRole)
         _openFileButton.HorizontalAlignment = HorizontalAlignment.Left
         AutomationProperties.SetAutomationId(_openFileButton, "link-file-open")
@@ -410,8 +467,27 @@ Public NotInheritable Class ExchangeLinkWindow
         _loadingPanel.Visibility = If(mode = ExchangeLinkMode.Loading, Visibility.Visible, Visibility.Collapsed)
         _unsupportedPanel.Visibility = If(mode = ExchangeLinkMode.ServerUnsupported, Visibility.Visible, Visibility.Collapsed)
         _invitePanel.Visibility = If(mode = ExchangeLinkMode.Invite, Visibility.Visible, Visibility.Collapsed)
+        _inviteHeading.Visibility = _invitePanel.Visibility
         _joinPanel.Visibility = If(mode = ExchangeLinkMode.JoinByLink, Visibility.Visible, Visibility.Collapsed)
+        _joinHeading.Visibility = _joinPanel.Visibility
         _sasPanel.Visibility = If(mode = ExchangeLinkMode.JoinBySas, Visibility.Visible, Visibility.Collapsed)
+        If mode <> ExchangeLinkMode.Invite AndAlso _invite Is Nothing Then
+            _qrImage.Source = Nothing
+            _saveFileButton.IsEnabled = False
+        End If
+    End Sub
+
+    Private Sub EnterJoinByLinkMode(showRelinkNote As Boolean)
+        SetMode(ExchangeLinkMode.JoinByLink)
+        If showRelinkNote Then SetStatus(PersonalTexts.T("my-devices-relink-note", _lang))
+        If Not CommanderSettings.HeadlessForTest Then _openFileButton.Focus()
+    End Sub
+
+    Private Sub HandleBehindDuringInvite()
+        SwapInvite(Nothing)
+        _qrImage.Source = Nothing
+        _saveFileButton.IsEnabled = False
+        EnterJoinByLinkMode(showRelinkNote:=True)
     End Sub
 
     Private Sub RunOnUi(action As Action)
@@ -522,9 +598,8 @@ Public NotInheritable Class ExchangeLinkWindow
         If _started OrElse _closed Then Return
         _started = True
         Dim ct = _cts.Token
-        If Not _ops.IsSignedIn Then
-            SetMode(ExchangeLinkMode.JoinByLink)
-            If Not CommanderSettings.HeadlessForTest Then _openFileButton.Focus()
+        If _forceJoinOnly OrElse Not _ops.IsSignedIn Then
+            EnterJoinByLinkMode(showRelinkNote:=_forceJoinOnly)
             Return
         End If
 
@@ -536,10 +611,30 @@ Public NotInheritable Class ExchangeLinkWindow
             Return
         End If
 
+        Dim snap = If(read?.Snapshot, New MyDevicesSnapshot() With {.SignedIn = True, .IsPersonal = _ops.IsPersonal})
+        If (read Is Nothing OrElse read.Snapshot Is Nothing) AndAlso snap.IsPersonal Then
+            Try
+                Dim health = Await _ops.GetCircleHealthAsync(ExchangeCircleFacade.DefaultTimeoutMs, ct)
+                If _closed OrElse ct.IsCancellationRequested Then Return
+                If health IsNot Nothing Then
+                    snap.IsBehind = health.IsBehind
+                    snap.ShowRelinkNote = health.ShowRelinkNote
+                    snap.MayGiveSecret = health.MayGiveSecret
+                End If
+            Catch ex As OperationCanceledException
+                Return
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            End Try
+        End If
+
         Dim approver As ExchangeCircleDeviceInfo = Nothing
-        Dim mode = ExchangeLink.ChooseMode(If(read?.Snapshot, New MyDevicesSnapshot() With {.SignedIn = True, .IsPersonal = _ops.IsPersonal}), approver)
+        Dim mode = ExchangeLink.ChooseMode(snap, approver, _forceJoinOnly)
         If mode = ExchangeLinkMode.ServerUnsupported Then
             SetMode(ExchangeLinkMode.ServerUnsupported)
+            Return
+        End If
+        If mode = ExchangeLinkMode.JoinByLink Then
+            EnterJoinByLinkMode(showRelinkNote:=snap.ShowRelinkNote OrElse snap.IsBehind OrElse Not snap.MayGiveSecret)
             Return
         End If
         If mode = ExchangeLinkMode.JoinBySas AndAlso approver IsNot Nothing Then
@@ -550,6 +645,10 @@ Public NotInheritable Class ExchangeLinkWindow
     End Function
 
     Private Async Function RunInviteAsync(ct As CancellationToken) As Task
+        If _forceJoinOnly Then
+            EnterJoinByLinkMode(showRelinkNote:=True)
+            Return
+        End If
         SetMode(ExchangeLinkMode.Invite)
         _saveFileButton.IsEnabled = False
         _qrImage.Source = Nothing
@@ -561,6 +660,10 @@ Public NotInheritable Class ExchangeLinkWindow
             If Not ensured.Succeeded Then
                 If ensured.Outcome = ExchangeKitCircleOutcome.NotOffered Then
                     SetMode(ExchangeLinkMode.ServerUnsupported)
+                    Return
+                End If
+                If ExchangeLink.IsBehindRefusal(ensured.RefusalReason) Then
+                    HandleBehindDuringInvite()
                     Return
                 End If
                 SetStatus(ExchangeLink.OutcomeText(ensured.Outcome, _lang))
@@ -579,6 +682,10 @@ Public NotInheritable Class ExchangeLinkWindow
             If Not created.Succeeded Then
                 If created.Outcome = ExchangeKitCircleOutcome.NotOffered Then
                     SetMode(ExchangeLinkMode.ServerUnsupported)
+                    Return
+                End If
+                If ExchangeLink.IsBehindRefusal(created.RefusalReason) Then
+                    HandleBehindDuringInvite()
                     Return
                 End If
                 SetStatus(If(renewed, ExchangeTexts.T("exch.link.renewFailed", _lang), ExchangeLink.OutcomeText(created.Outcome, _lang)))
@@ -605,6 +712,11 @@ Public NotInheritable Class ExchangeLinkWindow
                 JoinReply = reply
                 JoinedNote = ExchangeTexts.T("exch.link.joined.other", _lang)
                 CloseAfterSuccess()
+                Return
+            End If
+
+            If reply IsNot Nothing AndAlso ExchangeLink.IsBehindRefusal(reply.RefusalReason) Then
+                HandleBehindDuringInvite()
                 Return
             End If
 
@@ -810,8 +922,8 @@ Public NotInheritable Class ExchangeLinkWindow
         _cts.Dispose()
     End Sub
 
-    Public Shared Function ShowLink(owner As Window, lang As String, role As Func(Of String, Brush)) As ExchangeLinkWindow
-        Dim w As New ExchangeLinkWindow(lang, role) With {.Owner = owner}
+    Public Shared Function ShowLink(owner As Window, lang As String, role As Func(Of String, Brush), Optional forceJoinOnly As Boolean = False) As ExchangeLinkWindow
+        Dim w As New ExchangeLinkWindow(lang, role, forceJoinOnly) With {.Owner = owner}
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
         w.ShowDialog()
         Return w

@@ -92,6 +92,9 @@ func parseMapFromArgs(verb string, rest []string) (mapFromOptions, error) {
 			o.manifest = inline
 			continue
 		}
+		if key == copyIntoFlag || key == "-into" || key == copyToFlag || key == "-to" {
+			return refuse("%s cannot be combined with %s; each manifest row already names its exact dst", key, mapFromFlag)
+		}
 		switch strings.ToLower(arg) {
 		case createParentsFlag:
 			o.createParents = true

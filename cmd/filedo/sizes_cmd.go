@@ -365,10 +365,17 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 	}, nil
 }
 
-// reportSizes orders, records and prints a gathered size summary.
-func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGrowth) error {
-	var causes causeKeeper
-	unreadable := reportUnreadable(res.unreadable, &causes)
+// sizesReport is the answer of a summary, the same for the command and for a
+// resident session (session_sizes.go).
+type sizesReport struct {
+	numbers               map[string]interface{}
+	data                  map[string]interface{}
+	shown                 []sizeFolderEntry
+	truncated, incomplete bool
+}
+
+// sizesAnswer orders and limits the rows and builds the numbers and the data.
+func sizesAnswer(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGrowth, unreadable []unreadableEntry) sizesReport {
 	total, rootFiles, rootBytes, folders := res.total, res.rootFiles, res.rootBytes, res.folders
 
 	sort.Slice(folders, func(i, j int) bool {
@@ -386,16 +393,18 @@ func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGr
 	}
 	incomplete := len(unreadable) > 0 // a folder of Windows is marked in its own row only
 
-	runNumber("totalBytes", total.bytes)
-	runNumber("totalFiles", total.files)
-	runNumber("totalFolders", total.folders)
-	runNumber("subfolderCount", len(folders))
-	runNumber("shownFolders", len(shown))
-	runNumber("rootFilesCount", rootFiles)
-	runNumber("rootFilesBytes", rootBytes)
-	runNumber("unreadableEntries", len(unreadable))
+	numbers := map[string]interface{}{
+		"totalBytes":        total.bytes,
+		"totalFiles":        total.files,
+		"totalFolders":      total.folders,
+		"subfolderCount":    len(folders),
+		"shownFolders":      len(shown),
+		"rootFilesCount":    rootFiles,
+		"rootFilesBytes":    rootBytes,
+		"unreadableEntries": len(unreadable),
+	}
 	if res.skippedLinks != nil {
-		runNumber("skippedLinks", *res.skippedLinks)
+		numbers["skippedLinks"] = *res.skippedLinks
 	}
 	sizesData := map[string]interface{}{
 		"root":       absRoot,
@@ -412,7 +421,20 @@ func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGr
 	}
 	setAnsweredBy(sizesData, res.index)
 	growth.answer(o.limit, sizesData)
-	runSetData(sizesData)
+	return sizesReport{numbers: numbers, data: sizesData, shown: shown, truncated: truncated, incomplete: incomplete}
+}
+
+// reportSizes orders, records and prints a gathered size summary.
+func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGrowth) error {
+	var causes causeKeeper
+	unreadable := reportUnreadable(res.unreadable, &causes)
+	report := sizesAnswer(o, absRoot, res, growth, unreadable)
+	for key, value := range report.numbers {
+		runNumber(key, value)
+	}
+	runSetData(report.data)
+	total, rootFiles, rootBytes, folders := res.total, res.rootFiles, res.rootBytes, res.folders
+	shown, truncated, incomplete := report.shown, report.truncated, report.incomplete
 
 	fmt.Printf("Sizes: %s\n", absRoot)
 	for _, f := range shown {

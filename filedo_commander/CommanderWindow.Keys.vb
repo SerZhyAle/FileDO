@@ -65,7 +65,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     Private Sub OnWindowText(sender As Object, e As TextCompositionEventArgs)
         If IsTextFieldFocused() Then Return
-        If StripFocused OrElse BarFocused OrElse CornersFocused Then
+        If StripFocused OrElse BarFocused OrElse CornersFocused OrElse DriveBarFocused Then
             e.Handled = True
             Return
         End If
@@ -103,6 +103,7 @@ Partial Public NotInheritable Class CommanderWindow
         If StripFocused Then Return StripKey(key, modifiers)
         If textFocused Then Return False
         If BarFocused Then Return BarKey(key, modifiers)
+        If DriveBarFocused Then Return DriveBarKey(key, modifiers)
         If TabStripFocused Then Return TabStripKey(key, modifiers)
         If CornersFocused Then Return CornerKey(key, modifiers)
         Return HandleWindowKey(key, modifiers)
@@ -212,6 +213,10 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Private Function EscapeKey() As Boolean
+        If ActiveHost.View.CancelConnecting() Then
+            FocusPanel(ActiveHost)
+            Return True
+        End If
         If ActiveHost.View.Branch.IsScanning Then
             ActiveHost.View.StopBranchScan()
             Return True
@@ -480,10 +485,12 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Private Sub ShowNote(host As PanelHost, text As String, Optional actionLabel As String = Nothing, Optional action As Action = Nothing,
-                         Optional tone As PanelInfoTone = PanelInfoTone.Normal)
+                         Optional tone As PanelInfoTone = PanelInfoTone.Normal,
+                         Optional secondaryActionLabel As String = Nothing, Optional secondaryAction As Action = Nothing)
         host.SetInfoTone(tone)
         host.SetInfoAction(actionLabel, action)
-        host.InfoText.Text = text
+        host.SetInfoSecondaryAction(secondaryActionLabel, secondaryAction)
+        host.InfoText.Text = DevicePlace.SanitizeText(text, LanguageCode)
         host.InfoStrip.Visibility = Visibility.Visible
     End Sub
 

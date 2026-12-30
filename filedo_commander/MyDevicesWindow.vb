@@ -36,6 +36,9 @@ Friend NotInheritable Class MyDevicesWindow
     Private ReadOnly _offeredButton As Button
     Private ReadOnly _serverNoticeText As TextBlock
     Private ReadOnly _upgradeOfferButton As Button
+    Private ReadOnly _relinkPanel As Border
+    Private ReadOnly _relinkNoteText As TextBlock
+    Private ReadOnly _relinkButton As Button
     Private ReadOnly _statusLine As TextBlock
     Private ReadOnly _emptyText As TextBlock
     Private ReadOnly _linkedRowsPanel As StackPanel
@@ -58,7 +61,7 @@ Friend NotInheritable Class MyDevicesWindow
     Private _displayedSnapshot As MyDevicesSnapshot = New MyDevicesSnapshot()
     Private _offeredEntryId As String = ""
     Private _offeredFolders As IReadOnlyList(Of DeviceFolder) = Array.Empty(Of DeviceFolder)()
-    Private ReadOnly _firstSeen As New Dictionary(Of String, DateTimeOffset)(StringComparer.Ordinal)
+    Private _linkedRowCount As Integer
 
     Friend Shared ReadOnly Property ActiveInstance As MyDevicesWindow
         Get
@@ -198,6 +201,36 @@ Friend NotInheritable Class MyDevicesWindow
         AddHandler _upgradeOfferButton.Click, Sub() _ops.OpenLinkScreen()
         body.Children.Add(_upgradeOfferButton)
 
+        _relinkPanel = New Border() With {
+            .Background = role("SurfaceSelected"),
+            .BorderBrush = role("Border"),
+            .BorderThickness = New Thickness(1),
+            .Padding = New Thickness(10, 8, 10, 8),
+            .Margin = New Thickness(0, 0, 0, 8),
+            .Visibility = Visibility.Collapsed
+        }
+        Dim relinkStack As New StackPanel()
+        _relinkNoteText = New TextBlock() With {
+            .Text = PersonalTexts.T("my-devices-relink-note", lang),
+            .TextWrapping = TextWrapping.Wrap,
+            .Foreground = role("TextPrimary"),
+            .Margin = New Thickness(0, 0, 0, 6)
+        }
+        AutomationProperties.SetAutomationId(_relinkNoteText, "my-devices-relink-note")
+        AutomationProperties.SetName(_relinkNoteText, _relinkNoteText.Text)
+        relinkStack.Children.Add(_relinkNoteText)
+
+        _relinkButton = MakeButton(PersonalTexts.T("my-devices-relink", lang), "my-devices-relink")
+        _relinkButton.HorizontalAlignment = HorizontalAlignment.Left
+        _relinkButton.FontWeight = FontWeights.SemiBold
+        _relinkButton.Background = role("Accent")
+        _relinkButton.Foreground = role("AccentInk")
+        _relinkButton.BorderBrush = role("Accent")
+        AddHandler _relinkButton.Click, Sub() _ops.OpenLinkScreen(forceJoinOnly:=True)
+        relinkStack.Children.Add(_relinkButton)
+        _relinkPanel.Child = relinkStack
+        body.Children.Add(_relinkPanel)
+
         _statusLine = New TextBlock() With {
             .Text = ExchangeTexts.T("exch.mydev.loading", lang),
             .TextWrapping = TextWrapping.Wrap,
@@ -222,6 +255,7 @@ Friend NotInheritable Class MyDevicesWindow
         body.Children.Add(_linkedRowsPanel)
 
         _unlinkedSection = New StackPanel() With {.Margin = New Thickness(0, 12, 0, 0), .Visibility = Visibility.Collapsed}
+        AutomationProperties.SetAutomationId(_unlinkedSection, "my-devices-unlinked")
         Dim unlinkedHeading As New TextBlock() With {
             .Text = ExchangeTexts.T("exch.mydev.unlinkedHeading", lang),
             .FontWeight = FontWeights.SemiBold,
@@ -306,6 +340,12 @@ Friend NotInheritable Class MyDevicesWindow
         End Get
     End Property
 
+    Friend ReadOnly Property StatusElementId As String
+        Get
+            Return AutomationProperties.GetAutomationId(_statusLine)
+        End Get
+    End Property
+
     Friend ReadOnly Property IsLogVisible As Boolean
         Get
             Return _logPanel.Visibility = Visibility.Visible
@@ -319,6 +359,12 @@ Friend NotInheritable Class MyDevicesWindow
     End Property
 
     Friend ReadOnly Property LinkedRowCount As Integer
+        Get
+            Return _linkedRowCount
+        End Get
+    End Property
+
+    Friend ReadOnly Property LinkedGroupCount As Integer
         Get
             Return _linkedRowsPanel.Children.Count
         End Get
@@ -339,6 +385,24 @@ Friend NotInheritable Class MyDevicesWindow
     Friend ReadOnly Property ServerNoticeControl As TextBlock
         Get
             Return _serverNoticeText
+        End Get
+    End Property
+
+    Friend ReadOnly Property RelinkPanel As Border
+        Get
+            Return _relinkPanel
+        End Get
+    End Property
+
+    Friend ReadOnly Property RelinkNoteControl As TextBlock
+        Get
+            Return _relinkNoteText
+        End Get
+    End Property
+
+    Friend ReadOnly Property RelinkButton As Button
+        Get
+            Return _relinkButton
         End Get
     End Property
 
@@ -477,7 +541,7 @@ Friend NotInheritable Class MyDevicesWindow
             Dim reply = Await _ops.RemoveCircleMemberAsync(wantEntry, wantCircle, devId, ExchangeCircleFacade.DefaultTimeoutMs, _cts.Token)
             If _closed Then Return False
             If reply IsNot Nothing AndAlso reply.Succeeded Then
-                SetStatus("", isError:=False)
+                SetStatus(MyDevicesModel.RemovedDoneText(devName, _lang), isError:=False, elementId:="my-devices-removed-done")
                 _removingDeviceId = ""
                 Await RefreshNowAsync()
                 Return True
@@ -504,31 +568,39 @@ Friend NotInheritable Class MyDevicesWindow
         _displayedCircleId = circleId
         UpdateOfferedButtonVisibility()
 
+        _addButton.Visibility = If(snap.IsBehind, Visibility.Collapsed, Visibility.Visible)
         _serverNoticeText.Visibility = If(snap.ServerLacksCircle, Visibility.Visible, Visibility.Collapsed)
-        _upgradeOfferButton.Visibility = If(snap.ShowUpgradeOffer, Visibility.Visible, Visibility.Collapsed)
-        _emptyText.Visibility = If(_loadedOnce AndAlso Not snap.HasLinkedMembers AndAlso Not snap.ServerLacksCircle AndAlso Not snap.Unreachable,
+        _upgradeOfferButton.Visibility = If(snap.ShowUpgradeOffer AndAlso Not snap.IsBehind, Visibility.Visible, Visibility.Collapsed)
+        _relinkPanel.Visibility = If(snap.ShowRelinkNote, Visibility.Visible, Visibility.Collapsed)
+        _emptyText.Visibility = If(_loadedOnce AndAlso Not snap.HasLinkedMembers AndAlso Not snap.ServerLacksCircle AndAlso Not snap.ShowRelinkNote AndAlso Not snap.Unreachable,
                                    Visibility.Visible, Visibility.Collapsed)
 
         _linkedRowsPanel.Children.Clear()
         Dim nowUtc = _ops.UtcNow()
-        Dim n = 0
-        For Each d In snap.LinkedMembers
-            n += 1
-            _linkedRowsPanel.Children.Add(BuildLinkedRow(d, n, entryId, circleId, nowUtc))
+        Dim thisComputer = If(snap.ThisDevice Is Nothing, "", MyDevicesModel.ComputerNameOf(snap.ThisDevice))
+        Dim linkedGroups = MyDevicesModel.GroupByComputer(snap.LinkedMembers, thisComputer, _lang)
+        Dim groupIndex = 0
+        Dim rowIndex = 0
+        For Each group In linkedGroups
+            groupIndex += 1
+            _linkedRowsPanel.Children.Add(BuildLinkedGroupCard(group, groupIndex, rowIndex, entryId, circleId, nowUtc))
         Next
+        _linkedRowCount = rowIndex
 
         _unlinkedRowsPanel.Children.Clear()
         Dim firstUpdateNotice = True
-        For Each d In snap.UpdateNeededDevices
-            _unlinkedRowsPanel.Children.Add(BuildOtherRow(d, PersonalTexts.T("my-devices-update-device", _lang),
-                                                          If(firstUpdateNotice, "my-devices-update-device", Nothing), nowUtc))
-            firstUpdateNotice = False
-        Next
-        For Each d In snap.UnlinkedDevices
-            _unlinkedRowsPanel.Children.Add(BuildOtherRow(d, ExchangeTexts.T("exch.mydev.unlinkedNote", _lang), Nothing, nowUtc))
-        Next
-        For Each d In snap.KeyChangedDevices
-            _unlinkedRowsPanel.Children.Add(BuildOtherRow(d, ExchangeTexts.T("exch.mydev.keyChanged", _lang), Nothing, nowUtc))
+        Dim otherBuckets = {
+            Tuple.Create(snap.UpdateNeededDevices, PersonalTexts.T("my-devices-update-device", _lang), True),
+            Tuple.Create(snap.UnlinkedDevices, ExchangeTexts.T("exch.mydev.unlinkedNote", _lang), False),
+            Tuple.Create(snap.KeyChangedDevices, ExchangeTexts.T("exch.mydev.keyChanged", _lang), False)
+        }
+        For Each bucket In otherBuckets
+            Dim otherGroups = MyDevicesModel.GroupByComputer(bucket.Item1, thisComputer, _lang)
+            For Each group In otherGroups
+                Dim noteId As String = If(bucket.Item3 AndAlso firstUpdateNotice, "my-devices-update-device", Nothing)
+                If noteId IsNot Nothing Then firstUpdateNotice = False
+                _unlinkedRowsPanel.Children.Add(BuildOtherGroupCard(group, bucket.Item2, noteId, nowUtc))
+            Next
         Next
         _unlinkedSection.Visibility = If(_unlinkedRowsPanel.Children.Count > 0, Visibility.Visible, Visibility.Collapsed)
         If _loadedOnce AndAlso _statusLine.Text = ExchangeTexts.T("exch.mydev.loading", _lang) Then
@@ -536,16 +608,62 @@ Friend NotInheritable Class MyDevicesWindow
         End If
     End Sub
 
-    Private Function BuildLinkedRow(device As ExchangeCircleDeviceInfo, index As Integer,
-                                    entryId As String, circleId As String, nowUtc As DateTimeOffset) As Border
+    Private Function BuildLinkedGroupCard(group As MyDeviceComputerGroup, groupIndex As Integer, ByRef rowIndex As Integer,
+                                          entryId As String, circleId As String, nowUtc As DateTimeOffset) As Border
+        Dim groupId = "my-devices-group." & groupIndex.ToString(Globalization.CultureInfo.InvariantCulture)
+        Dim cardPanel As New StackPanel()
+        Dim groupPresence = MyDevicesModel.GroupPresenceText(group, _lang, Function(id) _ops.SeenAt(id))
+
+        If group.Devices.Count = 1 Then
+            rowIndex += 1
+            cardPanel.Children.Add(BuildLinkedDeviceEntry(group.Devices(0), rowIndex, entryId, circleId, nowUtc, useProgramOnly:=False))
+        Else
+            cardPanel.Children.Add(New TextBlock() With {
+                .Text = group.ComputerName,
+                .FontWeight = FontWeights.SemiBold,
+                .Foreground = _role("TextPrimary"),
+                .TextWrapping = TextWrapping.Wrap
+            })
+            cardPanel.Children.Add(New TextBlock() With {
+                .Text = groupPresence,
+                .Foreground = _role(If(group.IsOnline, "TextPrimary", "TextMuted")),
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(0, 2, 0, 6)
+            })
+            For i = 0 To group.Devices.Count - 1
+                rowIndex += 1
+                Dim entry = BuildLinkedDeviceEntry(group.Devices(i), rowIndex, entryId, circleId, nowUtc, useProgramOnly:=True)
+                If i > 0 Then entry.Margin = New Thickness(0, 6, 0, 0)
+                cardPanel.Children.Add(entry)
+            Next
+        End If
+
+        Dim card As New Border() With {
+            .Child = cardPanel,
+            .Background = _role("SurfaceRaised"),
+            .BorderBrush = _role("Border"),
+            .BorderThickness = New Thickness(1),
+            .Padding = New Thickness(10, 8, 10, 8),
+            .Margin = New Thickness(0, 0, 0, 6)
+        }
+        AutomationProperties.SetAutomationId(card, groupId)
+        AutomationProperties.SetName(card, group.ComputerName & ", " & groupPresence)
+        Return card
+    End Function
+
+    Private Function BuildLinkedDeviceEntry(device As ExchangeCircleDeviceInfo, index As Integer,
+                                            entryId As String, circleId As String, nowUtc As DateTimeOffset,
+                                            useProgramOnly As Boolean) As StackPanel
         Dim rowId = "my-device." & index.ToString(Globalization.CultureInfo.InvariantCulture)
         Dim presence = ResolvePresence(device, nowUtc)
         Dim infoLine = MyDevicesModel.ComputerAndProgramLine(device, _lang)
+        Dim programLabel = CommanderExchange.ProgramName(If(device Is Nothing, "", device.Product), _lang)
+        Dim shownTitle = If(useProgramOnly AndAlso programLabel.Length > 0, programLabel, infoLine)
 
         Dim rowPanel As New StackPanel()
         Dim topLine As New TextBlock() With {
-            .Text = infoLine,
-            .FontWeight = FontWeights.SemiBold,
+            .Text = shownTitle,
+            .FontWeight = If(useProgramOnly, FontWeights.Normal, FontWeights.SemiBold),
             .Foreground = _role("TextPrimary"),
             .TextWrapping = TextWrapping.Wrap
         }
@@ -555,7 +673,7 @@ Friend NotInheritable Class MyDevicesWindow
             .Text = presence,
             .Foreground = _role(If(device.IsOnline, "TextPrimary", "TextMuted")),
             .TextWrapping = TextWrapping.Wrap,
-            .Margin = New Thickness(0, 2, 0, 6)
+            .Margin = New Thickness(0, 1, 0, 4)
         }
         rowPanel.Children.Add(presenceLine)
 
@@ -584,51 +702,63 @@ Friend NotInheritable Class MyDevicesWindow
         actions.Children.Add(remove)
 
         rowPanel.Children.Add(actions)
-
-        Dim card As New Border() With {
-            .Child = rowPanel,
-            .Background = _role("SurfaceRaised"),
-            .BorderBrush = _role("Border"),
-            .BorderThickness = New Thickness(1),
-            .Padding = New Thickness(10, 8, 10, 8),
-            .Margin = New Thickness(0, 0, 0, 6)
-        }
-        AutomationProperties.SetAutomationId(card, rowId)
-        AutomationProperties.SetName(card, infoLine & ", " & presence)
-        Return card
+        AutomationProperties.SetAutomationId(rowPanel, rowId)
+        AutomationProperties.SetName(rowPanel, infoLine & ", " & presence)
+        Return rowPanel
     End Function
 
-    Private Function BuildOtherRow(device As ExchangeCircleDeviceInfo, noteText As String,
-                                   noteAutomationId As String, nowUtc As DateTimeOffset) As Border
-        Dim presence = ResolvePresence(device, nowUtc)
-        Dim infoLine = MyDevicesModel.ComputerAndProgramLine(device, _lang)
-
-        Dim rowPanel As New StackPanel()
-        rowPanel.Children.Add(New TextBlock() With {
-            .Text = infoLine,
-            .FontWeight = FontWeights.SemiBold,
-            .Foreground = _role("TextPrimary"),
-            .TextWrapping = TextWrapping.Wrap
-        })
-        rowPanel.Children.Add(New TextBlock() With {
-            .Text = presence,
-            .Foreground = _role("TextMuted"),
-            .TextWrapping = TextWrapping.Wrap,
-            .Margin = New Thickness(0, 2, 0, 2)
-        })
+    Private Function BuildOtherGroupCard(group As MyDeviceComputerGroup, noteText As String,
+                                         noteAutomationId As String, nowUtc As DateTimeOffset) As Border
+        Dim cardPanel As New StackPanel()
+        If group.Devices.Count = 1 Then
+            Dim device = group.Devices(0)
+            Dim presence = ResolvePresence(device, nowUtc)
+            Dim infoLine = MyDevicesModel.ComputerAndProgramLine(device, _lang)
+            cardPanel.Children.Add(New TextBlock() With {
+                .Text = infoLine,
+                .FontWeight = FontWeights.SemiBold,
+                .Foreground = _role("TextPrimary"),
+                .TextWrapping = TextWrapping.Wrap
+            })
+            cardPanel.Children.Add(New TextBlock() With {
+                .Text = presence,
+                .Foreground = _role("TextMuted"),
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(0, 2, 0, 2)
+            })
+        Else
+            cardPanel.Children.Add(New TextBlock() With {
+                .Text = group.ComputerName,
+                .FontWeight = FontWeights.SemiBold,
+                .Foreground = _role("TextPrimary"),
+                .TextWrapping = TextWrapping.Wrap
+            })
+            For Each device In group.Devices
+                Dim presence = ResolvePresence(device, nowUtc)
+                Dim programLabel = CommanderExchange.ProgramName(If(device Is Nothing, "", device.Product), _lang)
+                Dim label = If(programLabel.Length > 0, programLabel, MyDevicesModel.DisplayName(device))
+                cardPanel.Children.Add(New TextBlock() With {
+                    .Text = label & "  -  " & presence,
+                    .Foreground = _role("TextMuted"),
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, 2, 0, 0)
+                })
+            Next
+        End If
         Dim note As New TextBlock() With {
             .Text = noteText,
             .Foreground = _role("TextMuted"),
-            .TextWrapping = TextWrapping.Wrap
+            .TextWrapping = TextWrapping.Wrap,
+            .Margin = New Thickness(0, 4, 0, 0)
         }
         If Not String.IsNullOrEmpty(noteAutomationId) Then
             AutomationProperties.SetAutomationId(note, noteAutomationId)
             AutomationProperties.SetName(note, noteText)
         End If
-        rowPanel.Children.Add(note)
+        cardPanel.Children.Add(note)
 
         Return New Border() With {
-            .Child = rowPanel,
+            .Child = cardPanel,
             .Background = _role("SurfaceRaised"),
             .BorderBrush = _role("Border"),
             .BorderThickness = New Thickness(1),
@@ -640,19 +770,14 @@ Friend NotInheritable Class MyDevicesWindow
     Private Function ResolvePresence(device As ExchangeCircleDeviceInfo, nowUtc As DateTimeOffset) As String
         If device.IsOnline Then
             _ops.NoteSeen(device.DeviceId, nowUtc)
-            Return MyDevicesModel.PresenceText(device, _lang, nowUtc, nowUtc)
+            Return MyDevicesModel.PresenceText(device, _lang, nowUtc)
         End If
-        Dim stored = _ops.SeenAt(device.DeviceId)
-        Dim fallback As DateTimeOffset
-        If Not _firstSeen.TryGetValue(device.DeviceId, fallback) Then
-            fallback = nowUtc
-            _firstSeen(device.DeviceId) = fallback
-        End If
-        Return MyDevicesModel.PresenceText(device, _lang, stored, fallback)
+        Return MyDevicesModel.PresenceText(device, _lang, _ops.SeenAt(device.DeviceId))
     End Function
 
-    Private Sub SetStatus(text As String, isError As Boolean)
+    Private Sub SetStatus(text As String, isError As Boolean, Optional elementId As String = "")
         _statusLine.Text = If(text, "")
+        AutomationProperties.SetAutomationId(_statusLine, elementId)
         _statusLine.Foreground = _role(If(isError, "Danger", "TextMuted"))
         _statusLine.Visibility = If(String.IsNullOrEmpty(_statusLine.Text), Visibility.Collapsed, Visibility.Visible)
     End Sub

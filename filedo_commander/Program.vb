@@ -28,6 +28,13 @@ Imports System.Windows.Threading
 '   filedo_commander.exe --selftest exchange-offered the personal-mode offered-storage model suite alone (FILEDO-1656)
 '   filedo_commander.exe --selftest offered-folders  the offered-folders window, entries and publish redirect suite alone (FILEDO-1657)
 '   filedo_commander.exe --selftest exchange-remote the remote exchange rename and probe checks alone (FILEDO-1624)
+'   filedo_commander.exe --selftest sort-filter  parallel PanelSort and 100k filter checks alone (FILEDO-2036)
+'   filedo_commander.exe --selftest viewer       text viewer sibling cache, Span byte search and async search checks alone (FILEDO-2038)
+'   filedo_commander.exe --selftest branch-view  branch view progressive batching, 50k timing and final sort checks alone (FILEDO-2037)
+'   filedo_commander.exe --selftest columns      column views, cross-refresh cache and SSD parallel fill checks alone (FILEDO-2043)
+'   filedo_commander.exe --selftest multi-rename multi-rename speed, 1,000-plan parity and debounce checks alone (FILEDO-1988)
+'   filedo_commander.exe --selftest archives     zip forward-parse speed/parity and multi-file extract checks alone (FILEDO-1988)
+'   filedo_commander.exe --selftest runs-store   run store isolation, hosted settle/prune and LastUndoable speed checks alone (FILEDO-1989)
 '   filedo_commander.exe --probe-remote-exchange --out <report.json> ...   headless remote exchange resource probe (FILEDO-1624)
 '   filedo_commander.exe commands --json [--lang <tag>]   the embedded remote verb manifest (CommanderManifest.vb, FILEDO-0787)
 '   filedo_commander.exe exchange status|sign-in|sign-out ...   local-only headless exchange CLI (ExchangeCli.vb, FILEDO-1590)
@@ -94,7 +101,7 @@ Public Module Program
 
     <STAThread>
     Public Function Main(args As String()) As Integer
-        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"), args.Contains("exchange-connection"), args.Contains("exchange-remote"), args.Contains("exchange-cli"), args.Contains("exchange-circle"), args.Contains("exchange-link"), args.Contains("my-devices"), args.Contains("exchange-local-handover"), args.Contains("exchange-offered"), args.Contains("offered-folders"))
+        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"), args.Contains("exchange-connection"), args.Contains("exchange-remote"), args.Contains("exchange-cli"), args.Contains("exchange-circle"), args.Contains("exchange-link"), args.Contains("my-devices"), args.Contains("exchange-local-handover"), args.Contains("exchange-offered"), args.Contains("offered-folders"), args.Contains("sort-filter"), args.Contains("viewer"), args.Contains("branch-view"), args.Contains("columns"), args.Contains("multi-rename"), args.Contains("archives"), args.Contains("runs-store"))
         ' FILEDO-0432: the self-test's fake program records the arguments it receives.
         If args.Length >= 2 AndAlso String.Equals(args(0), "--record-args", StringComparison.Ordinal) Then Return SelfTestUserCommands.RecordArgs(args)
         ' FILEDO-0445: the self-test's fake 7-Zip records its arguments and answers a recorded listing.
@@ -143,6 +150,7 @@ Public Module Program
         Dim leftFolder = If(folders.Length >= 1, folders(0), Nothing)
         Dim rightFolder = If(folders.Length >= 2, folders(1), Nothing)
         If Not openExternalControl AndAlso leftFolder Is Nothing AndAlso CommanderPlace.OneWindow(store) AndAlso CommanderPlace.ForwardToRunning() Then Return 0
+        System.Threading.Tasks.Task.Run(Sub() CommanderTemp.SweepOrphanedDeviceCopies())
         RegisterForUpdateRestart(If(chosenSettings, store.Folder, Nothing))
         ' FILEDO-0471: asked before the window writes anything.
         Dim firstStart = FirstStartScreen.IsDue(store)

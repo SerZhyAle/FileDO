@@ -146,6 +146,7 @@ $requiredPersonal = @(
   'cli-circle:device-remove',
   'local-handover:no-sibling-silent-and-later-tick',
   'local-handover:enroll-reuse-and-account-mismatch',
+  'local-handover:single-enroll-three-callers',
   'local-handover:undo-persists-stale-guard-and-grants',
   'personal:member-runs-stranger-refused',
   'personal:no-question-while-off',
@@ -161,7 +162,14 @@ $requiredPersonal = @(
   'devices:delete-question-bin',
   'devices:delete-question-permanent',
   'devices:delete-folder-whole',
-  'devices:delete-folder-fallback'
+  'devices:delete-folder-fallback',
+  'circle:vector-07-behind-r50-r52',
+  'circle:vector-07-handover-r51',
+  'circle:vector-07-older-build-r53',
+  'mydev:behind-relink-w38-and-r53',
+  'link:behind-join-only-w38-and-r52',
+  'local-handover:behind-stops-server-and-epoch-restarts-r52',
+  'cli-circle:link-out-behind-refused'
 )
 $missingPersonal = @($requiredPersonal | Where-Object { -not $passedNames.Contains($_) })
 if ($missingPersonal.Count -gt 0) {

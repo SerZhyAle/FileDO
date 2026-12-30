@@ -73,6 +73,10 @@ Friend Module SelfTestColumns
         CheckFourteenOwnerViews()
         CheckPersistenceRoundtrip(scratch)
         CheckAsyncFillerNonBlockingAndCancel()
+        CheckCrossRefreshCacheAndSingleFileRecompute(scratch)
+        CheckDriveMediaPolicyAndParallelFill()
+        CheckSortThrottleDuringSlowFill()
+        CheckRawCompareTenThousandRowsAndParity()
         CheckPanelListRenderSortResize()
         CheckKeysAndWindowWiring(scratch)
     End Sub
@@ -215,6 +219,560 @@ Friend Module SelfTestColumns
                   genAfter > genBefore AndAlso noStale,
                   $"elapsed={elapsed}ms fin={finished} gotA={gotA} notified={notified} noStale={noStale}")
         End Using
+    End Sub
+
+    Private NotInheritable Class CountingCacheProvider
+        Implements IColumnProvider
+
+        Private ReadOnly _field As ColumnFieldDef
+        Public Calls As Integer
+        Public LastNames As New Collections.Concurrent.ConcurrentQueue(Of String)()
+
+        Public Sub New(id As String, fieldName As String)
+            _field = New ColumnFieldDef(id, fieldName, "", "Cached", ColumnValueKind.Text, ColumnAlign.Left, 100, True)
+        End Sub
+
+        Public ReadOnly Property ProviderId As String Implements IColumnProvider.ProviderId
+            Get
+                Return _field.ProviderId
+            End Get
+        End Property
+
+        Public ReadOnly Property IsAsync As Boolean Implements IColumnProvider.IsAsync
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public Function Fields() As IReadOnlyList(Of ColumnFieldDef) Implements IColumnProvider.Fields
+            Return {_field}
+        End Function
+
+        Public Function ReadValue(folder As String, item As PanelItem, fieldName As String,
+                                  culture As CultureInfo, options As LookOptions,
+                                  ct As CancellationToken) As ColumnValue Implements IColumnProvider.ReadValue
+            ct.ThrowIfCancellationRequested()
+            Interlocked.Increment(Calls)
+            LastNames.Enqueue(item.Name)
+            Return ColumnValue.FromText(item.Name & ":" & item.Size.ToString(CultureInfo.InvariantCulture) & ":" & item.Modified.Ticks.ToString(CultureInfo.InvariantCulture))
+        End Function
+    End Class
+
+    Private NotInheritable Class ConcurrencyProbeProvider
+        Implements IColumnProvider
+
+        Private ReadOnly _field As ColumnFieldDef
+        Private ReadOnly _overlapLatch As CountdownEvent
+        Private ReadOnly _gate As ManualResetEventSlim
+        Public InFlight As Integer
+        Public MaxInFlight As Integer
+        Public Started As Integer
+        Public Cancelled As Integer
+
+        Public Sub New(id As String, fieldName As String,
+                       Optional overlapLatch As CountdownEvent = Nothing,
+                       Optional gate As ManualResetEventSlim = Nothing)
+            _field = New ColumnFieldDef(id, fieldName, "", "Probe", ColumnValueKind.Text, ColumnAlign.Left, 90, True)
+            _overlapLatch = overlapLatch
+            _gate = gate
+        End Sub
+
+        Public ReadOnly Property ProviderId As String Implements IColumnProvider.ProviderId
+            Get
+                Return _field.ProviderId
+            End Get
+        End Property
+
+        Public ReadOnly Property IsAsync As Boolean Implements IColumnProvider.IsAsync
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public Function Fields() As IReadOnlyList(Of ColumnFieldDef) Implements IColumnProvider.Fields
+            Return {_field}
+        End Function
+
+        Public Function ReadValue(folder As String, item As PanelItem, fieldName As String,
+                                  culture As CultureInfo, options As LookOptions,
+                                  ct As CancellationToken) As ColumnValue Implements IColumnProvider.ReadValue
+            Interlocked.Increment(Started)
+            Dim cur = Interlocked.Increment(InFlight)
+            While True
+                Dim prev = Volatile.Read(MaxInFlight)
+                If cur <= prev OrElse Interlocked.CompareExchange(MaxInFlight, cur, prev) = prev Then Exit While
+            End While
+            Try
+                If _overlapLatch IsNot Nothing AndAlso Not _overlapLatch.IsSet Then
+                    Try
+                        _overlapLatch.Signal()
+                    Catch ex As InvalidOperationException
+                    End Try
+                    _overlapLatch.Wait(400, ct)
+                End If
+                If _gate IsNot Nothing Then _gate.Wait(ct)
+                ct.ThrowIfCancellationRequested()
+                Return ColumnValue.FromText("v:" & item.Name)
+            Catch ex As OperationCanceledException
+                Interlocked.Increment(Cancelled)
+                Throw
+            Finally
+                Interlocked.Decrement(InFlight)
+            End Try
+        End Function
+    End Class
+
+    Private Sub CheckCrossRefreshCacheAndSingleFileRecompute(scratch As String)
+        Dim prov As New CountingCacheProvider("cch", "val")
+        Dim reg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        reg.Register(prov)
+
+        Dim view As New ColumnViewDef() With {
+            .Id = "test-cache",
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec("cch.val", "", ColumnAlign.Left, 120)
+            }
+        }
+        Dim baseTime As New DateTime(2026, 6, 1, 12, 0, 0)
+        Dim items As New List(Of PanelItem)()
+        For i = 0 To 19
+            items.Add(New PanelItem($"f{i:D2}.txt", 100 + i, baseTime.AddSeconds(i), False))
+        Next
+
+        Dim opts As New LookOptions() With {.ShortYear = False}
+        Using filler As New ColumnValueFiller(reg, Function(p) ColumnDriveMediaKind.LocalHdd)
+            ' 1. Initial fill computes all 20 items.
+            filler.BeginFill("C:\cache-test", items, view, 0, 20, CultureInfo.InvariantCulture, opts)
+            Dim fin1 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim calls1 = Volatile.Read(prov.Calls)
+
+            ' 2. Change size on 1 file: only that 1 file is recomputed; unchanged 19 are available immediately.
+            Interlocked.Exchange(prov.Calls, 0)
+            prov.LastNames = New Collections.Concurrent.ConcurrentQueue(Of String)()
+            Dim itemsSizeChanged = New List(Of PanelItem)(items)
+            itemsSizeChanged(5) = New PanelItem("f05.txt", 999, baseTime.AddSeconds(5), False)
+            filler.BeginFill("C:\cache-test", itemsSizeChanged, view, 0, 20, CultureInfo.InvariantCulture, opts)
+            Dim imm0 As ColumnValue = Nothing
+            Dim immHit = filler.TryGetValue(itemsSizeChanged(0), "cch.val", imm0)
+            Dim fin2 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim calls2 = Volatile.Read(prov.Calls)
+            Dim list2 = prov.LastNames.ToArray()
+            Dim updated5 As ColumnValue = Nothing
+            Dim got5 = filler.TryGetValue(itemsSizeChanged(5), "cch.val", updated5)
+
+            ' 3. Change mtime on 1 file: only that 1 file is recomputed.
+            Interlocked.Exchange(prov.Calls, 0)
+            prov.LastNames = New Collections.Concurrent.ConcurrentQueue(Of String)()
+            Dim itemsMtimeChanged = New List(Of PanelItem)(itemsSizeChanged)
+            itemsMtimeChanged(12) = New PanelItem("f12.txt", 112, baseTime.AddHours(2), False)
+            filler.BeginFill("C:\cache-test", itemsMtimeChanged, view, 0, 20, CultureInfo.InvariantCulture, opts)
+            Dim fin3 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim calls3 = Volatile.Read(prov.Calls)
+            Dim list3 = prov.LastNames.ToArray()
+
+            ' 4. Change formatting option (ShortYear): all 20 recomputed.
+            Interlocked.Exchange(prov.Calls, 0)
+            Dim optsShort As New LookOptions() With {.ShortYear = True}
+            filler.BeginFill("C:\cache-test", itemsMtimeChanged, view, 0, 20, CultureInfo.InvariantCulture, optsShort)
+            Dim fin4 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim calls4 = Volatile.Read(prov.Calls)
+
+            ' 5. Real descript.ion invalidation for filedo.comment.
+            Dim descDir = Path.Combine(scratch, "cache-desc")
+            Directory.CreateDirectory(descDir)
+            File.WriteAllText(Path.Combine(descDir, "a.txt"), "aaa")
+            File.WriteAllText(Path.Combine(descDir, "b.txt"), "bbb")
+            Dim descPath = Path.Combine(descDir, "descript.ion")
+            File.WriteAllText(descPath, "a.txt First" & vbCrLf & "b.txt Beta")
+            Dim descItems = New List(Of PanelItem) From {
+                New PanelItem("a.txt", 3, baseTime, False),
+                New PanelItem("b.txt", 3, baseTime, False)
+            }
+            Dim descView As New ColumnViewDef() With {
+                .Id = "test-comment",
+                .Columns = New List(Of ColumnSpec) From {
+                    New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                    New ColumnSpec("filedo.comment", "", ColumnAlign.Left, 150)
+                }
+            }
+            filler.BeginFill(descDir, descItems, descView, 0, 10, CultureInfo.InvariantCulture, opts)
+            Dim descFin1 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim c1 As ColumnValue = Nothing
+            filler.TryGetValue(descItems(0), "filedo.comment", c1)
+
+            File.WriteAllText(descPath, "a.txt Updated note" & vbCrLf & "b.txt Beta")
+            File.SetLastWriteTimeUtc(descPath, DateTime.UtcNow.AddSeconds(5))
+            filler.BeginFill(descDir, descItems, descView, 0, 10, CultureInfo.InvariantCulture, opts)
+            Dim descFin2 = filler.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim c2 As ColumnValue = Nothing
+            filler.TryGetValue(descItems(0), "filedo.comment", c2)
+
+            Dim ok = fin1 AndAlso calls1 = 20 AndAlso
+                     fin2 AndAlso immHit AndAlso calls2 = 1 AndAlso list2.Length = 1 AndAlso list2(0) = "f05.txt" AndAlso
+                     got5 AndAlso updated5.DisplayText.StartsWith("f05.txt:999:", StringComparison.Ordinal) AndAlso
+                     fin3 AndAlso calls3 = 1 AndAlso list3.Length = 1 AndAlso list3(0) = "f12.txt" AndAlso
+                     fin4 AndAlso calls4 = 20 AndAlso
+                     descFin1 AndAlso c1 IsNot Nothing AndAlso c1.DisplayText = "First" AndAlso
+                     descFin2 AndAlso c2 IsNot Nothing AndAlso c2.DisplayText = "Updated note"
+            Check("columns:cross-refresh-cache-recompute", ok,
+                  $"c1={calls1} c2={calls2}({String.Join(",", list2)}) immHit={immHit} c3={calls3}({String.Join(",", list3)}) c4={calls4} desc='{c1?.DisplayText}'->'{c2?.DisplayText}'")
+        End Using
+    End Sub
+
+    Private Sub CheckDriveMediaPolicyAndParallelFill()
+        Dim policyOk = ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.LocalSsd) = 4 AndAlso
+                       ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.LocalHdd) = 1 AndAlso
+                       ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.Network) = 1 AndAlso
+                       ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.Removable) = 1 AndAlso
+                       ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.Virtual) = 1 AndAlso
+                       ColumnDriveMediaDetector.WorkerCountFor(ColumnDriveMediaKind.Unknown) = 1
+
+        Dim detectOk = ColumnDriveMediaDetector.Detect("\\server\share\dir") = ColumnDriveMediaKind.Network AndAlso
+                       ColumnDriveMediaDetector.Detect("\\?\UNC\server\share\dir") = ColumnDriveMediaKind.Network AndAlso
+                       ColumnDriveMediaDetector.Detect("working-list:x") = ColumnDriveMediaKind.Virtual AndAlso
+                       ColumnDriveMediaDetector.Detect("archive:C:\a.zip") = ColumnDriveMediaKind.Virtual AndAlso
+                       ColumnDriveMediaDetector.Detect("") = ColumnDriveMediaKind.Unknown AndAlso
+                       [Enum].IsDefined(GetType(ColumnDriveMediaKind), ColumnDriveMediaDetector.Detect(Path.GetTempPath()))
+
+        Dim view As New ColumnViewDef() With {
+            .Id = "test-par",
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec("prb.val", "", ColumnAlign.Left, 100)
+            }
+        }
+        Dim items As New List(Of PanelItem)()
+        For i = 0 To 39
+            items.Add(New PanelItem($"p{i:D2}.dat", 10 + i, New DateTime(2026, 2, 1), False))
+        Next
+
+        ' Sequential (HDD) run.
+        Dim hddProv As New ConcurrencyProbeProvider("prb", "val")
+        Dim hddReg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        hddReg.Register(hddProv)
+        Dim hddVals As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim hddFin = False
+        Using hddFiller As New ColumnValueFiller(hddReg, Function(p) ColumnDriveMediaKind.LocalHdd)
+            hddFiller.BeginFill("C:\hdd-test", items, view, 0, 40, CultureInfo.InvariantCulture, New LookOptions())
+            hddFin = hddFiller.WaitForIdleAsync(4000).GetAwaiter().GetResult()
+            For Each it In items
+                Dim v As ColumnValue = Nothing
+                If hddFiller.TryGetValue(it, "prb.val", v) Then hddVals(it.Name) = v.DisplayText
+            Next
+        End Using
+
+        ' Parallel (SSD) run with overlap latch proving concurrent execution.
+        Dim latch As New CountdownEvent(2)
+        Dim ssdProv As New ConcurrencyProbeProvider("prb", "val", overlapLatch:=latch)
+        Dim ssdReg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        ssdReg.Register(ssdProv)
+        Dim ssdVals As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim ssdFin = False
+        Using ssdFiller As New ColumnValueFiller(ssdReg, Function(p) ColumnDriveMediaKind.LocalSsd)
+            ssdFiller.BeginFill("C:\ssd-test", items, view, 0, 40, CultureInfo.InvariantCulture, New LookOptions())
+            ssdFin = ssdFiller.WaitForIdleAsync(4000).GetAwaiter().GetResult()
+            For Each it In items
+                Dim v As ColumnValue = Nothing
+                If ssdFiller.TryGetValue(it, "prb.val", v) Then ssdVals(it.Name) = v.DisplayText
+            Next
+        End Using
+
+        Dim parityOk = hddVals.Count = items.Count AndAlso ssdVals.Count = items.Count AndAlso
+                       items.All(Function(it) hddVals(it.Name) = "v:" & it.Name AndAlso hddVals(it.Name) = ssdVals(it.Name))
+
+        ' Cancellation under 4 workers using fresh items not in cache.
+        Dim gate As New ManualResetEventSlim(False)
+        Dim cancelProv As New ConcurrencyProbeProvider("prb", "val", gate:=gate)
+        Dim cancelReg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        cancelReg.Register(cancelProv)
+        Dim cancelItems As New List(Of PanelItem)()
+        For i = 0 To 15
+            cancelItems.Add(New PanelItem($"cancel_{i:D2}.dat", 50 + i, New DateTime(2026, 3, 1), False))
+        Next
+        Dim cancelOk = False
+        Using cancelFiller As New ColumnValueFiller(cancelReg, Function(p) ColumnDriveMediaKind.LocalSsd)
+            cancelFiller.BeginFill("C:\cancel-ssd", cancelItems, view, 0, 16, CultureInfo.InvariantCulture, New LookOptions())
+            Dim sw = Diagnostics.Stopwatch.StartNew()
+            While Volatile.Read(cancelProv.Started) < 2 AndAlso sw.ElapsedMilliseconds < 2000
+                Threading.Thread.Sleep(5)
+            End While
+            Dim startedBefore = Volatile.Read(cancelProv.Started)
+            cancelFiller.Cancel()
+            gate.Set()
+            Dim idleAfter = cancelFiller.WaitForIdleAsync(3000).GetAwaiter().GetResult()
+            Dim noneVisible = cancelItems.All(Function(it)
+                                                  Dim tmp As ColumnValue = Nothing
+                                                  Return Not cancelFiller.TryGetValue(it, "prb.val", tmp)
+                                              End Function)
+            cancelOk = startedBefore >= 2 AndAlso idleAfter AndAlso Not cancelFiller.IsBusy AndAlso
+                       Volatile.Read(cancelProv.Cancelled) >= 1 AndAlso noneVisible
+        End Using
+
+        Check("columns:media-policy-and-parallel-fill",
+              policyOk AndAlso detectOk AndAlso hddFin AndAlso hddProv.MaxInFlight = 1 AndAlso
+              ssdFin AndAlso ssdProv.MaxInFlight >= 2 AndAlso ssdProv.MaxInFlight <= 4 AndAlso
+              parityOk AndAlso cancelOk,
+              $"policy={policyOk} detect={detectOk} hddMax={hddProv.MaxInFlight} ssdMax={ssdProv.MaxInFlight} parity={parityOk} cancel={cancelOk}")
+    End Sub
+
+    Private Sub PumpDispatcher()
+        Dim frame As New System.Windows.Threading.DispatcherFrame()
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.ContextIdle,
+            Sub() frame.Continue = False)
+        System.Windows.Threading.Dispatcher.PushFrame(frame)
+    End Sub
+
+    Private NotInheritable Class SlowPacedAsyncProvider
+        Implements IColumnProvider
+
+        Private ReadOnly _field As ColumnFieldDef
+        Private ReadOnly _values As Dictionary(Of String, ColumnValue)
+        Private ReadOnly _delayPerItemMs As Integer
+
+        Public Sub New(id As String, fieldName As String, delayPerItemMs As Integer,
+                       values As Dictionary(Of String, ColumnValue))
+            _field = New ColumnFieldDef(id, fieldName, "", "Slow Rank", ColumnValueKind.Number, ColumnAlign.Right, 90, True)
+            _delayPerItemMs = delayPerItemMs
+            _values = values
+        End Sub
+
+        Public ReadOnly Property ProviderId As String Implements IColumnProvider.ProviderId
+            Get
+                Return _field.ProviderId
+            End Get
+        End Property
+
+        Public ReadOnly Property IsAsync As Boolean Implements IColumnProvider.IsAsync
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public Function Fields() As IReadOnlyList(Of ColumnFieldDef) Implements IColumnProvider.Fields
+            Return {_field}
+        End Function
+
+        Public Function ReadValue(folder As String, item As PanelItem, fieldName As String,
+                                  culture As CultureInfo, options As LookOptions,
+                                  ct As CancellationToken) As ColumnValue Implements IColumnProvider.ReadValue
+            If _delayPerItemMs > 0 Then
+                ct.WaitHandle.WaitOne(_delayPerItemMs)
+            End If
+            ct.ThrowIfCancellationRequested()
+            Dim v As ColumnValue = Nothing
+            If _values.TryGetValue(item.Name, v) Then Return v
+            Return ColumnValue.EmptyValue()
+        End Function
+    End Class
+
+    Private Sub CheckSortThrottleDuringSlowFill()
+        Const fileCount As Integer = 28
+        Dim vals As New Dictionary(Of String, ColumnValue)(StringComparer.OrdinalIgnoreCase)
+        Dim items As New List(Of PanelItem)(fileCount + 1) From {PanelItem.Parent()}
+        Dim baseDate As New DateTime(2026, 6, 1, 12, 0, 0)
+        For i = 0 To fileCount - 1
+            Dim name = $"f{i:D2}.txt"
+            items.Add(New PanelItem(name, 100 + i, baseDate.AddMinutes(i), False))
+            Dim rank = fileCount - 1 - i
+            vals(name) = ColumnValue.FromNumber(rank, rank.ToString(CultureInfo.InvariantCulture))
+        Next
+
+        Dim prov As New SlowPacedAsyncProvider("slw", "rank", 45, vals)
+        Dim reg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        reg.Register(prov)
+
+        Dim colView As New ColumnViewDef() With {
+            .Id = "test-throttle",
+            .SortFieldId = "slw.rank",
+            .SortDescending = False,
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec("slw.rank", "", ColumnAlign.Right, 90)
+            }
+        }
+
+        Dim view As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        view.Measure(New Size(700, 400))
+        view.Arrange(New Rect(0, 0, 700, 400))
+        view.Folder = "C:\slow-fill"
+        view.List.ColumnRegistry = reg
+        Dim fillDone = 0
+        Using filler As New ColumnValueFiller(reg, Function(p) ColumnDriveMediaKind.LocalHdd)
+            AddHandler filler.FillCompleted, Sub() Volatile.Write(fillDone, 1)
+            view.ColumnFiller = filler
+            view.List.SetItems(items)
+            view.List.SetCustomColumnView(colView)
+            view.ResetColumnSortStats()
+            view.List.ResetCustomValuesStats()
+
+            Dim sw = Diagnostics.Stopwatch.StartNew()
+            view.TriggerColumnFill()
+            While (Volatile.Read(fillDone) = 0 OrElse filler.IsBusy) AndAlso sw.ElapsedMilliseconds < 8000
+                PumpDispatcher()
+                Threading.Thread.Sleep(10)
+            End While
+            PumpDispatcher()
+            sw.Stop()
+
+            Dim elapsedMs = sw.ElapsedMilliseconds
+            Dim notifyCount = view.ColumnNotifyCount
+            Dim midSorts = view.ColumnMidFillSortCount
+            Dim finalSorts = view.ColumnCompletionSortCount
+            Dim listResorts = view.List.CustomValuesResortCount
+            Dim expectedAsc = Enumerable.Range(0, fileCount).Reverse().Select(Function(i) $"f{i:D2}.txt").ToList()
+            Dim actualAsc = view.List.Items.Skip(1).Select(Function(it) it.Name).ToList()
+            Dim sortedAsc = actualAsc.SequenceEqual(expectedAsc)
+
+            ' Sort-change reset flips order cleanly.
+            view.List.SortByCustomField("slw.rank", True)
+            Dim expectedDesc = Enumerable.Range(0, fileCount).Select(Function(i) $"f{i:D2}.txt").ToList()
+            Dim sortedDesc = view.List.Items.Skip(1).Select(Function(it) it.Name).SequenceEqual(expectedDesc)
+
+            Dim ok = elapsedMs >= 1100 AndAlso
+                     notifyCount >= 10 AndAlso
+                     midSorts >= 1 AndAlso CLng(midSorts) * 500L <= elapsedMs + 50L AndAlso
+                     finalSorts = 1 AndAlso
+                     listResorts = midSorts + finalSorts AndAlso
+                     sortedAsc AndAlso sortedDesc
+            Check("columns:sort-throttle-during-slow-fill", ok,
+                  $"elapsed={elapsedMs}ms notify={notifyCount} mid={midSorts} final={finalSorts} listResorts={listResorts} asc={sortedAsc} desc={sortedDesc}")
+        End Using
+    End Sub
+
+    Private Sub CheckRawCompareTenThousandRowsAndParity()
+        Dim reg = ColumnProviderRegistry.CreateDefault(Function() Nothing)
+        Dim aliasVals As New Dictionary(Of String, ColumnValue)(StringComparer.OrdinalIgnoreCase) From {
+            {"a.txt", ColumnValue.FromNumber(10, "10")},
+            {"b.txt", ColumnValue.FromNumber(2, "2")}
+        }
+        reg.Register(New TestAsyncProvider("addon.ali", "score", ColumnValueKind.Number, Nothing, aliasVals))
+
+        Dim makeList = Function(items As List(Of PanelItem), lookup As Func(Of PanelItem, String, ColumnValue)) As PanelList
+                           Dim l As New PanelList(Function(role) ThemePalette.FallbackBrush(role), "en")
+                           l.ColumnRegistry = reg
+                           l.CustomColumnValueLookup = lookup
+                           l.SetItems(New List(Of PanelItem)(items))
+                           l.SetCustomColumnView(New ColumnViewDef() With {
+                               .Id = "test-raw-cmp",
+                               .Columns = New List(Of ColumnSpec) From {
+                                   New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                                   New ColumnSpec(StandardColumnProvider.ExtField, "col.ext"),
+                                   New ColumnSpec(StandardColumnProvider.SizeField, "col.size"),
+                                   New ColumnSpec(StandardColumnProvider.ModifiedField, "col.date"),
+                                   New ColumnSpec("addon.ali.score", "", ColumnAlign.Right, 80)
+                               }
+                           })
+                           Return l
+                       End Function
+
+        Dim baseDate As New DateTime(2026, 5, 1, 8, 0, 0)
+        ' Part A: Edge parity (folders, duplicate sizes/dates, DateTime.MinValue, empty/natural ext, aliased custom field).
+        Dim stdEdgeItems As New List(Of PanelItem) From {
+            PanelItem.Parent(),
+            New PanelItem("DirB", 0, baseDate.AddDays(1), True),
+            New PanelItem("DirA", 0, baseDate.AddDays(1), True),
+            New PanelItem("zeta.x10", 500, baseDate.AddMinutes(5), False),
+            New PanelItem("alpha.x2", 500, baseDate.AddMinutes(5), False),
+            New PanelItem("beta.txt", 100, baseDate.AddMinutes(1), False),
+            New PanelItem("gamma.doc", 9999, baseDate.AddMinutes(9), False)
+        }
+        Dim stdEdgeOk = True
+        Dim edgeDetail = ""
+        Dim stdPairs = New (FieldId As String, Col As PanelColumn)() {
+            (StandardColumnProvider.NameField, PanelColumn.Name),
+            (StandardColumnProvider.ExtField, PanelColumn.Ext),
+            (StandardColumnProvider.SizeField, PanelColumn.Size),
+            (StandardColumnProvider.ModifiedField, PanelColumn.Modified)
+        }
+        For Each pair In stdPairs
+            For Each desc In {False, True}
+                Dim lst = makeList(stdEdgeItems, Nothing)
+                lst.SortByCustomField(pair.FieldId, desc)
+                Dim expected = PanelSort.SortList(New List(Of PanelItem)(stdEdgeItems), New PanelSort(pair.Col, desc))
+                If Not lst.Items.SequenceEqual(expected) Then
+                    stdEdgeOk = False
+                    edgeDetail = $"{pair.FieldId}:desc={desc}"
+                    Exit For
+                End If
+            Next
+            If Not stdEdgeOk Then Exit For
+        Next
+
+        ' DateTime.MinValue and empty Ext sort after valid/non-empty values (matching ColumnValue.Compare).
+        Dim nullEdgeItems As New List(Of PanelItem) From {
+            PanelItem.Parent(),
+            New PanelItem("noext", 20, DateTime.MinValue, False),
+            New PanelItem("valid.x10", 10, baseDate.AddMinutes(2), False),
+            New PanelItem("earlier.x2", 30, baseDate.AddMinutes(1), False)
+        }
+        Dim nullEdgeList = makeList(nullEdgeItems, Nothing)
+        nullEdgeList.SortByCustomField(StandardColumnProvider.ModifiedField, False)
+        Dim minDateLast = nullEdgeList.Items.Skip(1).Select(Function(it) it.Name).SequenceEqual({"earlier.x2", "valid.x10", "noext"})
+        nullEdgeList.SortByCustomField(StandardColumnProvider.ExtField, False)
+        Dim emptyExtLast = nullEdgeList.Items.Skip(1).Select(Function(it) it.Name).SequenceEqual({"earlier.x2", "valid.x10", "noext"})
+
+        ' Aliased custom field "ali.score" resolves to canonical "addon.ali.score" once with numeric compare.
+        Dim aliasItems As New List(Of PanelItem) From {
+            PanelItem.Parent(),
+            New PanelItem("a.txt", 10, baseDate, False),
+            New PanelItem("b.txt", 20, baseDate, False)
+        }
+        Dim aliasList = makeList(aliasItems, Function(item, fid)
+                                                 Dim v As ColumnValue = Nothing
+                                                 If String.Equals(fid, "addon.ali.score", StringComparison.OrdinalIgnoreCase) AndAlso aliasVals.TryGetValue(item.Name, v) Then Return v
+                                                 Return Nothing
+                                             End Function)
+        aliasList.SortByCustomField("ali.score", False)
+        Dim aliasOk = aliasList.Items.Skip(1).Select(Function(it) it.Name).SequenceEqual({"b.txt", "a.txt"})
+
+        ' Part B: 10,000-row performance and exact parity with PanelSort.SortList.
+        Dim exts = {"txt", "log", "bin", "jpg", "doc", "x2", "x10", "cs", "vb", "go"}
+        Dim rows10k As New List(Of PanelItem)(10000) From {PanelItem.Parent()}
+        For i = 1 To 40
+            rows10k.Add(New PanelItem($"folder_{i:D3}", 0, baseDate.AddSeconds(i * 17), True))
+        Next
+        For i = rows10k.Count To 9999
+            Dim sz = CLng(((i * 7919) Mod 1500)) * 1024L
+            Dim dt = baseDate.AddSeconds((i * 31) Mod 10000)
+            Dim ext = exts(i Mod exts.Length)
+            rows10k.Add(New PanelItem($"item_{i:D5}.{ext}", sz, dt, False))
+        Next
+
+        ' Warm up JIT.
+        Dim warmList = makeList(stdEdgeItems, Nothing)
+        warmList.SortByCustomField(StandardColumnProvider.SizeField, False)
+        warmList.SortByCustomField(StandardColumnProvider.ModifiedField, False)
+        warmList.SortByCustomField(StandardColumnProvider.ExtField, False)
+
+        Dim lookupCalls = 0
+        Dim bigList = makeList(rows10k, Function(item, fid)
+                                            Interlocked.Increment(lookupCalls)
+                                            Return Nothing
+                                        End Function)
+
+        Dim swSize = Diagnostics.Stopwatch.StartNew()
+        bigList.SortByCustomField(StandardColumnProvider.SizeField, False)
+        swSize.Stop()
+        Dim sizeMs = swSize.ElapsedMilliseconds
+        Dim sizeParity = bigList.Items.SequenceEqual(PanelSort.SortList(New List(Of PanelItem)(rows10k), New PanelSort(PanelColumn.Size, False)))
+
+        Dim swMod = Diagnostics.Stopwatch.StartNew()
+        bigList.SortByCustomField(StandardColumnProvider.ModifiedField, False)
+        swMod.Stop()
+        Dim modMs = swMod.ElapsedMilliseconds
+        Dim modParity = bigList.Items.SequenceEqual(PanelSort.SortList(New List(Of PanelItem)(rows10k), New PanelSort(PanelColumn.Modified, False)))
+
+        bigList.SortByCustomField(StandardColumnProvider.ExtField, False)
+        Dim extParity = bigList.Items.SequenceEqual(PanelSort.SortList(New List(Of PanelItem)(rows10k), New PanelSort(PanelColumn.Ext, False)))
+        Dim zeroLookups = (Volatile.Read(lookupCalls) = 0)
+
+        Dim ok = stdEdgeOk AndAlso minDateLast AndAlso emptyExtLast AndAlso aliasOk AndAlso
+                 sizeParity AndAlso modParity AndAlso extParity AndAlso zeroLookups AndAlso
+                 sizeMs < 45 AndAlso modMs < 45
+        Check("columns:raw-compare-10k-and-parity", ok,
+              $"edge={stdEdgeOk}({edgeDetail}) minDate={minDateLast} emptyExt={emptyExtLast} alias={aliasOk} sizeMs={sizeMs} modMs={modMs} parity={sizeParity}/{modParity}/{extParity} lookups={lookupCalls}")
     End Sub
 
     Private Sub CheckPanelListRenderSortResize()

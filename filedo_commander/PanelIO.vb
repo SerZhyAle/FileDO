@@ -204,20 +204,30 @@ Public NotInheritable Class TimedRead
                                           onWaiting As Action) As Task(Of TimedReadResult)
         Dim work = Task.Factory.StartNew(Function() read(folder, token), token,
                                          TaskCreationOptions.LongRunning, TaskScheduler.Default)
-        Dim first = Await Task.WhenAny(work, Task.Delay(waitingAfter)).ConfigureAwait(False)
+        Dim waitDelay = Task.Delay(waitingAfter, token).ContinueWith(Sub(t)
+                                                                     End Sub, TaskScheduler.Default)
+        Dim first = Await Task.WhenAny(work, waitDelay).ConfigureAwait(False)
         If first IsNot work Then
-            If token.IsCancellationRequested Then Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
+            If token.IsCancellationRequested Then
+                ObserveLater(work)
+                Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
+            End If
             onWaiting?.Invoke()
             Dim remaining = giveUpAfter - waitingAfter
             If remaining < TimeSpan.Zero Then remaining = TimeSpan.Zero
-            Dim second = Await Task.WhenAny(work, Task.Delay(remaining, CancellationToken.None)).ConfigureAwait(False)
+            Dim giveUpDelay = Task.Delay(remaining, token).ContinueWith(Sub(t)
+                                                                        End Sub, TaskScheduler.Default)
+            Dim second = Await Task.WhenAny(work, giveUpDelay).ConfigureAwait(False)
             If second IsNot work Then
-                If token.IsCancellationRequested Then Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
                 ObserveLater(work)
+                If token.IsCancellationRequested Then Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
                 Return New TimedReadResult(ReadOutcome.NoAnswer, folder, Nothing)
             End If
         End If
-        If token.IsCancellationRequested OrElse work.IsCanceled Then Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
+        If token.IsCancellationRequested OrElse work.IsCanceled Then
+            ObserveLater(work)
+            Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
+        End If
         If work.IsFaulted Then Return New TimedReadResult(ReadOutcome.Unreadable, folder, Nothing)
         Dim result = work.Result
         If result Is Nothing Then Return New TimedReadResult(ReadOutcome.Superseded, folder, Nothing)
@@ -271,6 +281,140 @@ Public NotInheritable Class SelectionSize
                 End Try
             End If
         Next
+        Return Walk(s, pending, token)
+    End Function
+
+    ' The same count from the panel's rows: a file's size is the one its row shows, and a folder is
+    ' answered by FileDO's index when the service is there, else walked. Links are not counted by the
+    ' engine, so a tree that holds any is shown to "early" first and then walked for the exact numbers.
+    Public Shared Function Count(folder As String, items As IReadOnlyList(Of PanelItem), token As CancellationToken,
+                                 Optional fileDoExeResolver As Func(Of String) = Nothing,
+                                 Optional early As Action(Of SelectionSize) = Nothing,
+                                 Optional indexAvailable As Func(Of Boolean) = Nothing) As SelectionSize
+        Dim s As New SelectionSize()
+        Dim folders As New List(Of String)()
+        Dim engineFolders As New List(Of String)()
+        Dim pending As New Stack(Of String)()
+        For Each item In items
+            If token.IsCancellationRequested Then Return Nothing
+            If item.IsParent Then Continue For
+            If item.IsMissing Then
+                s.Unreadable += 1
+                Continue For
+            End If
+            If Not item.IsFolder Then
+                s.Bytes += item.Size
+                s.Files += 1
+                Continue For
+            End If
+            Dim full = If(String.IsNullOrEmpty(item.FullPath), Path.Combine(folder, item.Name), item.FullPath)
+            If Not Directory.Exists(full) Then
+                s.Unreadable += 1
+                Continue For
+            End If
+            folders.Add(full)
+            ' A link the user picked is entered by the walk; the engine is not asked about it.
+            If (item.Attributes And FileAttributes.ReparsePoint) = 0 AndAlso IsOnFixedDrive(full) Then
+                engineFolders.Add(full)
+            Else
+                s.Folders += 1
+                pending.Push(full)
+            End If
+        Next
+
+        Dim exact = True
+        Try
+            Dim exe As String = Nothing
+            If engineFolders.Count > 0 AndAlso If(indexAvailable, AddressOf IndexServiceAnswers).Invoke() Then
+                exe = If(fileDoExeResolver, AddressOf CommandLineRun.FindFileDoCli).Invoke()
+            End If
+            Dim parents As New Dictionary(Of String, FolderSizeReport)(StringComparer.OrdinalIgnoreCase)
+            Dim fromIndex = False
+            For i = 0 To engineFolders.Count - 1
+                Dim full = engineFolders(i)
+                Dim entry As FolderSizeEntry = Nothing
+                Dim links As Long = 0
+                If Not String.IsNullOrEmpty(exe) Then
+                    If i = 0 Then
+                        ' The folder itself first: it walks no unpicked neighbour when the index does not hold it.
+                        Dim own = FolderSizeFactReader.QueryParentFolderDetails(exe, full, token)
+                        If own IsNot Nothing Then
+                            entry = own.Total
+                            links = own.SkippedLinks
+                            fromIndex = own.FromIndex
+                        End If
+                    ElseIf fromIndex Then
+                        Dim parent = Path.GetDirectoryName(full)
+                        Dim report As FolderSizeReport = Nothing
+                        If Not String.IsNullOrEmpty(parent) AndAlso Not parents.TryGetValue(parent, report) Then
+                            report = FolderSizeFactReader.QueryParentFolderDetails(exe, parent, token)
+                            parents(parent) = report
+                        End If
+                        If report IsNot Nothing AndAlso report.Folders.TryGetValue(Path.GetFileName(full), entry) Then
+                            links = report.SkippedLinks
+                        End If
+                    End If
+                End If
+                If entry Is Nothing OrElse entry.Incomplete Then
+                    s.Folders += 1
+                    pending.Push(full)
+                Else
+                    s.Bytes += entry.SizeBytes
+                    s.Files += entry.FileCount
+                    s.Folders += entry.FolderCount + 1
+                    If links <> 0 Then exact = False
+                End If
+            Next
+        Catch ex As OperationCanceledException
+            Return Nothing
+        End Try
+
+        Dim result = Walk(s, pending, token)
+        If result Is Nothing OrElse exact Then Return result
+        early?.Invoke(result)
+        Return Recount(folder, items, folders, token)
+    End Function
+
+    ' The exact recount of the picked rows: files from the rows, every folder walked.
+    Private Shared Function Recount(folder As String, items As IReadOnlyList(Of PanelItem), folders As List(Of String),
+                                    token As CancellationToken) As SelectionSize
+        Dim s As New SelectionSize()
+        Dim present As New HashSet(Of String)(folders, StringComparer.Ordinal)
+        For Each item In items
+            If item.IsParent Then Continue For
+            If item.IsMissing Then
+                s.Unreadable += 1
+            ElseIf Not item.IsFolder Then
+                s.Bytes += item.Size
+                s.Files += 1
+            ElseIf Not present.Contains(If(String.IsNullOrEmpty(item.FullPath), Path.Combine(folder, item.Name), item.FullPath)) Then
+                s.Unreadable += 1
+            End If
+        Next
+        s.Folders += folders.Count
+        Return Walk(s, New Stack(Of String)(folders), token)
+    End Function
+
+    Private Shared Function IsOnFixedDrive(full As String) As Boolean
+        If QuickViewContent.IsVirtualPath(full) OrElse full.StartsWith("\\", StringComparison.Ordinal) Then Return False
+        Try
+            Return New DriveInfo(Path.GetPathRoot(full)).DriveType = DriveType.Fixed
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ' True while filedoserv listens on its pipe (servwire.PipeName); without it nothing is asked.
+    Friend Shared Function IndexServiceAnswers() As Boolean
+        Return WaitNamedPipe("\\.\pipe\FileDOServ", 1)
+    End Function
+
+    <Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint:="WaitNamedPipeW",
+                                       CharSet:=Runtime.InteropServices.CharSet.Unicode, SetLastError:=True)>
+    Private Shared Function WaitNamedPipe(name As String, timeoutMs As Integer) As Boolean
+    End Function
+
+    Private Shared Function Walk(s As SelectionSize, pending As Stack(Of String), token As CancellationToken) As SelectionSize
         While pending.Count > 0
             If token.IsCancellationRequested Then Return Nothing
             Dim current = pending.Pop()

@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"filedo/fsx"
+	"filedo/servwire"
 
 	"golang.org/x/sys/windows"
 )
@@ -129,10 +130,15 @@ func (o *writeTextOpts) writeSized(abs string, payload []byte, sourceName string
 	runData("appended", false)
 	if o.hasSetLength {
 		runData("sparse", sparse)
+		recordFileActivityTouch(servwire.FileActivityActionWrite, abs, "")
 		fmt.Printf("Wrote %d bytes to %s, length %d bytes, sparse: %v\n", written, abs, size, sparse)
 		return nil
 	}
-	runData("sha256", hex.EncodeToString(sum.Sum(nil)))
+	hexSum := hex.EncodeToString(sum.Sum(nil))
+	ver := fileVersionFromSHA256Hex(hexSum)
+	runData("sha256", hexSum)
+	runData("version", ver)
+	recordFileActivityTouch(servwire.FileActivityActionWrite, abs, ver)
 	fmt.Printf("Filled %s with %d bytes (source: %s)\n", abs, written, sourceName)
 	return nil
 }

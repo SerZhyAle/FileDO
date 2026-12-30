@@ -36,6 +36,7 @@ const usage = `filedoserv - the FileDO index service
   filedoserv erase-history                               erase the kept history (administrator)
   filedoserv status [--json]                             what the service holds
   filedoserv questions [--json]                          the noted administrator queries (administrator)
+  filedoserv audit [--json]                              the noted privileged operations (administrator)
   filedoserv version                                     the version of this program
 `
 
@@ -94,7 +95,7 @@ func parse(args []string) (command, error) {
 				return c, errUsage
 			}
 		}
-	case "status", "questions":
+	case "status", "questions", "audit":
 		if len(rest) == 1 && rest[0] == "--json" {
 			c.json = true
 		} else if len(rest) != 0 {
@@ -142,7 +143,7 @@ func run(args []string, out, errOut io.Writer, elevated bool) int {
 		fmt.Fprint(errOut, usage)
 		return exitUsage
 	}
-	if !elevated && (c.word == "install" || c.word == "uninstall" || c.word == "erase-history" || c.word == "questions") {
+	if !elevated && (c.word == "install" || c.word == "uninstall" || c.word == "erase-history" || c.word == "questions" || c.word == "audit") {
 		fmt.Fprintf(errOut, "filedoserv: %s needs administrator rights\n", c.word)
 		return exitPermission
 	}
@@ -159,6 +160,8 @@ func run(args []string, out, errOut io.Writer, elevated bool) int {
 		err = status(c.json, out)
 	case "questions":
 		err = questions(c.json, out)
+	case "audit":
+		err = auditTrail(c.json, out)
 	}
 	if err != nil {
 		fmt.Fprintf(errOut, "filedoserv: %v\n", err)

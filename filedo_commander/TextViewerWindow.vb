@@ -4,6 +4,8 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.IO
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports System.Windows.Automation
 Imports System.Windows.Interop
 
@@ -39,6 +41,13 @@ Public NotInheritable Class TextViewerWindow
     Private ReadOnly _findNextBtn As Button
 
     Private _buffer As TextViewerBuffer
+    Private _siblings As List(Of String) = New List(Of String)()
+    Private _siblingIndex As Integer = -1
+    Private _searchCts As CancellationTokenSource
+    Private _searchGeneration As Long
+    Private _activeSearchTask As Task = Task.CompletedTask
+    Private _lastSearchWorkerThreadId As Integer
+    Private _isClosed As Boolean
     Private _lastMatch As ViewerMatch
     Private _lastSearchQuery As String = ""
     Private _lastSearchCase As Boolean
@@ -165,6 +174,20 @@ Public NotInheritable Class TextViewerWindow
         End Get
     End Property
 
+    Friend ReadOnly Property ActiveSearchTask As Task
+        Get
+            Return _activeSearchTask
+        End Get
+    End Property
+
+    Friend ReadOnly Property LastSearchWorkerThreadId As Integer
+        Get
+            Return Volatile.Read(_lastSearchWorkerThreadId)
+        End Get
+    End Property
+
+    Friend Property BeforeBackgroundSearchForTest As Action(Of CancellationToken)
+
     Public Shared Function OpenFile(owner As Window, filePath As String,
                                     Optional lang As String = Nothing,
                                     Optional role As Func(Of String, Brush) = Nothing,
@@ -205,7 +228,11 @@ Public NotInheritable Class TextViewerWindow
     Public Sub New(Optional lang As String = Nothing, Optional role As Func(Of String, Brush) = Nothing)
         FlatButtons.Dress(Me)
         AddHandler SourceInitialized, Sub() ThemePalette.ApplyTitleBar(New WindowInteropHelper(Me).Handle, ThemePalette.ResolveIsDark())
-        AddHandler Closed, Sub() DisposeBuffer()
+        AddHandler Closed, Sub()
+                               _isClosed = True
+                               CancelPendingSearch()
+                               DisposeBuffer()
+                           End Sub
 
         _lang = If(String.IsNullOrEmpty(lang), SharedPrefs.Language(), lang)
         _role = If(role, AddressOf DefaultSystemRole)
@@ -317,8 +344,8 @@ Public NotInheritable Class TextViewerWindow
 
         Dim matchGroupText = CommanderText.T("viewer.group.match", _lang)
         _matchGroupLabel = MakeGroupLabel(matchGroupText, leftMargin:=6)
-        _findPrevBtn = MakeButton(CommanderText.T("viewer.search.prev", _lang), Sub() FindPreviousMatch())
-        _findNextBtn = MakeButton(CommanderText.T("viewer.search.next", _lang), Sub() FindNextMatch())
+        _findPrevBtn = MakeButton(CommanderText.T("viewer.search.prev", _lang), Sub() StartFindPreviousAsync())
+        _findNextBtn = MakeButton(CommanderText.T("viewer.search.next", _lang), Sub() StartFindNextAsync())
         AutomationProperties.SetName(_findPrevBtn, FormatGroupLabel(matchGroupText) & " " & CommanderText.T("viewer.search.prev", _lang))
         AutomationProperties.SetName(_findNextBtn, FormatGroupLabel(matchGroupText) & " " & CommanderText.T("viewer.search.next", _lang))
         toolbar.Children.Add(MakeToolbarGroup(searchLabel, SearchBox, _caseCheck, _matchGroupLabel, _findPrevBtn, _findNextBtn))
@@ -398,6 +425,7 @@ Public NotInheritable Class TextViewerWindow
     End Sub
 
     Public Function LoadFile(filePath As String, Optional initialMode As ViewerMode? = Nothing) As Boolean
+        CancelPendingSearch()
         Try
             Dim newBuffer As New TextViewerBuffer(filePath)
             If _options IsNot Nothing Then
@@ -415,6 +443,7 @@ Public NotInheritable Class TextViewerWindow
             End If
             DisposeBuffer()
             _buffer = newBuffer
+            CacheSiblings(_buffer.FilePath)
             _lastMatch = Nothing
             _lastSearchQuery = ""
             _lastSearchCase = False
@@ -449,6 +478,7 @@ Public NotInheritable Class TextViewerWindow
 
     Public Function SwitchMode(mode As ViewerMode) As Boolean
         If _buffer Is Nothing Then Return False
+        CancelPendingSearch()
         _buffer.Mode = mode
         RefreshLastSearchNote()
         RenderCurrentWindow()
@@ -458,6 +488,7 @@ Public NotInheritable Class TextViewerWindow
 
     Public Function SetEncoding(enc As ViewerEncoding) As Boolean
         If _buffer Is Nothing Then Return False
+        CancelPendingSearch()
         _buffer.SelectedEncoding = enc
         RenderCurrentWindow()
         SyncToolbar()
@@ -511,13 +542,14 @@ Public NotInheritable Class TextViewerWindow
     End Function
 
     Public Function StepFile(direction As Integer) As Boolean
-        If _buffer Is Nothing OrElse direction = 0 Then Return False
-        Dim nextPath = TextViewerBuffer.StepSiblingFile(_buffer.FilePath, direction)
-        If String.IsNullOrEmpty(nextPath) Then Return False
-        Return LoadFile(nextPath)
+        If _buffer Is Nothing OrElse direction = 0 OrElse _siblingIndex < 0 OrElse _siblings.Count <= 1 Then Return False
+        Dim nextIdx = _siblingIndex + Math.Sign(direction)
+        If nextIdx < 0 OrElse nextIdx >= _siblings.Count Then Return False
+        Return LoadFile(_siblings(nextIdx))
     End Function
 
     Public Function FindNextMatch(Optional query As String = Nothing) As ViewerMatch
+        CancelPendingSearch()
         If _buffer Is Nothing Then Return Nothing
         Dim needle = If(query Is Nothing, SearchBox.Text, query)
         If String.IsNullOrEmpty(needle) Then
@@ -537,6 +569,7 @@ Public NotInheritable Class TextViewerWindow
     End Function
 
     Public Function FindPreviousMatch(Optional query As String = Nothing) As ViewerMatch
+        CancelPendingSearch()
         If _buffer Is Nothing Then Return Nothing
         Dim needle = If(query Is Nothing, SearchBox.Text, query)
         If String.IsNullOrEmpty(needle) Then
@@ -555,7 +588,116 @@ Public NotInheritable Class TextViewerWindow
         Return match
     End Function
 
-    Private Sub ApplyMatch(match As ViewerMatch, needle As String, caseSens As Boolean)
+    Private Sub StartFindNextAsync()
+        StartInteractiveSearch(True)
+    End Sub
+
+    Private Sub StartFindPreviousAsync()
+        StartInteractiveSearch(False)
+    End Sub
+
+    Private Sub StartInteractiveSearch(forward As Boolean, Optional query As String = Nothing)
+        CancelPendingSearch()
+        If _buffer Is Nothing OrElse _isClosed Then
+            _activeSearchTask = Task.CompletedTask
+            Return
+        End If
+        Dim needle = If(query Is Nothing, SearchBox.Text, query)
+        If String.IsNullOrEmpty(needle) Then
+            _lastSearchNote = CommanderText.T("viewer.search.empty", _lang)
+            UpdateStatus()
+            _activeSearchTask = Task.CompletedTask
+            Return
+        End If
+
+        Dim buf = _buffer
+        Dim gen = _searchGeneration
+        Dim caseSens = _caseCheck.IsChecked.GetValueOrDefault(False)
+        Dim startFrom = If(_lastMatch IsNot Nothing, _lastMatch.ByteOffset + Math.Max(1, _lastMatch.ByteLength), buf.CurrentOffset)
+        Dim before = If(_lastMatch IsNot Nothing, _lastMatch.ByteOffset, buf.CurrentOffset)
+        Dim hook = BeforeBackgroundSearchForTest
+
+        Dim cts As New CancellationTokenSource()
+        Interlocked.Exchange(_searchCts, cts)
+        Dim token = cts.Token
+
+        Dim tcs As New TaskCompletionSource(Of ViewerMatch)(TaskCreationOptions.RunContinuationsAsynchronously)
+        _activeSearchTask = tcs.Task
+
+        Task.Run(Sub()
+                     Volatile.Write(_lastSearchWorkerThreadId, Thread.CurrentThread.ManagedThreadId)
+                     Dim match As ViewerMatch = Nothing
+                     Dim pos As ViewerMatchPosition = Nothing
+                     Dim cancelled = False
+                     Try
+                         If hook IsNot Nothing Then hook.Invoke(token)
+                         token.ThrowIfCancellationRequested()
+                         If forward Then
+                             match = buf.FindNext(needle, startFrom, caseSens, token)
+                             If match Is Nothing AndAlso startFrom > 0 Then
+                                 match = buf.FindNext(needle, 0, caseSens, token)
+                             End If
+                         Else
+                             match = buf.FindPrevious(needle, before, caseSens, token)
+                             If match Is Nothing AndAlso before < buf.FileLength Then
+                                 match = buf.FindPrevious(needle, buf.FileLength, caseSens, token)
+                             End If
+                         End If
+                         token.ThrowIfCancellationRequested()
+                         If match IsNot Nothing Then
+                             pos = buf.DescribeMatch(match, needle, caseSens, token)
+                         End If
+                     Catch ex As OperationCanceledException
+                         cancelled = True
+                     Catch ex As ObjectDisposedException
+                         cancelled = True
+                     Catch
+                         cancelled = True
+                     End Try
+
+                     If cancelled OrElse token.IsCancellationRequested Then
+                         Interlocked.CompareExchange(_searchCts, Nothing, cts)
+                         cts.Dispose()
+                         tcs.TrySetResult(Nothing)
+                         Return
+                     End If
+
+                     Try
+                         Dispatcher.BeginInvoke(Sub()
+                                                    Try
+                                                        Interlocked.CompareExchange(_searchCts, Nothing, cts)
+                                                        If _isClosed OrElse gen <> _searchGeneration OrElse token.IsCancellationRequested OrElse Not Object.ReferenceEquals(_buffer, buf) Then
+                                                            tcs.TrySetResult(Nothing)
+                                                            Return
+                                                        End If
+                                                        ApplyMatch(match, needle, caseSens, pos, hasPrecomputedPos:=True)
+                                                        tcs.TrySetResult(match)
+                                                    Finally
+                                                        cts.Dispose()
+                                                    End Try
+                                                End Sub)
+                     Catch
+                         Interlocked.CompareExchange(_searchCts, Nothing, cts)
+                         cts.Dispose()
+                         tcs.TrySetResult(Nothing)
+                     End Try
+                 End Sub)
+    End Sub
+
+    Private Sub CancelPendingSearch()
+        _searchGeneration += 1
+        Dim prev = Interlocked.Exchange(_searchCts, Nothing)
+        If prev IsNot Nothing Then
+            Try
+                prev.Cancel()
+            Catch
+            End Try
+        End If
+    End Sub
+
+    Private Sub ApplyMatch(match As ViewerMatch, needle As String, caseSens As Boolean,
+                           Optional precomputedPos As ViewerMatchPosition = Nothing,
+                           Optional hasPrecomputedPos As Boolean = False)
         _lastMatch = match
         _lastSearchQuery = If(needle, "")
         _lastSearchCase = caseSens
@@ -569,7 +711,7 @@ Public NotInheritable Class TextViewerWindow
         If match.ByteOffset < _buffer.CurrentOffset OrElse match.ByteOffset >= _buffer.CurrentOffset + _buffer.WindowSize Then
             _buffer.CurrentOffset = Math.Max(0L, match.ByteOffset - halfWin)
         End If
-        _lastSearchNote = FormatMatchNote(match, needle, caseSens)
+        _lastSearchNote = If(hasPrecomputedPos, FormatMatchPosition(precomputedPos), FormatMatchNote(match, needle, caseSens))
         RenderCurrentWindow(match, needle, caseSens)
     End Sub
 
@@ -579,7 +721,10 @@ Public NotInheritable Class TextViewerWindow
     End Sub
 
     Private Function FormatMatchNote(match As ViewerMatch, needle As String, caseSens As Boolean) As String
-        Dim pos = _buffer.DescribeMatch(match, needle, caseSens)
+        Return FormatMatchPosition(_buffer.DescribeMatch(match, needle, caseSens))
+    End Function
+
+    Private Function FormatMatchPosition(pos As ViewerMatchPosition) As String
         If pos IsNot Nothing AndAlso pos.HasLine Then
             Dim lineText = pos.LineNumber.ToString("N0", CultureInfo.InvariantCulture)
             If pos.HasMatchCounts Then
@@ -630,11 +775,11 @@ Public NotInheritable Class TextViewerWindow
                 Return True
             End If
             If key = Key.Enter OrElse (modifiers = ModifierKeys.None AndAlso key = Key.F3) Then
-                FindNextMatch()
+                StartFindNextAsync()
                 Return True
             End If
             If modifiers = ModifierKeys.Shift AndAlso key = Key.F3 Then
-                FindPreviousMatch()
+                StartFindPreviousAsync()
                 Return True
             End If
             Return False
@@ -669,7 +814,7 @@ Public NotInheritable Class TextViewerWindow
                     FocusSearch()
                     Return True
                 Case Key.F3, Key.Enter
-                    FindNextMatch()
+                    StartFindNextAsync()
                     Return True
                 Case Key.N
                     Return StepFile(1)
@@ -699,7 +844,7 @@ Public NotInheritable Class TextViewerWindow
                     End If
             End Select
         ElseIf modifiers = ModifierKeys.Shift AndAlso key = Key.F3 Then
-            FindPreviousMatch()
+            StartFindPreviousAsync()
             Return True
         End If
         Return False
@@ -730,8 +875,8 @@ Public NotInheritable Class TextViewerWindow
         _updatingControls = True
         Try
             Dim hasFile = (_buffer IsNot Nothing)
-            _prevFileBtn.IsEnabled = hasFile AndAlso TextViewerBuffer.StepSiblingFile(_buffer.FilePath, -1) IsNot Nothing
-            _nextFileBtn.IsEnabled = hasFile AndAlso TextViewerBuffer.StepSiblingFile(_buffer.FilePath, 1) IsNot Nothing
+            _prevFileBtn.IsEnabled = hasFile AndAlso _siblingIndex > 0
+            _nextFileBtn.IsEnabled = hasFile AndAlso _siblingIndex >= 0 AndAlso _siblingIndex < _siblings.Count - 1
             _prevChunkBtn.IsEnabled = hasFile AndAlso _buffer.CurrentOffset > 0
             _nextChunkBtn.IsEnabled = hasFile AndAlso _buffer.CurrentOffset + _buffer.PageSize < _buffer.FileLength
 
@@ -857,7 +1002,27 @@ Public NotInheritable Class TextViewerWindow
         Return combo
     End Function
 
+    Private Sub ResetSiblings()
+        _siblings = New List(Of String)()
+        _siblingIndex = -1
+    End Sub
+
+    Private Sub CacheSiblings(filePath As String)
+        _siblings = TextViewerBuffer.ListSiblingFiles(filePath)
+        _siblingIndex = -1
+        If String.IsNullOrWhiteSpace(filePath) OrElse _siblings.Count = 0 Then Return
+        Dim full = Path.GetFullPath(filePath)
+        For i = 0 To _siblings.Count - 1
+            If String.Equals(Path.GetFullPath(_siblings(i)), full, StringComparison.OrdinalIgnoreCase) Then
+                _siblingIndex = i
+                Exit For
+            End If
+        Next
+    End Sub
+
     Private Sub DisposeBuffer()
+        CancelPendingSearch()
+        ResetSiblings()
         If _buffer IsNot Nothing Then
             _buffer.Dispose()
             _buffer = Nothing

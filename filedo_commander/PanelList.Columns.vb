@@ -14,9 +14,29 @@ Partial Public NotInheritable Class PanelList
     Private _customWidths As New Dictionary(Of String, Double)(StringComparer.OrdinalIgnoreCase)
     Private _customSortFieldId As String = StandardColumnProvider.NameField
     Private _customSortDescending As Boolean
+    Private _customValuesNotifyCount As Integer
+    Private _customValuesResortCount As Integer
 
     ' Raised after custom column width or sort order changes so the owning view persists them.
     Public Event CustomViewChanged As EventHandler
+    Friend Event CustomSortChanged As EventHandler
+
+    Friend ReadOnly Property CustomValuesNotifyCount As Integer
+        Get
+            Return _customValuesNotifyCount
+        End Get
+    End Property
+
+    Friend ReadOnly Property CustomValuesResortCount As Integer
+        Get
+            Return _customValuesResortCount
+        End Get
+    End Property
+
+    Friend Sub ResetCustomValuesStats()
+        _customValuesNotifyCount = 0
+        _customValuesResortCount = 0
+    End Sub
 
     ' Lock-free async value lookup supplied by PanelView.ColumnFiller.
     Public Property CustomColumnValueLookup As Func(Of PanelItem, String, ColumnValue)
@@ -79,9 +99,10 @@ Partial Public NotInheritable Class PanelList
 
     Friend ReadOnly Property IsCustomColumnsActive As Boolean
         Get
+            Dim view = _activeColumnView
             Return _viewMode = PanelViewMode.CustomColumns AndAlso
-                   _activeColumnView IsNot Nothing AndAlso
-                   _activeColumnView.Columns.Count > 0
+                   view IsNot Nothing AndAlso
+                   view.Columns.Count > 0
         End Get
     End Property
 
@@ -110,6 +131,7 @@ Partial Public NotInheritable Class PanelList
             SortItemsForCurrentMode()
             _textCache.Clear()
             EnsureCursorVisible()
+            RaiseEvent CustomSortChanged(Me, EventArgs.Empty)
             Changed()
             Return
         End If
@@ -128,6 +150,7 @@ Partial Public NotInheritable Class PanelList
         If keep IsNot Nothing Then _cursor = Math.Max(0, _items.IndexOf(keep))
         _textCache.Clear()
         EnsureCursorVisible()
+        RaiseEvent CustomSortChanged(Me, EventArgs.Empty)
         Changed()
     End Sub
 
@@ -135,14 +158,12 @@ Partial Public NotInheritable Class PanelList
         If IsCustomColumnsActive Then
             _items.Sort(CreateCustomComparer())
         Else
-            _items.Sort(_sort)
+            _items = PanelSort.SortList(_items, _sort)
         End If
     End Sub
 
     Private Function CreateCustomComparer() As IComparer(Of PanelItem)
-        Dim field = _columnRegistry?.FindField(_customSortFieldId)
-        Dim kind = If(field IsNot Nothing, field.Kind, ColumnValueKind.Text)
-        Return New CustomColumnComparer(Me, _customSortFieldId, kind, _customSortDescending)
+        Return New CustomColumnComparer(Me, _customSortFieldId, _customSortDescending)
     End Function
 
     Public Sub SortByCustomField(fieldId As String, Optional descending As Boolean? = Nothing)
@@ -159,6 +180,7 @@ Partial Public NotInheritable Class PanelList
         _textCache.Clear()
         If keep IsNot Nothing Then _cursor = Math.Max(0, _items.IndexOf(keep))
         EnsureCursorVisible()
+        RaiseEvent CustomSortChanged(Me, EventArgs.Empty)
         RaiseEvent CustomViewChanged(Me, EventArgs.Empty)
         Changed()
     End Sub
@@ -179,9 +201,11 @@ Partial Public NotInheritable Class PanelList
     End Sub
 
     Public Sub NotifyCustomValuesUpdated(Optional resort As Boolean = False)
+        _customValuesNotifyCount += 1
         _textCache.Clear()
         If resort AndAlso IsCustomColumnsActive AndAlso
            Not _customSortFieldId.StartsWith("std.", StringComparison.OrdinalIgnoreCase) Then
+            _customValuesResortCount += 1
             Dim keep = CursorItem
             SortItemsForCurrentMode()
             If keep IsNot Nothing Then _cursor = Math.Max(0, _items.IndexOf(keep))
@@ -296,7 +320,7 @@ Partial Public NotInheritable Class PanelList
     Friend Function CustomCellValue(item As PanelItem, fieldId As String) As ColumnValue
         If item Is Nothing OrElse String.IsNullOrEmpty(fieldId) Then Return ColumnValue.EmptyValue()
         If String.Equals(fieldId, StandardColumnProvider.NameField, StringComparison.OrdinalIgnoreCase) Then
-            Return ColumnValue.FromText(If(item.IsParent, "..", ShownName(item, item.Name)), item.Name)
+            Return ColumnValue.FromText(If(item.IsParent, "..", ShownName(item, item.DisplayLabel)), item.DisplayLabel)
         End If
         If String.Equals(fieldId, StandardColumnProvider.ExtField, StringComparison.OrdinalIgnoreCase) Then
             If item.IsParent OrElse item.IsFolder OrElse String.IsNullOrEmpty(item.Ext) Then Return ColumnValue.EmptyValue()
@@ -334,7 +358,7 @@ Partial Public NotInheritable Class PanelList
         Dim spec = _activeColumnView.Columns(column)
         If column = 0 AndAlso String.Equals(spec.FieldId, StandardColumnProvider.NameField, StringComparison.OrdinalIgnoreCase) Then
             Dim hasExtCol = _activeColumnView.Columns.Any(Function(c) String.Equals(c.FieldId, StandardColumnProvider.ExtField, StringComparison.OrdinalIgnoreCase))
-            Return If(item.IsParent, "..", If(hasExtCol, item.BaseName, item.Name))
+            Return If(item.IsParent, "..", If(hasExtCol, item.BaseName, item.DisplayLabel))
         End If
         Dim val = CustomCellValue(item, spec.FieldId)
         Return If(val IsNot Nothing AndAlso val.IsAvailable, val.DisplayText, "")
@@ -398,7 +422,7 @@ Partial Public NotInheritable Class PanelList
                     Dim spec = colDefs(c)
                     Dim maxW = Math.Max(0, cols(c).Width - 2 * pad - If(c = 0, iconRoom, 0))
                     If c = 0 AndAlso String.Equals(spec.FieldId, StandardColumnProvider.NameField, StringComparison.OrdinalIgnoreCase) Then
-                        Dim nameText = If(item.IsParent, "..", ShownName(item, If(hasExtCol, item.BaseName, item.Name)))
+                        Dim nameText = If(item.IsParent, "..", ShownName(item, If(hasExtCol, item.BaseName, item.DisplayLabel)))
                         cells(c) = MakeText(nameText, face, nameInk, maxW, ppd)
                     Else
                         Dim val = CustomCellValue(item, spec.FieldId)
@@ -441,16 +465,57 @@ Partial Public NotInheritable Class PanelList
     Private NotInheritable Class CustomColumnComparer
         Implements IComparer(Of PanelItem)
 
-        Private ReadOnly _list As PanelList
-        Private ReadOnly _fieldId As String
+        Private Enum SortFieldMode
+            Name = 0
+            Ext = 1
+            Size = 2
+            Modified = 3
+            Custom = 4
+        End Enum
+
+        Private ReadOnly _mode As SortFieldMode
+        Private ReadOnly _canonicalFieldId As String
+        Private ReadOnly _rawFieldId As String
+        Private ReadOnly _hasAliasId As Boolean
         Private ReadOnly _kind As ColumnValueKind
         Private ReadOnly _descending As Boolean
+        Private ReadOnly _lookup As Func(Of PanelItem, String, ColumnValue)
+        Private ReadOnly _syncProvider As IColumnProvider
+        Private ReadOnly _syncFieldName As String
+        Private ReadOnly _culture As CultureInfo
+        Private ReadOnly _options As LookOptions
 
-        Public Sub New(list As PanelList, fieldId As String, kind As ColumnValueKind, descending As Boolean)
-            _list = list
-            _fieldId = fieldId
-            _kind = kind
+        Public Sub New(list As PanelList, fieldId As String, descending As Boolean)
+            Dim rawId = If(fieldId, "")
+            Dim registry = list.ColumnRegistry
+            Dim fieldDef = ColumnValueEvaluator.ResolveFieldDef(registry, rawId)
+            _canonicalFieldId = If(fieldDef IsNot Nothing, fieldDef.Id, rawId)
+            _rawFieldId = rawId
+            _hasAliasId = Not String.Equals(_canonicalFieldId, _rawFieldId, StringComparison.OrdinalIgnoreCase)
+            _kind = If(fieldDef IsNot Nothing, fieldDef.Kind, ColumnValueKind.Text)
             _descending = descending
+
+            If String.Equals(_canonicalFieldId, StandardColumnProvider.NameField, StringComparison.OrdinalIgnoreCase) Then
+                _mode = SortFieldMode.Name
+            ElseIf String.Equals(_canonicalFieldId, StandardColumnProvider.ExtField, StringComparison.OrdinalIgnoreCase) Then
+                _mode = SortFieldMode.Ext
+            ElseIf String.Equals(_canonicalFieldId, StandardColumnProvider.SizeField, StringComparison.OrdinalIgnoreCase) Then
+                _mode = SortFieldMode.Size
+            ElseIf String.Equals(_canonicalFieldId, StandardColumnProvider.ModifiedField, StringComparison.OrdinalIgnoreCase) Then
+                _mode = SortFieldMode.Modified
+            Else
+                _mode = SortFieldMode.Custom
+                _lookup = list.CustomColumnValueLookup
+                _culture = list.Culture
+                _options = list.Options
+                If registry IsNot Nothing AndAlso fieldDef IsNot Nothing Then
+                    Dim provider = registry.FindProviderForField(fieldDef.Id)
+                    If provider IsNot Nothing AndAlso Not (provider.IsAsync OrElse fieldDef.IsAsync) Then
+                        _syncProvider = provider
+                        _syncFieldName = fieldDef.FieldName
+                    End If
+                End If
+            End If
         End Sub
 
         Public Function Compare(a As PanelItem, b As PanelItem) As Integer Implements IComparer(Of PanelItem).Compare
@@ -458,15 +523,62 @@ Partial Public NotInheritable Class PanelList
             If a.IsParent Then Return -1
             If b.IsParent Then Return 1
             If a.IsFolder <> b.IsFolder Then Return If(a.IsFolder, -1, 1)
-            Dim folderByName = a.IsFolder AndAlso (String.Equals(_fieldId, StandardColumnProvider.ExtField, StringComparison.OrdinalIgnoreCase) OrElse
-                                                   String.Equals(_fieldId, StandardColumnProvider.SizeField, StringComparison.OrdinalIgnoreCase))
-            Dim result = 0
-            If Not folderByName AndAlso Not String.Equals(_fieldId, StandardColumnProvider.NameField, StringComparison.OrdinalIgnoreCase) Then
-                result = ColumnValue.Compare(_list.CustomCellValue(a, _fieldId), _list.CustomCellValue(b, _fieldId), _kind)
+            If a.SortGroup <> b.SortGroup Then Return a.SortGroup.CompareTo(b.SortGroup)
+            If Not String.IsNullOrEmpty(a.SortKey) OrElse Not String.IsNullOrEmpty(b.SortKey) Then
+                Dim keyCmp = StringComparer.OrdinalIgnoreCase.Compare(If(a.SortKey, ""), If(b.SortKey, ""))
+                If keyCmp <> 0 Then Return If(_descending AndAlso _mode = SortFieldMode.Name, -keyCmp, keyCmp)
             End If
-            If result = 0 Then result = StrCmpLogicalW(a.Name, b.Name)
+            Dim folderByName = a.IsFolder AndAlso (_mode = SortFieldMode.Ext OrElse _mode = SortFieldMode.Size)
+            Dim result = 0
+            If Not folderByName Then
+                Select Case _mode
+                    Case SortFieldMode.Name
+                        ' Ordered by DisplayLabel tie-breakers below.
+                    Case SortFieldMode.Size
+                        result = a.Size.CompareTo(b.Size)
+                    Case SortFieldMode.Modified
+                        Dim aMissing = (a.Modified = DateTime.MinValue)
+                        Dim bMissing = (b.Modified = DateTime.MinValue)
+                        If aMissing OrElse bMissing Then
+                            result = If(aMissing AndAlso bMissing, 0, If(aMissing, 1, -1))
+                        Else
+                            result = a.Modified.CompareTo(b.Modified)
+                        End If
+                    Case SortFieldMode.Ext
+                        Dim aEmpty = String.IsNullOrEmpty(a.Ext)
+                        Dim bEmpty = String.IsNullOrEmpty(b.Ext)
+                        If aEmpty OrElse bEmpty Then
+                            result = If(aEmpty AndAlso bEmpty, 0, If(aEmpty, 1, -1))
+                        Else
+                            result = StrCmpLogicalW(a.Ext, b.Ext)
+                        End If
+                    Case SortFieldMode.Custom
+                        result = ColumnValue.Compare(ResolveCustomValue(a), ResolveCustomValue(b), _kind)
+                End Select
+            End If
+            If result = 0 Then result = StrCmpLogicalW(a.DisplayLabel, b.DisplayLabel)
+            If result = 0 Then result = String.CompareOrdinal(a.DisplayLabel, b.DisplayLabel)
+            If result = 0 Then result = String.CompareOrdinal(If(a.RemoteResourceId, ""), If(b.RemoteResourceId, ""))
             If result = 0 Then result = String.CompareOrdinal(a.Name, b.Name)
             Return If(_descending AndAlso Not folderByName, -result, result)
+        End Function
+
+        Private Function ResolveCustomValue(item As PanelItem) As ColumnValue
+            If _lookup IsNot Nothing Then
+                Dim found = _lookup(item, _canonicalFieldId)
+                If found Is Nothing AndAlso _hasAliasId Then
+                    found = _lookup(item, _rawFieldId)
+                End If
+                If found IsNot Nothing Then Return found
+            End If
+            If _syncProvider IsNot Nothing Then
+                Try
+                    Return If(_syncProvider.ReadValue("", item, _syncFieldName, _culture, _options, CancellationToken.None), ColumnValue.EmptyValue())
+                Catch
+                    Return ColumnValue.InaccessibleValue()
+                End Try
+            End If
+            Return Nothing
         End Function
 
         <DllImport("shlwapi.dll", CharSet:=CharSet.Unicode)>

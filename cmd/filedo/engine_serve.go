@@ -898,13 +898,13 @@ func (s *engineServer) executeCall(c *engineActiveCall) {
 
 	if !c.req.StreamEvents || s.exe == "" {
 		if ans, handled := tryInProcess(runCtx, c.req.Argv, c.workDir); handled {
-			// A write, move, or replacement that is on the disk says so: its function answers a stop
-			// that came in time by itself.
-			if c.isCancelRequested(s) && ans.Verdict != string(VerdictFailed) && ans.Command != "write-text" && ans.Command != "move" && ans.Command != "replace-text" {
+			// A change that is on the disk says so: its function answers a stop that came in time
+			// by itself.
+			if c.isCancelRequested(s) && ans.Verdict != string(VerdictFailed) && !changesDisk(ans.Command) {
 				s.emitMachineAnswerResultFor(c, engineStoppedAnswer(cmdName, c.startedAt))
 				return
 			}
-			callstat.Inproc(c.req.Argv, c.startedAt, ans.ExitCode)
+			callstat.EngineInproc(c.req.Argv, c.startedAt, ans.ExitCode)
 			s.emitMachineAnswerResultFor(c, ans)
 			return
 		}
@@ -1070,6 +1070,9 @@ func tryInProcess(ctx context.Context, argv []string, workDir string) (ans machi
 		return machineAnswer{}, false
 	}
 	verb := strings.ToLower(rest[0])
+	if contains(list_of_flags_for_find_text, verb) {
+		return engineSessionCall(ctx, "find-text", sessionFindText, rest[1:], workDir)
+	}
 	switch verb {
 	case "exists":
 		paths, resolve, err := parseExistsArgs(rest[1:])
@@ -1118,8 +1121,16 @@ func tryInProcess(ctx context.Context, argv []string, workDir string) (ans machi
 			return machineAnswer{}, false
 		}
 		return engineSessionCall(ctx, "replace-text", sessionReplaceText, rest[1:], workDir)
+	case "copy", "cp":
+		return engineSessionCall(ctx, "auto-copy", sessionCopy, rest[1:], workDir)
 	case "move":
 		return engineSessionCall(ctx, "move", sessionMove, rest[1:], workDir)
+	case "mkdir", "md":
+		return engineSessionCall(ctx, "mkdir", sessionMkdir, rest[1:], workDir)
+	case "delete":
+		return engineSessionCall(ctx, "delete", sessionDelete, rest[1:], workDir)
+	case "sizes":
+		return engineSessionCall(ctx, "sizes", sessionSizes, rest[1:], workDir)
 
 	case "query":
 		if len(rest) < 2 || !strings.EqualFold(rest[1], "processes") {
@@ -1157,6 +1168,15 @@ func tryInProcess(ctx context.Context, argv []string, workDir string) (ans machi
 	}
 	// `info <path>` begins with the word, `<path> info` with the target.
 	return engineSessionCall(ctx, "info", sessionInfo, rest, workDir)
+}
+
+// changesDisk names the commands answered in process that change the disk.
+func changesDisk(command string) bool {
+	switch command {
+	case "write-text", "copy", "auto-copy", "move", "replace-text", "mkdir", "delete":
+		return true
+	}
+	return false
 }
 
 // engineSessionCall answers a call with one of the functions shared with
@@ -1269,6 +1289,9 @@ func (s *engineServer) runChildCall(ctx context.Context, c *engineActiveCall) {
 		s.writeResultFrame(c, buildEngineErrorResult(c.req.RequestID, cmdName, "not-proven", 2, "not-proven", fmt.Sprintf("child exited with code %d and gave no JSON answer", exitCode)))
 		return
 	}
+	if s.passChildAnswer(c, answer, cmdName, exitCode) {
+		return
+	}
 
 	var frame map[string]interface{}
 	dec := json.NewDecoder(bytes.NewReader(answer))
@@ -1291,30 +1314,7 @@ func (s *engineServer) runChildCall(ctx context.Context, c *engineActiveCall) {
 		return
 	}
 
-	frame["schemaVersion"] = engineSchemaVersion
-	frame["kind"] = "result"
-	frame["requestId"] = c.req.RequestID
-	if _, ok := frame["command"]; !ok && cmdName != "" {
-		frame["command"] = cmdName
-	}
-	if _, ok := frame["exitCode"]; !ok {
-		frame["exitCode"] = exitCode
-	}
-	if _, ok := frame["verdict"]; !ok {
-		if exitCode == 0 {
-			frame["verdict"] = string(VerdictDone)
-		} else {
-			frame["verdict"] = string(VerdictNotProven)
-		}
-	}
-	if _, ok := frame["status"]; !ok {
-		if exitCode == 0 {
-			frame["status"] = "done"
-		} else {
-			frame["status"] = "not-proven"
-		}
-	}
-	projectUndoMetadata(frame)
+	completeChildFrame(frame, c.req.RequestID, cmdName, exitCode)
 	s.writeResultFrame(c, frame)
 }
 
@@ -1501,13 +1501,18 @@ func (s *engineServer) writeResultFrame(c *engineActiveCall, v interface{}) {
 		fmt.Fprintf(os.Stderr, "filedo engine serve: cannot encode frame: %v\n", err)
 		return
 	}
+	s.writeResultLine(c, b.Bytes())
+}
+
+// writeResultLine writes a call's one result frame, its line end included.
+func (s *engineServer) writeResultLine(c *engineActiveCall, line []byte) {
 	s.outMu.Lock()
 	defer s.outMu.Unlock()
 	if c.finished {
 		return
 	}
 	c.finished = true
-	if _, err := s.out.Write(b.Bytes()); err != nil {
+	if _, err := s.out.Write(line); err != nil {
 		fmt.Fprintf(os.Stderr, "filedo engine serve: cannot write frame: %v\n", err)
 	}
 }

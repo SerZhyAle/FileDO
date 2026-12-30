@@ -97,7 +97,7 @@ Partial Public Class CommanderWindow
         Else
             Dim answer = CopyMovePrompt.Ask(Me, TT("fkey.f5"), TF("dlg.copyTo", ItemsText(names)), other, False, SavedWay(),
                                             JobPlanner.QueueNames(UsedQueues()), LanguageCode, AddressOf Role, choice, SavedEnter())
-            destination = ResolveFolder(c.Folder, answer)
+            destination = DevicePlace.ResolveDestination(c.Folder, answer, other, LanguageCode)
         End If
         If destination Is Nothing OrElse choice Is Nothing Then Return True
         Dim toAddon = AddonPlace.IsAddonPath(destination)
@@ -109,7 +109,7 @@ Partial Public Class CommanderWindow
             Dim id As String = Nothing, inner As String = Nothing
             AddonPlace.Split(c.Folder, id, inner)
             Dim target = destination
-            StartAddonJob(TF("phone.run.out", ItemsText(names), target), c.Folder,
+            StartAddonJob(TF("phone.run.out", ItemsText(names), DevicePlace.DisplayPath(target, LanguageCode)), c.Folder,
                 Function(job, token)
                     Dim transfer As New AddonTransfer()
                     Watch(job, transfer)
@@ -135,7 +135,7 @@ Partial Public Class CommanderWindow
             Return True
         End If
         Dim sources = names.Select(Function(n) Path.Combine(c.Folder, n)).ToList()
-        StartAddonJob(TF("phone.run.in", ItemsText(names), destination), destination,
+        StartAddonJob(TF("phone.run.in", ItemsText(names), DevicePlace.DisplayPath(destination, LanguageCode)), destination,
             Function(job, token)
                 Dim transfer As New AddonTransfer()
                 Watch(job, transfer)
@@ -172,11 +172,12 @@ Partial Public Class CommanderWindow
 
     ' One add-on job on the strip, off the window's thread; the panel showing the result is read again.
     ' FILEDO-0453: sending to a device runs here too, with its own verb and words for a job that went well.
-    Private Sub StartAddonJob(what As String, place As String, work As Func(Of StripJob, CancellationToken, String), reread As PanelHost,
+    Private Function StartAddonJob(what As String, place As String, work As Func(Of StripJob, CancellationToken, String), reread As PanelHost,
                               Optional verb As String = "phone", Optional done As Func(Of String) = Nothing,
-                              Optional released As List(Of String) = Nothing)
+                              Optional released As List(Of String) = Nothing,
+                              Optional onProblem As Action(Of PanelHost, String) = Nothing) As StripJob
         Dim job As New StripJob() With {.RunId = "addon-" & Guid.NewGuid().ToString("N").Substring(0, 8), .Verb = verb,
-                                        .CardState = "running", .StartedAt = Feed.Clock.Invoke(), .Describe = what,
+                                        .CardState = "running", .StartedAt = Feed.Clock.Invoke(), .Describe = DevicePlace.SanitizeText(what, LanguageCode),
                                         .Cancel = New CancellationTokenSource()}
         job.Args.Add(place)
         Feed.AddLocal(job)
@@ -193,19 +194,33 @@ Partial Public Class CommanderWindow
                 Sub()
                     Dim problem = t.Result
                     job.CardState = "done"
+                    job.TransferPhase = ""
                     job.FinishedAt = Feed.Clock.Invoke()
                     job.ExitCode = If(problem Is Nothing AndAlso Not token.IsCancellationRequested, 0, 1)
                     job.Verdict = If(token.IsCancellationRequested, "Stopped", If(problem Is Nothing, "Done", "Failed"))
+                    If job.ExitCode = 0 Then
+                        job.Percent = 100
+                        job.SecondsLeft = 0
+                        If job.TotalBytes > 0 Then job.DoneBytes = job.TotalBytes
+                        If job.TotalItems > 0 Then job.DoneItems = job.TotalItems
+                    End If
                     If problem IsNot Nothing Then
-                        job.Problems.Add(problem)
-                        ShowNote(ActiveHost, problem)
+                        Dim shownProblem = DevicePlace.SanitizeText(problem, LanguageCode)
+                        job.Problems.Add(shownProblem)
+                        If onProblem IsNot Nothing Then
+                            onProblem(ActiveHost, shownProblem)
+                        Else
+                            ShowNote(ActiveHost, shownProblem)
+                        End If
                     ElseIf done IsNot Nothing AndAlso Not token.IsCancellationRequested Then
-                        ShowNote(ActiveHost, done())
+                        Dim words = done()
+                        If Not String.IsNullOrEmpty(words) Then ShowNote(ActiveHost, DevicePlace.SanitizeText(words, LanguageCode))
                     End If
                     ' FILEDO-1615: a transfer does not say what it left behind, so a failed or stopped copy marks all again.
                     If released IsNot Nothing AndAlso job.ExitCode <> 0 Then SetSourceMarks(released, True)
                     reread?.Reread()
                     RefreshStrip()
                 End Sub))
-    End Sub
+        Return job
+    End Function
 End Class

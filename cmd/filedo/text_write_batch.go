@@ -14,12 +14,14 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"filedo/servwire"
 )
 
 // The batch form of write-text (FILEDO-1488, FILEDO-1605):
 //
 //	filedo write-text --writes-from <manifest> [--replace] [--encoding <name>] [--bom]
-//	                  [--create-parents] [--if-changed] [--no-flush]
+//	                  [--create-parents] [--if-changed] [--no-flush] [--line-endings <auto|crlf|lf>]
 //	                  [--max-bytes <size>] [--retry-locked <duration>] [--json]
 //
 // The manifest is UTF-8 JSON Lines, {"path": .., "text": ..} or
@@ -51,6 +53,7 @@ type writeBatchFile struct {
 	Status       string `json:"status"`
 	BytesWritten *int64 `json:"bytesWritten,omitempty"`
 	SHA256       string `json:"sha256,omitempty"`
+	Version      string `json:"version,omitempty"`
 	Created      *bool  `json:"created,omitempty"`
 	Replaced     *bool  `json:"replaced,omitempty"`
 	Appended     *bool  `json:"appended,omitempty"`
@@ -59,9 +62,9 @@ type writeBatchFile struct {
 
 // writeManifestRow is one parsed line of the manifest.
 type writeManifestRow struct {
-	path, content, mode, encoding string
-	isBase64, isDir               bool
-	bom                           *bool
+	path, content, mode, encoding, expectVersion string
+	isBase64, isDir                              bool
+	bom                                          *bool
 }
 
 func readWriteManifest(source string) ([]byte, error) {
@@ -104,7 +107,7 @@ func parseWriteManifestLine(line []byte) (row writeManifestRow, err error) {
 			return row, fmt.Errorf("key %q is null", key)
 		}
 		switch key {
-		case "path", "text", "base64", "mode", "kind", "encoding":
+		case "path", "text", "base64", "mode", "kind", "encoding", "expectVersion":
 			var s string
 			if err := json.Unmarshal(value, &s); err != nil {
 				return row, fmt.Errorf("key %q must be a string", key)
@@ -162,6 +165,11 @@ func parseWriteManifestLine(line []byte) (row writeManifestRow, err error) {
 			return row, err
 		}
 	}
+	if ev := texts["expectVersion"]; ev != nil {
+		if row.expectVersion, err = parseExpectVersion(*ev); err != nil {
+			return row, err
+		}
+	}
 	return row, nil
 }
 
@@ -202,7 +210,7 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		}
 
 		if row.isDir {
-			abs, err := normalizeMkdirTarget(rawPath)
+			abs, err := normalizeMkdirFolder(rawPath)
 			if err != nil {
 				return nil, refuse(err)
 			}
@@ -252,6 +260,7 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		if row.bom != nil {
 			itemOpts.bom = *row.bom
 		}
+		itemOpts.expectVersion = row.expectVersion
 		if itemOpts.appendTo && o.ifChanged {
 			return nil, refuse(exitClassf(10, "write-text: --if-changed compares a whole file and cannot be used with mode append"))
 		}
@@ -270,8 +279,8 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		}
 		existed := false
 		if len(missing) == 0 {
-			// --if-changed may meet an identical file without replace.
-			existed, err = validateWriteTextTargetWithCache(&protection, parents, rawPath, abs, itemOpts.replace || itemOpts.appendTo || o.ifChanged)
+			// --if-changed and expectVersion may inspect an existing file without replace.
+			existed, err = validateWriteTextTargetWithCache(&protection, parents, rawPath, abs, itemOpts.replace || itemOpts.appendTo || o.ifChanged || itemOpts.expectVersion != "")
 			if err != nil {
 				return nil, refuse(withCreateParentsHint(err))
 			}
@@ -281,7 +290,11 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 		}
 		files[strings.ToUpper(abs)] = number
 
-		payload, err := itemOpts.bytesToWrite([]byte(row.content))
+		input, err := itemOpts.fitLineEndings(abs, []byte(row.content))
+		if err != nil {
+			return nil, refuse(err)
+		}
+		payload, err := itemOpts.bytesToWrite(input)
 		if err != nil {
 			return nil, refuse(err)
 		}
@@ -297,7 +310,7 @@ func prepareWriteBatch(o *writeTextOpts, manifest []byte, maxBytes int64) ([]wri
 				}
 			}
 		}
-		if existed && o.ifChanged && !itemOpts.replace && !itemOpts.appendTo {
+		if existed && o.ifChanged && !itemOpts.replace && !itemOpts.appendTo && itemOpts.expectVersion == "" {
 			same, err := sameFileBytes(abs, payload)
 			if err != nil {
 				return nil, refuse(preRunError(fmt.Errorf("write-text: cannot compare %q: %w", abs, err)))
@@ -387,8 +400,16 @@ func writeBatchOne(o *writeTextOpts, item writeBatchItem, made *[]string) (write
 	}
 
 	sum := sha256.Sum256(payload)
+	hexSum := hex.EncodeToString(sum[:])
 	created, replaced := !existed, existed && status == writeWritten && !item.opts.appendTo
-	entry.Status, entry.BytesWritten, entry.SHA256 = status, &size, hex.EncodeToString(sum[:])
+	entry.Status, entry.BytesWritten, entry.SHA256 = status, &size, hexSum
+	if item.opts.appendTo && existed {
+		if v, err := fileVersionFromFile(item.abs); err == nil {
+			entry.Version = v
+		}
+	} else {
+		entry.Version = fileVersionFromSHA256Hex(hexSum)
+	}
 	entry.Created, entry.Replaced = &created, &replaced
 	if item.opts.appendTo {
 		entry.Appended = &appended
@@ -409,13 +430,71 @@ func runWriteTextBatch(o *writeTextOpts, maxBytes int64) error {
 	if err != nil {
 		return err
 	}
+	filePaths := make([]string, 0, len(items))
+	for _, item := range items {
+		if !item.isDir {
+			filePaths = append(filePaths, item.abs)
+		}
+	}
+	releaseTurns, lerr := acquireEditTurns(inspectContext(), filePaths)
+	if lerr != nil {
+		return lerr
+	}
+	defer releaseTurns()
+
+	// Re-verify every guarded target under the edit turns before creating any
+	// folder or writing the first file so a stale file aborts the whole batch.
+	for _, item := range items {
+		if item.isDir || item.opts.expectVersion == "" {
+			continue
+		}
+		if mismatch, verr := checkExpectedFileVersion(item.abs, item.opts.expectVersion); verr != nil {
+			if mismatch != nil {
+				verr = mismatch.enrichActivity(verr)
+				mismatch.recordRunData()
+			}
+			runItem("refused", item.abs, verr.Error())
+			return fmt.Errorf("write-text: item on line %d (%s): %w", item.line, item.abs, verr)
+		}
+	}
+	for _, item := range items {
+		if item.isDir || item.opts.expectVersion == "" || item.opts.replace || item.opts.appendTo {
+			continue
+		}
+		if _, serr := os.Lstat(item.abs); serr != nil {
+			continue
+		}
+		if o.ifChanged {
+			same, serr := sameFileBytes(item.abs, item.payload)
+			if serr != nil {
+				return preRunError(fmt.Errorf("write-text: item on line %d (%s): cannot compare %q: %w", item.line, item.abs, item.abs, serr))
+			}
+			if same {
+				continue
+			}
+			err := &jsonRefusalError{code: 10, reason: reasonConflict, allowOption: "--replace",
+				err: fmt.Errorf("write-text refused %q: file already exists with other content (pass --replace to overwrite)", item.abs)}
+			runItem("refused", item.abs, err.Error())
+			return fmt.Errorf("write-text: item on line %d (%s): %w", item.line, item.abs, err)
+		}
+		err := &jsonRefusalError{code: 10, reason: reasonConflict, allowOption: "--replace",
+			err: fmt.Errorf("write-text refused %q: file already exists (pass --replace to overwrite)", item.abs)}
+		runItem("refused", item.abs, err.Error())
+		return fmt.Errorf("write-text: item on line %d (%s): %w", item.line, item.abs, err)
+	}
 
 	runStep("write", fmt.Sprintf("Writing %d items", len(items)))
 	files := make([]writeBatchFile, 0, len(items))
 	made := []string{}
+	var activityEvents []servwire.FileActivityEvent
+	activityRecorded := false
 	var total, written, skipped int64
 	// report is called on every way out, so a partly done run names its files.
 	report := func() {
+		if !activityRecorded && len(activityEvents) > 0 {
+			activityRecorded = true
+			recordFileActivityTouches(activityEvents)
+		}
 		runUndo(false, "none", 0)
 		runNumber("files", written)
 		runNumber("skippedFiles", skipped)
@@ -445,10 +524,24 @@ func runWriteTextBatch(o *writeTextOpts, maxBytes int64) error {
 			fmt.Printf("Created folder %s\n", item.abs)
 		case entry.Status == writeSkippedUnchanged:
 			skipped++
+			if !item.isDir {
+				activityEvents = append(activityEvents, servwire.FileActivityEvent{
+					Path:    entry.Path,
+					Action:  servwire.FileActivityActionWrite,
+					Version: entry.Version,
+				})
+			}
 			fmt.Printf("Unchanged: %s\n", item.abs)
 		default:
 			written++
 			total += *entry.BytesWritten
+			if !item.isDir {
+				activityEvents = append(activityEvents, servwire.FileActivityEvent{
+					Path:    entry.Path,
+					Action:  servwire.FileActivityActionWrite,
+					Version: entry.Version,
+				})
+			}
 			fmt.Printf("Wrote %d bytes to %s\n", *entry.BytesWritten, item.abs)
 		}
 	}

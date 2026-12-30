@@ -467,3 +467,307 @@ func TestRemoteHosts_ResolveRemoteTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteHosts_DevicesConfigDefaultsAndWithoutHosts(t *testing.T) {
+	// Absent settings file returns defaults.
+	dir := isolateRemoteHostsState(t)
+	cfg, err := loadRemoteHosts()
+	if err != nil {
+		t.Fatalf("loadRemoteHosts() error = %v", err)
+	}
+	if cfg.Devices.LeasesDir != "" || cfg.Devices.ProbeTimeoutMs != 2500 || cfg.Devices.CacheTTLSeconds != 5 {
+		t.Fatalf("unexpected default devices config: %+v", cfg.Devices)
+	}
+	if cfg.Devices.HolderEnv != "FILEDO_DEVICE_HOLDER" ||
+		cfg.Devices.DeadOwnerGraceSeconds != 0 ||
+		cfg.Devices.LegacyDeadOwnerGraceMinutes != 10 ||
+		cfg.Devices.SessionStaleMinutes != 45 ||
+		cfg.Devices.LeaseCeilingMinutes != 120 ||
+		cfg.Devices.ForeignHostPolicy != "warn" {
+		t.Fatalf("unexpected default lease devices config: %+v", cfg.Devices)
+	}
+
+	// Absent, null, and empty devices objects return defaults.
+	for _, tc := range []struct {
+		name string
+		json string
+	}{
+		{name: "absent", json: `{"hosts": []}`},
+		{name: "null", json: `{"devices": null}`},
+		{name: "empty", json: `{"devices": {}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			got, err := loadRemoteHosts()
+			if err != nil {
+				t.Fatalf("loadRemoteHosts() error = %v", err)
+			}
+			if got.Devices.LeasesDir != "" || got.Devices.ProbeTimeoutMs != 2500 || got.Devices.CacheTTLSeconds != 5 {
+				t.Fatalf("got %+v, want defaults", got.Devices)
+			}
+			if got.Devices.HolderEnv != "FILEDO_DEVICE_HOLDER" ||
+				got.Devices.DeadOwnerGraceSeconds != 0 ||
+				got.Devices.LegacyDeadOwnerGraceMinutes != 10 ||
+				got.Devices.SessionStaleMinutes != 45 ||
+				got.Devices.LeaseCeilingMinutes != 120 ||
+				got.Devices.ForeignHostPolicy != "warn" {
+				t.Fatalf("got lease defaults %+v, want defaults", got.Devices)
+			}
+		})
+	}
+
+	// Devices parses even when hosts is absent, and trims leasesDir.
+	writeCLISettings(t, dir, `{
+		"devices": {
+			"leasesDir": "  C:\\leases\\store  ",
+			"probeTimeoutMs": 4000,
+			"cacheTtlSeconds": 12
+		}
+	}`)
+	cfg, err = loadRemoteHosts()
+	if err != nil {
+		t.Fatalf("loadRemoteHosts() error = %v", err)
+	}
+	if cfg.Devices.LeasesDir != `C:\leases\store` || cfg.Devices.ProbeTimeoutMs != 4000 || cfg.Devices.CacheTTLSeconds != 12 {
+		t.Fatalf("unexpected devices config: %+v", cfg.Devices)
+	}
+}
+
+func TestRemoteHosts_DevicesConfigClampingAndValidation(t *testing.T) {
+	dir := isolateRemoteHostsState(t)
+
+	clampCases := []struct {
+		name    string
+		json    string
+		wantDir string
+		wantMs  int
+		wantTTL int
+	}{
+		{name: "below min", json: `{"devices":{"probeTimeoutMs":100,"cacheTtlSeconds":-5}}`, wantMs: 500, wantTTL: 0},
+		{name: "exact min", json: `{"devices":{"probeTimeoutMs":500,"cacheTtlSeconds":0}}`, wantMs: 500, wantTTL: 0},
+		{name: "exact max", json: `{"devices":{"probeTimeoutMs":15000,"cacheTtlSeconds":60}}`, wantMs: 15000, wantTTL: 60},
+		{name: "above max", json: `{"devices":{"probeTimeoutMs":99000,"cacheTtlSeconds":999}}`, wantMs: 15000, wantTTL: 60},
+		{name: "null fields", json: `{"devices":{"leasesDir":null,"probeTimeoutMs":null,"cacheTtlSeconds":null}}`, wantMs: 2500, wantTTL: 5},
+		{name: "case insensitive keys", json: `{"Devices":{"LeasesDir":"D:\\ld","ProbeTimeoutMS":1200,"CacheTTLSeconds":8}}`, wantDir: `D:\ld`, wantMs: 1200, wantTTL: 8},
+	}
+	for _, tc := range clampCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			cfg, err := loadRemoteHosts()
+			if err != nil {
+				t.Fatalf("loadRemoteHosts() error = %v", err)
+			}
+			if cfg.Devices.LeasesDir != tc.wantDir || cfg.Devices.ProbeTimeoutMs != tc.wantMs || cfg.Devices.CacheTTLSeconds != tc.wantTTL {
+				t.Fatalf("got %+v, want dir=%q ms=%d ttl=%d", cfg.Devices, tc.wantDir, tc.wantMs, tc.wantTTL)
+			}
+		})
+	}
+
+	badCases := []struct {
+		name string
+		json string
+		want string
+	}{
+		{name: "devices not object", json: `{"devices": []}`, want: "expected a JSON object"},
+		{name: "leasesDir empty", json: `{"devices":{"leasesDir":"   "}}`, want: "must not be empty"},
+		{name: "leasesDir control", json: `{"devices":{"leasesDir":"C:\\a\nb"}}`, want: "control characters"},
+		{name: "leasesDir non-string", json: `{"devices":{"leasesDir":123}}`, want: "expected a string"},
+		{name: "timeout string", json: `{"devices":{"probeTimeoutMs":"2500"}}`, want: "expected an integer"},
+		{name: "timeout float", json: `{"devices":{"probeTimeoutMs":2500.5}}`, want: "expected an integer"},
+		{name: "timeout sci", json: `{"devices":{"probeTimeoutMs":1e3}}`, want: "expected an integer"},
+		{name: "timeout bool", json: `{"devices":{"probeTimeoutMs":true}}`, want: "expected an integer"},
+		{name: "ttl string", json: `{"devices":{"cacheTtlSeconds":"5"}}`, want: "expected an integer"},
+		{name: "ttl float", json: `{"devices":{"cacheTtlSeconds":5.2}}`, want: "expected an integer"},
+		{name: "credential field", json: `{"devices":{"token":"top-secret-val"}}`, want: "key sign-in only"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			_, err := loadRemoteHosts()
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.want)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, tc.want) {
+				t.Fatalf("error %q does not contain %q", msg, tc.want)
+			}
+			if strings.Contains(msg, "top-secret-val") {
+				t.Fatalf("error %q leaked credential value", msg)
+			}
+		})
+	}
+}
+
+func TestRemoteHosts_LeaseKeyAndAVDValidation(t *testing.T) {
+	dir := isolateRemoteHostsState(t)
+	writeCLISettings(t, dir, `{
+		"hosts": [
+			{"name": "box1", "ssh": "box1-alias", "leaseKey": "  node:custom-box  "},
+			{"name": "phone1", "kind": "android", "serial": "SER-9", "leaseKey": "  custom-phone  ", "avd": "  Test_API_34  "},
+			{"name": "phone2", "kind": "android", "leaseKey": null, "avd": null}
+		]
+	}`)
+	cfg, err := loadRemoteHosts()
+	if err != nil {
+		t.Fatalf("loadRemoteHosts() error = %v", err)
+	}
+	if cfg.Hosts[0].LeaseKey != "node:custom-box" || cfg.Hosts[0].AVD != "" {
+		t.Fatalf("unexpected box1: %+v", cfg.Hosts[0])
+	}
+	if cfg.Hosts[1].LeaseKey != "custom-phone" || cfg.Hosts[1].AVD != "Test_API_34" {
+		t.Fatalf("unexpected phone1: %+v", cfg.Hosts[1])
+	}
+	if cfg.Hosts[2].LeaseKey != "" || cfg.Hosts[2].AVD != "" {
+		t.Fatalf("unexpected phone2: %+v", cfg.Hosts[2])
+	}
+
+	bad := []struct {
+		name string
+		json string
+		want string
+	}{
+		{name: "windows forbids avd implicit", json: `{"hosts":[{"name":"w","ssh":"a","avd":"MyAvd"}]}`, want: "must not contain \"avd\""},
+		{name: "windows forbids avd explicit", json: `{"hosts":[{"name":"w","kind":"windows","ssh":"a","avd":"MyAvd"}]}`, want: "must not contain \"avd\""},
+		{name: "leaseKey empty", json: `{"hosts":[{"name":"w","ssh":"a","leaseKey":"   "}]}`, want: "must not be empty"},
+		{name: "leaseKey control", json: `{"hosts":[{"name":"w","ssh":"a","leaseKey":"k\t1"}]}`, want: "control characters"},
+		{name: "leaseKey non-string", json: `{"hosts":[{"name":"w","ssh":"a","leaseKey":99}]}`, want: "expected a string"},
+		{name: "avd empty", json: `{"hosts":[{"name":"p","kind":"android","avd":"  "}]}`, want: "must not be empty"},
+		{name: "avd control", json: `{"hosts":[{"name":"p","kind":"android","avd":"a\nb"}]}`, want: "control characters"},
+		{name: "avd non-string", json: `{"hosts":[{"name":"p","kind":"android","avd":true}]}`, want: "expected a string"},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			if _, err := loadRemoteHosts(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got err=%v, want containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRemoteHosts_DevicesLeaseConfigClampingAndValidation(t *testing.T) {
+	dir := isolateRemoteHostsState(t)
+
+	clampCases := []struct {
+		name        string
+		json        string
+		wantHolder  string
+		wantDeadSec int
+		wantLegacy  int
+		wantStale   int
+		wantCeiling int
+		wantPolicy  string
+	}{
+		{
+			name:        "below min",
+			json:        `{"devices":{"deadOwnerGraceSeconds":-10,"legacyDeadOwnerGraceMinutes":0,"sessionStaleMinutes":1,"leaseCeilingMinutes":5}}`,
+			wantHolder:  "FILEDO_DEVICE_HOLDER",
+			wantDeadSec: 0,
+			wantLegacy:  1,
+			wantStale:   5,
+			wantCeiling: 15,
+			wantPolicy:  "warn",
+		},
+		{
+			name:        "exact min",
+			json:        `{"devices":{"holderEnv":"MY_HOLDER","deadOwnerGraceSeconds":0,"legacyDeadOwnerGraceMinutes":1,"sessionStaleMinutes":5,"leaseCeilingMinutes":15,"foreignHostPolicy":"WARN"}}`,
+			wantHolder:  "MY_HOLDER",
+			wantDeadSec: 0,
+			wantLegacy:  1,
+			wantStale:   5,
+			wantCeiling: 15,
+			wantPolicy:  "warn",
+		},
+		{
+			name:        "exact max",
+			json:        `{"devices":{"deadOwnerGraceSeconds":3600,"legacyDeadOwnerGraceMinutes":120,"sessionStaleMinutes":480,"leaseCeilingMinutes":1440,"foreignHostPolicy":" refuse "}}`,
+			wantHolder:  "FILEDO_DEVICE_HOLDER",
+			wantDeadSec: 3600,
+			wantLegacy:  120,
+			wantStale:   480,
+			wantCeiling: 1440,
+			wantPolicy:  "refuse",
+		},
+		{
+			name:        "above max",
+			json:        `{"devices":{"deadOwnerGraceSeconds":9999,"legacyDeadOwnerGraceMinutes":999,"sessionStaleMinutes":999,"leaseCeilingMinutes":9999}}`,
+			wantHolder:  "FILEDO_DEVICE_HOLDER",
+			wantDeadSec: 3600,
+			wantLegacy:  120,
+			wantStale:   480,
+			wantCeiling: 1440,
+			wantPolicy:  "warn",
+		},
+		{
+			name:        "null fields",
+			json:        `{"devices":{"holderEnv":null,"deadOwnerGraceSeconds":null,"legacyDeadOwnerGraceMinutes":null,"sessionStaleMinutes":null,"leaseCeilingMinutes":null,"foreignHostPolicy":null}}`,
+			wantHolder:  "FILEDO_DEVICE_HOLDER",
+			wantDeadSec: 0,
+			wantLegacy:  10,
+			wantStale:   45,
+			wantCeiling: 120,
+			wantPolicy:  "warn",
+		},
+		{
+			name:        "case insensitive keys",
+			json:        `{"devices":{"HOLDERENV":"CUSTOM_ENV","DEADOWNERGRACESECONDS":45,"LEGACYDEADOWNERGRACEMINUTES":12,"SESSIONSTALEMINUTES":60,"LEASECEILINGMINUTES":240,"FOREIGNHOSTPOLICY":"refuse"}}`,
+			wantHolder:  "CUSTOM_ENV",
+			wantDeadSec: 45,
+			wantLegacy:  12,
+			wantStale:   60,
+			wantCeiling: 240,
+			wantPolicy:  "refuse",
+		},
+	}
+	for _, tc := range clampCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			cfg, err := loadRemoteHosts()
+			if err != nil {
+				t.Fatalf("loadRemoteHosts() error = %v", err)
+			}
+			d := cfg.Devices
+			if d.HolderEnv != tc.wantHolder || d.DeadOwnerGraceSeconds != tc.wantDeadSec ||
+				d.LegacyDeadOwnerGraceMinutes != tc.wantLegacy || d.SessionStaleMinutes != tc.wantStale ||
+				d.LeaseCeilingMinutes != tc.wantCeiling || d.ForeignHostPolicy != tc.wantPolicy {
+				t.Fatalf("got %+v, want holder=%q dead=%d legacy=%d stale=%d ceiling=%d policy=%q",
+					d, tc.wantHolder, tc.wantDeadSec, tc.wantLegacy, tc.wantStale, tc.wantCeiling, tc.wantPolicy)
+			}
+		})
+	}
+
+	badCases := []struct {
+		name string
+		json string
+		want string
+	}{
+		{name: "holderEnv empty", json: `{"devices":{"holderEnv":"   "}}`, want: "invalid devices.holderEnv"},
+		{name: "holderEnv bad chars", json: `{"devices":{"holderEnv":"1BAD-ENV"}}`, want: "invalid devices.holderEnv"},
+		{name: "holderEnv control", json: `{"devices":{"holderEnv":"A\nB"}}`, want: "control characters"},
+		{name: "holderEnv non-string", json: `{"devices":{"holderEnv":42}}`, want: "expected a string"},
+		{name: "deadOwnerGraceSeconds string", json: `{"devices":{"deadOwnerGraceSeconds":"10"}}`, want: "expected an integer"},
+		{name: "deadOwnerGraceSeconds float", json: `{"devices":{"deadOwnerGraceSeconds":1.5}}`, want: "expected an integer"},
+		{name: "legacyDeadOwnerGraceMinutes bool", json: `{"devices":{"legacyDeadOwnerGraceMinutes":true}}`, want: "expected an integer"},
+		{name: "sessionStaleMinutes string", json: `{"devices":{"sessionStaleMinutes":"45"}}`, want: "expected an integer"},
+		{name: "leaseCeilingMinutes float", json: `{"devices":{"leaseCeilingMinutes":120.5}}`, want: "expected an integer"},
+		{name: "foreignHostPolicy invalid", json: `{"devices":{"foreignHostPolicy":"block"}}`, want: "invalid devices.foreignHostPolicy"},
+		{name: "foreignHostPolicy control", json: `{"devices":{"foreignHostPolicy":"warn\n"}}`, want: "control characters"},
+		{name: "foreignHostPolicy non-string", json: `{"devices":{"foreignHostPolicy":true}}`, want: "expected a string"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writeCLISettings(t, dir, tc.json)
+			if _, err := loadRemoteHosts(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got err=%v, want containing %q", err, tc.want)
+			}
+		})
+	}
+
+	// withLeaseDefaults fills zero-valued structs safely while preserving explicit 0 grace.
+	filled := (remoteDevicesConfig{}).withLeaseDefaults()
+	if filled.HolderEnv != "FILEDO_DEVICE_HOLDER" || filled.DeadOwnerGraceSeconds != 0 ||
+		filled.LegacyDeadOwnerGraceMinutes != 10 || filled.SessionStaleMinutes != 45 ||
+		filled.LeaseCeilingMinutes != 120 || filled.ForeignHostPolicy != "warn" {
+		t.Fatalf("unexpected withLeaseDefaults(): %+v", filled)
+	}
+}

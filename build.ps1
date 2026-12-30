@@ -25,6 +25,8 @@
 #       Commander feature (FILEDO-0508)
 #    7. FileDOShell.dll  - 5-locale Win32 MUI string resource DLL & Explorer command
 #       (shellext\build-shellext.ps1, FILEDO-0868); staged beside filedo.exe in the MSI
+#    8. filedo_thin.exe  - opt-in native C++17 Win32 console thin client
+#       (thinclient\build-thinclient.ps1, FILEDO-1982 / FILEDO-2014); staged beside filedo.exe
 #
 #  Requirements: Go toolchain on PATH - exactly the version go.mod's `toolchain`
 #  line pins - plus goversioninfo v1.4.1 (Go variants), and MSBuild / VS Build
@@ -784,12 +786,14 @@ if ($ChecksOnly) {
         try {
             # FILEDO-1413: no bundle compression. A compressed bundle unpacks every assembly into private
             # memory (+67 MB at start); uncompressed ones are mapped from the exe.
+            # FILEDO-1987: PublishReadyToRun cuts Commander start time and first-5s UI stalls.
             $cmdPubOut = & $dotnet.Source publish "$root\filedo_commander\FileDOCommander.vbproj" `
                 -c Release -r win-x64 --self-contained true `
                 --configfile "$root\filedo_commander\nuget.config" `
                 -p:PublishSingleFile=true `
                 -p:EnableCompressionInSingleFile=false `
                 -p:IncludeNativeLibrariesForSelfExtract=true `
+                -p:PublishReadyToRun=true `
                 "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
                 -p:DebugType=None -p:DebugSymbols=false `
                 "-p:BuildStamp=$version" "-p:AssemblyVersion=$peVersion" `
@@ -851,6 +855,28 @@ if ($ChecksOnly) {
         }
     }
 
+    # ---- filedo_thin.exe (native C++17 Win32 console thin client, FILEDO-1982 / FILEDO-2014) ---
+    # Opt-in fast front executable staged beside filedo.exe in dist\bin (and copied to -DeployTo
+    # alongside the other built exes). Missing MSVC x64 tools skips with a warning so Go-only
+    # checkouts still build; when MSVC is present, a build error fails the build.
+    if (-not $hasMsvcX64) {
+        Write-Host "Building filedo_thin.exe... NOT BUILT: MSVC x64 tools not found" -ForegroundColor Yellow
+    } else {
+        Write-Host "Building filedo_thin.exe..." -NoNewline
+        $thinOutDir = Join-Path $env:TEMP ("filedo_thin_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+        try {
+            & "$root\thinclient\build-thinclient.ps1" -OutDir $thinOutDir -FileVersion $peVersion -FileDoVersion $version | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "build-thinclient.ps1 exited $LASTEXITCODE" }
+            Copy-FileDoItem -Source (Join-Path $thinOutDir 'filedo_thin.exe') -Destination "$out\filedo_thin.exe" -Replace -Permanent
+            Write-Host " OK"
+        } catch {
+            Write-Host " FAILED: $_"
+            $failed += "filedo_thin.exe"
+        } finally {
+            Remove-FileDoItem -Path $thinOutDir -Permanent -IgnoreErrors
+        }
+    }
+
     Write-Host ""
     if ($failed.Count -ne 0) {
         # A build error outranks a missing tool: exit 1 even when MSBuild was absent too.
@@ -866,6 +892,88 @@ if ($ChecksOnly) {
         Exit-Gate 2 $shellUnverified
     }
     Write-Host "All builds successful."
+}
+
+# FILEDO-2014: verify filedo_thin.exe carries the expected PE version, targets x64 PE32+,
+# imports only system DLLs (kernel32.dll, advapi32.dll, api-ms-win-*) with no delay imports,
+# and sets LOAD_LIBRARY_SEARCH_SYSTEM32 (0x800) in IMAGE_LOAD_CONFIG_DIRECTORY64.DependentLoadFlags.
+function Test-ThinClientPe([string]$Path, [string]$ExpectedPeVersion) {
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $actualVer = Get-FileDoFileVersion -Path $Path
+    if ($actualVer -ne $ExpectedPeVersion) {
+        $problems.Add("filedo_thin.exe PE version is '$actualVer', want '$ExpectedPeVersion'")
+    }
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $ms = [IO.MemoryStream]::new($bytes)
+    $pe = $null
+    try {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($ms)
+        $hdr = $pe.PEHeaders
+        if ($null -eq $hdr -or $null -eq $hdr.PEHeader) {
+            $problems.Add('filedo_thin.exe has no PE header')
+            return $problems.ToArray()
+        }
+        if ($hdr.CoffHeader.Machine -ne [System.Reflection.PortableExecutable.Machine]::Amd64 -or
+            $hdr.PEHeader.Magic -ne [System.Reflection.PortableExecutable.PEMagic]::PE32Plus) {
+            $problems.Add("filedo_thin.exe is not x64 PE32+ ($($hdr.CoffHeader.Machine)/$($hdr.PEHeader.Magic))")
+        }
+        $impDir = $hdr.PEHeader.ImportTableDirectory
+        $impOff = 0
+        if ($impDir.Size -le 0 -or -not $hdr.TryGetDirectoryOffset($impDir, [ref]$impOff)) {
+            $problems.Add('filedo_thin.exe has no readable import directory')
+        } else {
+            $deps = [System.Collections.Generic.List[string]]::new()
+            for ($p = $impOff; $p + 20 -le $bytes.Length; $p += 20) {
+                $origFirstThunk = [BitConverter]::ToInt32($bytes, $p)
+                $nameRva = [BitConverter]::ToInt32($bytes, $p + 12)
+                $firstThunk = [BitConverter]::ToInt32($bytes, $p + 16)
+                if ($origFirstThunk -eq 0 -and $nameRva -eq 0 -and $firstThunk -eq 0) { break }
+                if ($nameRva -le 0) { continue }
+                $secIdx = $hdr.GetContainingSectionIndex($nameRva)
+                if ($secIdx -lt 0) {
+                    $problems.Add("filedo_thin.exe import name RVA 0x$($nameRva.ToString('X')) is outside sections")
+                    continue
+                }
+                $sec = $hdr.SectionHeaders[$secIdx]
+                $strOff = $sec.PointerToRawData + ($nameRva - $sec.VirtualAddress)
+                if ($strOff -lt 0 -or $strOff -ge $bytes.Length) {
+                    $problems.Add("filedo_thin.exe import name offset $strOff is out of range")
+                    continue
+                }
+                $end = $strOff
+                while ($end -lt $bytes.Length -and $bytes[$end] -ne 0) { $end++ }
+                $deps.Add([Text.Encoding]::ASCII.GetString($bytes, $strOff, $end - $strOff).ToLowerInvariant())
+            }
+            if ($deps.Count -eq 0) {
+                $problems.Add('filedo_thin.exe import table is empty')
+            } else {
+                $allowed = @('kernel32.dll', 'advapi32.dll')
+                $extra = @($deps | Where-Object { $allowed -notcontains $_ -and $_ -notlike 'api-ms-win-*' })
+                if ($extra.Count -gt 0) {
+                    $problems.Add("filedo_thin.exe imports disallowed DLL(s): $($extra -join ', ')")
+                }
+            }
+        }
+        $delayDir = $hdr.PEHeader.DelayImportTableDirectory
+        if ($delayDir.Size -gt 0) {
+            $problems.Add('filedo_thin.exe has delay-load imports (disallowed)')
+        }
+        $lcDir = $hdr.PEHeader.LoadConfigTableDirectory
+        $lcOff = 0
+        if ($lcDir.Size -le 0 -or -not $hdr.TryGetDirectoryOffset($lcDir, [ref]$lcOff) -or $lcOff + 0x50 -gt $bytes.Length) {
+            $problems.Add('filedo_thin.exe has no readable load config directory')
+        } else {
+            $lcStructSize = [BitConverter]::ToUInt32($bytes, $lcOff)
+            $depLoadFlags = if ($lcStructSize -ge 0x50) { [BitConverter]::ToUInt16($bytes, $lcOff + 0x4E) } else { 0 }
+            if (($depLoadFlags -band 0x0800) -ne 0x0800) {
+                $problems.Add("filedo_thin.exe is missing DependentLoadFlags 0x800 (got 0x$($depLoadFlags.ToString('X4')))")
+            }
+        }
+    } finally {
+        if ($null -ne $pe) { $pe.Dispose() }
+        $ms.Dispose()
+    }
+    return $problems.ToArray()
 }
 
 # ---- Local test gate (-Test / implied by -Commit) ---------------------------
@@ -964,6 +1072,16 @@ if ($Test) {
         } else {
             $shellStamp = Get-FileDoFileVersion -Path $shellDllPath
             if ($shellStamp -ne $peVersion) { $smokeProblems.Add("FileDOShell.dll PE version is '$shellStamp', want '$peVersion'") }
+        }
+    }
+    if ($installerNeeded -or (Test-FileDoPath -Path (Join-Path $out 'filedo_thin.exe'))) {
+        $thinExePath = Join-Path $out 'filedo_thin.exe'
+        if (-not (Test-FileDoPath -Path $thinExePath)) {
+            $smokeProblems.Add('filedo_thin.exe is missing')
+        } else {
+            foreach ($thinProblem in @(Test-ThinClientPe -Path $thinExePath -ExpectedPeVersion $peVersion | Where-Object { $_ })) {
+                $smokeProblems.Add($thinProblem)
+            }
         }
     }
     if ($smokeProblems.Count) {
@@ -1188,8 +1306,8 @@ if ($Test) {
     # backupzip (SP-0198), the archive half of backup and restore - the hostile-name
     # screening of restore above all - rides in the same step, alongside rehash
     # (FILEDO-0242), the native-format hash-change engine.
-    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/, ./inspectrule/, ./diskindex/, ./diskvolume/, ./diskfollow/, ./rehash/, ./servwire/, ./histstore/, ./cmdmask/, ./syswatch/, ./drivehealth/, ./procinfo/, ./procwatch/, ./fileholders/, ./shadowcopy/, ./callstat/, ./regread/, ./backupset/, ./fileident/, ./procstop/, ./supervise/, ./sizehist/, ./coordlock/, ./dirwatch/, ./logtail/, ./netdiag/, ./prune/, ./structdata/, ./hvguests/, ./engineclient/, ./lazyre/, ./sysfolders/ and ./cmd/filedoserv/ ..." -NoNewline
-    Start-GateGoPackages @('./vdisk/', './fmsworker/', './backupzip/', './inspectrule/', './diskindex/', './diskvolume/', './diskfollow/', './rehash/', './servwire/', './histstore/', './cmdmask/', './syswatch/', './drivehealth/', './procinfo/', './procwatch/', './fileholders/', './shadowcopy/', './callstat/', './regread/', './backupset/', './fileident/', './procstop/', './supervise/', './sizehist/', './coordlock/', './dirwatch/', './logtail/', './netdiag/', './prune/', './structdata/', './hvguests/', './engineclient/', './lazyre/', './sysfolders/')
+    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/, ./inspectrule/, ./diskindex/, ./diskvolume/, ./diskfollow/, ./rehash/, ./servwire/, ./histstore/, ./cmdmask/, ./syswatch/, ./drivehealth/, ./procinfo/, ./procwatch/, ./fileholders/, ./shadowcopy/, ./callstat/, ./regread/, ./backupset/, ./fileident/, ./procstop/, ./supervise/, ./sizehist/, ./coordlock/, ./dirwatch/, ./logtail/, ./netdiag/, ./prune/, ./structdata/, ./hvguests/, ./engineclient/, ./lazyre/, ./sysfolders/, ./sessionhost/, ./sandbox/, ./gateway/, ./privops/, ./shellops/ and ./cmd/filedoserv/ ..." -NoNewline
+    Start-GateGoPackages @('./vdisk/', './fmsworker/', './backupzip/', './inspectrule/', './diskindex/', './diskvolume/', './diskfollow/', './rehash/', './servwire/', './histstore/', './cmdmask/', './syswatch/', './drivehealth/', './procinfo/', './procwatch/', './fileholders/', './shadowcopy/', './callstat/', './regread/', './backupset/', './fileident/', './procstop/', './supervise/', './sizehist/', './coordlock/', './dirwatch/', './logtail/', './netdiag/', './prune/', './structdata/', './hvguests/', './engineclient/', './lazyre/', './sysfolders/', './sessionhost/', './sandbox/', './gateway/', './privops/', './shellops/')
     $vdiskResult = Invoke-GateGoTest 'go test ./vdisk/' @('./vdisk/', '-count=1')
     $fmsworkerResult = Invoke-GateGoTest 'go test ./fmsworker/' @('./fmsworker/', '-count=1')
     $backupzipResult = Invoke-GateGoTest 'go test ./backupzip/' @('./backupzip/', '-count=1')
@@ -1224,9 +1342,14 @@ if ($Test) {
     $engineclientResult = Invoke-GateGoTest 'go test ./engineclient/' @('./engineclient/', '-count=1')
     $lazyreResult = Invoke-GateGoTest 'go test ./lazyre/' @('./lazyre/', '-count=1')
     $sysfoldersResult = Invoke-GateGoTest 'go test ./sysfolders/' @('./sysfolders/', '-count=1')
+    $sessionhostResult = Invoke-GateGoTest 'go test ./sessionhost/' @('./sessionhost/', '-count=1')
+    $sandboxResult = Invoke-GateGoTest 'go test ./sandbox/' @('./sandbox/', '-count=1')
+    $gatewayResult = Invoke-GateGoTest 'go test ./gateway/' @('./gateway/', '-count=1')
+    $privopsResult = Invoke-GateGoTest 'go test ./privops/' @('./privops/', '-count=1')
+    $shellopsResult = Invoke-GateGoTest 'go test ./shellops/' @('./shellops/', '-count=1')
     $filedoservResult = Invoke-GateGoTest 'go test ./cmd/filedoserv/' @('./cmd/filedoserv/', '-count=1')
-    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $inspectruleResult, $diskindexResult, $diskvolumeResult, $diskfollowResult, $rehashResult, $servwireResult, $histstoreResult, $cmdmaskResult, $syswatchResult, $drivehealthResult, $procinfoResult, $procwatchResult, $fileholdersResult, $shadowcopyResult, $callstatResult, $regreadResult, $backupsetResult, $fileidentResult, $procstopResult, $superviseResult, $sizehistResult, $coordlockResult, $dirwatchResult, $logtailResult, $netdiagResult, $pruneResult, $structdataResult, $hvguestsResult, $engineclientResult, $lazyreResult, $sysfoldersResult, $filedoservResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
-    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $inspectruleResult.Code, $diskindexResult.Code, $diskvolumeResult.Code, $diskfollowResult.Code, $rehashResult.Code, $servwireResult.Code, $histstoreResult.Code, $cmdmaskResult.Code, $syswatchResult.Code, $drivehealthResult.Code, $procinfoResult.Code, $procwatchResult.Code, $fileholdersResult.Code, $shadowcopyResult.Code, $callstatResult.Code, $regreadResult.Code, $backupsetResult.Code, $fileidentResult.Code, $procstopResult.Code, $superviseResult.Code, $sizehistResult.Code, $coordlockResult.Code, $dirwatchResult.Code, $logtailResult.Code, $netdiagResult.Code, $pruneResult.Code, $structdataResult.Code, $hvguestsResult.Code, $engineclientResult.Code, $lazyreResult.Code, $sysfoldersResult.Code, $filedoservResult.Code)) ($vdiskDetails -join "`n")
+    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $inspectruleResult, $diskindexResult, $diskvolumeResult, $diskfollowResult, $rehashResult, $servwireResult, $histstoreResult, $cmdmaskResult, $syswatchResult, $drivehealthResult, $procinfoResult, $procwatchResult, $fileholdersResult, $shadowcopyResult, $callstatResult, $regreadResult, $backupsetResult, $fileidentResult, $procstopResult, $superviseResult, $sizehistResult, $coordlockResult, $dirwatchResult, $logtailResult, $netdiagResult, $pruneResult, $structdataResult, $hvguestsResult, $engineclientResult, $lazyreResult, $sysfoldersResult, $sessionhostResult, $sandboxResult, $gatewayResult, $privopsResult, $shellopsResult, $filedoservResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
+    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $inspectruleResult.Code, $diskindexResult.Code, $diskvolumeResult.Code, $diskfollowResult.Code, $rehashResult.Code, $servwireResult.Code, $histstoreResult.Code, $cmdmaskResult.Code, $syswatchResult.Code, $drivehealthResult.Code, $procinfoResult.Code, $procwatchResult.Code, $fileholdersResult.Code, $shadowcopyResult.Code, $callstatResult.Code, $regreadResult.Code, $backupsetResult.Code, $fileidentResult.Code, $procstopResult.Code, $superviseResult.Code, $sizehistResult.Code, $coordlockResult.Code, $dirwatchResult.Code, $logtailResult.Code, $netdiagResult.Code, $pruneResult.Code, $structdataResult.Code, $hvguestsResult.Code, $engineclientResult.Code, $lazyreResult.Code, $sysfoldersResult.Code, $sessionhostResult.Code, $sandboxResult.Code, $gatewayResult.Code, $privopsResult.Code, $shellopsResult.Code, $filedoservResult.Code)) ($vdiskDetails -join "`n")
     Write-GoTestReport $vdiskResult
     Write-GoTestReport $fmsworkerResult
     Write-GoTestReport $backupzipResult
@@ -1259,6 +1382,11 @@ if ($Test) {
     Write-GoTestReport $structdataResult
     Write-GoTestReport $hvguestsResult
     Write-GoTestReport $engineclientResult
+    Write-GoTestReport $sessionhostResult
+    Write-GoTestReport $sandboxResult
+    Write-GoTestReport $gatewayResult
+    Write-GoTestReport $privopsResult
+    Write-GoTestReport $shellopsResult
     Write-GoTestReport $filedoservResult
 
     # The suite builds its own filedo.exe from this package directory. The version resource

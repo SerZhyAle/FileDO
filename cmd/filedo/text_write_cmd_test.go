@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -521,5 +522,333 @@ func TestWriteText_StdinRespectsStop(t *testing.T) {
 	_, _, code := runJSONDispatch(t, "write-text", target, "--stdin", "--json")
 	if code != 0 && code != 16 {
 		t.Fatalf("expected stopped exit 0 or 16, got %d", code)
+	}
+}
+
+func TestWriteText_ConcurrentWriteAndReplaceSerialize(t *testing.T) {
+	t.Run("write-text+write-text", func(t *testing.T) {
+		t.Setenv(statedir.EnvOverride, t.TempDir())
+		dir := t.TempDir()
+		replaceTarget := filepath.Join(dir, "replace.txt")
+		if err := os.WriteFile(replaceTarget, []byte("seed"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		const writers = 8
+		payloads := make([]string, writers)
+		var wg sync.WaitGroup
+		errs := make(chan error, writers)
+		for i := range writers {
+			payloads[i] = strings.Repeat(fmt.Sprintf("W%02d-", i), 1000)
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				o, err := parseWriteTextArgs([]string{replaceTarget, "--text", payloads[idx], "--replace"})
+				if err != nil {
+					errs <- fmt.Errorf("replace writer %d parse: %w", idx, err)
+					return
+				}
+				if err := runWriteText(o, maxWriteTextBytes, NewHistoryLogger(nil)); err != nil {
+					errs <- fmt.Errorf("replace writer %d run: %w", idx, err)
+				}
+			}(i)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("concurrent write-text replace failed: %v", err)
+		}
+		gotReplace, err := os.ReadFile(replaceTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matched := false
+		for _, p := range payloads {
+			if string(gotReplace) == p {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Fatalf("replace target corrupted: len=%d", len(gotReplace))
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.filedo-partial")); len(left) > 0 {
+			t.Fatalf("partial files left after concurrent replace: %v", left)
+		}
+
+		appendTarget := filepath.Join(dir, "append.txt")
+		errs = make(chan error, writers)
+		for i := range writers {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				o, err := parseWriteTextArgs([]string{appendTarget, "--text", fmt.Sprintf("line-%02d\n", idx), "--append"})
+				if err != nil {
+					errs <- fmt.Errorf("append writer %d parse: %w", idx, err)
+					return
+				}
+				if err := runWriteText(o, maxWriteTextBytes, NewHistoryLogger(nil)); err != nil {
+					errs <- fmt.Errorf("append writer %d run: %w", idx, err)
+				}
+			}(i)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("concurrent write-text append failed: %v", err)
+		}
+		gotAppend, err := os.ReadFile(appendTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := string(gotAppend)
+		for i := range writers {
+			want := fmt.Sprintf("line-%02d\n", i)
+			if !strings.Contains(content, want) {
+				t.Fatalf("missing appended line %q in:\n%s", want, content)
+			}
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.filedo-partial")); len(left) > 0 {
+			t.Fatalf("partial files left after concurrent append: %v", left)
+		}
+		resetRunOutcome()
+	})
+
+	t.Run("write-text+replace-text", func(t *testing.T) {
+		t.Setenv(statedir.EnvOverride, t.TempDir())
+		newFakeRecycleBackend(t)
+
+		dir := t.TempDir()
+		target := filepath.Join(dir, "shared.txt")
+		const workers = 6
+		var seed strings.Builder
+		for i := range workers {
+			fmt.Fprintf(&seed, "line_%02d = old_%02d\r\n", i, i)
+		}
+		if err := os.WriteFile(target, []byte(seed.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		pairsFiles := make([]string, workers)
+		for i := range workers {
+			pf := filepath.Join(dir, fmt.Sprintf("pairs_%02d.json", i))
+			body := fmt.Sprintf(`[{"old":"old_%02d","new":"new_%02d","expect":1}]`, i, i)
+			if err := os.WriteFile(pf, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			pairsFiles[i] = pf
+		}
+
+		var wg sync.WaitGroup
+		errs := make(chan error, workers*2)
+		for i := range workers {
+			wg.Add(2)
+			go func(idx int) {
+				defer wg.Done()
+				opts, err := parseReplaceTextArgs([]string{target, "--pairs", pairsFiles[idx]})
+				if err != nil {
+					errs <- fmt.Errorf("replace-text %d parse: %w", idx, err)
+					return
+				}
+				targetPaths, err := resolveReplaceTextTargets(opts.targets)
+				if err != nil {
+					errs <- fmt.Errorf("replace-text %d resolve: %w", idx, err)
+					return
+				}
+				rel, err := acquireEditTurns(inspectContext(), targetPaths)
+				if err != nil {
+					errs <- fmt.Errorf("replace-text %d turn: %w", idx, err)
+					return
+				}
+				defer rel()
+				if err := validateReplaceTextPaths(targetPaths); err != nil {
+					errs <- fmt.Errorf("replace-text %d validate: %w", idx, err)
+					return
+				}
+				if err := runReplaceTextWithTargets(opts, targetPaths, target, false); err != nil {
+					errs <- fmt.Errorf("replace-text %d run: %w", idx, err)
+				}
+			}(i)
+			go func(idx int) {
+				defer wg.Done()
+				o, err := parseWriteTextArgs([]string{target, "--text", fmt.Sprintf("extra_%02d\r\n", idx), "--append"})
+				if err != nil {
+					errs <- fmt.Errorf("write-text %d parse: %w", idx, err)
+					return
+				}
+				if err := runWriteText(o, maxWriteTextBytes, NewHistoryLogger(nil)); err != nil {
+					errs <- fmt.Errorf("write-text %d run: %w", idx, err)
+				}
+			}(i)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("concurrent write-text+replace-text failed: %v", err)
+		}
+
+		got, err := os.ReadFile(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := string(got)
+		for i := range workers {
+			wantReplace := fmt.Sprintf("line_%02d = new_%02d", i, i)
+			wantAppend := fmt.Sprintf("extra_%02d", i)
+			if !strings.Contains(content, wantReplace) {
+				t.Fatalf("missing replace edit %q in:\n%s", wantReplace, content)
+			}
+			if !strings.Contains(content, wantAppend) {
+				t.Fatalf("missing append edit %q in:\n%s", wantAppend, content)
+			}
+		}
+		noPartialOf(t, target)
+		resetRunOutcome()
+	})
+}
+
+func TestWriteText_EditTurnTimeout(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	target := filepath.Join(dir, "busy.txt")
+	if err := os.WriteFile(target, []byte("before"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rel, err := acquireEditTurns(context.Background(), []string{target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+
+	prevWait := editTurnWaitOverride
+	editTurnWaitOverride = 120 * time.Millisecond
+	t.Cleanup(func() { editTurnWaitOverride = prevWait })
+
+	ans, raw, code := runJSONDispatch(t, "write-text", target, "--text", "after", "--replace", "--json")
+	if code != 12 || ans.Status != "refused" || ans.Reason != reasonFileInUse {
+		t.Fatalf("expected exit 12 refused %s, got code=%d status=%q reason=%q raw=%s", reasonFileInUse, code, ans.Status, ans.Reason, raw)
+	}
+	if !strings.Contains(ans.Message, "still being edited by another FileDO command") {
+		t.Fatalf("unexpected timeout message: %q", ans.Message)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "before" {
+		t.Fatalf("target changed on timeout: got %q, want %q", string(got), "before")
+	}
+}
+
+func TestWriteText_ExpectVersionGuard(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	target := filepath.Join(dir, "doc.txt")
+	initial := []byte("v1\n")
+	if err := os.WriteFile(target, initial, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v1 := fileVersionFromBytes(initial)
+	v1Upper := "sha256:" + strings.ToUpper(strings.TrimPrefix(v1, "sha256:"))
+
+	// Invalid token and ADS stream refusals.
+	if ans, raw, code := runJSONDispatch(t, "write-text", target, "--text", "x", "--replace", "--expect-version", "bad", "--json"); code != 10 || ans.Reason != reasonBadArgument {
+		t.Fatalf("invalid token: code=%d reason=%q raw=%s", code, ans.Reason, raw)
+	}
+	if _, raw, code := runJSONDispatch(t, "write-text", target+":note", "--text", "x", "--expect-version", v1, "--json"); code != 10 {
+		t.Fatalf("stream with --expect-version: code=%d raw=%s", code, raw)
+	}
+
+	// Matching version without --replace on existing file still refuses with exit 10 conflict.
+	if ans, raw, code := runJSONDispatch(t, "write-text", target, "--text", "v2\n", "--expect-version", v1, "--json"); code != 10 || ans.Reason != reasonConflict {
+		t.Fatalf("match without --replace: code=%d reason=%q raw=%s", code, ans.Reason, raw)
+	}
+
+	// Matching version (normalized uppercase hex) with --replace succeeds and emits new version.
+	ans, raw, code := runJSONDispatch(t, "write-text", target, "--text", "v2\n", "--replace", "--expect-version", v1Upper, "--json")
+	v2 := fileVersionFromBytes([]byte("v2\n"))
+	if code != 0 || ans.Data["version"] != v2 {
+		t.Fatalf("matching replace: code=%d version=%#v want %q raw=%s", code, ans.Data["version"], v2, raw)
+	}
+
+	// --if-changed with matching content and matching version emits version.
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "v2\n", "--if-changed", "--expect-version", v2, "--json")
+	if code != 0 || ans.Data["status"] != writeSkippedUnchanged || ans.Data["version"] != v2 {
+		t.Fatalf("unchanged with version: code=%d data=%v raw=%s", code, ans.Data, raw)
+	}
+
+	// --append and --at emit the resulting on-disk version token.
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "more\n", "--append", "--expect-version", v2, "--json")
+	v3 := fileVersionFromBytes([]byte("v2\nmore\n"))
+	if code != 0 || ans.Data["version"] != v3 {
+		t.Fatalf("append with version: code=%d version=%#v want %q raw=%s", code, ans.Data["version"], v3, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "X", "--at", "0", "--replace", "--expect-version", v3, "--json")
+	v4 := fileVersionFromBytes([]byte("X2\nmore\n"))
+	if code != 0 || ans.Data["version"] != v4 {
+		t.Fatalf("at with version: code=%d version=%#v want %q raw=%s", code, ans.Data["version"], v4, raw)
+	}
+
+	// --fill emits version matching streamed content.
+	filled := filepath.Join(dir, "fill.txt")
+	ans, raw, code = runJSONDispatch(t, "write-text", filled, "--text", "ab", "--fill", "6", "--json")
+	wantFillVer := fileVersionFromBytes([]byte("ababab"))
+	if code != 0 || ans.Data["version"] != wantFillVer {
+		t.Fatalf("fill version: code=%d version=%#v want %q raw=%s", code, ans.Data["version"], wantFillVer, raw)
+	}
+
+	// Mismatch: modified on disk -> exit 12 source-changed with details and next.hint, file preserved.
+	if err := os.WriteFile(target, []byte("external-edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantExtVer := fileVersionFromBytes([]byte("external-edit\n"))
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "stale\n", "--replace", "--expect-version", v4, "--json")
+	if code != 12 || ans.Status != "refused" || ans.Reason != reasonSourceChanged {
+		t.Fatalf("modified mismatch: code=%d status=%q reason=%q raw=%s", code, ans.Status, ans.Reason, raw)
+	}
+	if !strings.Contains(ans.Message, "the file changed after you read it") {
+		t.Fatalf("modified mismatch message: %q", ans.Message)
+	}
+	if ans.Data["expectedVersion"] != v4 || ans.Data["actualVersion"] != wantExtVer || ans.Data["changeKind"] != versionChangeModified || ans.Data["actualSizeBytes"] != float64(len("external-edit\n")) || ans.Data["actualModTime"] == nil {
+		t.Fatalf("modified mismatch data: %+v", ans.Data)
+	}
+	if ans.Next == nil || !strings.Contains(strings.ToLower(ans.Next.Hint), "re-read") {
+		t.Fatalf("modified mismatch next.hint: %+v", ans.Next)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "external-edit\n" {
+		t.Fatalf("target overwritten on mismatch: %q", got)
+	}
+
+	// Mismatch: deleted on disk -> actualVersion "missing", changeKind "deleted", no size/modTime.
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "stale\n", "--replace", "--expect-version", wantExtVer, "--json")
+	if code != 12 || ans.Reason != reasonSourceChanged || ans.Data["actualVersion"] != versionTokenMissing || ans.Data["changeKind"] != versionChangeDeleted {
+		t.Fatalf("deleted mismatch: code=%d reason=%q data=%+v raw=%s", code, ans.Reason, ans.Data, raw)
+	}
+	if _, has := ans.Data["actualSizeBytes"]; has {
+		t.Fatalf("deleted mismatch unexpectedly set actualSizeBytes: %+v", ans.Data)
+	}
+	if _, has := ans.Data["actualModTime"]; has {
+		t.Fatalf("deleted mismatch unexpectedly set actualModTime: %+v", ans.Data)
+	}
+
+	// Match "missing" creates the file.
+	created := filepath.Join(dir, "new.txt")
+	ans, raw, code = runJSONDispatch(t, "write-text", created, "--text", "born\n", "--expect-version", "missing", "--json")
+	bornVer := fileVersionFromBytes([]byte("born\n"))
+	if code != 0 || ans.Data["version"] != bornVer {
+		t.Fatalf("create with missing token: code=%d version=%#v want %q raw=%s", code, ans.Data["version"], bornVer, raw)
+	}
+
+	// Mismatch: created on disk when expecting "missing" (without --replace) -> exit 12 source-changed.
+	ans, raw, code = runJSONDispatch(t, "write-text", created, "--text", "overwrite\n", "--expect-version", "missing", "--json")
+	if code != 12 || ans.Reason != reasonSourceChanged || ans.Data["expectedVersion"] != versionTokenMissing || ans.Data["actualVersion"] != bornVer || ans.Data["changeKind"] != versionChangeCreated {
+		t.Fatalf("created mismatch: code=%d reason=%q data=%+v raw=%s", code, ans.Reason, ans.Data, raw)
+	}
+	if got, _ := os.ReadFile(created); string(got) != "born\n" {
+		t.Fatalf("created file overwritten on mismatch: %q", got)
 	}
 }

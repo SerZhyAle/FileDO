@@ -87,6 +87,8 @@ type copyUndoRecorder struct {
 	copiedBytes  int64
 	finished     bool
 	held         bool
+	runID        int64
+	host         *copyHost
 }
 
 // sharedCopyUndo is the one recorder a many-source copy (FILEDO-0413) hands
@@ -95,15 +97,33 @@ type copyUndoRecorder struct {
 var sharedCopyUndo *copyUndoRecorder
 
 func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder {
-	if s := sharedCopyUndo; s != nil && s.disabled == disabled {
+	return newCopyUndoRecorderWithHost(verb, src, dst, disabled, nil)
+}
+
+func newCopyUndoRecorderWithHost(verb, src, dst string, disabled bool, host *copyHost) *copyUndoRecorder {
+	return newCopyUndoRecorderSummaryWithHost(verb, fmt.Sprintf("%s -> %s", src, dst), disabled, host)
+}
+
+func newCopyUndoRecorderSummaryWithHost(verb, summary string, disabled bool, host *copyHost) *copyUndoRecorder {
+	if s := host.sharedUndo(disabled); s != nil {
 		return s
 	}
 	return &copyUndoRecorder{
 		verb:     verb,
-		summary:  fmt.Sprintf("%s -> %s", src, dst),
+		summary:  summary,
 		disabled: disabled,
 		seenDirs: make(map[string]bool),
+		host:     host,
 	}
+}
+
+func (r *copyUndoRecorder) lastRunID() int64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.runID
 }
 
 func (r *copyUndoRecorder) wantInlineHash(size int64) bool {
@@ -184,12 +204,12 @@ func (r *copyUndoRecorder) flushLocked() error {
 	lines := r.pendingLines
 	r.pendingLines = r.pendingLines[:0]
 	if r.journal == nil {
-		j, err := openUndoJournal(undoRunHeader{
+		j, err := openUndoJournalWithCollector(undoRunHeader{
 			Operation: r.verb,
 			Summary:   r.summary,
 			Undoable:  true,
 			Storage:   "in-place",
-		})
+		}, false, r.host.isIsolated())
 		if err != nil {
 			return err
 		}
@@ -220,8 +240,8 @@ func (r *copyUndoRecorder) recordCreatedFileWithHash(src, dst string, size int64
 	}
 	actualSize := size
 	actualMtime := modTime
-	if w, ok := shadowWritten.LoadAndDelete(shadowKey(absDst)); ok {
-		actualSize, actualMtime = w.(shadowWrite).size, w.(shadowWrite).modified
+	if w, ok := r.host.takeShadowWritten(absDst); ok {
+		actualSize, actualMtime = w.size, w.modified
 	}
 	if shaHex == "" && actualSize >= 0 && actualSize <= undoCreateHashLimit {
 		if info, err := os.Lstat(absDst); err == nil {
@@ -287,7 +307,7 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 	r.pendingDirs = nil
 	r.mu.Unlock()
 
-	if isAtomicMode() && (status == "stopped" || status == "partial" || status == "failed") {
+	if r.host.isAtomic() && (status == "stopped" || status == "partial" || status == "failed") {
 		if j != nil {
 			if len(pendingDirs) > 0 {
 				lines := make([]undoJournalLine, 0, len(pendingDirs))
@@ -307,18 +327,21 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 				_ = j.recordEntries(lines)
 			}
 			_ = j.closeFinish(status, copiedFiles, copiedBytes, 0)
+			r.mu.Lock()
+			r.runID = j.runID
+			r.mu.Unlock()
 			report := performAtomicRollback(j.runID)
-			recordAtomicRollbackOutcome(report, j.runID, "in-place")
-			runNumber("runId", j.runID)
-			runData("runId", j.runID)
+			r.host.recordAtomicRollbackOutcome(report, j.runID, "in-place")
+			r.host.recordNumber("runId", j.runID)
+			r.host.recordData("runId", j.runID)
 			if report.RollbackClean {
-				runNumber("copiedFiles", int64(0))
-				runNumber("copiedBytes", int64(0))
-				runData("undoable", false)
-				runData("storage", "none")
+				r.host.recordNumber("copiedFiles", int64(0))
+				r.host.recordNumber("copiedBytes", int64(0))
+				r.host.recordData("undoable", false)
+				r.host.recordData("storage", "none")
 			} else {
-				runData("undoable", true)
-				runData("storage", "in-place")
+				r.host.recordData("undoable", true)
+				r.host.recordData("storage", "in-place")
 			}
 			return
 		}
@@ -330,7 +353,7 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 			if info, serr := os.Lstat(d); serr == nil && info.IsDir() && dirIsEmpty(d) {
 				if rerr := removeWithLockRetry(nil, d); rerr != nil {
 					unreverted = append(unreverted, atomicUnrevertedItem{Path: d, Status: "failed", Reason: rerr.Error()})
-					runItem("rollback-failed", d, rerr.Error())
+					r.host.recordItem("rollback-failed", d, rerr.Error())
 				} else {
 					revertedDirs++
 				}
@@ -344,34 +367,34 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 			UnrevertedCount: len(unreverted),
 			Unreverted:      unreverted,
 		}
-		recordAtomicRollbackOutcome(report, 0, "none")
+		r.host.recordAtomicRollbackOutcome(report, 0, "none")
 		return
 	}
 
 	if disabled {
 		if copiedTotal > 0 {
-			runData("undoable", false)
-			runData("storage", "none")
-			runUndo(false, "none", 0)
-			fmt.Println("Copied without undo (--no-undo/--permanent).")
+			r.host.recordData("undoable", false)
+			r.host.recordData("storage", "none")
+			r.host.recordUndo(false, "none", 0)
+			r.host.println("Copied without undo (--no-undo/--permanent).")
 		}
 		return
 	}
 	if j == nil {
 		if len(pendingDirs) > 0 && status == "completed" {
-			opened, oerr := openUndoJournal(undoRunHeader{
+			opened, oerr := openUndoJournalWithCollector(undoRunHeader{
 				Operation: r.verb,
 				Summary:   r.summary,
 				Undoable:  true,
 				Storage:   "in-place",
-			})
+			}, false, r.host.isIsolated())
 			if oerr == nil {
 				j = opened
 			}
 		}
 		if j == nil {
-			if isAtomicMode() && status == "completed" {
-				recordAtomicSuccess()
+			if r.host.isAtomic() && status == "completed" {
+				r.host.recordAtomicSuccess()
 			}
 			return
 		}
@@ -394,23 +417,26 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 		_ = j.recordEntries(lines)
 	}
 	_ = j.closeFinish(status, copiedFiles, copiedBytes, 0)
-	runNumber("runId", j.runID)
-	runData("runId", j.runID)
-	runData("undoable", true)
-	runData("storage", "in-place")
-	runUndo(true, "in-place", j.runID)
-	if isAtomicMode() && status == "completed" {
-		recordAtomicSuccess()
+	r.mu.Lock()
+	r.runID = j.runID
+	r.mu.Unlock()
+	r.host.recordNumber("runId", j.runID)
+	r.host.recordData("runId", j.runID)
+	r.host.recordData("undoable", true)
+	r.host.recordData("storage", "in-place")
+	r.host.recordUndo(true, "in-place", j.runID)
+	if r.host.isAtomic() && status == "completed" {
+		r.host.recordAtomicSuccess()
 	}
 	if copiedFiles > 0 {
 		did := "copied"
 		if r.verb == "split" || r.verb == "combine" {
 			did = "made"
 		}
-		fmt.Printf("run %d: %d file(s) %s (%s), can be undone with: filedo undo %d\n",
+		r.host.printf("run %d: %d file(s) %s (%s), can be undone with: filedo undo %d\n",
 			j.runID, copiedFiles, did, formatBytesInt64(copiedBytes), j.runID)
 	} else {
-		fmt.Printf("run %d: %d folder(s) created, can be undone with: filedo undo %d\n",
+		r.host.printf("run %d: %d folder(s) created, can be undone with: filedo undo %d\n",
 			j.runID, len(pendingDirs), j.runID)
 	}
 }

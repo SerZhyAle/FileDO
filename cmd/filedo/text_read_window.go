@@ -115,6 +115,9 @@ func readTextWindowOf(o *readTextOpts, norm string, in *os.File) (*readTextFile,
 	if o.base64 {
 		f.window.isBase64 = true
 		f.window.Base64 = base64.StdEncoding.EncodeToString(raw)
+		if f.window.Offset == 0 && f.window.Next == size {
+			f.version = fileVersionFromBytes(raw)
+		}
 		return f, nil
 	}
 
@@ -139,6 +142,9 @@ func readTextWindowOf(o *readTextOpts, norm string, in *os.File) (*readTextFile,
 			allowOption: "--base64",
 			err:         fmt.Errorf("read-text refused %q: binary file (%s)", norm, reason),
 		}
+	}
+	if f.window.Offset == 0 && f.window.Next == size {
+		f.version = fileVersionFromBytes(raw)
 	}
 	return f, f.decode(raw, o.encoding)
 }

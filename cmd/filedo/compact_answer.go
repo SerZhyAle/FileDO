@@ -9,7 +9,7 @@ import "fmt"
 
 // compactReadTextData drops from one read-text part the facts that are the same
 // for every file or repeat another field. The line numbers stay only when the
-// part is a slice of the file.
+// part is a slice of the file. "version" is intentionally preserved for guarded writes.
 func compactReadTextData(d map[string]interface{}, p readTextPart) map[string]interface{} {
 	for _, key := range []string{"encoding", "encodingDetected", "outputEncoding", "lineEndings",
 		"mixed", "trailingNewline", "sizeBytes", "hasBroken", "selectedLines"} {

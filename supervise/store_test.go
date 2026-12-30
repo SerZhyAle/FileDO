@@ -3,6 +3,7 @@
 package supervise
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -387,4 +388,251 @@ func TestStartDetachedMCPAndGracefulCancel(t *testing.T) {
 	if !exists(started.Config.StopFilePath) {
 		t.Error(".child.stop file was not written")
 	}
+}
+
+func TestStartDetachedMCPStdinAndCleanup(t *testing.T) {
+	dir := testStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Detached StdinData is staged into <id>.stdin, tracked in MCP.InputFiles, piped with EOF, and deleted on completion.
+	want := bytes.Repeat([]byte("detached-stdin-line\n"), 20000) // ~400 KiB > pipe buffer
+	env, _, err := MergeEnv(nil, map[string]string{helperEnv: "stdin-echo"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdinPath string
+	started, err := StartDetachedMCP(MCPMeta{Tool: "run_program"}, func(id int, runsDir string) (Config, []string, error) {
+		stdinPath = runFile(dir, id, ".stdin")
+		return Config{
+			Program:   os.Args[0],
+			Env:       env,
+			StdinData: want,
+		}, nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !samePath(started.Config.StdinPath, stdinPath) {
+		t.Fatalf("StdinPath = %q, want %q", started.Config.StdinPath, stdinPath)
+	}
+	foundTracked := false
+	for _, p := range started.MCP.InputFiles {
+		if samePath(p, stdinPath) {
+			foundTracked = true
+		}
+	}
+	if !foundTracked {
+		t.Fatalf("staged .stdin not recorded in MCP.InputFiles: %+v", started.MCP.InputFiles)
+	}
+	rawJSON, err := os.ReadFile(runFile(dir, started.ID, ".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawJSON), "detached-stdin-line") || strings.Contains(string(rawJSON), `"StdinData"`) {
+		t.Fatalf("record JSON leaked StdinData: %s", string(rawJSON))
+	}
+
+	rec, err := WaitRun(ctx, started.ID)
+	if err != nil || rec.Status != StatusPassed || rec.Result == nil || rec.Result.ExitCode != 0 {
+		t.Fatalf("detached stdin run = %+v, err = %v", rec, err)
+	}
+	got, err := os.ReadFile(rec.Config.LogPath)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("detached stdin output mismatch: got %d, want %d, err=%v", len(got), len(want), err)
+	}
+	if exists(stdinPath) {
+		t.Fatalf("staged stdin file was not cleaned up on completion: %s", stdinPath)
+	}
+
+	// External StdinPath is never deleted on completion.
+	extDir := t.TempDir()
+	extStdin := filepath.Join(extDir, "keep.stdin")
+	extWant := []byte("external-stdin-kept\n")
+	if err := os.WriteFile(extStdin, extWant, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	extStarted, err := StartDetachedMCP(MCPMeta{Tool: "run_program"}, func(id int, runsDir string) (Config, []string, error) {
+		return Config{
+			Program:   os.Args[0],
+			Env:       env,
+			StdinPath: extStdin,
+		}, nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	extRec, err := WaitRun(ctx, extStarted.ID)
+	if err != nil || extRec.Status != StatusPassed {
+		t.Fatalf("external stdin run = %+v, err = %v", extRec, err)
+	}
+	if !exists(extStdin) {
+		t.Fatalf("external stdin file was deleted: %s", extStdin)
+	}
+
+	// PruneExpired removes stale in-store <id>.stdin files left behind by crashed runs.
+	now := time.Now().UTC()
+	stale := record(t, dir, Config{Program: "x"}, func(r *Record) {
+		r.Status, r.FinishedAt = StatusPassed, now.Add(-15*24*time.Hour)
+		r.Config.StdinPath = runFile(dir, r.ID, ".stdin")
+	})
+	if err := os.WriteFile(stale.Config.StdinPath, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PruneExpired(dir, Retention, now); err != nil {
+		t.Fatal(err)
+	}
+	if exists(stale.Config.StdinPath) {
+		t.Fatalf("PruneExpired kept stale stdin file: %s", stale.Config.StdinPath)
+	}
+}
+
+func TestStartDetachedMCPSecretSafeEnvHandoff(t *testing.T) {
+	dir := testStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	const secretName = "FILEDO_TEST_SUPERVISE_SECRET"
+	const secretVal = "s3cr3t-tok3n-value-98765"
+	const overrideName = "FILEDO_TEST_SUPERVISE_OVERRIDE"
+	const overrideVal = "plain-override-123"
+	t.Setenv(secretName, secretVal)
+
+	// Error cases on MergeEnv.
+	if _, _, err := MergeEnv(nil, nil, []string{"FILEDO_DEFINITELY_MISSING_SECRET_XYZ"}); !errors.Is(err, ErrMissingSecretEnv) {
+		t.Fatalf("missing secret err = %v", err)
+	}
+	if _, _, err := MergeEnv(nil, map[string]string{"BAD=KEY": "v"}, nil); !errors.Is(err, ErrInvalidEnvName) {
+		t.Fatalf("invalid key err = %v", err)
+	}
+	if _, _, err := MergeEnv(nil, map[string]string{secretName: "x"}, []string{strings.ToLower(secretName)}); !errors.Is(err, ErrInvalidEnvName) {
+		t.Fatalf("collision err = %v", err)
+	}
+
+	env, secretVals, err := MergeEnv(nil, map[string]string{
+		helperEnv:    "env-dump",
+		overrideName: overrideVal,
+	}, []string{secretName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(secretVals, []string{secretVal}) {
+		t.Fatalf("secretVals = %q", secretVals)
+	}
+
+	started, err := StartDetachedMCP(MCPMeta{Tool: "run_program"}, func(id int, runsDir string) (Config, []string, error) {
+		return Config{
+			Program: os.Args[0],
+			Args:    []string{overrideName, secretName},
+			Env:     env,
+		}, nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify record JSON written at start has zero secret value, zero override value, and zero Env field.
+	initialJSON, err := os.ReadFile(runFile(dir, started.ID, ".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{secretVal, overrideVal, `"Env"`} {
+		if strings.Contains(string(initialJSON), forbidden) {
+			t.Fatalf("initial record JSON leaked %q: %s", forbidden, string(initialJSON))
+		}
+	}
+
+	rec, err := WaitRun(ctx, started.ID)
+	if err != nil || rec.Status != StatusPassed {
+		t.Fatalf("env run = %+v, err = %v", rec, err)
+	}
+
+	// Verify child received both override and secret via process environment inheritance.
+	out, err := os.ReadFile(rec.Config.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotOut := strings.ReplaceAll(string(out), "\r\n", "\n")
+	if !strings.Contains(gotOut, overrideName+"="+overrideVal+"\n") || !strings.Contains(gotOut, secretName+"="+secretVal+"\n") {
+		t.Fatalf("child env output missing expected values: %q", gotOut)
+	}
+
+	// Verify finished record's config/mcp sections still persist zero secret value and zero Env field.
+	// (result.tail intentionally reflects stdout, which env-dump printed here.)
+	rawJSON, err := os.ReadFile(runFile(dir, started.ID, ".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]json.RawMessage
+	if err := json.Unmarshal(rawJSON, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for _, section := range []string{"config", "mcp"} {
+		text := string(parsed[section])
+		for _, forbidden := range []string{secretVal, overrideVal, `"Env"`} {
+			if strings.Contains(text, forbidden) {
+				t.Fatalf("record JSON %s leaked %q: %s", section, forbidden, text)
+			}
+		}
+	}
+	if rec.Config.Env != nil {
+		t.Fatalf("loaded record retained Config.Env: %+v", rec.Config.Env)
+	}
+}
+
+func TestDetachedStopAndTimeoutZeroLingeringGrandchildren(t *testing.T) {
+	testStore(t)
+
+	t.Run("stop", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		env, _, err := MergeEnv(nil, map[string]string{helperEnv: "hang"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		started, err := StartDetachedMCP(MCPMeta{Tool: "run_program"}, func(id int, runsDir string) (Config, []string, error) {
+			return Config{Program: os.Args[0], Env: env, StopGrace: 100 * time.Millisecond}, nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for {
+			chunk, err := ReadOutputChunk(started.ID, "stdout", 0, 1024)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(chunk.Chunk, "grandchild ") {
+				break
+			}
+			if ctx.Err() != nil {
+				t.Fatal("grandchild line never appeared")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		rec, err := CancelRun(ctx, started.ID)
+		if err != nil || rec.Status != StatusCancelled || rec.Result == nil || !rec.Result.KilledDescendants {
+			t.Fatalf("cancelled = %+v, err = %v", rec, err)
+		}
+		assertGone(t, rec.Result.Tail)
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		env, _, err := MergeEnv(nil, map[string]string{helperEnv: "hang"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		started, err := StartDetachedMCP(MCPMeta{Tool: "run_program"}, func(id int, runsDir string) (Config, []string, error) {
+			return Config{Program: os.Args[0], Env: env, Timeout: 500 * time.Millisecond}, nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := WaitRun(ctx, started.ID)
+		if err != nil || rec.Status != StatusTimedOut || rec.Result == nil || !rec.Result.KilledDescendants {
+			t.Fatalf("timed out = %+v, err = %v", rec, err)
+		}
+		assertGone(t, rec.Result.Tail)
+	})
 }

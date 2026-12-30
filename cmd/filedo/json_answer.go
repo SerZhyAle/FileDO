@@ -57,6 +57,8 @@ const (
 	reasonNameMismatch       = "name-mismatch"
 	reasonStartTimeMismatch  = "start-time-mismatch"
 	reasonProcessExited      = "process-exited"
+	reasonNotConfigured      = "not-configured"
+	reasonUnreadable         = "unreadable"
 )
 
 var (
@@ -120,39 +122,41 @@ func (n *outcomeNext) isEmpty() bool {
 // machineAnswerExtras carries additive timing, artifacts, undo and next-step
 // metadata collected during the run for emitMachineAnswerFull.
 type machineAnswerExtras struct {
-	elapsedMs  int64
-	startedAt  string
-	finishedAt string
-	artifacts  map[string]string
-	undo       *outcomeUndo
-	next       *outcomeNext
-	detailFile string
-	host       string
+	elapsedMs          int64
+	startedAt          string
+	finishedAt         string
+	artifacts          map[string]string
+	undo               *outcomeUndo
+	next               *outcomeNext
+	detailFile         string
+	host               string
+	deviceLeaseWarning *deviceLeaseWarning
 }
 
 // machineAnswer is the single JSON line emitted on stdout when --json is set.
 type machineAnswer struct {
-	SchemaVersion int                    `json:"schemaVersion"`
-	Command       string                 `json:"command,omitempty"`
-	Host          string                 `json:"host,omitempty"`
-	Status        string                 `json:"status"`
-	Verdict       string                 `json:"verdict"`
-	ExitCode      int                    `json:"exitCode"`
-	Reason        string                 `json:"reason,omitempty"`
-	Message       string                 `json:"message,omitempty"`
-	ElapsedMs     int64                  `json:"elapsedMs"`
-	StartedAt     string                 `json:"startedAt,omitempty"`
-	FinishedAt    string                 `json:"finishedAt,omitempty"`
-	Numbers       map[string]interface{} `json:"numbers,omitempty"`
-	Artifacts     map[string]string      `json:"artifacts,omitempty"`
-	Undo          *outcomeUndo           `json:"undo,omitempty"`
-	Next          *outcomeNext           `json:"next,omitempty"`
-	Items         []outcomeItem          `json:"items,omitempty"`
-	MoreItems     int                    `json:"moreItems,omitempty"`
-	Data          map[string]interface{} `json:"data,omitempty"`
-	FilesLeft     []string               `json:"filesLeft,omitempty"`
-	Reports       []string               `json:"reports,omitempty"`
-	DetailFile    string                 `json:"detailFile,omitempty"`
+	SchemaVersion      int                    `json:"schemaVersion"`
+	Command            string                 `json:"command,omitempty"`
+	Host               string                 `json:"host,omitempty"`
+	Status             string                 `json:"status"`
+	Verdict            string                 `json:"verdict"`
+	ExitCode           int                    `json:"exitCode"`
+	Reason             string                 `json:"reason,omitempty"`
+	Message            string                 `json:"message,omitempty"`
+	ElapsedMs          int64                  `json:"elapsedMs"`
+	StartedAt          string                 `json:"startedAt,omitempty"`
+	FinishedAt         string                 `json:"finishedAt,omitempty"`
+	Numbers            map[string]interface{} `json:"numbers,omitempty"`
+	Artifacts          map[string]string      `json:"artifacts,omitempty"`
+	Undo               *outcomeUndo           `json:"undo,omitempty"`
+	Next               *outcomeNext           `json:"next,omitempty"`
+	Items              []outcomeItem          `json:"items,omitempty"`
+	MoreItems          int                    `json:"moreItems,omitempty"`
+	Data               map[string]interface{} `json:"data,omitempty"`
+	FilesLeft          []string               `json:"filesLeft,omitempty"`
+	Reports            []string               `json:"reports,omitempty"`
+	DetailFile         string                 `json:"detailFile,omitempty"`
+	DeviceLeaseWarning *deviceLeaseWarning    `json:"deviceLeaseWarning,omitempty"`
 }
 
 // jsonRefusalError tags an error with an exit class, a machine-answer reason
@@ -488,7 +492,11 @@ func deriveDefaultNext(v Verdict, exitCode int, reason, message string, existing
 			out.AllowOption = "--max-bytes <size>"
 		}
 		if out.Hint == "" {
-			out.Hint = "Raise --max-bytes <size> or select a subset with --lines, --head, or --tail."
+			if out.AllowOption == "--max-file-bytes <size>" {
+				out.Hint = "Raise --max-file-bytes <size>."
+			} else {
+				out.Hint = "Raise --max-bytes <size> or select a subset with --lines, --head, or --tail."
+			}
 		}
 	case reason == reasonBadArgument || reason == reasonUnknownVerb:
 		if out.AllowOption == "" && out.SuggestedCommand == "" && out.Hint == "" {
@@ -565,24 +573,25 @@ func newMachineAnswer(command string, v Verdict, exitCode int, defectReason, fai
 		elapsedMs = 0
 	}
 	ans := machineAnswer{
-		SchemaVersion: SchemaVersion,
-		Command:       command,
-		Host:          extras.host,
-		Status:        status,
-		Verdict:       string(v),
-		ExitCode:      exitCode,
-		Reason:        reason,
-		Message:       trimmedMsg,
-		ElapsedMs:     elapsedMs,
-		StartedAt:     extras.startedAt,
-		FinishedAt:    extras.finishedAt,
-		Undo:          extras.undo,
-		Next:          deriveDefaultNext(v, exitCode, reason, trimmedMsg, extras.next),
-		Items:         items,
-		MoreItems:     moreItems,
-		FilesLeft:     filesLeft,
-		Reports:       reports,
-		DetailFile:    redactCredentialText(extras.detailFile),
+		SchemaVersion:      SchemaVersion,
+		Command:            command,
+		Host:               extras.host,
+		Status:             status,
+		Verdict:            string(v),
+		ExitCode:           exitCode,
+		Reason:             reason,
+		Message:            trimmedMsg,
+		ElapsedMs:          elapsedMs,
+		StartedAt:          extras.startedAt,
+		FinishedAt:         extras.finishedAt,
+		Undo:               extras.undo,
+		Next:               deriveDefaultNext(v, exitCode, reason, trimmedMsg, extras.next),
+		Items:              items,
+		MoreItems:          moreItems,
+		FilesLeft:          filesLeft,
+		Reports:            reports,
+		DetailFile:         redactCredentialText(extras.detailFile),
+		DeviceLeaseWarning: extras.deviceLeaseWarning,
 	}
 	if len(extras.artifacts) > 0 {
 		arts := make(map[string]string, len(extras.artifacts))

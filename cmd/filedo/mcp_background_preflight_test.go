@@ -100,7 +100,7 @@ func TestMCPBackgroundAllowListAndStrip(t *testing.T) {
 	disallowed := []string{
 		"write_text", "replace_text", "list", "read_text", "read_archive",
 		"undo", "wait", "file_info", "processes", "past", "exists",
-		"android_log", "android_packages", "power",
+		"android_log", "android_packages", "power", "devices",
 	}
 	for _, name := range disallowed {
 		if isMCPBackgroundTool(name) {
@@ -137,6 +137,20 @@ func TestMCPBackgroundAllowListAndStrip(t *testing.T) {
 	}
 	if _, _, err := extractMCPBackground(testMCPBgArgs(t, map[string]interface{}{"background": "yes"})); !errors.Is(err, errMcpUnknownArgument) {
 		t.Fatalf("bad type: got err=%v, want errMcpUnknownArgument", err)
+	}
+
+	for _, action := range []string{"claim", "release", "renew", "sweep"} {
+		plan, res, perr := s.preflightBackground(context.Background(), tools["devices"], testMCPBgArgs(t, map[string]interface{}{
+			"action":     action,
+			"background": true,
+		}))
+		if perr != nil || plan != nil {
+			t.Fatalf("devices %s: expected refusal, got plan=%v err=%v", action, plan, perr)
+		}
+		ans := testMCPBgDecodeAnswer(t, res)
+		if ans.Status != "refused" || ans.ExitCode != 10 || ans.Reason != reasonBadArgument {
+			t.Fatalf("devices %s: got status=%q code=%d reason=%q msg=%q", action, ans.Status, ans.ExitCode, ans.Reason, ans.Message)
+		}
 	}
 
 	assertNoSuperviseRecords(t, runsDir)

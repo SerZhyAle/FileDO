@@ -63,6 +63,27 @@ func parseMkdirArgs(args []string) (mkdirOptions, error) {
 // ASCII letter ("a") to a drive root ("A:\"), while refusing empty paths,
 // wildcards, raw device objects, and drive/share/volume roots.
 func normalizeMkdirTarget(raw string) (string, error) {
+	return normalizeMkdirPath(raw, false)
+}
+
+// normalizeMkdirFolder is normalizeMkdirTarget for mkdir itself, where a root
+// that is there is a folder with nothing to create (FILEDO-1976).
+func normalizeMkdirFolder(raw string) (string, error) {
+	return normalizeMkdirPath(raw, true)
+}
+
+// mkdirRootIsThere reports whether a root can be opened as a folder. A bare
+// `X:` names the folder current on that drive, so it does not count; the mkdir
+// verb has spelled it `X:\` before it gets here.
+func mkdirRootIsThere(p string) bool {
+	if isBareDrive(p) || isRawDevicePath(p) {
+		return false
+	}
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+func normalizeMkdirPath(raw string, existingRoot bool) (string, error) {
 	p := fsx.Typed(raw)
 	if p == "" {
 		return "", exitClassf(10, "mkdir: folder path is empty")
@@ -73,7 +94,7 @@ func normalizeMkdirTarget(raw string) (string, error) {
 	if isRawDevicePath(p) {
 		return "", exitClassf(10, "%s names a raw device or a device object; mkdir works on folder paths", raw)
 	}
-	if r := wipeRootBySpelling(p); r != "" {
+	if r := wipeRootBySpelling(p); r != "" && !(existingRoot && mkdirRootIsThere(p)) {
 		return "", &jsonRefusalError{
 			code:   12,
 			reason: reasonProtectedTarget,
@@ -107,7 +128,7 @@ func normalizeMkdirTarget(raw string) (string, error) {
 		return "", exitClassf(10, "%s names a raw device or a device object; mkdir works on folder paths", raw)
 	}
 	abs = trimTrailingSeparators(abs)
-	if r := wipeRootBySpelling(abs); r != "" {
+	if r := wipeRootBySpelling(abs); r != "" && !(existingRoot && mkdirRootIsThere(abs)) {
 		return "", &jsonRefusalError{
 			code:   12,
 			reason: reasonProtectedTarget,
@@ -117,10 +138,29 @@ func normalizeMkdirTarget(raw string) (string, error) {
 	return abs, nil
 }
 
+// mkdirAlreadyThere reports whether abs is a real folder, reached through no
+// reparse point. Nothing is created or changed for it, so a protected folder or
+// a root is no reason to refuse (FILEDO-1976).
+func mkdirAlreadyThere(abs string) bool {
+	info, err := os.Lstat(abs)
+	if err != nil || !info.IsDir() || isInspectReparseLink(abs, info) {
+		return false
+	}
+	for anc := filepath.Dir(abs); filepath.Dir(anc) != anc; anc = filepath.Dir(anc) {
+		if ai, err := os.Lstat(anc); err == nil && isInspectReparseLink(anc, ai) {
+			return false
+		}
+	}
+	return true
+}
+
 // validateMkdirTarget enforces FileDO's path-safety rules on abs and its
 // existing ancestors and returns the ordered list of missing directories
 // (top-down) that must be created to reach abs.
 func validateMkdirTarget(protection *wipeProtection, raw, abs string) ([]string, error) {
+	if mkdirAlreadyThere(abs) {
+		return nil, nil
+	}
 	if err := protection.checkCreationProtectedPath(abs); err != nil {
 		return nil, err
 	}
@@ -228,7 +268,7 @@ func planMkdirTargets(rawTargets []string) (mkdirPlan, error) {
 	var protection wipeProtection
 
 	for _, raw := range rawTargets {
-		abs, err := normalizeMkdirTarget(raw)
+		abs, err := normalizeMkdirFolder(raw)
 		if err != nil {
 			return mkdirPlan{}, err
 		}
@@ -633,7 +673,7 @@ func applyMkdirPlan(plan *OperationPlan, planPath string, permanentFlag, dryRun 
 	var protection wipeProtection
 
 	for _, item := range plan.Items {
-		abs, err := normalizeMkdirTarget(item.Source.Path)
+		abs, err := normalizeMkdirFolder(item.Source.Path)
 		if err != nil {
 			if isAtomicMode() && !dryRun {
 				recordAtomicPreflightFailure(item.Source.Path, err)

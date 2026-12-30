@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ const (
 
 	mcpBgMaxWait           = 5 * time.Minute
 	mcpBgDefaultCancelWait = 15 * time.Second
+	mcpBgStreamPoll        = 50 * time.Millisecond
 	mcpBgErrSnippetMax     = 500
 )
 
@@ -38,15 +40,19 @@ func mcpBackgroundRunTool() mcpTool {
 		mcpFunc: mcpFunc{
 			name:        mcpBackgroundRunToolName,
 			title:       "Background run",
-			description: "Inspect, wait for, read result of, or cancel a background run.",
+			description: "Inspect, wait for, read result, stream stdout/stderr chunks, or cancel a background run.",
 		},
 		inputSchema: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
-				"id":     map[string]interface{}{"type": "integer", "minimum": 1, "description": "Run id."},
-				"wait":   map[string]interface{}{"type": "string", "description": "Max wait (up to 5m)."},
-				"result": map[string]interface{}{"type": "boolean", "description": "Return final answer."},
-				"cancel": map[string]interface{}{"type": "boolean", "description": "Cancel run."},
+				"id":       map[string]interface{}{"type": "integer", "minimum": 1, "description": "Run id."},
+				"wait":     map[string]interface{}{"type": "string", "description": "Max wait (up to 5m)."},
+				"result":   map[string]interface{}{"type": "boolean", "description": "Return final answer."},
+				"cancel":   map[string]interface{}{"type": "boolean", "description": "Cancel run."},
+				"stream":   map[string]interface{}{"type": "string", "enum": []string{"stdout", "stderr"}, "description": "Read log stream chunk."},
+				"offset":   map[string]interface{}{"type": "integer", "minimum": 0, "description": "Byte offset for stream."},
+				"maxBytes": map[string]interface{}{"type": "integer", "minimum": 1, "maximum": supervise.MaxOutputChunkBytes, "description": "Max bytes (up to 65536)."},
+				"host":     map[string]interface{}{"type": "string", "description": mcpHostParamText},
 			},
 			"required":             []string{"id"},
 			"additionalProperties": false,
@@ -92,21 +98,52 @@ func (s *mcpServer) startBackground(c *mcpCall, t mcpTool, arguments map[string]
 }
 
 func (s *mcpServer) callBackgroundRun(c *mcpCall, args map[string]json.RawMessage, wantAnswerOnce bool) (map[string]interface{}, error) {
-	id, err := mcpParseRunID(args)
+	hostName, strippedArgs, hasHost, err := extractMCPHost(args)
 	if err != nil {
 		return nil, err
 	}
-	waitDur, hasWait, err := mcpParseBgWait(args)
+	id, err := mcpParseRunID(strippedArgs)
 	if err != nil {
 		return nil, err
 	}
-	wantResult, err := mcpStrictBool(args, "result")
+	waitDur, hasWait, err := mcpParseBgWait(strippedArgs)
 	if err != nil {
 		return nil, err
 	}
-	wantCancel, err := mcpStrictBool(args, "cancel")
+	wantResult, err := mcpStrictBool(strippedArgs, "result")
 	if err != nil {
 		return nil, err
+	}
+	wantCancel, err := mcpStrictBool(strippedArgs, "cancel")
+	if err != nil {
+		return nil, err
+	}
+	stream, hasStream, err := mcpParseBgStream(strippedArgs)
+	if err != nil {
+		return nil, err
+	}
+	offset, hasOffset, err := mcpParseBgOffset(strippedArgs)
+	if err != nil {
+		return nil, err
+	}
+	maxBytes, hasMaxBytes, err := mcpParseBgMaxBytes(strippedArgs)
+	if err != nil {
+		return nil, err
+	}
+	wantChunk := hasStream || hasOffset || hasMaxBytes
+	if wantChunk && wantResult {
+		return nil, fmt.Errorf("%w: stream/offset/maxBytes cannot be combined with result", errMcpUnknownArgument)
+	}
+	if hasHost {
+		return s.callBackgroundRunRemote(c, hostName, strippedArgs, wantCancel, wantAnswerOnce)
+	}
+	if wantChunk {
+		if !hasStream {
+			stream = "stdout"
+		}
+		if !hasMaxBytes {
+			maxBytes = supervise.MaxOutputChunkBytes
+		}
 	}
 
 	rec, err := supervise.LoadRun(id)
@@ -146,6 +183,16 @@ func (s *mcpServer) callBackgroundRun(c *mcpCall, args map[string]json.RawMessag
 				return mcpFailedCall(fmt.Sprintf("cannot cancel background run %d: %v", id, err)), nil
 			}
 		}
+		if wantChunk {
+			chunk, cerr := supervise.ReadOutputChunk(id, stream, offset, maxBytes)
+			if cerr != nil {
+				return mcpFailedCall(fmt.Sprintf("cannot read output for background run %d: %v", id, cerr)), nil
+			}
+			if latest, lerr := supervise.LoadRun(id); lerr == nil {
+				rec = latest
+			}
+			return mcpBgChunkResult(rec, chunk, timedOut, cancelRequested, wantAnswerOnce), nil
+		}
 		if rec.Status == supervise.StatusCancelled {
 			return mcpBgStatusResult(rec, false, false, wantAnswerOnce), nil
 		}
@@ -155,6 +202,54 @@ func (s *mcpServer) callBackgroundRun(c *mcpCall, args map[string]json.RawMessag
 		if !wantResult {
 			return mcpBgStatusResult(rec, false, false, wantAnswerOnce), nil
 		}
+	} else if wantChunk {
+		var chunk supervise.OutputChunk
+		if hasWait && rec.Status == supervise.StatusRunning {
+			baseCtx, baseCancel := s.remoteContext(c)
+			defer baseCancel()
+			waitCtx, cancelWait := context.WithTimeout(baseCtx, waitDur)
+			defer cancelWait()
+			tick := time.NewTicker(mcpBgStreamPoll)
+			defer tick.Stop()
+		pollLoop:
+			for {
+				chunk, err = supervise.ReadOutputChunk(id, stream, offset, maxBytes)
+				if err != nil {
+					if errors.Is(err, supervise.ErrUnknownRun) {
+						return mcpFailedCall(fmt.Sprintf("unknown background run %d", id)), nil
+					}
+					return mcpFailedCall(fmt.Sprintf("cannot read output for background run %d: %v", id, err)), nil
+				}
+				if len(chunk.Chunk) > 0 || !chunk.Running {
+					break pollLoop
+				}
+				select {
+				case <-waitCtx.Done():
+					if c.isCancelled() || errors.Is(baseCtx.Err(), context.Canceled) {
+						return nil, nil
+					}
+					timedOut = true
+					chunk, err = supervise.ReadOutputChunk(id, stream, offset, maxBytes)
+					if err != nil {
+						return mcpFailedCall(fmt.Sprintf("cannot read output for background run %d: %v", id, err)), nil
+					}
+					break pollLoop
+				case <-tick.C:
+				}
+			}
+		} else {
+			chunk, err = supervise.ReadOutputChunk(id, stream, offset, maxBytes)
+			if err != nil {
+				if errors.Is(err, supervise.ErrUnknownRun) {
+					return mcpFailedCall(fmt.Sprintf("unknown background run %d", id)), nil
+				}
+				return mcpFailedCall(fmt.Sprintf("cannot read output for background run %d: %v", id, err)), nil
+			}
+		}
+		if latest, lerr := supervise.LoadRun(id); lerr == nil {
+			rec = latest
+		}
+		return mcpBgChunkResult(rec, chunk, timedOut, false, wantAnswerOnce), nil
 	} else if hasWait && rec.Status == supervise.StatusRunning {
 		baseCtx, baseCancel := s.remoteContext(c)
 		defer baseCancel()
@@ -237,6 +332,83 @@ func mcpStrictBool(args map[string]json.RawMessage, key string) (bool, error) {
 	return v, nil
 }
 
+func mcpParseBgStream(args map[string]json.RawMessage) (string, bool, error) {
+	raw, ok := args["stream"]
+	if !ok {
+		return "", false, nil
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return "", false, fmt.Errorf("%w: stream must be \"stdout\" or \"stderr\"", errMcpUnknownArgument)
+	}
+	norm := strings.ToLower(strings.TrimSpace(s))
+	if norm != "stdout" && norm != "stderr" {
+		return "", false, fmt.Errorf("%w: stream must be \"stdout\" or \"stderr\"", errMcpUnknownArgument)
+	}
+	return norm, true, nil
+}
+
+func mcpParseBgOffset(args map[string]json.RawMessage) (int64, bool, error) {
+	raw, ok := args["offset"]
+	if !ok {
+		return 0, false, nil
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < 0 || f > float64(math.MaxInt64) {
+		return 0, false, fmt.Errorf("%w: offset must be a non-negative integer", errMcpUnknownArgument)
+	}
+	return int64(f), true, nil
+}
+
+func mcpParseBgMaxBytes(args map[string]json.RawMessage) (int, bool, error) {
+	raw, ok := args["maxBytes"]
+	if !ok {
+		return 0, false, nil
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < 1 || f > float64(math.MaxInt32) {
+		return 0, false, fmt.Errorf("%w: maxBytes must be a positive integer", errMcpUnknownArgument)
+	}
+	n := int(f)
+	if n > supervise.MaxOutputChunkBytes {
+		n = supervise.MaxOutputChunkBytes
+	}
+	return n, true, nil
+}
+
+func mcpBgChunkResult(rec supervise.Record, chunk supervise.OutputChunk, timedOut, cancelRequested, wantAnswerOnce bool) map[string]interface{} {
+	payload := map[string]interface{}{
+		"id":         rec.ID,
+		"status":     string(rec.Status),
+		"stream":     chunk.Stream,
+		"chunk":      chunk.Chunk,
+		"offset":     chunk.Offset,
+		"nextOffset": chunk.NextOffset,
+		"sizeBytes":  chunk.SizeBytes,
+		"eof":        chunk.EOF,
+		"hasMore":    chunk.HasMore,
+		"running":    chunk.Running,
+		"truncated":  chunk.Truncated,
+	}
+	if rec.MCP != nil && rec.MCP.Tool != "" {
+		payload["tool"] = rec.MCP.Tool
+	}
+	if rec.Result != nil {
+		payload["exitCode"] = rec.Result.ExitCode
+		payload["durationMs"] = rec.Result.DurationMs
+	}
+	if timedOut {
+		payload["timedOut"] = true
+	}
+	if cancelRequested {
+		payload["cancelRequested"] = true
+	}
+	if rec.Status == supervise.StatusCancelled {
+		payload["cancelled"] = true
+	}
+	return mcpBgJSONResult(payload, false, wantAnswerOnce)
+}
+
 func mcpBgStatusResult(rec supervise.Record, timedOut, cancelRequested, wantAnswerOnce bool) map[string]interface{} {
 	payload := map[string]interface{}{
 		"id":        rec.ID,
@@ -281,6 +453,17 @@ func mcpBgReadResult(rec supervise.Record, wantAnswerOnce bool) map[string]inter
 			runErr = errors.New(rec.Error)
 		}
 		res := mcpAnswerResult(mcpScriptAnswer(*rec.Result, runErr, rec.CreatedAt))
+		if wantAnswerOnce {
+			mcpAnswerOnce(res)
+		}
+		return res
+	}
+	if rec.MCP != nil && rec.MCP.Tool == mcpProgramToolName && rec.Result != nil {
+		var runErr error
+		if rec.Error != "" {
+			runErr = errors.New(rec.Error)
+		}
+		res := mcpAnswerResult(mcpProgramAnswer(*rec.Result, runErr, rec.CreatedAt, mcpProgramDecision{}))
 		if wantAnswerOnce {
 			mcpAnswerOnce(res)
 		}

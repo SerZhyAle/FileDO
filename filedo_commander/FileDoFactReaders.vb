@@ -99,7 +99,57 @@ End Module
 Friend Module FileChecksumReader
 
     Private Const BufferSize As Integer = 65536
+    Private Const Crc32CheckVectorExpected As UInteger = &HCBF43926UI
     Private ReadOnly CrcTable As UInteger() = BuildCrcTable()
+    Private ReadOnly NativeCrc32Available As New Lazy(Of Boolean)(AddressOf ProbeNativeCrc32, LazyThreadSafetyMode.ExecutionAndPublication)
+
+    <DllImport("ntdll.dll", ExactSpelling:=True)>
+    Private Function RtlComputeCrc32(dwInitial As UInteger, pData As Byte(), iLen As Integer) As UInteger
+    End Function
+
+    <DllImport("ntdll.dll", ExactSpelling:=True, EntryPoint:="RtlComputeCrc32")>
+    Private Function RtlComputeCrc32At(dwInitial As UInteger, ByRef pData As Byte, iLen As Integer) As UInteger
+    End Function
+
+    Friend ReadOnly Property IsNativeCrc32Enabled As Boolean
+        Get
+            Return NativeCrc32Available.Value
+        End Get
+    End Property
+
+    Friend Function ProbeCrc32Delegate(nativeCall As Func(Of UInteger, Byte(), Integer, UInteger)) As Boolean
+        If nativeCall Is Nothing Then Return False
+        Try
+            Dim full = Encoding.ASCII.GetBytes("123456789")
+            If nativeCall(0UI, full, full.Length) <> Crc32CheckVectorExpected Then Return False
+            Dim part1 = Encoding.ASCII.GetBytes("1234")
+            Dim part2 = Encoding.ASCII.GetBytes("56789")
+            Dim acc = nativeCall(0UI, part1, part1.Length)
+            Return nativeCall(acc, part2, part2.Length) = Crc32CheckVectorExpected
+        Catch ex As DllNotFoundException
+            Return False
+        Catch ex As EntryPointNotFoundException
+            Return False
+        Catch ex As Exception
+            Return False
+        End Try
+    End Function
+
+    Private Function ProbeNativeCrc32() As Boolean
+        Try
+            If Not ProbeCrc32Delegate(AddressOf RtlComputeCrc32) Then Return False
+            Dim full = Encoding.ASCII.GetBytes("123456789")
+            Dim first = RtlComputeCrc32(0UI, full, 4)
+            Dim second = RtlComputeCrc32At(first, full(4), 5)
+            Return second = Crc32CheckVectorExpected
+        Catch ex As DllNotFoundException
+            Return False
+        Catch ex As EntryPointNotFoundException
+            Return False
+        Catch ex As Exception
+            Return False
+        End Try
+    End Function
 
     Private Function BuildCrcTable() As UInteger()
         Dim tbl(255) As UInteger
@@ -117,8 +167,64 @@ Friend Module FileChecksumReader
         Return tbl
     End Function
 
+    Friend Function UpdateCrc32Managed(crc As UInteger, buffer As Byte(), offset As Integer, count As Integer) As UInteger
+        If buffer Is Nothing Then
+            If offset = 0 AndAlso count = 0 Then Return crc
+            Throw New ArgumentNullException(NameOf(buffer))
+        End If
+        If offset < 0 OrElse count < 0 OrElse offset > buffer.Length OrElse count > buffer.Length - offset Then
+            Throw New ArgumentOutOfRangeException(If(offset < 0 OrElse offset > buffer.Length, NameOf(offset), NameOf(count)))
+        End If
+        If count = 0 Then Return crc
+        Dim c = crc Xor &HFFFFFFFFUI
+        Dim endExclusive = offset + count
+        For i = offset To endExclusive - 1
+            c = CrcTable(CInt((c Xor buffer(i)) And &HFFUI)) Xor (c >> 8)
+        Next
+        Return c Xor &HFFFFFFFFUI
+    End Function
+
+    Friend Function UpdateCrc32(crc As UInteger, buffer As Byte(), offset As Integer, count As Integer,
+                                Optional forceManaged As Boolean = False) As UInteger
+        If buffer Is Nothing Then
+            If offset = 0 AndAlso count = 0 Then Return crc
+            Throw New ArgumentNullException(NameOf(buffer))
+        End If
+        If offset < 0 OrElse count < 0 OrElse offset > buffer.Length OrElse count > buffer.Length - offset Then
+            Throw New ArgumentOutOfRangeException(If(offset < 0 OrElse offset > buffer.Length, NameOf(offset), NameOf(count)))
+        End If
+        If count = 0 Then Return crc
+        If Not forceManaged AndAlso NativeCrc32Available.Value Then
+            If offset = 0 Then
+                Return RtlComputeCrc32(crc, buffer, count)
+            End If
+            Return RtlComputeCrc32At(crc, buffer(offset), count)
+        End If
+        Return UpdateCrc32Managed(crc, buffer, offset, count)
+    End Function
+
+    Friend Function ComputeCrc32(data As Byte(), Optional offset As Integer = 0, Optional count As Integer = -1,
+                                 Optional forceManaged As Boolean = False) As UInteger
+        If data Is Nothing Then
+            If offset = 0 AndAlso count <= 0 Then Return 0UI
+            Throw New ArgumentNullException(NameOf(data))
+        End If
+        Dim len = If(count < 0, data.Length - offset, count)
+        Return UpdateCrc32(0UI, data, offset, len, forceManaged)
+    End Function
+
+    Friend Function ComputeCrc32Hex(data As Byte(), Optional forceManaged As Boolean = False) As String
+        Return ComputeCrc32(data, 0, If(data Is Nothing, 0, data.Length), forceManaged).ToString("X8", CultureInfo.InvariantCulture)
+    End Function
+
     Public Function Compute(fullPath As String, needCrc32 As Boolean, needSha256 As Boolean,
                             ct As CancellationToken, ByRef crc32Hex As String, ByRef sha256Hex As String) As Boolean
+        Return ComputeWithFallbackChoice(fullPath, needCrc32, needSha256, False, ct, crc32Hex, sha256Hex)
+    End Function
+
+    Friend Function ComputeWithFallbackChoice(fullPath As String, needCrc32 As Boolean, needSha256 As Boolean,
+                                              forceManagedCrc32 As Boolean, ct As CancellationToken,
+                                              ByRef crc32Hex As String, ByRef sha256Hex As String) As Boolean
         crc32Hex = ""
         sha256Hex = ""
         If Not needCrc32 AndAlso Not needSha256 Then Return True
@@ -126,7 +232,8 @@ Friend Module FileChecksumReader
         ct.ThrowIfCancellationRequested()
 
         Try
-            Dim crc As UInteger = &HFFFFFFFFUI
+            Dim useNative = needCrc32 AndAlso Not forceManagedCrc32 AndAlso NativeCrc32Available.Value
+            Dim crc As UInteger = 0UI
             Using sha = If(needSha256, IncrementalHash.CreateHash(HashAlgorithmName.SHA256), Nothing)
                 Using fs As New FileStream(FactPathHelper.ToExtendedPath(fullPath), FileMode.Open, FileAccess.Read,
                                            FileShare.ReadWrite Or FileShare.Delete, BufferSize, FileOptions.SequentialScan)
@@ -136,9 +243,11 @@ Friend Module FileChecksumReader
                         Dim read = fs.Read(buf, 0, buf.Length)
                         If read <= 0 Then Exit While
                         If needCrc32 Then
-                            For i = 0 To read - 1
-                                crc = CrcTable(CInt((crc Xor buf(i)) And &HFFUI)) Xor (crc >> 8)
-                            Next
+                            If useNative Then
+                                crc = RtlComputeCrc32(crc, buf, read)
+                            Else
+                                crc = UpdateCrc32Managed(crc, buf, 0, read)
+                            End If
                         End If
                         If sha IsNot Nothing Then
                             sha.AppendData(buf, 0, read)
@@ -146,7 +255,7 @@ Friend Module FileChecksumReader
                     End While
                 End Using
                 If needCrc32 Then
-                    crc32Hex = (crc Xor &HFFFFFFFFUI).ToString("X8", CultureInfo.InvariantCulture)
+                    crc32Hex = crc.ToString("X8", CultureInfo.InvariantCulture)
                 End If
                 If sha IsNot Nothing Then
                     sha256Hex = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()
@@ -873,10 +982,97 @@ Friend Module DescriptIonReader
 
 End Module
 
+' What "filedo sizes" says about one folder: FolderCount is the folders under it, itself not counted.
+Friend NotInheritable Class FolderSizeEntry
+    Public Property SizeBytes As Long
+    Public Property FileCount As Long
+    Public Property FolderCount As Long
+    Public Property Incomplete As Boolean
+End Class
+
+' One "filedo sizes <folder> --depth 1" answer: the folder's own totals and a row per subfolder.
+Friend NotInheritable Class FolderSizeReport
+    Public Property Total As FolderSizeEntry
+    ' Links the engine neither counted nor entered; -1 when the answer does not say.
+    Public Property SkippedLinks As Long = -1
+    Public Property FromIndex As Boolean
+    Public ReadOnly Property Folders As New Dictionary(Of String, FolderSizeEntry)(StringComparer.OrdinalIgnoreCase)
+End Class
+
 Friend Module FolderSizeFactReader
 
     Public Function QueryParentFolderSizes(fileDoExe As String, parentFolder As String,
                                            ct As CancellationToken) As Dictionary(Of String, Long)
+        Return ParseParentSizesJson(RunSizes(fileDoExe, parentFolder, ct))
+    End Function
+
+    ' Nothing when filedo is missing, fails, or could not read something.
+    Public Function QueryParentFolderDetails(fileDoExe As String, parentFolder As String,
+                                             ct As CancellationToken) As FolderSizeReport
+        Return ParseSizesReport(RunSizes(fileDoExe, parentFolder, ct))
+    End Function
+
+    Friend Function ParseSizesReport(stdout As String) As FolderSizeReport
+        If String.IsNullOrWhiteSpace(stdout) Then Return Nothing
+        Dim lines = stdout.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.RemoveEmptyEntries)
+        For i = lines.Length - 1 To 0 Step -1
+            Dim line = lines(i).Trim()
+            If Not line.StartsWith("{", StringComparison.Ordinal) Then Continue For
+            Try
+                Dim target = TryCast(JsonNode.Parse(line), JsonObject)
+                If target Is Nothing Then Continue For
+                If target("kind") IsNot Nothing Then
+                    If Not String.Equals(target("kind").ToString(), "result", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    target = TryCast(target("data"), JsonObject)
+                End If
+                Dim dataObj = TryCast(target?("data"), JsonObject)
+                Dim folders = TryCast(dataObj?("folders"), JsonArray)
+                Dim numbers = TryCast(target?("numbers"), JsonObject)
+                If folders Is Nothing OrElse numbers Is Nothing Then Continue For
+                If IsTrue(dataObj("incomplete")) Then Return Nothing
+
+                Dim total As New FolderSizeEntry()
+                If Not TryNumber(numbers("totalBytes"), total.SizeBytes) OrElse
+                   Not TryNumber(numbers("totalFiles"), total.FileCount) OrElse
+                   Not TryNumber(numbers("totalFolders"), total.FolderCount) Then Return Nothing
+                Dim report As New FolderSizeReport() With {
+                    .Total = total,
+                    .FromIndex = String.Equals(dataObj("answeredBy")?.ToString(), "index", StringComparison.Ordinal)
+                }
+                Dim links As Long = 0
+                If TryNumber(numbers("skippedLinks"), links) Then report.SkippedLinks = links
+
+                For Each node In folders
+                    Dim fo = TryCast(node, JsonObject)
+                    Dim relPath = fo?("path")?.ToString()
+                    If String.IsNullOrWhiteSpace(relPath) Then Continue For
+                    Dim entry As New FolderSizeEntry() With {.Incomplete = IsTrue(fo("incomplete"))}
+                    If Not TryNumber(fo("sizeBytes"), entry.SizeBytes) OrElse
+                       Not TryNumber(fo("fileCount"), entry.FileCount) OrElse
+                       Not TryNumber(fo("folderCount"), entry.FolderCount) Then Continue For
+                    ' A folder of Windows marks its own row only; the totals are short with it.
+                    If entry.Incomplete Then total.Incomplete = True
+                    Dim leaf = Path.GetFileName(relPath.TrimEnd("\"c, "/"c))
+                    If Not String.IsNullOrEmpty(leaf) Then report.Folders(leaf) = entry
+                Next
+                Return report
+            Catch
+                Continue For
+            End Try
+        Next
+        Return Nothing
+    End Function
+
+    Private Function IsTrue(node As JsonNode) As Boolean
+        Return node IsNot Nothing AndAlso String.Equals(node.ToString(), "true", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Function TryNumber(node As JsonNode, ByRef value As Long) As Boolean
+        Return node IsNot Nothing AndAlso Long.TryParse(node.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, value)
+    End Function
+
+    ' The answer of "filedo sizes", or Nothing.
+    Private Function RunSizes(fileDoExe As String, parentFolder As String, ct As CancellationToken) As String
         ct.ThrowIfCancellationRequested()
         If String.IsNullOrWhiteSpace(fileDoExe) OrElse Not File.Exists(fileDoExe) Then Return Nothing
         If String.IsNullOrWhiteSpace(parentFolder) OrElse QuickViewContent.IsVirtualPath(parentFolder) Then Return Nothing
@@ -916,7 +1112,7 @@ Friend Module FolderSizeFactReader
                     Dim stdout = stdoutTask.GetAwaiter().GetResult()
                     Dim unusedErr = stderrTask.GetAwaiter().GetResult()
                     If proc.ExitCode <> 0 Then Return Nothing
-                    Return ParseParentSizesJson(stdout)
+                    Return stdout
                 End Using
             End Using
         Catch ex As OperationCanceledException

@@ -357,27 +357,54 @@ Partial Public NotInheritable Class CommanderWindow
     End Sub
 
     Friend Sub SetSharedDrives(drives As List(Of DriveEntry))
+        Dim focusedName As String = Nothing
+        If _sharedDrives.IsKeyboardFocusWithin Then
+            Dim focused = TryCast(Keyboard.FocusedElement, Button)
+            If focused IsNot Nothing AndAlso ReferenceEquals(focused.Parent, _sharedDrives) Then
+                focusedName = AutomationProperties.GetName(focused)
+            End If
+        End If
         _sharedDrives.Children.Clear()
+        Dim culture = CultureFor(LanguageCode)
         For Each d In If(drives, New List(Of DriveEntry)())
             Dim entry = d
-            Dim b As New Button() With {
-                .Content = entry.Letter.TrimEnd(":"c), .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
+            Dim description = entry.Describe(LanguageCode, culture)
+            Dim b As New PanelDriveButton(selectable:=True) With {
+                .DriveRoot = entry.Root,
+                .Content = New TextBlock() With {.Text = If(entry.Caption, entry.Letter.TrimEnd(":"c)), .VerticalAlignment = VerticalAlignment.Center},
+                .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
                 .Background = Role("Control"), .Foreground = Role(If(entry.Ready, "TextPrimary", "TextMuted")),
-                .BorderBrush = Role("Border"), .Tag = entry.Root, .BorderThickness = New Thickness(If(_options.Flat, 0, 1))
+                .BorderBrush = Role("Border"), .Tag = entry.Root, .ToolTip = description,
+                .BorderThickness = New Thickness(If(_options.Flat, 0, 1))
             }
-            AutomationProperties.SetName(b, entry.Letter)
-            AddHandler b.Click, Sub() ActiveHost.GoToDrive(entry.Root)
+            AutomationProperties.SetName(b, PanelHost.DriveButtonName(entry, LanguageCode))
+            AutomationProperties.SetHelpText(b, description)
+            AddHandler b.Click, Sub()
+                                    ActiveHost.GoToDrive(entry.Root)
+                                    FocusPanel(ActiveHost)
+                                End Sub
             _sharedDrives.Children.Add(b)
         Next
         MarkSharedDrive()
+        If focusedName IsNot Nothing Then
+            Dim all = _sharedDrives.Children.OfType(Of PanelDriveButton)().ToList()
+            Dim restore = all.FirstOrDefault(Function(btn) String.Equals(AutomationProperties.GetName(btn), focusedName, StringComparison.Ordinal))
+            If restore Is Nothing Then restore = all.FirstOrDefault()
+            restore?.FocusTemporarily()
+        End If
     End Sub
 
     ' The drive of the active panel's folder stands out on the shared bar.
     Private Sub MarkSharedDrive()
         If _sharedDrives Is Nothing Then Return
-        Dim root = DriveProbe.RootOf(If(ActiveHost.View.Folder, ""))
+        Dim folder = If(ActiveHost.View.Folder, "")
+        Dim root = DriveProbe.RootOf(folder)
         For Each b In _sharedDrives.Children.OfType(Of Button)()
-            Dim selected = String.Equals(CStr(b.Tag), root, StringComparison.OrdinalIgnoreCase)
+            Dim tagRoot = TryCast(b.Tag, String)
+            Dim selected = If(String.IsNullOrEmpty(tagRoot), False,
+                              String.Equals(tagRoot, root, StringComparison.OrdinalIgnoreCase) OrElse
+                              folder.StartsWith(tagRoot, StringComparison.OrdinalIgnoreCase))
+            If TypeOf b Is PanelDriveButton Then DirectCast(b, PanelDriveButton).IsSelected = selected
             If _look IsNot Nothing Then
                 b.Background = _look.Brush(If(selected, "cursor.bar", "keybar.surface"))
                 b.Foreground = _look.Brush(If(selected, "cursor.text", "keybar.text"))

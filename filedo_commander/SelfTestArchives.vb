@@ -2,7 +2,10 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Globalization
 Imports System.IO
+Imports System.Text
+Imports System.Text.Json.Nodes
 Imports System.Threading
 
 ' Zip archives in the panels in filedo_commander.exe --selftest (FILEDO-0444). Static rows prove the path
@@ -91,6 +94,97 @@ Friend Module SelfTestArchives
             w.Close()
         End Try
         File.Delete(zip)
+        Check20kForwardParse()
+    End Sub
+
+    Private Function OldParseEntries(rows As JsonArray) As List(Of ArchiveEntry)
+        Dim list As New List(Of ArchiveEntry)(rows.Count)
+        For Each row In rows
+            Dim name = row?("path")?.ToString()
+            If String.IsNullOrEmpty(name) Then Continue For
+            name = name.Replace("\"c, "/"c).TrimStart("/"c)
+            Dim isDir = name.EndsWith("/", StringComparison.Ordinal)
+            Try
+                isDir = isDir OrElse row("dir").GetValue(Of Boolean)()
+            Catch
+            End Try
+            name = name.TrimEnd("/"c)
+            If name.Length = 0 Then Continue For
+            Dim size As Long = 0
+            Try
+                size = CLng(row("uncompressedSize").GetValue(Of Double)())
+            Catch
+            End Try
+            Dim modified = DateTime.MinValue
+            Dim stamp = row?("modified")?.ToString()
+            If Not String.IsNullOrEmpty(stamp) Then
+                Dim parsed As DateTimeOffset
+                If DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, parsed) Then
+                    modified = If(parsed.Year <= 1, DateTime.MinValue, parsed.LocalDateTime)
+                End If
+            End If
+            list.Add(New ArchiveEntry() With {.Path = name, .IsFolder = isDir, .Size = size, .Modified = modified})
+        Next
+        Return list
+    End Function
+
+    Private Sub Check20kForwardParse()
+        Const count = 20000
+        Dim sb As New StringBuilder(count * 128)
+        sb.AppendLine("non-json preamble line")
+        sb.Append("{""data"":{""entries"":[")
+        For i = 0 To count - 1
+            If i > 0 Then sb.Append(","c)
+            Dim kind = i Mod 5
+            If kind = 0 Then
+                sb.Append("{""path"":""/dir").Append(i).Append("\\sub/"" ,""dir"":false,""uncompressedSize"":0,""modified"":""0001-01-01T00:00:00Z""}")
+            ElseIf kind = 1 Then
+                sb.Append("{""path"":""folder").Append(i).Append(""",""dir"":true,""uncompressedSize"":0,""modified"":""2025-06-15T12:34:56Z""}")
+            ElseIf kind = 2 Then
+                sb.Append("{""path"":""папка/файл ü ").Append(i).Append(".txt"",""dir"":false,""uncompressedSize"":").Append(CLng(i) * 1024L).Append(",""modified"":""2024-11-02T08:09:10Z""}")
+            Else
+                sb.Append("{""path"":""a/b/c/file").Append(i).Append(".bin"",""dir"":false,""uncompressedSize"":").Append(i * 17).Append(",""modified"":""2026-01-20T23:59:59Z""}")
+            End If
+        Next
+        sb.Append("]}}")
+        Dim payloadText = sb.ToString()
+        Dim payloadBytes = Encoding.UTF8.GetBytes(payloadText)
+
+        ' Warm up JIT on a small sample.
+        Dim warmBytes = Encoding.UTF8.GetBytes("{""data"":{""entries"":[{""path"":""w.txt"",""dir"":false,""uncompressedSize"":1,""modified"":""2025-01-01T00:00:00Z""}]}}")
+        ArchivePlace.ParseAnswerJson(warmBytes)
+
+        Dim sw = Stopwatch.StartNew()
+        Dim fast = ArchivePlace.ParseAnswerJson(payloadBytes)
+        sw.Stop()
+        Dim fastMs = sw.Elapsed.TotalMilliseconds
+
+        Dim oldNode = RunProcess.ParseAnswer(payloadText)
+        Dim expected = OldParseEntries(DirectCast(oldNode("data")("entries"), JsonArray))
+
+        Dim mismatches = 0
+        Dim firstDiff = ""
+        If fast Is Nothing OrElse fast.Count <> expected.Count Then
+            mismatches = 1
+            firstDiff = $"count fast={If(fast Is Nothing, -1, fast.Count)} exp={expected.Count}"
+        Else
+            For i = 0 To expected.Count - 1
+                Dim a = fast(i)
+                Dim b = expected(i)
+                If Not String.Equals(a.Path, b.Path, StringComparison.Ordinal) OrElse
+                   a.IsFolder <> b.IsFolder OrElse a.Size <> b.Size OrElse a.Modified <> b.Modified Then
+                    mismatches += 1
+                    If firstDiff.Length = 0 Then
+                        firstDiff = $"i={i} fast=({a.Path},{a.IsFolder},{a.Size},{a.Modified:O}) exp=({b.Path},{b.IsFolder},{b.Size},{b.Modified:O})"
+                    End If
+                End If
+            Next
+        End If
+        Check("arc:20k-forward-parse-speed-and-parity",
+              fast IsNot Nothing AndAlso fast.Count = count AndAlso mismatches = 0 AndAlso fastMs <= 60.0,
+              String.Format(CultureInfo.InvariantCulture, "count={0} parse={1:0.0}ms mismatches={2}{3}",
+                            If(fast Is Nothing, -1, fast.Count), fastMs, mismatches,
+                            If(firstDiff.Length = 0, "", " (" & firstDiff & ")")))
     End Sub
 
     ' Runs what a job would hand to FileDO; answers the exit code (-1 = no answer).
@@ -166,5 +260,39 @@ Friend Module SelfTestArchives
 
         Dim tested = RunJob(exe, ArchivePlans.Test({zip}), folder)
         Check("arc:alt-shift-f9-tests", tested = 0, "code " & tested)
+
+        ' FILEDO-1988: opening several marked files inside an archive starts one engine process via --entries-from.
+        ArchivePlace.ExtractCallCountForTest = 0
+        ArchivePlace.LastExtractArgsForTest = Nothing
+        Dim multiSession As String = Nothing
+        Dim multiProblem As String = Nothing
+        Dim multiCopies = views.CopyOut(zip, {"one.txt", "two.txt"}, multiSession, multiProblem)
+        Dim topCalls = ArchivePlace.ExtractCallCountForTest
+        Dim topArgs = If(ArchivePlace.LastExtractArgsForTest, New String() {})
+        Dim topClean = multiSession IsNot Nothing AndAlso
+                       Directory.GetFiles(multiSession, ".filedo-entries-*").Length = 0 AndAlso
+                       Directory.GetDirectories(multiSession, ".filedo-copy-*").Length = 0
+        Dim topOk = multiCopies IsNot Nothing AndAlso multiCopies.Count = 2 AndAlso
+                    File.ReadAllText(multiCopies(0)) = "one" AndAlso File.ReadAllText(multiCopies(1)) = "two two" AndAlso
+                    topCalls = 1 AndAlso topArgs.Contains("--entries-from") AndAlso topClean
+
+        ArchivePlace.ExtractCallCountForTest = 0
+        ArchivePlace.LastExtractArgsForTest = Nothing
+        Dim subSession As String = Nothing
+        Dim subProblem As String = Nothing
+        Dim subCopies = views.CopyOut(Path.Combine(zip, "sub"), {"deep.txt", "added.txt"}, subSession, subProblem)
+        Dim subCalls = ArchivePlace.ExtractCallCountForTest
+        Dim subArgs = If(ArchivePlace.LastExtractArgsForTest, New String() {})
+        Dim subClean = subSession IsNot Nothing AndAlso
+                       Directory.GetFiles(subSession, ".filedo-entries-*").Length = 0 AndAlso
+                       Directory.GetDirectories(subSession, ".filedo-copy-*").Length = 0
+        Dim subOk = subCopies IsNot Nothing AndAlso subCopies.Count = 2 AndAlso
+                    File.ReadAllText(subCopies(0)) = "deep" AndAlso File.ReadAllText(subCopies(1)) = "added" AndAlso
+                    subCalls = 1 AndAlso subArgs.Contains("--entries-from") AndAlso subClean
+        views.RemoveAll()
+        Check("arc:f3-multi-file-one-process", topOk AndAlso subOk,
+              $"topOk={topOk} topCalls={topCalls} subOk={subOk} subCalls={subCalls}" &
+              If(multiProblem Is Nothing, "", " topErr=" & multiProblem) &
+              If(subProblem Is Nothing, "", " subErr=" & subProblem))
     End Sub
 End Module

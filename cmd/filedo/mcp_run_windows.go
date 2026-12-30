@@ -3,10 +3,13 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -51,9 +54,42 @@ func mcpJoinJob() error {
 // exit code. Its stdin is the null device, so no question can hang. err means there is no exit code at all. After
 // cancel is closed the child has mcpKillAfter to obey its stop file.
 func (s *mcpServer) runChild(args []string, cancel <-chan struct{}) ([]byte, int, error) {
+	return s.runChildWithEnv(args, nil, cancel)
+}
+
+// runChildWithEnv runs a child command like runChild, passing session-specific
+// environment values through the pre-started spare pool (or directly when test
+// helper arguments are configured).
+func (s *mcpServer) runChildWithEnv(args []string, extraEnv []string, cancel <-chan struct{}) ([]byte, int, error) {
+	if s.relay != nil {
+		if out, code, err, handled := s.relay.runChild(args, extraEnv, cancel); handled {
+			return out, code, err
+		}
+	}
 	s.childStarted()
 	defer s.childDone()
-	cmd, out, err := s.childFor(args)
+	var (
+		cmd *exec.Cmd
+		out *bytes.Buffer
+		err error
+	)
+	if len(s.childArgsPrefix) > 0 {
+		fullArgs := make([]string, 0, len(s.childArgsPrefix)+len(args))
+		fullArgs = append(fullArgs, s.childArgsPrefix...)
+		fullArgs = append(fullArgs, args...)
+		cmd = exec.Command(s.exe, fullArgs...)
+		out = &bytes.Buffer{}
+		cmd.Stdout = out
+		cmd.WaitDelay = 2 * time.Second
+		combinedEnv := make([]string, 0, len(s.childBaseEnv)+len(extraEnv))
+		combinedEnv = append(combinedEnv, s.childBaseEnv...)
+		combinedEnv = append(combinedEnv, extraEnv...)
+		cmd.Env = mergeChildEnv(os.Environ(), combinedEnv)
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: childCreationFlags(0)}
+		err = cmd.Start()
+	} else {
+		cmd, out, err = s.childForWithEnv(args, extraEnv)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -82,4 +118,22 @@ func (s *mcpServer) runChild(args []string, cancel <-chan struct{}) ([]byte, int
 		return nil, 0, os.ErrProcessDone
 	}
 	return out.Bytes(), cmd.ProcessState.ExitCode(), nil
+}
+
+// mergeChildEnv overrides keys present in extra case-insensitively (Windows environment semantics).
+func mergeChildEnv(base, extra []string) []string {
+	keys := make(map[string]bool, len(extra))
+	for _, kv := range extra {
+		if k, _, ok := strings.Cut(kv, "="); ok && k != "" {
+			keys[strings.ToUpper(k)] = true
+		}
+	}
+	out := make([]string, 0, len(base)+len(extra))
+	for _, kv := range base {
+		if k, _, ok := strings.Cut(kv, "="); ok && keys[strings.ToUpper(k)] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, extra...)
 }

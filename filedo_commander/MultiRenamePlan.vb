@@ -89,10 +89,67 @@ Public NotInheritable Class RenameRow
     Public Property Status As String = "same"
 End Class
 
+Public NotInheritable Class RenameDiskSnapshot
+    Private ReadOnly _byFolder As Dictionary(Of String, HashSet(Of String))
+
+    Friend Sub New(byFolder As Dictionary(Of String, HashSet(Of String)))
+        _byFolder = byFolder
+    End Sub
+
+    Friend Function Exists(fullPath As String) As Boolean
+        If String.IsNullOrEmpty(fullPath) Then Return False
+        Dim dir = If(Path.GetDirectoryName(fullPath), "")
+        Dim names As HashSet(Of String) = Nothing
+        If dir.Length > 0 AndAlso _byFolder IsNot Nothing AndAlso _byFolder.TryGetValue(dir, names) Then
+            Return names.Contains(Path.GetFileName(fullPath))
+        End If
+        Return File.Exists(fullPath) OrElse Directory.Exists(fullPath)
+    End Function
+End Class
+
 Public NotInheritable Class MultiRename
 
     Private Sub New()
     End Sub
+
+    Private Shared ReadOnly InvalidFileNameChars As Char() = Path.GetInvalidFileNameChars()
+
+    Public Shared Function SnapshotDisk(items As IEnumerable(Of RenameItem)) As RenameDiskSnapshot
+        Dim folders As New List(Of String)()
+        If items IsNot Nothing Then
+            For Each item In items
+                If item Is Nothing OrElse String.IsNullOrEmpty(item.FullPath) Then Continue For
+                Dim dir = ""
+                Try
+                    dir = If(Path.GetDirectoryName(item.FullPath), "")
+                Catch
+                    dir = ""
+                End Try
+                If dir.Length > 0 Then folders.Add(dir)
+            Next
+        End If
+        Return SnapshotFolders(folders)
+    End Function
+
+    Private Shared Function SnapshotFolders(folders As IEnumerable(Of String)) As RenameDiskSnapshot
+        Dim byFolder As New Dictionary(Of String, HashSet(Of String))(StringComparer.OrdinalIgnoreCase)
+        If folders Is Nothing Then Return New RenameDiskSnapshot(byFolder)
+        For Each raw In folders
+            If String.IsNullOrEmpty(raw) OrElse byFolder.ContainsKey(raw) Then Continue For
+            Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            Try
+                If Directory.Exists(raw) Then
+                    For Each entry In Directory.EnumerateFileSystemEntries(raw)
+                        Dim entryName = Path.GetFileName(entry)
+                        If entryName.Length > 0 Then names.Add(entryName)
+                    Next
+                End If
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            End Try
+            byFolder(raw) = names
+        Next
+        Return New RenameDiskSnapshot(byFolder)
+    End Function
 
     Public Shared ReadOnly PresetIds As String() = {"music", "dateTaken", "underscores", "lower", "parent", "product"}
 
@@ -256,93 +313,152 @@ Public NotInheritable Class MultiRename
         End Select
     End Function
 
+    Private Shared Function IsAsciiLetter(c As Char) As Boolean
+        Return (c >= "A"c AndAlso c <= "Z"c) OrElse (c >= "a"c AndAlso c <= "z"c)
+    End Function
+
+    Private Shared Function ResolveToken(rawToken As String, literal As String, item As RenameItem, stem As String,
+                                         ext As String, counter As String, registry As ColumnProviderRegistry,
+                                         inv As CultureInfo, setFail As Action(Of String)) As String
+        If rawToken.StartsWith("=", StringComparison.Ordinal) Then
+            Dim spec = rawToken.Substring(1).Trim()
+            If Not IsValidColumnSpec(spec) Then
+                setFail("invalid")
+                Return literal
+            End If
+            Dim colVal As ColumnValue = Nothing
+            Dim fieldDef = ColumnValueEvaluator.ResolveFieldDef(registry, spec)
+            Dim canonicalId = If(fieldDef IsNot Nothing, fieldDef.Id, spec)
+            If item.ColumnValues IsNot Nothing Then
+                If Not item.ColumnValues.TryGetValue(spec, colVal) AndAlso
+                   Not String.Equals(canonicalId, spec, StringComparison.OrdinalIgnoreCase) Then
+                    item.ColumnValues.TryGetValue(canonicalId, colVal)
+                End If
+            End If
+            If colVal Is Nothing AndAlso registry IsNot Nothing Then
+                If fieldDef Is Nothing Then
+                    colVal = ColumnValue.UnsupportedValue()
+                ElseIf Not registry.IsAsyncField(fieldDef.Id) Then
+                    Dim folder = If(Path.GetDirectoryName(item.FullPath), "")
+                    colVal = registry.ResolveSync(fieldDef.Id, folder, item.ToPanelItem(), CultureInfo.CurrentCulture, New LookOptions())
+                Else
+                    colVal = ColumnValue.PendingValue()
+                End If
+            End If
+            If colVal Is Nothing Then
+                setFail(If(registry IsNot Nothing, "pending", "missing"))
+                Return ""
+            End If
+            Select Case colVal.Outcome
+                Case ColumnValueOutcome.Available
+                    Dim safeVal = Safe(colVal.DisplayText)
+                    If safeVal.Length = 0 Then setFail("missing")
+                    Return safeVal
+                Case ColumnValueOutcome.Pending
+                    setFail("pending")
+                    Return ""
+                Case Else
+                    setFail("missing")
+                    Return ""
+            End Select
+        End If
+        Dim value As String
+        Select Case rawToken
+            Case "N" : Return stem
+            Case "E" : Return ext
+            Case "C" : Return counter
+            Case "Y" : Return item.Modified.ToString("yyyy", inv)
+            Case "M" : Return item.Modified.ToString("MM", inv)
+            Case "D" : Return item.Modified.ToString("dd", inv)
+            Case "h" : Return item.Modified.ToString("HH", inv)
+            Case "m" : Return item.Modified.ToString("mm", inv)
+            Case "s" : Return item.Modified.ToString("ss", inv)
+            Case "T"
+                value = If(item.Facts?.DateTaken.HasValue, item.Facts.DateTaken.Value.ToString("yyyy-MM-dd", inv), "")
+            Case "A" : value = Safe(item.Facts?.Music?.Artist)
+            Case "I" : value = Safe(item.Facts?.Music?.Title)
+            Case "P" : value = Path.GetFileName(If(Path.GetDirectoryName(item.FullPath), ""))
+            Case "PN" : value = Safe(item.ProductName)
+            Case "V" : value = Safe(item.ProductVersion)
+            Case Else
+                setFail("invalid")
+                Return literal
+        End Select
+        If value.Length = 0 Then setFail("missing")
+        Return value
+    End Function
+
     ' Fills one mask; status is set when a token is unknown ("invalid"), unavailable ("missing"), or loading ("pending").
     Private Shared Function Fill(mask As String, item As RenameItem, stem As String, ext As String, counter As String,
                                  registry As ColumnProviderRegistry, ByRef status As String) As String
+        If String.IsNullOrEmpty(mask) Then Return ""
+        If String.Equals(mask, "[N]", StringComparison.Ordinal) Then Return stem
+        If String.Equals(mask, "[E]", StringComparison.Ordinal) Then Return ext
+        If mask.IndexOf("["c) < 0 Then Return mask
         Dim failed = ""
         Dim setFail = Sub(kind As String)
                           If FailureRank(kind) > FailureRank(failed) Then failed = kind
                       End Sub
-        Dim result = Token.Replace(If(mask, ""),
-            Function(m)
-                Dim inv = CultureInfo.InvariantCulture
-                Dim rawToken = m.Groups(1).Value
-                If rawToken.StartsWith("=", StringComparison.Ordinal) Then
-                    Dim spec = rawToken.Substring(1).Trim()
-                    If Not IsValidColumnSpec(spec) Then
-                        setFail("invalid")
-                        Return m.Value
-                    End If
-                    Dim colVal As ColumnValue = Nothing
-                    Dim fieldDef = ColumnValueEvaluator.ResolveFieldDef(registry, spec)
-                    Dim canonicalId = If(fieldDef IsNot Nothing, fieldDef.Id, spec)
-                    If item.ColumnValues IsNot Nothing Then
-                        If Not item.ColumnValues.TryGetValue(spec, colVal) AndAlso
-                           Not String.Equals(canonicalId, spec, StringComparison.OrdinalIgnoreCase) Then
-                            item.ColumnValues.TryGetValue(canonicalId, colVal)
+        Dim inv = CultureInfo.InvariantCulture
+        Dim sb As StringBuilder = Nothing
+        Dim pos = 0
+        Dim len = mask.Length
+        While pos < len
+            Dim open = mask.IndexOf("["c, pos)
+            If open < 0 Then
+                If sb Is Nothing Then Return mask
+                sb.Append(mask, pos, len - pos)
+                Exit While
+            End If
+            Dim close = mask.IndexOf("]"c, open + 1)
+            If close < 0 Then
+                If sb Is Nothing Then Return mask
+                sb.Append(mask, pos, len - pos)
+                Exit While
+            End If
+            Dim nextOpen = mask.IndexOf("["c, open + 1, close - open - 1)
+            If nextOpen >= 0 Then
+                If sb Is Nothing Then sb = New StringBuilder(len)
+                sb.Append(mask, pos, nextOpen - pos)
+                pos = nextOpen
+                Continue While
+            End If
+            Dim rawLen = close - open - 1
+            Dim isValid = False
+            If rawLen >= 1 Then
+                If mask(open + 1) = "="c Then
+                    isValid = True
+                Else
+                    isValid = True
+                    For k = open + 1 To close - 1
+                        If Not IsAsciiLetter(mask(k)) Then
+                            isValid = False
+                            Exit For
                         End If
-                    End If
-                    If colVal Is Nothing AndAlso registry IsNot Nothing Then
-                        If fieldDef Is Nothing Then
-                            colVal = ColumnValue.UnsupportedValue()
-                        ElseIf Not registry.IsAsyncField(fieldDef.Id) Then
-                            Dim folder = If(Path.GetDirectoryName(item.FullPath), "")
-                            colVal = registry.ResolveSync(fieldDef.Id, folder, item.ToPanelItem(), CultureInfo.CurrentCulture, New LookOptions())
-                        Else
-                            colVal = ColumnValue.PendingValue()
-                        End If
-                    End If
-                    If colVal Is Nothing Then
-                        setFail(If(registry IsNot Nothing, "pending", "missing"))
-                        Return ""
-                    End If
-                    Select Case colVal.Outcome
-                        Case ColumnValueOutcome.Available
-                            Dim safeVal = Safe(colVal.DisplayText)
-                            If safeVal.Length = 0 Then setFail("missing")
-                            Return safeVal
-                        Case ColumnValueOutcome.Pending
-                            setFail("pending")
-                            Return ""
-                        Case Else
-                            setFail("missing")
-                            Return ""
-                    End Select
+                    Next
                 End If
-                Dim value As String
-                Select Case rawToken
-                    Case "N" : Return stem
-                    Case "E" : Return ext
-                    Case "C" : Return counter
-                    Case "Y" : Return item.Modified.ToString("yyyy", inv)
-                    Case "M" : Return item.Modified.ToString("MM", inv)
-                    Case "D" : Return item.Modified.ToString("dd", inv)
-                    Case "h" : Return item.Modified.ToString("HH", inv)
-                    Case "m" : Return item.Modified.ToString("mm", inv)
-                    Case "s" : Return item.Modified.ToString("ss", inv)
-                    Case "T"
-                        value = If(item.Facts?.DateTaken.HasValue, item.Facts.DateTaken.Value.ToString("yyyy-MM-dd", inv), "")
-                    Case "A" : value = Safe(item.Facts?.Music?.Artist)
-                    Case "I" : value = Safe(item.Facts?.Music?.Title)
-                    Case "P" : value = Path.GetFileName(If(Path.GetDirectoryName(item.FullPath), ""))
-                    Case "PN" : value = Safe(item.ProductName)
-                    Case "V" : value = Safe(item.ProductVersion)
-                    Case Else
-                        setFail("invalid")
-                        Return m.Value
-                End Select
-                If value.Length = 0 Then setFail("missing")
-                Return value
-            End Function)
+            End If
+            If Not isValid Then
+                If sb Is Nothing Then sb = New StringBuilder(len)
+                sb.Append(mask, pos, close - pos + 1)
+                pos = close + 1
+                Continue While
+            End If
+            If sb Is Nothing Then sb = New StringBuilder(len + 16)
+            If open > pos Then sb.Append(mask, pos, open - pos)
+            Dim rawToken = mask.Substring(open + 1, rawLen)
+            sb.Append(ResolveToken(rawToken, mask.Substring(open, rawLen + 2), item, stem, ext, counter, registry, inv, setFail))
+            pos = close + 1
+        End While
         If failed.Length > 0 AndAlso FailureRank(failed) > FailureRank(status) Then status = failed
-        Return result
+        Return If(sb IsNot Nothing, sb.ToString(), mask)
     End Function
 
     ' A tag is data, not a path: characters a name cannot hold become "-".
     Private Shared Function Safe(value As String) As String
         If String.IsNullOrWhiteSpace(value) Then Return ""
         Dim b As New StringBuilder(value.Trim())
-        For Each c In Path.GetInvalidFileNameChars()
+        For Each c In InvalidFileNameChars
             b.Replace(c, "-"c)
         Next
         Return b.ToString()
@@ -370,12 +486,25 @@ Public NotInheritable Class MultiRename
 
     Public Shared Function ValidName(name As String) As Boolean
         If String.IsNullOrWhiteSpace(name) OrElse name.Length > 255 Then Return False
-        If name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 Then Return False
+        If name.IndexOfAny(InvalidFileNameChars) >= 0 Then Return False
         If name.EndsWith("."c) OrElse name.EndsWith(" "c) Then Return False
-        Dim device = name.Split("."c)(0).TrimEnd().ToUpperInvariant()
-        If device = "CON" OrElse device = "PRN" OrElse device = "AUX" OrElse device = "NUL" Then Return False
-        Return Not (device.Length = 4 AndAlso (device.StartsWith("COM", StringComparison.Ordinal) OrElse
-                    device.StartsWith("LPT", StringComparison.Ordinal)) AndAlso Char.IsDigit(device(3)) AndAlso device(3) <> "0"c)
+        Dim dot = name.IndexOf("."c)
+        Dim device = If(dot >= 0, name.Substring(0, dot), name).TrimEnd()
+        If device.Length = 3 Then
+            Return Not (String.Equals(device, "CON", StringComparison.OrdinalIgnoreCase) OrElse
+                        String.Equals(device, "PRN", StringComparison.OrdinalIgnoreCase) OrElse
+                        String.Equals(device, "AUX", StringComparison.OrdinalIgnoreCase) OrElse
+                        String.Equals(device, "NUL", StringComparison.OrdinalIgnoreCase))
+        End If
+        If device.Length = 4 Then
+            Dim ch = device(3)
+            If (device.StartsWith("COM", StringComparison.OrdinalIgnoreCase) OrElse
+                device.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) AndAlso
+               Char.IsDigit(ch) AndAlso ch <> "0"c Then
+                Return False
+            End If
+        End If
+        Return True
     End Function
 
     ' The name without its extension; a folder, and a name that is only an extension, have none.
@@ -389,26 +518,51 @@ Public NotInheritable Class MultiRename
     ' The preview. "correction" maps a computed name (without extension) to its CyrFlip correction.
     Public Shared Function Preview(items As IList(Of RenameItem), o As RenameOptions,
                                    Optional correction As IDictionary(Of String, String) = Nothing,
-                                   Optional registry As ColumnProviderRegistry = Nothing) As List(Of RenameRow)
-        Dim rows As New List(Of RenameRow)()
+                                   Optional registry As ColumnProviderRegistry = Nothing,
+                                   Optional diskSnapshot As RenameDiskSnapshot = Nothing) As List(Of RenameRow)
+        Dim rows As New List(Of RenameRow)(items.Count)
+        Dim width = Math.Max(1, Math.Min(o.CounterWidth, 12))
+        Dim replaceText = If(o.Replace, "")
+        Dim hasFind = Not String.IsNullOrEmpty(o.Find)
+        Dim findRegex As Regex = Nothing
+        Dim invalidRegex = False
+        If hasFind AndAlso o.UseRegex Then
+            Try
+                findRegex = New Regex(o.Find, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200))
+            Catch ex As ArgumentException
+                invalidRegex = True
+            End Try
+        End If
+        Dim inv = CultureInfo.InvariantCulture
         For i = 0 To items.Count - 1
             Dim item = items(i)
             Dim oldName = Path.GetFileName(item.FullPath)
-            Dim stem = StemOf(item)
+            Dim stem As String
+            If item.IsFolder Then
+                stem = oldName
+            Else
+                Dim s = Path.GetFileNameWithoutExtension(oldName)
+                stem = If(s.Length = 0, oldName, s)
+            End If
             Dim ext = If(item.IsFolder OrElse stem.Length = oldName.Length, "", Path.GetExtension(oldName).TrimStart("."c))
-            Dim counter = (CLng(o.CounterStart) + CLng(i) * o.CounterStep).ToString(CultureInfo.InvariantCulture).
-                PadLeft(Math.Max(1, Math.Min(o.CounterWidth, 12)), "0"c)
+            Dim counter = (CLng(o.CounterStart) + CLng(i) * o.CounterStep).ToString(inv).PadLeft(width, "0"c)
             Dim status = ""
             Dim name = Fill(o.NameMask, item, stem, ext, counter, registry, status)
             Dim newExt = If(item.IsFolder, "", Fill(o.ExtMask, item, stem, ext, counter, registry, status))
-            If Not String.IsNullOrEmpty(o.Find) Then
-                Try
-                    name = If(o.UseRegex,
-                              Regex.Replace(name, o.Find, If(o.Replace, ""), RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200)),
-                              name.Replace(o.Find, If(o.Replace, ""), StringComparison.OrdinalIgnoreCase))
-                Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is RegexMatchTimeoutException
-                    status = "invalid"
-                End Try
+            If hasFind Then
+                If o.UseRegex Then
+                    If invalidRegex Then
+                        status = "invalid"
+                    Else
+                        Try
+                            name = findRegex.Replace(name, replaceText)
+                        Catch ex As RegexMatchTimeoutException
+                            status = "invalid"
+                        End Try
+                    End If
+                Else
+                    name = name.Replace(o.Find, replaceText, StringComparison.OrdinalIgnoreCase)
+                End If
             End If
             Dim corrected As String = Nothing
             If correction IsNot Nothing AndAlso correction.TryGetValue(name, corrected) Then name = corrected
@@ -420,30 +574,77 @@ Public NotInheritable Class MultiRename
             rows.Add(New RenameRow() With {.Item = item, .OldName = oldName, .NewName = newName, .Status = status,
                      .NewPath = If(status = "ok" OrElse status = "same", Path.Combine(folder, newName), item.FullPath)})
         Next
-        MarkClashes(rows)
+        MarkClashes(rows, diskSnapshot)
         Return rows
     End Function
 
-    Private Shared Sub MarkClashes(rows As List(Of RenameRow))
-        Dim taken As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
-        Dim leaving As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        For Each r In rows
+    Private Shared Sub MarkClashes(rows As List(Of RenameRow), Optional diskSnapshot As RenameDiskSnapshot = Nothing)
+        Dim taken As New Dictionary(Of String, Integer)(rows.Count, StringComparer.OrdinalIgnoreCase)
+        Dim leaving As New HashSet(Of String)(rows.Count, StringComparer.OrdinalIgnoreCase)
+        Dim okRows As New List(Of RenameRow)(rows.Count)
+        Dim folderPaths As HashSet(Of String) = Nothing
+        For i = 0 To rows.Count - 1
+            Dim r = rows(i)
             Dim n = 0
             taken.TryGetValue(r.NewPath, n)
             taken(r.NewPath) = n + 1
-            If r.Status = "ok" Then leaving.Add(r.Item.FullPath)
+            If r.Status = "ok" Then
+                leaving.Add(r.Item.FullPath)
+                okRows.Add(r)
+            End If
+            If r.Item.IsFolder Then
+                If folderPaths Is Nothing Then folderPaths = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                folderPaths.Add(r.Item.FullPath.TrimEnd("\"c))
+            End If
         Next
-        For Each r In rows.Where(Function(x) x.Status = "ok")
-            Dim onDisk = File.Exists(r.NewPath) OrElse Directory.Exists(r.NewPath)
-            If taken(r.NewPath) > 1 OrElse (onDisk AndAlso Not leaving.Contains(r.NewPath)) Then r.Status = "clash"
-        Next
-        ' Renaming a folder moves what is inside it, so both cannot be in one batch.
-        For Each folder In rows.Where(Function(x) x.Item.IsFolder)
-            Dim prefix = folder.Item.FullPath.TrimEnd("\"c) & "\"
-            For Each inner In rows.Where(Function(x) x.Item.FullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                inner.Status = "nested"
+        If okRows.Count > 0 Then
+            Dim disk = diskSnapshot
+            If disk Is Nothing Then
+                Dim dirs As New List(Of String)()
+                For i = 0 To okRows.Count - 1
+                    Dim d = ""
+                    Try
+                        d = If(Path.GetDirectoryName(okRows(i).NewPath), "")
+                    Catch
+                        d = ""
+                    End Try
+                    If d.Length > 0 Then dirs.Add(d)
+                Next
+                disk = SnapshotFolders(dirs)
+            End If
+            For i = 0 To okRows.Count - 1
+                Dim r = okRows(i)
+                If taken(r.NewPath) > 1 OrElse (disk.Exists(r.NewPath) AndAlso Not leaving.Contains(r.NewPath)) Then
+                    r.Status = "clash"
+                End If
             Next
-        Next
+        End If
+        ' Renaming a folder moves what is inside it, so both cannot be in one batch.
+        If folderPaths IsNot Nothing Then
+            Dim parentNested As New Dictionary(Of String, Boolean)(StringComparer.OrdinalIgnoreCase)
+            For i = 0 To rows.Count - 1
+                Dim r = rows(i)
+                Dim p = r.Item.FullPath
+                Dim lastSlash = p.LastIndexOf("\"c)
+                If lastSlash < 0 Then Continue For
+                Dim parent = p.Substring(0, lastSlash)
+                Dim isNested = False
+                If Not parentNested.TryGetValue(parent, isNested) Then
+                    Dim cur = parent
+                    While True
+                        If folderPaths.Contains(cur) Then
+                            isNested = True
+                            Exit While
+                        End If
+                        Dim slash = cur.LastIndexOf("\"c)
+                        If slash < 0 Then Exit While
+                        cur = cur.Substring(0, slash)
+                    End While
+                    parentNested(parent) = isNested
+                End If
+                If isNested Then r.Status = "nested"
+            Next
+        End If
     End Sub
 
     Public Shared Function CanStart(rows As IList(Of RenameRow)) As Boolean
@@ -455,7 +656,7 @@ Public NotInheritable Class MultiRename
         For Each r In rows
             If Not r.Item.SameAs(RenameItem.Snapshot(r.Item.FullPath)) Then r.Status = "stale"
         Next
-        MarkClashes(rows)
+        MarkClashes(rows, Nothing)
         Return CanStart(rows)
     End Function
 
@@ -463,29 +664,161 @@ Public NotInheritable Class MultiRename
     ' a free temporary name beside it. Throws when no free temporary name is found.
     Public Shared Function Moves(rows As IList(Of RenameRow), Optional newToken As Func(Of String) = Nothing) As List(Of Tuple(Of String, String))
         Dim token = If(newToken, Function() Guid.NewGuid().ToString("N").Substring(0, 8))
-        Dim result As New List(Of Tuple(Of String, String))()
-        Dim pending = rows.Where(Function(r) r.Status = "ok").
-            Select(Function(r) Tuple.Create(r.Item.FullPath, r.NewPath)).ToList()
-        While pending.Count > 0
-            Dim sources As New HashSet(Of String)(pending.Select(Function(p) p.Item1), StringComparer.OrdinalIgnoreCase)
-            Dim free = pending.Where(Function(p) String.Equals(p.Item1, p.Item2, StringComparison.OrdinalIgnoreCase) OrElse
-                                                 Not sources.Contains(p.Item2)).ToList()
-            If free.Count > 0 Then
-                result.AddRange(free)
-                pending = pending.Except(free).ToList()
+        Dim okCount = 0
+        For i = 0 To rows.Count - 1
+            If rows(i).Status = "ok" Then okCount += 1
+        Next
+        Dim result As New List(Of Tuple(Of String, String))(okCount + 1)
+        If okCount = 0 Then Return result
+
+        Dim sources(okCount - 1) As String
+        Dim dests(okCount - 1) As String
+        Dim done(okCount - 1) As Boolean
+        Dim queued(okCount - 1) As Boolean
+        Dim srcCount As New Dictionary(Of String, Integer)(okCount, StringComparer.OrdinalIgnoreCase)
+        Dim waiters As New Dictionary(Of String, List(Of Integer))(okCount, StringComparer.OrdinalIgnoreCase)
+
+        Dim idx = 0
+        For i = 0 To rows.Count - 1
+            Dim r = rows(i)
+            If r.Status <> "ok" Then Continue For
+            Dim s = r.Item.FullPath
+            Dim d = r.NewPath
+            sources(idx) = s
+            dests(idx) = d
+            Dim c = 0
+            srcCount.TryGetValue(s, c)
+            srcCount(s) = c + 1
+            If Not String.Equals(s, d, StringComparison.OrdinalIgnoreCase) Then
+                Dim list As List(Of Integer) = Nothing
+                If Not waiters.TryGetValue(d, list) Then
+                    list = New List(Of Integer)(1)
+                    waiters(d) = list
+                End If
+                list.Add(idx)
+            End If
+            idx += 1
+        Next
+
+        Dim currentWave As New List(Of Integer)()
+        Dim nextWave As New List(Of Integer)()
+        Dim freedSources As New List(Of String)()
+        For i = 0 To okCount - 1
+            If String.Equals(sources(i), dests(i), StringComparison.OrdinalIgnoreCase) OrElse Not srcCount.ContainsKey(dests(i)) Then
+                queued(i) = True
+                currentWave.Add(i)
+            End If
+        Next
+
+        Dim remaining = okCount
+        Dim firstAlive = 0
+        While remaining > 0
+            If currentWave.Count > 0 Then
+                freedSources.Clear()
+                nextWave.Clear()
+                For k = 0 To currentWave.Count - 1
+                    Dim i = currentWave(k)
+                    If done(i) Then Continue For
+                    Dim s = sources(i)
+                    result.Add(Tuple.Create(s, dests(i)))
+                    done(i) = True
+                    remaining -= 1
+                    Dim c = 0
+                    If srcCount.TryGetValue(s, c) Then
+                        If c <= 1 Then
+                            srcCount.Remove(s)
+                            freedSources.Add(s)
+                        Else
+                            srcCount(s) = c - 1
+                        End If
+                    End If
+                Next
+                For k = 0 To freedSources.Count - 1
+                    Dim list As List(Of Integer) = Nothing
+                    If waiters.TryGetValue(freedSources(k), list) Then
+                        For j = 0 To list.Count - 1
+                            Dim w = list(j)
+                            If Not done(w) AndAlso Not queued(w) Then
+                                queued(w) = True
+                                nextWave.Add(w)
+                            End If
+                        Next
+                    End If
+                Next
+                If nextWave.Count > 1 Then nextWave.Sort()
+                Dim swap = currentWave
+                currentWave = nextWave
+                nextWave = swap
             Else
-                Dim first = pending(0)
+                While firstAlive < okCount AndAlso done(firstAlive)
+                    firstAlive += 1
+                End While
+                Dim pick = firstAlive
+                Dim pickList As List(Of Integer) = Nothing
+                Dim hasAliveWaiter = False
+                If waiters.TryGetValue(sources(pick), pickList) Then
+                    For j = 0 To pickList.Count - 1
+                        If Not done(pickList(j)) Then
+                            hasAliveWaiter = True
+                            Exit For
+                        End If
+                    Next
+                End If
+                If Not hasAliveWaiter Then
+                    For j = firstAlive + 1 To okCount - 1
+                        If done(j) Then Continue For
+                        Dim candList As List(Of Integer) = Nothing
+                        If waiters.TryGetValue(sources(j), candList) Then
+                            For m = 0 To candList.Count - 1
+                                If Not done(candList(m)) Then
+                                    pick = j
+                                    hasAliveWaiter = True
+                                    Exit For
+                                End If
+                            Next
+                            If hasAliveWaiter Then Exit For
+                        End If
+                    Next
+                End If
+                Dim oldSrc = sources(pick)
                 Dim parked = ""
+                Dim dir = If(Path.GetDirectoryName(oldSrc), "")
                 For attempt = 1 To 20
-                    Dim candidate = Path.Combine(If(Path.GetDirectoryName(first.Item1), ""), "rename-" & token() & ".tmp")
+                    Dim candidate = Path.Combine(dir, "rename-" & token() & ".tmp")
                     If Not File.Exists(candidate) AndAlso Not Directory.Exists(candidate) Then
                         parked = candidate
                         Exit For
                     End If
                 Next
-                If parked.Length = 0 Then Throw New IOException("no free temporary name beside " & first.Item1)
-                result.Add(Tuple.Create(first.Item1, parked))
-                pending(0) = Tuple.Create(parked, first.Item2)
+                If parked.Length = 0 Then Throw New IOException("no free temporary name beside " & oldSrc)
+                result.Add(Tuple.Create(oldSrc, parked))
+                sources(pick) = parked
+                Dim oldCount = 0
+                If srcCount.TryGetValue(oldSrc, oldCount) Then
+                    If oldCount <= 1 Then
+                        srcCount.Remove(oldSrc)
+                        Dim wakeList As List(Of Integer) = Nothing
+                        If waiters.TryGetValue(oldSrc, wakeList) Then
+                            For j = 0 To wakeList.Count - 1
+                                Dim w = wakeList(j)
+                                If Not done(w) AndAlso Not queued(w) Then
+                                    queued(w) = True
+                                    currentWave.Add(w)
+                                End If
+                            Next
+                        End If
+                    Else
+                        srcCount(oldSrc) = oldCount - 1
+                    End If
+                End If
+                Dim parkedCount = 0
+                srcCount.TryGetValue(parked, parkedCount)
+                srcCount(parked) = parkedCount + 1
+                If Not queued(pick) AndAlso (String.Equals(parked, dests(pick), StringComparison.OrdinalIgnoreCase) OrElse Not srcCount.ContainsKey(dests(pick))) Then
+                    queued(pick) = True
+                    currentWave.Add(pick)
+                End If
+                If currentWave.Count > 1 Then currentWave.Sort()
             End If
         End While
         Return result

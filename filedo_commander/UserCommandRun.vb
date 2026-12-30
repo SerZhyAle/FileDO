@@ -100,6 +100,8 @@ End Class
 ' Commander's temporary folder: list files and copies of items that are not plain files.
 Public Module CommanderTemp
     Public Const FolderSetting As String = "temp.folder"
+    Public Const DeviceCopyPrefix As String = "device-copy-"
+    Public Const DeviceCopyLockFileName As String = ".lock"
     Public Property RootOverride As String
     Private _chosen As String
 
@@ -147,13 +149,58 @@ Public Module CommanderTemp
         End Try
     End Function
 
-    ' What an earlier run left behind (a crash, a job that never ended) goes after a day.
+    Private Function TryRemoveOrphanedDeviceCopy(dir As DirectoryInfo) As Boolean
+        Dim lockPath = Path.Combine(dir.FullName, DeviceCopyLockFileName)
+        If File.Exists(lockPath) Then
+            Try
+                Using probe = New FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)
+                End Using
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                Return False
+            End Try
+        End If
+        For attempt = 1 To 3
+            Try
+                dir.Refresh()
+                If Not dir.Exists Then Return True
+                dir.Delete(True)
+                Return True
+            Catch ex As DirectoryNotFoundException
+                Return True
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                If attempt >= 3 Then Return False
+                Thread.Sleep(20)
+            Catch
+                Return False
+            End Try
+        Next
+        Return False
+    End Function
+
+    ' Removes unlocked crash-residue device-copy-* folders immediately while preserving any folder with a held lock.
+    Public Sub SweepOrphanedDeviceCopies(Optional root As String = Nothing)
+        Dim folder = If(root, CommanderTemp.Root)
+        Try
+            If Not Directory.Exists(folder) Then Return
+            For Each entry In New DirectoryInfo(folder).EnumerateDirectories(DeviceCopyPrefix & "*")
+                TryRemoveOrphanedDeviceCopy(entry)
+            Next
+        Catch
+        End Try
+    End Sub
+
+    ' What an earlier run left behind (a crash, a job that never ended) goes after a day;
+    ' unlocked device-copy-* crash residue goes immediately.
     Public Sub Sweep(Optional root As String = Nothing)
         Dim folder = If(root, CommanderTemp.Root)
         Try
             If Not Directory.Exists(folder) Then Return
             Dim limit = DateTime.UtcNow.AddDays(-1)
             For Each entry In New DirectoryInfo(folder).EnumerateFileSystemInfos()
+                If TypeOf entry Is DirectoryInfo AndAlso entry.Name.StartsWith(DeviceCopyPrefix, StringComparison.OrdinalIgnoreCase) Then
+                    TryRemoveOrphanedDeviceCopy(DirectCast(entry, DirectoryInfo))
+                    Continue For
+                End If
                 If entry.LastWriteTimeUtc >= limit Then Continue For
                 Try
                     If TypeOf entry Is DirectoryInfo Then DirectCast(entry, DirectoryInfo).Delete(True) Else entry.Delete()

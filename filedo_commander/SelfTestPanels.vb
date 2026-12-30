@@ -32,9 +32,68 @@ Friend Module SelfTestPanels
         CheckBriefAndWidths()
         CheckUiaScrollRanges()
         CheckRereadKeepsMarks()
-        CheckIconsAndMenu(scratch)
         CheckPanelWindow(scratch)
         CheckRegressionPanelRows(scratch)
+        CheckParallelSortAndFilter()
+        CheckSelectionSize(scratch)
+    End Sub
+
+    ' FILEDO-2041: the size of a selection from panel rows and the index.
+    Private Sub CheckSelectionSize(scratch As String)
+        Dim root = Path.Combine(scratch, "selection-size")
+        Dim subDir = Path.Combine(root, "Sub")
+        Directory.CreateDirectory(Path.Combine(subDir, "Nested"))
+        File.WriteAllBytes(Path.Combine(subDir, "a.bin"), New Byte(99) {})
+        File.WriteAllBytes(Path.Combine(subDir, "Nested", "b.bin"), New Byte(249) {})
+
+        ' The row's file is not on the disk: a disk stat would report it unreadable.
+        Dim rows As New List(Of PanelItem) From {New PanelItem("ghost.bin", 1234, DateTime.Now, False)}
+        Dim fromRows = SelectionSize.Count(root, rows, CancellationToken.None)
+        Check("selection-size:files-from-rows", fromRows.Files = 1 AndAlso fromRows.Bytes = 1234 AndAlso fromRows.Unreadable = 0)
+
+        Dim picked As New List(Of PanelItem) From {New PanelItem("Sub", 0, DateTime.Now, True)}
+        Dim walked = SelectionSize.Count(root, New String() {"Sub"}, CancellationToken.None)
+        Dim engine = SelectionSize.Count(root, picked, CancellationToken.None, indexAvailable:=Function() True)
+        Dim noExe = SelectionSize.Count(root, picked, CancellationToken.None,
+                                        fileDoExeResolver:=Function() Nothing, indexAvailable:=Function() True)
+        For Each pair In {("engine", engine), ("no-filedo", noExe)}
+            Dim s = pair.Item2
+            Check("selection-size:parity-" & pair.Item1,
+                  s.Files = walked.Files AndAlso s.Folders = walked.Folders AndAlso s.Bytes = walked.Bytes AndAlso
+                  s.Files = 2 AndAlso s.Folders = 2 AndAlso s.Bytes = 350,
+                  $"files={s.Files} folders={s.Folders} bytes={s.Bytes}")
+        Next
+
+        Dim parsed = FolderSizeFactReader.ParseSizesReport(
+            "{""numbers"":{""totalBytes"":350,""totalFiles"":2,""totalFolders"":2,""skippedLinks"":1},""data"":{""answeredBy"":""index"",""incomplete"":false,""folders"":[{""path"":""Sub"",""sizeBytes"":350,""fileCount"":2,""folderCount"":1}]}}")
+        Check("selection-size:parse", parsed IsNot Nothing AndAlso parsed.FromIndex AndAlso parsed.SkippedLinks = 1 AndAlso
+                                      parsed.Total.FileCount = 2 AndAlso parsed.Folders("Sub").FolderCount = 1)
+
+        Using cts As New CancellationTokenSource()
+            cts.Cancel()
+            Check("selection-size:cancelled", SelectionSize.Count(root, picked, cts.Token) Is Nothing)
+        End Using
+
+        ' The repository this build sits in, timed to the first numbers, when the index holds it.
+        Dim repo = New DirectoryInfo(AppContext.BaseDirectory)
+        While repo IsNot Nothing AndAlso Not File.Exists(Path.Combine(repo.FullName, "go.mod"))
+            repo = repo.Parent
+        End While
+        Dim exe = CommandLineRun.FindFileDoCli()
+        If repo Is Nothing OrElse repo.Parent Is Nothing OrElse String.IsNullOrEmpty(exe) OrElse Not SelectionSize.IndexServiceAnswers() Then Return
+        Dim probe = FolderSizeFactReader.QueryParentFolderDetails(exe, repo.FullName, CancellationToken.None)
+        If probe Is Nothing OrElse Not probe.FromIndex Then Return
+        Using cts As New CancellationTokenSource()
+            Dim watch = Stopwatch.StartNew()
+            Dim firstMs As Long = -1
+            SelectionSize.Count(repo.Parent.FullName, New List(Of PanelItem) From {New PanelItem(repo.Name, 0, DateTime.Now, True)}, cts.Token,
+                                early:=Sub(size)
+                                           firstMs = watch.ElapsedMilliseconds
+                                           cts.Cancel()
+                                       End Sub)
+            If firstMs < 0 Then firstMs = watch.ElapsedMilliseconds
+            Check("selection-size:repository-within-60ms", firstMs <= 60, $"{firstMs} ms")
+        End Using
     End Sub
 
     Private Sub CheckImagePreview(scratch As String)
@@ -600,8 +659,9 @@ Friend Module SelfTestPanels
         Check("hidden:left-out", String.Join("|", view.Filtered(items).Select(Function(i) i.Name)) = "..|seen.txt")
     End Sub
 
-    Private Sub CheckIconsAndMenu(scratch As String)
-        Dim icons As New ShellIcons() With {.Mode = IconMode.Standard}
+    Private Sub CheckIconsAndMenu(scratch As String, window As CommanderWindow)
+        Dim icons = window.Icons
+        icons.Mode = IconMode.Standard
         Dim fileItem = New PanelItem("a.txt", 1, DateTime.Now, False)
         Dim folderItem = New PanelItem("sub", 0, DateTime.Now, True)
         Check("icons:standard-file-and-folder", icons.IconFor("C:\", fileItem) IsNot Nothing AndAlso icons.IconFor("C:\", folderItem) IsNot Nothing)
@@ -620,7 +680,21 @@ Friend Module SelfTestPanels
         Dim markedItem = New PanelItem("marked", 0, DateTime.Now, True, FileAttributes.Directory Or FileAttributes.ReadOnly)
         Dim parent = Path.GetDirectoryName(marked)
         Dim arrived = False
-        AddHandler icons.IconArrived, Sub() arrived = True
+        ' Observe the real window handler before a subsequent layout can rebuild the cache.
+        Dim rows = window.LeftHost.View.List
+        rows.ViewMode = PanelViewMode.Full
+        rows.SetItems(New List(Of PanelItem) From {fileItem})
+        rows.Measure(New Size(640, 400))
+        rows.Arrange(New Rect(0, 0, 640, 400))
+        rows.RenderForTest()
+        Dim warmRow = rows.CachedRowForTest(fileItem)
+        Dim keptText = False
+        Dim onArrival As EventHandler =
+            Sub()
+                keptText = warmRow IsNot Nothing AndAlso ReferenceEquals(warmRow, rows.CachedRowForTest(fileItem)) AndAlso rows.HasCachedDateWidthForTest
+                arrived = True
+            End Sub
+        AddHandler icons.IconArrived, onArrival
         icons.Mode = IconMode.Standard
         Check("icons:standard-reads-no-folder", ReferenceEquals(icons.IconFor(parent, markedItem), icons.KindIcon("", True)))
         icons.Mode = IconMode.Own
@@ -633,6 +707,8 @@ Friend Module SelfTestPanels
             Threading.Dispatcher.PushFrame(frame)
             Threading.Thread.Sleep(10)
         End While
+        RemoveHandler icons.IconArrived, onArrival
+        Check("icons:arrival-keeps-text", arrived AndAlso keptText)
         Dim ownFolder = icons.IconFor(parent, markedItem)
         Check("icons:own-folder-icon", arrived AndAlso ownFolder IsNot Nothing AndAlso Not ReferenceEquals(ownFolder, icons.KindIcon("", True)))
         File.SetAttributes(marked, FileAttributes.Directory)
@@ -735,10 +811,23 @@ Friend Module SelfTestPanels
                                                     right.View.MessageState Is Nothing AndAlso right.View.List.CursorIndex = 1,
               left.View.MessageState & " / " & If(right.View.MessageState, "none"))
         Check("panels:bottom-line", right.StatusLine.Text = "0 B of 0 B in 0 of 5 files, 0 of 0 folders", right.StatusLine.Text)
+        Dim rows = right.View.List
+        Dim totals = right.StatusLine.Text
+        Dim version = rows.ContentVersion
+        rows.MoveCursor(2)
+        rows.MoveCursor(3)
+        rows.ScrollTo(0)
+        Check("panels:reuse-tally", rows.ContentVersion = version AndAlso ReferenceEquals(totals, right.StatusLine.Text))
+        rows.ToggleMark(2)
+        Check("panels:mark-refreshes-tally", right.StatusLine.Text = "0 B of 0 B in 1 of 5 files, 0 of 0 folders", right.StatusLine.Text)
+        rows.ToggleMark(2)
+        Check("panels:unmark-refreshes-tally", right.StatusLine.Text = totals)
         Check("panels:path-line", left.PathCrumbs.Children.Count > 0)
         Dim empty = Path.Combine(folder, "empty")
         Directory.CreateDirectory(empty)
         right.View.Apply(New TimedReadResult(ReadOutcome.Shown, empty, FolderReader.Read(empty, CancellationToken.None)), Nothing)
+        Check("panels:replacement-refreshes-tally", right.StatusLine.Text = PanelCounts.Tally(rows.Items).Text("en", CultureInfo.GetCultureInfo("en")) AndAlso
+              right.StatusLine.Text <> totals, right.StatusLine.Text)
         Check("panels:empty-folder-says-so", right.View.MessageState = "empty" AndAlso right.View.RetryButton.Visibility = Visibility.Collapsed)
         Dim missing = FolderReader.Read(Path.Combine(folder, "gone"), CancellationToken.None)
         right.View.Apply(New TimedReadResult(ReadOutcome.Unreadable, Path.Combine(folder, "gone"), missing), Nothing)
@@ -830,6 +919,7 @@ Friend Module SelfTestPanels
         Dim olderJson = older.ToJson()
         olderJson.Remove("visited")
         Check("history:older-file-seeds", WindowPanels.FromJson(olderJson, 200).Visited.Items.SequenceEqual({"C:\l", "C:\r"}))
+        CheckIconsAndMenu(scratch, window)
         window.Close()
     End Sub
 
@@ -980,5 +1070,280 @@ Friend Module SelfTestPanels
         Finally
             win.Close()
         End Try
+    End Sub
+
+    Private Function IsOrderedBy(items As IReadOnlyList(Of PanelItem), sort As PanelSort) As Boolean
+        For i = 1 To items.Count - 1
+            If sort.Compare(items(i - 1), items(i)) > 0 Then Return False
+        Next
+        Return True
+    End Function
+
+    Private Function SameOrderSequence(a As IReadOnlyList(Of PanelItem), b As IReadOnlyList(Of PanelItem)) As Boolean
+        If a.Count <> b.Count Then Return False
+        For i = 0 To a.Count - 1
+            If a(i).IsParent <> b(i).IsParent OrElse
+               a(i).IsFolder <> b(i).IsFolder OrElse
+               Not String.Equals(a(i).Name, b(i).Name, StringComparison.Ordinal) OrElse
+               a(i).Size <> b(i).Size OrElse
+               a(i).Modified <> b(i).Modified Then
+                Return False
+            End If
+        Next
+        Return True
+    End Function
+
+    Friend Sub CheckParallelSortAndFilter()
+        Dim baseDate As New DateTime(2026, 6, 1, 12, 0, 0)
+        Dim edgeItems As New List(Of PanelItem) From {
+            PanelItem.Parent(),
+            New PanelItem("file10.txt", 100, baseDate.AddMinutes(-10), False),
+            New PanelItem("file2.txt", 200, baseDate.AddMinutes(-2), False),
+            New PanelItem("file01.txt", 150, baseDate.AddMinutes(-1), False),
+            New PanelItem("file1.txt", 150, baseDate.AddMinutes(-3), False),
+            New PanelItem("file002.txt", 250, baseDate.AddMinutes(-4), False),
+            New PanelItem("10.bin", 10, baseDate.AddMinutes(-5), False),
+            New PanelItem("2.bin", 20, baseDate.AddMinutes(-6), False),
+            New PanelItem("001.bin", 30, baseDate.AddMinutes(-7), False),
+            New PanelItem("äpfel.txt", 40, baseDate.AddMinutes(-8), False),
+            New PanelItem("apfel.txt", 45, baseDate.AddMinutes(-9), False),
+            New PanelItem("öl.log", 50, baseDate.AddMinutes(-11), False),
+            New PanelItem("ol.log", 55, baseDate.AddMinutes(-12), False),
+            New PanelItem("über.md", 60, baseDate.AddMinutes(-13), False),
+            New PanelItem("uber.md", 65, baseDate.AddMinutes(-14), False),
+            New PanelItem("straße.doc", 70, baseDate.AddMinutes(-15), False),
+            New PanelItem("strasse.doc", 75, baseDate.AddMinutes(-16), False),
+            New PanelItem("Ärger", 0, baseDate.AddMinutes(-17), True),
+            New PanelItem("Übung", 0, baseDate.AddMinutes(-18), True),
+            New PanelItem("ёлка.txt", 80, baseDate.AddMinutes(-19), False),
+            New PanelItem("елка.txt", 85, baseDate.AddMinutes(-20), False),
+            New PanelItem("Ёжик.txt", 90, baseDate.AddMinutes(-21), False),
+            New PanelItem("Ежик.txt", 95, baseDate.AddMinutes(-22), False),
+            New PanelItem("Азбука.txt", 105, baseDate.AddMinutes(-23), False),
+            New PanelItem("Яблоко.txt", 110, baseDate.AddMinutes(-24), False),
+            New PanelItem("азбука.txt", 115, baseDate.AddMinutes(-25), False),
+            New PanelItem("яблоко.txt", 120, baseDate.AddMinutes(-26), False),
+            New PanelItem(".gitignore", 125, baseDate.AddMinutes(-27), False),
+            New PanelItem(".env", 130, baseDate.AddMinutes(-28), False),
+            New PanelItem("v1.0", 135, baseDate.AddMinutes(-29), False),
+            New PanelItem("v1.10", 140, baseDate.AddMinutes(-30), False),
+            New PanelItem("v1.2", 145, baseDate.AddMinutes(-31), False),
+            New PanelItem("a.b.c", 155, baseDate.AddMinutes(-32), False),
+            New PanelItem("a.b", 160, baseDate.AddMinutes(-33), False),
+            New PanelItem("a..b.txt", 165, baseDate.AddMinutes(-34), False),
+            New PanelItem("trailing.", 170, baseDate.AddMinutes(-35), False),
+            New PanelItem("Same.txt", 180, baseDate.AddMinutes(-36), False),
+            New PanelItem("same.txt", 180, baseDate.AddMinutes(-36), False),
+            New PanelItem("SAME.TXT", 180, baseDate.AddMinutes(-36), False),
+            New PanelItem("dup.dat", 190, baseDate.AddMinutes(-37), False),
+            New PanelItem("dup.dat", 190, baseDate.AddMinutes(-37), False),
+            New PanelItem("FolderA", 0, baseDate.AddMinutes(-38), True),
+            New PanelItem("foldera", 0, baseDate.AddMinutes(-39), True)
+        }
+
+        Dim allColumns As PanelColumn() = {PanelColumn.Name, PanelColumn.Ext, PanelColumn.Size, PanelColumn.Modified}
+        Dim allDirections As Boolean() = {False, True}
+
+        Dim belowOk = True
+        Dim belowDetail = ""
+        For Each col In allColumns
+            For Each desc In allDirections
+                Dim sort As New PanelSort(col, desc)
+                Dim seq = New List(Of PanelItem)(edgeItems)
+                seq.Sort(sort)
+                Dim actual = PanelSort.SortList(New List(Of PanelItem)(edgeItems), sort)
+                If Not SameOrderSequence(seq, actual) Then
+                    belowOk = False
+                    belowDetail = $"col={col} desc={desc}"
+                    Exit For
+                End If
+            Next
+            If Not belowOk Then Exit For
+        Next
+        Check("panel:sort-below-threshold", belowOk, belowDetail)
+
+        ' Pad above PanelSort.ParallelSortThreshold (4096) in scrambled order to exercise PLINQ path.
+        Dim padded As New List(Of PanelItem)(4500)
+        padded.AddRange(edgeItems)
+        Dim stems As String() = {"file", "äpfel", "ёлка", "елка", "v1.", "a.b.", ".dot", "Folder", "Übung"}
+        Dim exts As String() = {"txt", "log", "bin", "md", "doc", ""}
+        Dim rng As New Random(2036)
+        While padded.Count < 4500
+            Dim idx = padded.Count
+            Dim stem = stems(idx Mod stems.Length)
+            Dim isDir = (idx Mod 9 = 0)
+            Dim name = If(isDir, stem & rng.Next(1, 500).ToString(CultureInfo.InvariantCulture) & "_" & idx.ToString(CultureInfo.InvariantCulture),
+                          stem & rng.Next(1, 500).ToString(CultureInfo.InvariantCulture) & "_" & idx.ToString(CultureInfo.InvariantCulture) & If(exts(idx Mod exts.Length).Length > 0, "." & exts(idx Mod exts.Length), ""))
+            padded.Add(New PanelItem(name, If(isDir, 0L, CLng(rng.Next(0, 10000))), baseDate.AddMinutes(-rng.Next(0, 5000)), isDir))
+        End While
+        ' Deterministic Fisher-Yates shuffle.
+        For i = padded.Count - 1 To 1 Step -1
+            Dim j = rng.Next(0, i + 1)
+            Dim tmp = padded(i)
+            padded(i) = padded(j)
+            padded(j) = tmp
+        Next
+
+        Dim parallelOk = True
+        Dim parallelDetail = ""
+        For Each col In allColumns
+            For Each desc In allDirections
+                Dim sort As New PanelSort(col, desc)
+                Dim seq = New List(Of PanelItem)(padded)
+                seq.Sort(sort)
+                Dim actual = PanelSort.SortList(New List(Of PanelItem)(padded), sort)
+                If Not SameOrderSequence(seq, actual) Then
+                    parallelOk = False
+                    parallelDetail = $"col={col} desc={desc}"
+                    Exit For
+                End If
+            Next
+            If Not parallelOk Then Exit For
+        Next
+        Check("panel:parallel-sort-parity", parallelOk, $"count={padded.Count} {parallelDetail}")
+
+        ' 2. Typing a filter letter on 100,000 items takes <= 30 ms.
+        Dim warm As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        warm.Apply(New TimedReadResult(ReadOutcome.Shown, "C:\warm",
+            New FolderReader.Result("C:\warm", New List(Of PanelItem) From {PanelItem.Parent(), New PanelItem("alpha.txt", 1, baseDate, False)}, 0, TimeSpan.Zero)),
+            Nothing, sortedBy:=warm.List.Sort)
+        warm.NameFilter = "a"
+
+        Dim view100k As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        view100k.Width = 500 : view100k.Height = 300
+        view100k.Measure(New Size(500, 300))
+        view100k.Arrange(New Rect(0, 0, 500, 300))
+        Dim raw100k = PanelSort.SortList(MeasureScene.Synthetic(100000, "en"), view100k.List.Sort)
+        view100k.Apply(New TimedReadResult(ReadOutcome.Shown, "C:\big",
+            New FolderReader.Result("C:\big", raw100k, 0, TimeSpan.Zero)),
+            Nothing, sortedBy:=view100k.List.Sort)
+        Dim swFilter = Stopwatch.StartNew()
+        view100k.NameFilter = "r"
+        swFilter.Stop()
+        Dim filterMs = swFilter.ElapsedMilliseconds
+        Dim filteredItems = view100k.List.Items
+        Dim allMatch = filteredItems.Count > 1 AndAlso filteredItems(0).IsParent
+        If allMatch Then
+            For i = 1 To filteredItems.Count - 1
+                Dim it = filteredItems(i)
+                If Not (PanelView.NameMatches(it.DisplayLabel, "r", view100k.MatchAnyPart) OrElse PanelView.NameMatches(it.Name, "r", view100k.MatchAnyPart)) Then
+                    allMatch = False
+                    Exit For
+                End If
+            Next
+        End If
+        Dim filterOrdered = IsOrderedBy(filteredItems, view100k.List.Sort)
+        Check("panel:filter-100k-fast", filterMs <= 30 AndAlso allMatch AndAlso filterOrdered,
+              $"{filterMs} ms, matched={filteredItems.Count}, allMatch={allMatch}, ordered={filterOrdered}")
+
+        ' 3. Cursor, marks, and scroll TopIndex after ShowAgain, Refilter, ShowHidden, DotsInRoots, SortBy, and ShowFolder.
+        Dim makeStateItems = Function(scrambled As Boolean) As List(Of PanelItem)
+                                 Dim lst As New List(Of PanelItem)(202)
+                                 lst.Add(PanelItem.Parent())
+                                 For i = 1 To 200
+                                     lst.Add(New PanelItem("item_" & i.ToString("D3", CultureInfo.InvariantCulture) & ".txt", CLng(201 - i) * 10L, baseDate.AddMinutes(-i), False))
+                                 Next
+                                 lst.Add(New PanelItem("hidden_001.txt", 9999L, baseDate, False, FileAttributes.Hidden))
+                                 If scrambled Then lst.Reverse()
+                                 Return lst
+                             End Function
+
+        Dim stateView As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        stateView.Width = 500 : stateView.Height = 300
+        stateView.Measure(New Size(500, 300))
+        stateView.Arrange(New Rect(0, 0, 500, 300))
+        stateView.Apply(New TimedReadResult(ReadOutcome.Shown, "C:\state",
+            New FolderReader.Result("C:\state", makeStateItems(False), 0, TimeSpan.Zero)), Nothing)
+        Dim markNames = Function(v As PanelView) String.Join(",", v.List.Items.Where(Function(i) i.Marked).Select(Function(i) i.Name))
+        For Each targetName In {"item_005.txt", "item_060.txt", "item_120.txt"}
+            Dim idx = stateView.List.Items.ToList().FindIndex(Function(i) i.Name = targetName)
+            stateView.List.ToggleMark(idx)
+        Next
+        Dim idx60 = stateView.List.Items.ToList().FindIndex(Function(i) i.Name = "item_060.txt")
+        stateView.List.MoveCursor(idx60)
+        stateView.List.ScrollTo(50)
+        Dim expectedTop = stateView.List.TopIndex
+        Dim expectedMarks = markNames(stateView)
+
+        stateView.ShowAgain(makeStateItems(True))
+        Dim afterUnsortedOk = stateView.List.CursorItem?.Name = "item_060.txt" AndAlso
+                              stateView.List.TopIndex = expectedTop AndAlso
+                              markNames(stateView) = expectedMarks
+
+        Dim preSorted = PanelSort.SortList(makeStateItems(True), stateView.List.Sort)
+        stateView.ShowAgain(preSorted, stateView.List.Sort)
+        Dim afterSortedOk = stateView.List.CursorItem?.Name = "item_060.txt" AndAlso
+                            stateView.List.TopIndex = expectedTop AndAlso
+                            markNames(stateView) = expectedMarks
+
+        stateView.NameFilter = "item_06"
+        Dim refilterKeepOk = stateView.List.CursorItem?.Name = "item_060.txt" AndAlso
+                             stateView.List.CursorItem.Marked AndAlso
+                             stateView.List.IsRowVisible(stateView.List.CursorIndex) AndAlso
+                             IsOrderedBy(stateView.List.Items, stateView.List.Sort)
+        stateView.NameFilter = ""
+        Dim clearOk = stateView.List.CursorItem?.Name = "item_060.txt" AndAlso
+                      markNames(stateView) = expectedMarks AndAlso
+                      IsOrderedBy(stateView.List.Items, stateView.List.Sort)
+
+        ' Cursor on ".." or non-matching item jumps to first match when filtering.
+        stateView.List.MoveCursor(0)
+        stateView.NameFilter = "item_06"
+        Dim jumpFromParentOk = stateView.List.CursorItem IsNot Nothing AndAlso Not stateView.List.CursorItem.IsParent AndAlso stateView.List.CursorItem.Name.StartsWith("item_06", StringComparison.Ordinal)
+        stateView.NameFilter = ""
+        Dim idx10 = stateView.List.Items.ToList().FindIndex(Function(i) i.Name = "item_010.txt")
+        stateView.List.MoveCursor(idx10)
+        stateView.NameFilter = "item_06"
+        Dim jumpFromNonMatchOk = stateView.List.CursorItem IsNot Nothing AndAlso Not stateView.List.CursorItem.IsParent AndAlso stateView.List.CursorItem.Name.StartsWith("item_06", StringComparison.Ordinal)
+        stateView.NameFilter = ""
+
+        ' ShowHidden toggle preserves sorted order.
+        stateView.ShowHidden = True
+        Dim hiddenShownOk = stateView.List.Items.Any(Function(i) i.Name = "hidden_001.txt") AndAlso IsOrderedBy(stateView.List.Items, stateView.List.Sort)
+        stateView.ShowHidden = False
+        Dim hiddenOffOk = Not stateView.List.Items.Any(Function(i) i.Name = "hidden_001.txt") AndAlso IsOrderedBy(stateView.List.Items, stateView.List.Sort)
+
+        ' DotsInRoots toggle on drive root prepends ".." at index 0 and removes it cleanly.
+        Dim rootView As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        rootView.Apply(New TimedReadResult(ReadOutcome.Shown, "C:\",
+            New FolderReader.Result("C:\", New List(Of PanelItem) From {
+                New PanelItem("z.txt", 1, baseDate, False),
+                New PanelItem("a.txt", 2, baseDate, False)
+            }, 0, TimeSpan.Zero)), Nothing)
+        rootView.DotsInRoots = True
+        Dim dotsOnOk = rootView.List.Items.Count = 3 AndAlso rootView.List.Items(0).IsParent AndAlso IsOrderedBy(rootView.List.Items, rootView.List.Sort)
+        rootView.DotsInRoots = False
+        Dim dotsOffOk = rootView.List.Items.Count = 2 AndAlso Not rootView.List.Items(0).IsParent AndAlso IsOrderedBy(rootView.List.Items, rootView.List.Sort)
+
+        ' SortBy keeps _raw synced for subsequent Refilter without re-sorting.
+        stateView.List.SortBy(PanelColumn.Size, True)
+        stateView.NameFilter = "item_06"
+        Dim sortRefilterOk = stateView.List.Items.Count > 2 AndAlso IsOrderedBy(stateView.List.Items, stateView.List.Sort)
+        stateView.NameFilter = ""
+
+        ' ShowFolder end-to-end with unsorted ReadFunc delivers sorted items to FolderShown and List.Items.
+        Dim sfView As New PanelView(Function(role) ThemePalette.FallbackBrush(role), "en")
+        sfView.ReadFunc = Function(f, t) New FolderReader.Result(f, makeStateItems(True), 0, TimeSpan.Zero)
+        Dim shownEventOrdered = False
+        AddHandler sfView.FolderShown, Sub(s, r) shownEventOrdered = IsOrderedBy(r.Items, sfView.List.Sort)
+        Dim sfTask = sfView.ShowFolder("C:\async-sort")
+        Dim sfWatch = Stopwatch.StartNew()
+        While Not sfTask.IsCompleted AndAlso sfWatch.ElapsedMilliseconds < 5000
+            Dim frame As New Threading.DispatcherFrame()
+            Threading.Dispatcher.CurrentDispatcher.BeginInvoke(Threading.DispatcherPriority.Background, Sub() frame.Continue = False)
+            Threading.Dispatcher.PushFrame(frame)
+            Threading.Thread.Sleep(5)
+        End While
+        Dim sfResult = If(sfTask.IsCompleted AndAlso Not sfTask.IsFaulted, sfTask.GetAwaiter().GetResult(), Nothing)
+        Dim showFolderOk = sfResult IsNot Nothing AndAlso shownEventOrdered AndAlso IsOrderedBy(sfView.List.Items, sfView.List.Sort)
+        Dim unicodeAndLeafOk = PanelView.NameMatches("Äpfel.txt", "ä") AndAlso
+                               PanelView.NameMatches("Ёлка.txt", "ё") AndAlso
+                               PanelView.NameMatches("sub\alpha.txt", "alpha")
+
+        Check("panel:refresh-and-filter-state",
+              afterUnsortedOk AndAlso afterSortedOk AndAlso refilterKeepOk AndAlso clearOk AndAlso
+              jumpFromParentOk AndAlso jumpFromNonMatchOk AndAlso hiddenShownOk AndAlso hiddenOffOk AndAlso
+              dotsOnOk AndAlso dotsOffOk AndAlso sortRefilterOk AndAlso showFolderOk AndAlso unicodeAndLeafOk,
+              $"u={afterUnsortedOk} s={afterSortedOk} rk={refilterKeepOk} clr={clearOk} jp={jumpFromParentOk} jn={jumpFromNonMatchOk} hs={hiddenShownOk} ho={hiddenOffOk} dn={dotsOnOk} df={dotsOffOk} sr={sortRefilterOk} sf={showFolderOk} ul={unicodeAndLeafOk} top={expectedTop}")
     End Sub
 End Module

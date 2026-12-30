@@ -28,7 +28,10 @@ type mcpCall struct {
 	cancel chan struct{}   // closed by the cancellation
 
 	stopFile   string
-	eventsFile string // empty without a token
+	eventsFile string              // empty without a token
+	clientInfo *agentMCPClientInfo // optional caller identity from initialize or _meta
+	statTool   string              // top-level MCP tool name tracked by handle()
+	inprocLine []string            // CLI line captured when answered in-process inside handle()
 
 	// Guarded by the output mutex: nothing of a call is written once either is set.
 	cancelled, finished bool

@@ -57,6 +57,8 @@ type mcpTool struct {
 	mcpFunc
 	inputSchema map[string]interface{}
 	params      map[string]mcpParam
+	group       *mcpGroup // a grouped function (FILEDO-1924): {action, args}
+	prebuilt    []string  // the words a grouped call has spelled already
 }
 
 type mcpParam struct {
@@ -85,6 +87,9 @@ const (
 	mcpHostParamText     = "Remote computer."
 	mcpFromHostParamText = "Source computer."
 	mcpToHostParamText   = "Destination computer."
+
+	mcpFindTextDefaultMaxMatches     = 250
+	mcpFindTextDefaultMaxAnswerBytes = 48 << 10 // 49152 bytes, safely below MCP client tool-result limits
 )
 
 var mcpFuncs = []mcpFunc{
@@ -105,9 +110,9 @@ var mcpFuncs = []mcpFunc{
 	{name: "find_text", title: "Find text", command: "find-text",
 		description: "Search the text of files and folder trees. Every `pattern` gets its own answer; `context` returns the lines around the matches. Read-only.",
 		targets:     []mcpTarget{{name: "paths", many: true, required: true, description: "Folders or files to search."}},
-		params:      []string{"pattern", "context", "before", "after", "regex", "ignore-case", "multiline", "type", "name", "exclude", "depth", "newer", "encoding", "max-matches", "offset", "files-only", "count", "only-matching", "binary", "in-archive", "gitignore", "max-line-chars", "exclude-line", "compact", "host"},
+		params:      []string{"pattern", "context", "before", "after", "regex", "ignore-case", "multiline", "type", "name", "exclude", "depth", "newer", "encoding", "max-matches", "max-file-bytes", "offset", "files-only", "count", "only-matching", "binary", "in-archive", "gitignore", "max-line-chars", "exclude-line", "compact", "host"},
 		required:    []string{"pattern"}, readOnly: true, noDevice: true,
-		texts: map[string]string{"before": "Lines before.", "after": "Lines after.", "multiline": "Match across lines.", "type": "File type preset.", "offset": "Skip N sorted items; page 1 is 0.", "count": "Counts per file.", "only-matching": "Match text only.", "in-archive": "Search zip/msix entries.", "gitignore": "Honor .gitignore.", "max-line-chars": "Cut each line.", "exclude-line": "Drop matching lines.", "compact": "Group hits by file."}},
+		texts: map[string]string{"before": "Lines before.", "after": "Lines after.", "multiline": "Match across lines.", "type": "File type preset.", "max-matches": "Cap per pattern (default 250; 0 = all).", "max-file-bytes": "Skip larger files (default 64MB).", "offset": "Skip N sorted items; page with nextOffset.", "count": "Counts per file.", "only-matching": "Match text only.", "in-archive": "Search zip/msix entries.", "gitignore": "Honor .gitignore.", "max-line-chars": "Cut each line.", "exclude-line": "Drop matching lines.", "compact": "Group hits by file."}},
 	{name: "read_text", title: "Read text", command: "read-text",
 		description: "Read text files or parts of them, as UTF-8; an unreadable file is named, the others arrive. Up to 1 MB unless `max-bytes`. Read-only.",
 		targets: []mcpTarget{{name: "files", many: true, ranged: true, description: "Files to read, or from-dir."},
@@ -130,20 +135,23 @@ var mcpFuncs = []mcpFunc{
 		texts: map[string]string{"entry": "Paths inside the archive.", "encoding": "Explicit input encoding.", "base64": "Exact bytes, binary too."}},
 	{name: "replace_text", title: "Replace text", command: "replace-text",
 		targets: []mcpTarget{{name: "paths", many: true, required: true, description: "Text files or wildcard patterns to change."}},
-		params:  []string{"pairs", "regex", "dry-run", "host"}, required: []string{"pairs"}, fixed: []string{"--no-undo"}},
+		params:  []string{"pairs", "regex", "line-endings", "dry-run", "host"}, fixed: []string{"--no-undo"},
+		texts: map[string]string{"line-endings": "After the pairs, or without them: give every line ending of the file this form (auto: the one it uses most)."}},
 	{name: "write_text", title: "Write text", command: "write-text",
 		description: "Write one file (path) or many (writes) atomically; every item is checked before the first write. No undo.",
 		targets:     []mcpTarget{{name: "path", description: "File to write."}}, // writes and mode: mcpWriteTextSchema
-		params:      []string{"text", "base64", "create-parents", "if-changed", "host"},
-		texts:       map[string]string{"create-parents": "Make missing folders.", "if-changed": "Leave an identical file alone."}},
+		params:      []string{"text", "base64", "create-parents", "if-changed", "expect-version", "line-endings", "host"},
+		texts: map[string]string{"create-parents": "Make missing folders.", "if-changed": "Leave an identical file alone.", "expect-version": "Expected version from read_text.",
+			"line-endings": "Line endings of the text written; default as given, auto follows the existing file (use it with append)."}},
 	{name: "copy", title: "Copy", command: "copy", targets: []mcpTarget{mcpSources, mcpDest, mcpExactTo},
-		params: []string{"replace", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"}},
+		description: "Copy files or folders with automatic strategy selection and safe no-replace writes. With replace, an overwritten version is lost for good: no Recycle Bin, no undo. A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from.",
+		params:      []string{"replace", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"}},
 	{name: "move", title: "Move", command: "move",
 		description: "Move files or folders without using the Recycle Bin. Without `yes` nothing is moved and the answer asks for confirmation; `replace` overwrites existing targets.",
 		targets:     []mcpTarget{mcpSources, mcpDest, mcpExactTo},
 		params:      []string{"replace", "yes", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"}},
 	{name: "copy_batch", title: "Copy pairs", command: "copy", targets: []mcpTarget{mcpPairs},
-		description: "Copy many files, each to its own exact path, in one call. All pairs are checked before the first write; data.files answers for each.",
+		description: "Copy many files, each to its own exact path, in one call. All pairs are checked before the first write; data.files answers for each. With replace, an overwritten version is lost for good: no Recycle Bin, no undo.",
 		params:      []string{"create-parents", "replace", "verify-sha256", "dry-run", "host", "from-host", "to-host"}, fixed: []string{"--permanent"},
 		texts: mcpBatchTexts},
 	{name: "move_batch", title: "Move pairs", command: "move", targets: []mcpTarget{mcpPairs},
@@ -159,9 +167,9 @@ var mcpFuncs = []mcpFunc{
 		description: "Without `run-id`, list the runs that can be undone. With it, restore that run.",
 		params:      []string{"run-id", "limit", "all", "dry-run", "host"}},
 	{name: "wait", title: "Wait", command: "wait",
-		description: "Wait for a file, folder, text, PID or port, with timeout. Read-only.",
-		targets:     []mcpTarget{{name: "path", description: "File or folder; omit for `pid` only."}},
-		params:      []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "any", "all", "allow-missing", "port", "while-pid", "listen-pid", "timeout", "poll", "host"},
+		description: "Wait for a file, folder, text, PID, port or agent message, with timeout. Read-only.",
+		targets:     []mcpTarget{{name: "path", description: "File or folder."}},
+		params:      []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "any", "all", "allow-missing", "port", "while-pid", "listen-pid", "message", "kind", "agent-id", "project", "ticket", "timeout", "poll", "host"},
 		required:    []string{"timeout"}, readOnly: true,
 		texts: map[string]string{
 			"exists":        "Path exists.",
@@ -176,6 +184,11 @@ var mcpFuncs = []mcpFunc{
 			"port":          "TCP host:port.",
 			"while-pid":     "Port owner PID.",
 			"listen-pid":    "PID to listen.",
+			"message":       "New agent message.",
+			"kind":          "Message kinds.",
+			"agent-id":      "Caller agent id.",
+			"project":       "Caller project.",
+			"ticket":        "Caller ticket.",
 			"timeout":       "Max wait.",
 			"poll":          "Poll step.",
 		}},
@@ -224,6 +237,15 @@ var mcpFuncs = []mcpFunc{
 			"mac":         "wake: network adapter address.",
 			"reopen-apps": "restart: sign in again and reopen programs.",
 			"force":       "shutdown, restart: close programs by force; unsaved work is lost.",
+		}},
+	{name: "devices", title: "Devices", command: "devices",
+		description: "List computers and Android devices with connectivity and lease state, or claim, release, renew or sweep leases.",
+		params:      []string{"fresh", "kind", "name", "timeout"}, readOnly: false,
+		texts: map[string]string{
+			"fresh":   "Bypass probe cache.",
+			"kind":    "Filter by kind.",
+			"name":    "Filter by name or serial.",
+			"timeout": "Per-probe timeout.",
 		}},
 }
 
@@ -310,6 +332,9 @@ func mcpBuildTools() ([]mcpTool, error) {
 		if f.command == "write-text" {
 			mcpWriteTextSchema(properties)
 		}
+		if f.command == "devices" {
+			mcpDevicesSchema(properties)
+		}
 		if isMCPBackgroundTool(f.name) {
 			properties["background"] = map[string]interface{}{
 				"type":        "boolean",
@@ -323,8 +348,324 @@ func mcpBuildTools() ([]mcpTool, error) {
 		}
 		tools = append(tools, t)
 	}
-	tools = append(tools, mcpBackgroundRunTool())
-	return tools, nil
+	tools = append(tools, mcpBackgroundRunTool(), mcpSessionTool(), mcpAgentsTool())
+	grouped, err := mcpGroupTools(cat, commands)
+	if err != nil {
+		return nil, err
+	}
+	return append(tools, grouped...), nil
+}
+
+func mcpDevicesSchema(properties map[string]interface{}) {
+	properties["action"] = map[string]interface{}{
+		"type":        "string",
+		"enum":        []string{"list", "claim", "release", "renew", "sweep"},
+		"description": "Action; default list.",
+	}
+	properties["targets"] = map[string]interface{}{
+		"type":        "array",
+		"items":       map[string]interface{}{"type": "string"},
+		"minItems":    1,
+		"description": "Device names or lease keys.",
+	}
+	properties["any"] = map[string]interface{}{
+		"type":        "boolean",
+		"description": "claim: first free target.",
+	}
+	properties["all"] = map[string]interface{}{
+		"type":        "boolean",
+		"description": "release/renew: all caller leases.",
+	}
+	properties["reason"] = map[string]interface{}{
+		"type":        "string",
+		"description": "claim: lease reason.",
+	}
+	properties["holder"] = map[string]interface{}{
+		"type":        "string",
+		"description": "Holder label.",
+	}
+	properties["session"] = map[string]interface{}{
+		"type":        "string",
+		"description": "Caller session id.",
+	}
+	properties["project"] = map[string]interface{}{
+		"type":        "string",
+		"description": "claim: project name.",
+	}
+	properties["owner-session"] = map[string]interface{}{
+		"type":        "string",
+		"description": "release: finished session id.",
+	}
+}
+
+func (t mcpTool) devicesCommandLine(a map[string]json.RawMessage) ([]string, func(), error) {
+	action := "list"
+	if rawAction, ok := a["action"]; ok {
+		if err := json.Unmarshal(rawAction, &action); err != nil {
+			return nil, func() {}, errors.New("action must be a string")
+		}
+		action = strings.ToLower(strings.TrimSpace(action))
+	}
+	var allowed map[string]bool
+	switch action {
+	case "list":
+		allowed = map[string]bool{"action": true, "fresh": true, "kind": true, "name": true, "timeout": true}
+	case "claim":
+		allowed = map[string]bool{"action": true, "targets": true, "any": true, "reason": true, "holder": true, "session": true, "project": true}
+	case "release":
+		allowed = map[string]bool{"action": true, "targets": true, "all": true, "holder": true, "session": true, "owner-session": true}
+	case "renew":
+		allowed = map[string]bool{"action": true, "targets": true, "all": true, "holder": true, "session": true}
+	case "sweep":
+		allowed = map[string]bool{"action": true}
+	default:
+		return nil, func() {}, fmt.Errorf("action must be one of list, claim, release, renew, sweep, not %q", action)
+	}
+	for _, key := range slices.Sorted(maps.Keys(a)) {
+		if !allowed[key] {
+			return nil, func() {}, fmt.Errorf("%s is not valid for devices %s", key, action)
+		}
+	}
+
+	if action == "list" {
+		line := []string{"devices"}
+		for _, id := range []string{"fresh", "kind", "name", "timeout"} {
+			raw, ok := a[id]
+			if !ok {
+				continue
+			}
+			words, err := t.paramWords(id, raw)
+			if err != nil {
+				return nil, func() {}, fmt.Errorf("%s: %w", id, err)
+			}
+			line = append(line, words...)
+		}
+		return append(line, "nohist"), func() {}, nil
+	}
+	if action == "sweep" {
+		return []string{"devices", "sweep"}, func() {}, nil
+	}
+
+	line := []string{"devices", action}
+	for _, flagKey := range []string{"any", "all"} {
+		if !allowed[flagKey] {
+			continue
+		}
+		if raw, ok := a[flagKey]; ok {
+			var on bool
+			if err := json.Unmarshal(raw, &on); err != nil {
+				return nil, func() {}, fmt.Errorf("%s: must be true or false", flagKey)
+			}
+			if on {
+				line = append(line, "--"+flagKey)
+			}
+		}
+	}
+	for _, key := range []string{"reason", "holder"} {
+		if !allowed[key] {
+			continue
+		}
+		if raw, ok := a[key]; ok {
+			var v string
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return nil, func() {}, fmt.Errorf("%s: must be a string", key)
+			}
+			if hasControlChar(v) {
+				return nil, func() {}, fmt.Errorf("%s: must not contain control characters", key)
+			}
+			line = append(line, "--"+key+"="+v)
+		}
+	}
+	for _, key := range []string{"session", "project", "owner-session"} {
+		if !allowed[key] {
+			continue
+		}
+		if raw, ok := a[key]; ok {
+			var v string
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return nil, func() {}, fmt.Errorf("%s: must be a string", key)
+			}
+			v = strings.TrimSpace(v)
+			if v == "" || hasControlChar(v) {
+				return nil, func() {}, fmt.Errorf("%s: must be non-empty without control characters", key)
+			}
+			line = append(line, "--"+key+"="+v)
+		}
+	}
+
+	rawTargets, hasTargets := a["targets"]
+	if action == "claim" && !hasTargets {
+		return nil, func() {}, errors.New("targets is required for devices claim")
+	}
+	if hasTargets {
+		vals, err := mcpStrings(rawTargets, true)
+		if err != nil || len(vals) == 0 {
+			return nil, func() {}, errors.New("targets must be a non-empty list of device names or lease keys")
+		}
+		line = append(line, "--")
+		for _, v := range vals {
+			tVal := strings.TrimSpace(v)
+			if tVal == "" || hasControlChar(tVal) {
+				return nil, func() {}, errors.New("targets must be non-empty without control characters")
+			}
+			line = append(line, tVal)
+		}
+	}
+	return line, func() {}, nil
+}
+
+const mcpAgentsToolName = "agents"
+
+func mcpAgentsTool() mcpTool {
+	return mcpTool{
+		mcpFunc: mcpFunc{
+			name:        mcpAgentsToolName,
+			title:       "Agents",
+			command:     "agents",
+			description: "List active agents, send/read/confirm messages, or run ticket-scoped Q&A exchanges (authority: agent, not owner).",
+		},
+		inputSchema: map[string]interface{}{
+			"type": "object",
+			"properties": map[string]interface{}{
+				"action":            map[string]interface{}{"type": "string", "enum": []string{"list", "send", "read", "confirm", "ask", "answer", "exchanges"}, "description": "Action."},
+				"project":           map[string]interface{}{"type": "string", "description": "list: filter; others: caller project."},
+				"state":             map[string]interface{}{"type": "string", "enum": []string{"alive", "silent"}, "description": "list: state filter."},
+				"kind":              map[string]interface{}{"type": "string", "description": "send: stop|pause|attention|info; read: kind filter."},
+				"to-agent":          map[string]interface{}{"type": "string", "description": "send/ask: target agent id."},
+				"to-project":        map[string]interface{}{"type": "string", "description": "send: target project."},
+				"to-ticket":         map[string]interface{}{"type": "string", "description": "send: target ticket."},
+				"text":              map[string]interface{}{"type": "string", "description": "send/ask/answer: text."},
+				"ticket":            map[string]interface{}{"type": "string", "description": "Ticket id."},
+				"exchange":          map[string]interface{}{"type": "string", "description": "ask/answer/exchanges: exchange id."},
+				"max-rounds":        map[string]interface{}{"type": "integer", "minimum": 1, "description": "ask: max Q&A rounds."},
+				"status":            map[string]interface{}{"type": "string", "enum": []string{"open", "closed"}, "description": "exchanges: status filter."},
+				"paths":             map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "send: related paths."},
+				"ttl-minutes":       map[string]interface{}{"type": "integer", "minimum": 1, "description": "send: expiry minutes."},
+				"expires-at":        map[string]interface{}{"type": "string", "description": "send: expiry RFC3339."},
+				"msg-id":            map[string]interface{}{"type": "string", "description": "send/confirm: message id."},
+				"agent-id":          map[string]interface{}{"type": "string", "description": "Caller agent id."},
+				"agent-name":        map[string]interface{}{"type": "string", "description": "Caller name."},
+				"program":           map[string]interface{}{"type": "string", "description": "Caller program."},
+				"sender-ticket":     map[string]interface{}{"type": "string", "description": "send: sender ticket."},
+				"target-type":       map[string]interface{}{"type": "string", "enum": []string{"agent", "project", "ticket"}, "description": "read: target type."},
+				"target-value":      map[string]interface{}{"type": "string", "description": "read: target value."},
+				"include-confirmed": map[string]interface{}{"type": "boolean", "description": "read: include confirmed."},
+				"include-others":    map[string]interface{}{"type": "boolean", "description": "read: include others."},
+				"include-expired":   map[string]interface{}{"type": "boolean", "description": "read: include expired."},
+				"sent-by-me":        map[string]interface{}{"type": "boolean", "description": "read: own sent messages."},
+				"no-delivery-ack":   map[string]interface{}{"type": "boolean", "description": "read: skip delivery ack."},
+				"note":              map[string]interface{}{"type": "string", "description": "confirm: note."},
+			},
+			"required":             []string{"action"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+func (t mcpTool) agentsCommandLine(a map[string]json.RawMessage) ([]string, func(), error) {
+	rawAction, ok := a["action"]
+	if !ok {
+		return nil, func() {}, errors.New("action is required")
+	}
+	var action string
+	if err := json.Unmarshal(rawAction, &action); err != nil {
+		return nil, func() {}, errors.New("action must be a string")
+	}
+	action = strings.ToLower(strings.TrimSpace(action))
+	switch action {
+	case "list", "send", "read", "confirm", "ask", "answer", "exchanges":
+	default:
+		return nil, func() {}, fmt.Errorf("action must be one of list, send, read, confirm, ask, answer, exchanges, not %q", action)
+	}
+	line := []string{"agents", action}
+	stringKeys := []string{
+		"project", "state", "to-agent", "to-project", "to-ticket", "text", "ticket",
+		"expires-at", "msg-id", "agent-id", "agent-name", "program", "sender-ticket",
+		"target-type", "target-value", "note", "status",
+	}
+	for _, key := range stringKeys {
+		raw, present := a[key]
+		if !present {
+			continue
+		}
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, func() {}, fmt.Errorf("%s: must be a string", key)
+		}
+		if strings.ContainsRune(v, 0) {
+			return nil, func() {}, fmt.Errorf("%s: must not contain NUL bytes", key)
+		}
+		line = append(line, "--"+key+"="+v)
+	}
+	if raw, present := a["exchange"]; present {
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, func() {}, errors.New("exchange: must be a string")
+		}
+		if strings.ContainsRune(v, 0) {
+			return nil, func() {}, errors.New("exchange: must not contain NUL bytes")
+		}
+		if action == "exchanges" {
+			line = append(line, "--id="+v)
+		} else {
+			line = append(line, "--exchange="+v)
+		}
+	}
+	if raw, present := a["max-rounds"]; present {
+		var n float64
+		if err := json.Unmarshal(raw, &n); err != nil || n != math.Trunc(n) || n < 1 || n > math.MaxInt32 {
+			return nil, func() {}, errors.New("max-rounds: must be a positive whole number")
+		}
+		line = append(line, "--max-rounds="+strconv.Itoa(int(n)))
+	}
+	if raw, present := a["kind"]; present {
+		vals, err := mcpStrings(raw, true)
+		if err != nil {
+			return nil, func() {}, errors.New("kind: must be a string")
+		}
+		for _, v := range vals {
+			if strings.ContainsRune(v, 0) {
+				return nil, func() {}, errors.New("kind: must not contain NUL bytes")
+			}
+			line = append(line, "--kind="+v)
+		}
+	}
+	if raw, present := a["paths"]; present {
+		vals, err := mcpStrings(raw, true)
+		if err != nil {
+			return nil, func() {}, errors.New("paths: must be a list of strings")
+		}
+		for _, v := range vals {
+			if strings.ContainsRune(v, 0) {
+				return nil, func() {}, errors.New("paths: must not contain NUL bytes")
+			}
+			line = append(line, "--path="+v)
+		}
+	}
+	if raw, present := a["ttl-minutes"]; present {
+		var n float64
+		if err := json.Unmarshal(raw, &n); err != nil || n != math.Trunc(n) || n < 1 || n > math.MaxInt32 {
+			return nil, func() {}, errors.New("ttl-minutes: must be a positive whole number")
+		}
+		line = append(line, "--ttl-minutes="+strconv.Itoa(int(n)))
+	}
+	for _, key := range []string{"include-confirmed", "include-others", "include-expired", "sent-by-me", "no-delivery-ack"} {
+		raw, present := a[key]
+		if !present {
+			continue
+		}
+		var on bool
+		if err := json.Unmarshal(raw, &on); err != nil {
+			return nil, func() {}, fmt.Errorf("%s: must be true or false", key)
+		}
+		if on {
+			line = append(line, "--"+key)
+		}
+	}
+	if action == "list" || action == "exchanges" {
+		line = append(line, "nohist")
+	}
+	return line, func() {}, nil
 }
 
 func mcpCatalogParam(cat *helpCatalog, c *helpCommand, id string) (mcpParam, string, bool) {
@@ -344,7 +685,7 @@ func mcpParamSchema(id string, p mcpParam, description string) map[string]interf
 	if id == "pairs" {
 		return map[string]interface{}{
 			"type": "array", "minItems": 1,
-			"description": "Replacements, applied in order. Texts go in as they are, with line breaks and quotes.",
+			"description": "Replacements, applied in order. Texts go in as they are, with line breaks and quotes. \\n matches any line ending (\\r never does) and is written as the ending found there.",
 			"items": map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -390,6 +731,8 @@ var mcpConsoleHint = newLazyRegexp(` \((?:--[^()]*|min [0-9]+)\)`)
 // errMcpUnknownArgument is a name that is not in the table: the request itself is wrong (-32602).
 var errMcpUnknownArgument = errors.New("unknown argument")
 
+var errMcpNoReplacement = errors.New("give pairs or line-endings")
+
 // mcpArgAliases maps unambiguous semantic or singular/plural caller aliases
 // onto canonical schema property names without changing the advertised tool
 // schemas. Case-style variants (snake_case, camelCase, PascalCase, flat) of
@@ -400,9 +743,12 @@ var mcpArgAliases = map[string]map[string]string{
 	"move":         {"source": "sources"},
 	"delete":       {"path": "paths"},
 	"list":         {"glob": "name", "pattern": "name"},
-	"find_text":    {"path": "paths", "file-type": "type", "glob": "name"},
+	"find_text":    {"path": "paths", "file-type": "type", "glob": "name", "max-bytes": "max-file-bytes"},
 	"replace_text": {"path": "paths"},
 	"exists":       {"path": "paths"},
+	"agents":       {"path": "paths"},
+	"devices":      {"target": "targets"},
+	"session":      {"slot": "slots"},
 	"read_text": {
 		"file": "files", "path": "files", "paths": "files",
 		"max-file-bytes": "max-bytes",
@@ -749,8 +1095,17 @@ func mcpNormalizeRangedSlice(elems []json.RawMessage, fallback json.RawMessage) 
 // commandLine turns the arguments into the words of the command. cleanup removes the temporary file it may have
 // written into tempDir.
 func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line []string, cleanup func(), err error) {
+	if t.group != nil || t.prebuilt != nil {
+		return t.groupLine(a)
+	}
 	if t.command == "write-text" {
 		return t.writeTextLine(a, tempDir)
+	}
+	if t.name == mcpAgentsToolName {
+		return t.agentsCommandLine(a)
+	}
+	if t.command == "devices" {
+		return t.devicesCommandLine(a)
 	}
 	cleanup = func() {}
 	line = strings.Split(t.command, ".")
@@ -867,6 +1222,9 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 	if t.command == "read-text" && a["files"] == nil && a["from-dir"] == nil {
 		return nil, cleanup, errors.New("give files or from-dir")
 	}
+	if t.command == "replace-text" && a["pairs"] == nil && a["line-endings"] == nil {
+		return nil, cleanup, errMcpNoReplacement
+	}
 	if t.command == "hash" || t.command == "info" {
 		_, one := a[mcpItemPath.name]
 		if _, several := a[mcpItemPaths.name]; one == several {
@@ -920,6 +1278,19 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 	}
 	if t.command == "archive.extract" && mcpBoolOn(a["base64"]) {
 		fixed = nil // `--base64` stands instead of `--text`
+	}
+	if t.command == "find-text" {
+		if raw, ok := a["max-matches"]; !ok {
+			line = append(line,
+				"--max-matches="+strconv.Itoa(mcpFindTextDefaultMaxMatches),
+				"--max-answer-bytes="+strconv.Itoa(mcpFindTextDefaultMaxAnswerBytes),
+			)
+		} else {
+			var n float64
+			if json.Unmarshal(raw, &n) == nil && n > 0 {
+				line = append(line, "--max-answer-bytes="+strconv.Itoa(mcpFindTextDefaultMaxAnswerBytes))
+			}
+		}
 	}
 	line = append(line, fixed...)
 	if t.command == "power" && slices.ContainsFunc(line, func(w string) bool {
@@ -1446,9 +1817,21 @@ func (t mcpTool) validateRemoteArgsFor(a map[string]json.RawMessage, isAndroid b
 			return err
 		}
 	case "replace-text":
+		if a["pairs"] == nil && a["line-endings"] == nil {
+			return errMcpNoReplacement
+		}
 		if raw, ok := a["pairs"]; ok {
 			if err := mcpValidateRemotePairs(raw); err != nil {
 				return err
+			}
+		}
+	case "wait":
+		if mcpBoolOn(a["message"]) {
+			return errors.New("wait --message is local-only and cannot be used with host")
+		}
+		for _, key := range []string{"kind", "agent-id", "project", "ticket"} {
+			if _, ok := a[key]; ok {
+				return fmt.Errorf("wait --%s is local-only and cannot be used with host", key)
 			}
 		}
 	}
@@ -1461,7 +1844,7 @@ func (t mcpTool) validateRemoteArgsFor(a map[string]json.RawMessage, isAndroid b
 		if id == "host" || id == "from-host" || id == "to-host" || id == "pairs" {
 			continue
 		}
-		if t.command == "write-text" && (id == "text" || id == "base64" || id == "create-parents" || id == "if-changed") {
+		if t.command == "write-text" && (id == "text" || id == "base64" || id == "create-parents" || id == "if-changed" || id == "expect-version") {
 			continue
 		}
 		raw, ok := a[id]
@@ -1557,7 +1940,7 @@ func mcpValidateRemoteWriteMode(raw json.RawMessage) error {
 
 func mcpValidateRemoteWriteText(a map[string]json.RawMessage) error {
 	if raw, many := a["writes"]; many {
-		for _, one := range []string{"path", "text", "base64", "mode"} {
+		for _, one := range []string{"path", "text", "base64", "mode", "expect-version"} {
 			if _, ok := a[one]; ok {
 				return fmt.Errorf("give writes or %s, not both", one)
 			}
@@ -1588,12 +1971,20 @@ func mcpValidateRemoteWriteText(a map[string]json.RawMessage) error {
 			if kind != "dir" && (strings.HasSuffix(path, `\`) || strings.HasSuffix(path, "/")) {
 				return fmt.Errorf("item %d: %q ends with a path separator; give a file path or kind dir", i+1, path)
 			}
+			_, hasExpectKebab := row["expect-version"]
+			_, hasExpectCamel := row["expectVersion"]
+			if hasExpectKebab && hasExpectCamel {
+				return fmt.Errorf("item %d: give expect-version or expectVersion, not both", i+1)
+			}
+			if kind == "dir" && (hasExpectKebab || hasExpectCamel) {
+				return fmt.Errorf("item %d: expect-version is not supported for kind dir", i+1)
+			}
 			if rawMode, ok := row["mode"]; ok {
 				if err := mcpValidateRemoteWriteMode(rawMode); err != nil {
 					return fmt.Errorf("item %d: %w", i+1, err)
 				}
 			}
-			for _, field := range []string{"text", "base64", "encoding"} {
+			for _, field := range []string{"text", "base64", "encoding", "expect-version", "expectVersion"} {
 				if val, ok := row[field]; ok {
 					var s string
 					if err := json.Unmarshal(val, &s); err != nil {
@@ -1625,7 +2016,7 @@ func mcpValidateRemoteWriteText(a map[string]json.RawMessage) error {
 				return err
 			}
 		}
-		for _, field := range []string{"text", "base64"} {
+		for _, field := range []string{"text", "base64", "expect-version"} {
 			if val, ok := a[field]; ok {
 				var s string
 				if err := json.Unmarshal(val, &s); err != nil {
@@ -1677,6 +2068,21 @@ func mcpParseRemoteWaitArgs(a map[string]json.RawMessage) (probeMode, absent boo
 	if rawAbsent, ok := a["absent"]; ok {
 		if err := json.Unmarshal(rawAbsent, &absent); err != nil {
 			return false, false, 0, 0, errors.New("absent: must be true or false")
+		}
+	}
+
+	if rawMsg, ok := a["message"]; ok {
+		var on bool
+		if err := json.Unmarshal(rawMsg, &on); err != nil {
+			return false, false, 0, 0, errors.New("message: must be true or false")
+		}
+		if on {
+			return false, false, 0, 0, errors.New("wait --message is local-only and cannot be used with host")
+		}
+	}
+	for _, key := range []string{"kind", "agent-id", "project", "ticket"} {
+		if _, ok := a[key]; ok {
+			return false, false, 0, 0, fmt.Errorf("wait --%s is local-only and cannot be used with host", key)
 		}
 	}
 

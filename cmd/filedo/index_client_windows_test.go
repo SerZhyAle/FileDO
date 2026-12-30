@@ -43,7 +43,11 @@ func indexTestPipe() string {
 func useIndexPipe(t *testing.T, name string, service int) {
 	t.Helper()
 	saved, savedLimit, savedStopped := askIndexService, indexAskLimit, indexStopped
-	t.Cleanup(func() { askIndexService, indexAskLimit, indexStopped = saved, savedLimit, savedStopped })
+	resetFileActivityBackoff()
+	t.Cleanup(func() {
+		askIndexService, indexAskLimit, indexStopped = saved, savedLimit, savedStopped
+		resetFileActivityBackoff()
+	})
 	c := servwire.NewClientAt(name, func() (uint32, error) { return uint32(service), nil })
 	askIndexService = c.Call
 }

@@ -122,6 +122,8 @@ msix/*.pfx
 msix/*.cer
 # The packaged Explorer command (SP-0020), built into the MSIX stage.
 shellext/out/
+# The native thin client (FILEDO-1982, FILEDO-2012).
+thinclient/out/
 
 # Secrets and signing material - pre-empt the leak, never catch it afterwards. Anywhere in
 # the tree, not only msix\ (SP-0030 REL-01): release.ps1 refuses a dirty tree, and this is

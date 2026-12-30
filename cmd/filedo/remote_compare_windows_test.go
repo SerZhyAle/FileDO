@@ -64,6 +64,16 @@ func TestCrossHostCompareHelperProcess(t *testing.T) {
 		})
 	}
 
+	mcpTools, mcpErr := mcpToolList()
+	if mcpErr != nil {
+		_, _ = os.Stderr.WriteString("mcpToolList failed: " + mcpErr.Error() + "\n")
+		os.Exit(1)
+	}
+	mcpToolsByName := make(map[string]mcpTool, len(mcpTools))
+	for _, tool := range mcpTools {
+		mcpToolsByName[tool.name] = tool
+	}
+
 	injectUnreadableRel := os.Getenv("FILEDO_TEST_XCOMPARE_UNREADABLE")
 	injectCollision := os.Getenv("FILEDO_TEST_XCOMPARE_COLLISION") == "1"
 	reader := bufio.NewReader(os.Stdin)
@@ -112,6 +122,16 @@ func TestCrossHostCompareHelperProcess(t *testing.T) {
 				})
 			case "tools/call":
 				logCall(fmt.Sprintf("HOST=%s TOOL=%s ARGS=%s", hostTag, req.Params.Name, mustCompactJSON(req.Params.Arguments)))
+				if tool, ok := mcpToolsByName[req.Params.Name]; ok {
+					if verr := tool.validateRemoteArgs(req.Params.Arguments); verr != nil {
+						writeMsg(map[string]interface{}{
+							"jsonrpc": "2.0",
+							"id":      req.ID,
+							"result":  mcpFailedCall(verr.Error()),
+						})
+						continue
+					}
+				}
 				switch req.Params.Name {
 				case "file_info":
 					var p, hashAlgo string
@@ -677,5 +697,92 @@ func TestCrossHostCompareRefusals(t *testing.T) {
 	})
 	if err == nil || ans.ExitCode != 15 || ans.Verdict != string(VerdictNotProven) {
 		t.Fatalf("expected unreachable exit 15, got ans=%+v err=%v", ans, err)
+	}
+}
+
+func TestCrossHostCompareRemoteToRemoteFolderDefault(t *testing.T) {
+	// Verify the MCP schema gate itself rejects limit=0 on remote `list`.
+	tools, err := mcpToolList()
+	if err != nil {
+		t.Fatalf("mcpToolList failed: %v", err)
+	}
+	var listTool mcpTool
+	found := false
+	for _, tool := range tools {
+		if tool.name == "list" {
+			listTool = tool
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("mcpToolList missing list tool")
+	}
+	tmp := t.TempDir()
+	badArgs := map[string]json.RawMessage{
+		"path":  json.RawMessage(`"` + strings.ReplaceAll(tmp, `\`, `\\`) + `"`),
+		"type":  json.RawMessage(`"file"`),
+		"limit": json.RawMessage(`0`),
+	}
+	verr := listTool.validateRemoteArgs(badArgs)
+	if verr == nil || !strings.Contains(verr.Error(), "limit: must be at least 1") {
+		t.Fatalf("expected list.validateRemoteArgs to reject limit=0 with \"limit: must be at least 1\", got %v", verr)
+	}
+
+	logPath := filepath.Join(tmp, "calls.log")
+	fixed := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	boxADir := filepath.Join(tmp, "boxA")
+	boxBDir := filepath.Join(tmp, "boxB")
+	writeTestFileWithTime(t, filepath.Join(boxADir, "root.txt"), []byte("alpha"), fixed)
+	writeTestFileWithTime(t, filepath.Join(boxADir, "sub", "nested.txt"), []byte("bravo"), fixed)
+	writeTestFileWithTime(t, filepath.Join(boxBDir, "root.txt"), []byte("alpha"), fixed)
+	writeTestFileWithTime(t, filepath.Join(boxBDir, "sub", "nested.txt"), []byte("bravo"), fixed)
+
+	hosts := []remoteHost{
+		{Name: "BoxA", SSH: "box-a", Kind: remoteHostKindWindows},
+		{Name: "BoxB", SSH: "box-b", Kind: remoteHostKindWindows},
+	}
+	pool := newCrossCompareTestPool(t, hosts, nil, logPath)
+
+	ans, err := runCrossHostCompare(context.Background(), pool, crossHostCompareRequest{
+		FromHost: "BoxA",
+		ToHost:   "BoxB",
+		Source:   boxADir,
+		Target:   boxBDir,
+		ByHash:   false,
+		Strict:   false,
+	})
+	if err != nil {
+		t.Fatalf("remote-to-remote default compare failed: %v (ans=%+v)", err, ans)
+	}
+	if ans.ExitCode != 0 || ans.Verdict != string(VerdictDone) || ans.Host != "BoxA->BoxB" {
+		t.Fatalf("unexpected answer: %+v", ans)
+	}
+	if ans.Numbers["sameFiles"] != int64(2) || ans.Numbers["differentFiles"] != int64(0) ||
+		ans.Numbers["onlyInSource"] != int64(0) || ans.Numbers["onlyInTarget"] != int64(0) {
+		t.Fatalf("unexpected numbers: %+v", ans.Numbers)
+	}
+
+	logData, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawListA, sawListB := false, false
+	for _, line := range strings.Split(string(logData), "\n") {
+		if !strings.Contains(line, "TOOL=list") {
+			continue
+		}
+		if strings.Contains(line, `"limit"`) {
+			t.Fatalf("remote list call must omit limit; got: %s", line)
+		}
+		if strings.Contains(line, "HOST=BoxA") {
+			sawListA = true
+		}
+		if strings.Contains(line, "HOST=BoxB") {
+			sawListB = true
+		}
+	}
+	if !sawListA || !sawListB {
+		t.Fatalf("expected TOOL=list on both BoxA and BoxB; log:\n%s", string(logData))
 	}
 }

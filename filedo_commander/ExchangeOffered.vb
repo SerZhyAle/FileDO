@@ -70,12 +70,76 @@ Public NotInheritable Class OfferedDriveInfo
     Public ReadOnly Property RootPath As String
     Public ReadOnly Property VolumeLabel As String
     Public ReadOnly Property DriveType As DriveType
+    Public ReadOnly Property FreeBytes As Long?
+    Public ReadOnly Property TotalBytes As Long?
 
-    Public Sub New(rootPath As String, volumeLabel As String, driveType As DriveType)
+    Public Sub New(rootPath As String, volumeLabel As String, driveType As DriveType,
+                   Optional freeBytes As Long? = Nothing, Optional totalBytes As Long? = Nothing)
         Me.RootPath = OfferedPathGuard.NormalizePath(rootPath)
         Me.VolumeLabel = If(volumeLabel, "").Trim()
         Me.DriveType = driveType
+        Me.FreeBytes = If(freeBytes.HasValue AndAlso freeBytes.Value >= 0L, freeBytes, Nothing)
+        Me.TotalBytes = If(totalBytes.HasValue AndAlso totalBytes.Value > 0L, totalBytes, Nothing)
     End Sub
+
+    Public Function ToKitDrive() As ExchangeKitResourceDrive
+        If Not OfferedPathGuard.IsDriveRoot(RootPath) Then Return Nothing
+        Return New ExchangeKitResourceDrive(RootPath.Substring(0, 1), VolumeLabel,
+                                          ExchangeKitResourceDrive.FromSystemDriveType(DriveType),
+                                          FreeBytes, TotalBytes)
+    End Function
+
+    ' Non-blocking OS probe of optional non-secret drive metadata for offered whole drives (DEVICE-EXCHANGE 1.55 item JV).
+    ' Returns Nothing immediately for single shared folders; skips readiness/space I/O for network, optical, or unknown drives.
+    Public Shared Function ProbeDriveMetadata(hostPath As String) As ExchangeKitResourceDrive
+        Dim norm = OfferedPathGuard.NormalizePath(hostPath)
+        If Not OfferedPathGuard.IsDriveRoot(norm) Then Return Nothing
+        Dim letter = norm.Substring(0, 1)
+        Dim dt = DriveType.Unknown
+        Dim info As DriveInfo = Nothing
+        Try
+            info = New DriveInfo(norm)
+            dt = info.DriveType
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
+            Return New ExchangeKitResourceDrive(letter, "", ExchangeKitResourceDrive.DriveTypeOther)
+        End Try
+        Dim token = ExchangeKitResourceDrive.FromSystemDriveType(dt)
+        If dt <> DriveType.Fixed AndAlso dt <> DriveType.Removable AndAlso dt <> DriveType.Ram Then
+            Return New ExchangeKitResourceDrive(letter, "", token)
+        End If
+        Dim isReady = False
+        Try
+            isReady = info.IsReady
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            isReady = False
+        End Try
+        If Not isReady Then Return New ExchangeKitResourceDrive(letter, "", token)
+        Dim label = ""
+        Try
+            label = If(info.VolumeLabel, "")
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is InvalidOperationException
+            label = ""
+        End Try
+        Dim free As Long? = Nothing
+        Try
+            Dim f = info.AvailableFreeSpace
+            If f >= 0L Then free = f
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is InvalidOperationException
+            free = Nothing
+        End Try
+        Dim total As Long? = Nothing
+        Try
+            Dim t = info.TotalSize
+            If t > 0L Then total = t
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is InvalidOperationException
+            total = Nothing
+        End Try
+        Return New ExchangeKitResourceDrive(letter, label, token, free, total)
+    End Function
 
     Public Function DisplayLabel() As String
         If VolumeLabel.Length > 0 Then Return RootPath & " (" & VolumeLabel & ")"
@@ -92,12 +156,29 @@ Public NotInheritable Class OfferedDriveInfo
                 Dim label = ""
                 Try
                     label = If(drive.VolumeLabel, "")
-                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                           TypeOf ex Is InvalidOperationException
                     label = ""
+                End Try
+                Dim freeBytes As Long? = Nothing
+                Try
+                    Dim f = drive.AvailableFreeSpace
+                    If f >= 0L Then freeBytes = f
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                           TypeOf ex Is InvalidOperationException
+                    freeBytes = Nothing
+                End Try
+                Dim totalBytes As Long? = Nothing
+                Try
+                    Dim t = drive.TotalSize
+                    If t > 0L Then totalBytes = t
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                           TypeOf ex Is InvalidOperationException
+                    totalBytes = Nothing
                 End Try
                 Dim root = OfferedPathGuard.NormalizePath(drive.Name)
                 If root.Length = 0 Then Continue For
-                list.Add(New OfferedDriveInfo(root, label, drive.DriveType))
+                list.Add(New OfferedDriveInfo(root, label, drive.DriveType, freeBytes, totalBytes))
             Next
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
@@ -790,16 +871,29 @@ Public NotInheritable Class ExchangeOfferedCoordinator
     Private ReadOnly _stateGate As New Object()
     Private ReadOnly _applyGate As New SemaphoreSlim(1, 1)
 
+    Private NotInheritable Class PublishedDriveState
+        Public EntryId As String = ""
+        Public ResourceId As String = ""
+        Public WorkerName As String = ""
+        Public DisplayName As String = ""
+        Public PinProtected As Boolean
+        Public Drive As ExchangeKitResourceDrive
+        Public PublishedAtUtc As DateTime
+    End Class
+
     Private _knownDrivesInitialized As Boolean
     Private ReadOnly _knownDriveRoots As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly _pendingNewDrives As New List(Of OfferedDriveInfo)()
     Private ReadOnly _announcedByPath As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+    Private ReadOnly _publishedStateByPath As New Dictionary(Of String, PublishedDriveState)(StringComparer.OrdinalIgnoreCase)
     Private _announcedEntryId As String = ""
     Private _lastBlockedPathsSupported As Boolean?
     Private _lastRecycleDeleteSupported As Boolean?
     Private _lastWorkerFailed As Boolean
     Private _serving As Boolean
     Private _lastIsOffering As Boolean
+
+    Friend Property Clock As Func(Of DateTime) = Function() DateTime.UtcNow
 
     Public Event Changed As EventHandler
     Public Event RolesChanged As EventHandler
@@ -892,7 +986,7 @@ Public NotInheritable Class ExchangeOfferedCoordinator
             Dim refusal = OfferedPathRefusal.None
             If Not OfferedPathGuard.ValidateOfferedRoot(drive.RootPath, canonical, refusal, secrets, AddressOf _ports.ResolveLink) Then Continue For
             If Not _ports.FolderExists(canonical) OrElse _ports.IsNetworkDrive(canonical) Then Continue For
-            If Not existingPaths.Contains(canonical) Then available.Add(New OfferedDriveInfo(canonical, drive.VolumeLabel, drive.DriveType))
+            If Not existingPaths.Contains(canonical) Then available.Add(New OfferedDriveInfo(canonical, drive.VolumeLabel, drive.DriveType, drive.FreeBytes, drive.TotalBytes))
         Next
 
         Dim pendingFiltered = pending.Where(Function(d) Not existingPaths.Contains(d.RootPath)).ToArray()
@@ -984,7 +1078,7 @@ Public NotInheritable Class ExchangeOfferedCoordinator
                     If Not OfferedPathGuard.ValidateOfferedRoot(addedDrive.RootPath, canonical, refusal, secrets, AddressOf _ports.ResolveLink) Then Continue For
                     If existingRoots.Contains(canonical) Then Continue For
                     If Not _pendingNewDrives.Any(Function(p) String.Equals(p.RootPath, canonical, StringComparison.OrdinalIgnoreCase)) Then
-                        _pendingNewDrives.Add(New OfferedDriveInfo(canonical, addedDrive.VolumeLabel, addedDrive.DriveType))
+                        _pendingNewDrives.Add(New OfferedDriveInfo(canonical, addedDrive.VolumeLabel, addedDrive.DriveType, addedDrive.FreeBytes, addedDrive.TotalBytes))
                         changedFlag = True
                     End If
                 Next
@@ -1298,15 +1392,45 @@ Public NotInheritable Class ExchangeOfferedCoordinator
                 Dim keys = _announcedByPath.Where(Function(kv) String.Equals(kv.Value, stale.Item2, StringComparison.Ordinal)).Select(Function(kv) kv.Key).ToList()
                 For Each k In keys
                     _announcedByPath.Remove(k)
+                    _publishedStateByPath.Remove(k)
                 Next
             End SyncLock
         Next
 
+        Dim drivesByRoot As New Dictionary(Of String, OfferedDriveInfo)(StringComparer.OrdinalIgnoreCase)
+        For Each d In SafeDrives()
+            If d.RootPath.Length > 0 AndAlso Not drivesByRoot.ContainsKey(d.RootPath) Then drivesByRoot(d.RootPath) = d
+        Next
+        Dim nowUtc = Clock.Invoke()
         Dim newResourceIds As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
         For Each e In allowed
             Dim existingId = e.ResourceId
             If existingId.Length = 0 Then previousByPath.TryGetValue(e.HostPath, existingId)
             If existingId Is Nothing Then existingId = ""
+            Dim driveMeta As ExchangeKitResourceDrive = Nothing
+            If e.IsDrive AndAlso OfferedPathGuard.IsDriveRoot(e.HostPath) Then
+                Dim info As OfferedDriveInfo = Nothing
+                If drivesByRoot.TryGetValue(e.HostPath, info) Then
+                    driveMeta = info.ToKitDrive()
+                Else
+                    driveMeta = New ExchangeKitResourceDrive(e.HostPath.Substring(0, 1), "", ExchangeKitResourceDrive.DriveTypeOther)
+                End If
+            End If
+            Dim prevState As PublishedDriveState = Nothing
+            SyncLock _stateGate
+                _publishedStateByPath.TryGetValue(e.HostPath, prevState)
+            End SyncLock
+            If prevState IsNot Nothing AndAlso
+               String.Equals(prevState.EntryId, entryId, StringComparison.Ordinal) AndAlso
+               String.Equals(prevState.ResourceId, existingId, StringComparison.Ordinal) AndAlso
+               String.Equals(prevState.WorkerName, e.WorkerName, StringComparison.Ordinal) AndAlso
+               String.Equals(prevState.DisplayName, e.Name, StringComparison.Ordinal) AndAlso
+               prevState.PinProtected = e.PinProtected AndAlso
+               ExchangeKitResourceDrive.NonSpaceEquals(prevState.Drive, driveMeta) Then
+                If driveMeta Is Nothing OrElse Not ExchangeKitResourceDrive.ShouldRepublishSpaceOnly(prevState.Drive, driveMeta, nowUtc - prevState.PublishedAtUtc) Then
+                    Continue For
+                End If
+            End If
             Try
                 Dim result = Await _ports.PublishFolderAsync(
                     entryId,
@@ -1315,12 +1439,21 @@ Public NotInheritable Class ExchangeOfferedCoordinator
                         .FolderName = e.WorkerName,
                         .DisplayName = e.Name,
                         .ResourceId = existingId,
-                        .RequirePin = e.PinProtected},
+                        .RequirePin = e.PinProtected,
+                        .Drive = driveMeta},
                     ct).ConfigureAwait(False)
                 If result IsNot Nothing AndAlso result.Outcome = ExchangeKitPublishOutcome.Published AndAlso Not String.IsNullOrEmpty(result.ResourceId) Then
                     SyncLock _stateGate
                         _announcedEntryId = entryId
                         _announcedByPath(e.HostPath) = result.ResourceId
+                        _publishedStateByPath(e.HostPath) = New PublishedDriveState With {
+                            .EntryId = entryId,
+                            .ResourceId = result.ResourceId,
+                            .WorkerName = e.WorkerName,
+                            .DisplayName = e.Name,
+                            .PinProtected = e.PinProtected,
+                            .Drive = driveMeta,
+                            .PublishedAtUtc = nowUtc}
                     End SyncLock
                     If effective.StateKind = OfferedStateKind.Edited AndAlso e.ResourceId.Length = 0 Then
                         newResourceIds(e.HostPath) = result.ResourceId
@@ -1349,6 +1482,7 @@ Public NotInheritable Class ExchangeOfferedCoordinator
                 End If
             Next
             _announcedByPath.Clear()
+            _publishedStateByPath.Clear()
             _announcedEntryId = ""
             _serving = False
         End SyncLock
@@ -1953,6 +2087,19 @@ Public Module ExchangeOffered
 
     Public Function IsRelativeTargetPathAllowed(rootPath As String, relativeSubPath As String) As Boolean
         Return CurrentCoordinator().IsRelativeTargetPathAllowed(rootPath, relativeSubPath)
+    End Function
+
+    Friend Async Function SuspendForSessionRestartAsync(Optional ct As CancellationToken = Nothing) As Task
+        Try
+            Dim entry = CommanderExchange.Entry()
+            If entry Is Nothing OrElse String.IsNullOrEmpty(entry.EntryId) Then Return
+            If CommanderExchange.Client().ListPublished(entry.EntryId).Count = 0 Then Return
+            Using localCts = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                localCts.CancelAfter(150)
+                Await CommanderExchange.Client().UnpublishAllAsync(entry.EntryId, 150, localCts.Token).ConfigureAwait(False)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+        End Try
     End Function
 
     Public Sub StopForExit()

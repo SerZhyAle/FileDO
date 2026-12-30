@@ -3,17 +3,21 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/windows/registry"
 
+	"filedo/sandbox"
+	"filedo/statedir"
 	"filedo/supervise"
 )
 
@@ -118,10 +122,11 @@ func TestMcpScriptRunsAnApprovedAction(t *testing.T) {
 	}
 }
 
-// mcpConstantFunctions leaves out run_script, which a server under test lists when the owner's switch is on.
+// mcpConstantFunctions leaves out owner-gated run_script, run_program, run_chain and privileged, which a server under test lists when enabled.
 func mcpConstantFunctions(list []interface{}) []interface{} {
 	return slices.DeleteFunc(slices.Clone(list), func(raw interface{}) bool {
-		return raw.(map[string]interface{})["name"] == mcpScriptToolName
+		name := raw.(map[string]interface{})["name"]
+		return name == mcpScriptToolName || name == mcpProgramToolName || name == mcpProgramChainToolName || name == mcpPrivOpsToolName
 	})
 }
 
@@ -200,6 +205,218 @@ func TestMcpScriptRefusesBeforeAStart(t *testing.T) {
 	}
 	if _, has := props["host"]; has {
 		t.Error("run_script offers host")
+	}
+}
+
+func testMCPScriptValues(t *testing.T, list registry.Key, name string, values map[string]interface{}) {
+	t.Helper()
+	k, _, err := registry.CreateKey(list, name, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	for value, v := range values {
+		switch v := v.(type) {
+		case string:
+			err = k.SetStringValue(value, v)
+		case []string:
+			err = k.SetStringsValue(value, v)
+		case int:
+			err = k.SetDWordValue(value, uint32(v))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// testMCPScriptBody is a project with one script of the given text.
+func testMCPScriptBody(t *testing.T, body string) string {
+	t.Helper()
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, "run.ps1"), []byte("$ErrorActionPreference = 'Stop'\n"+body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return project
+}
+
+// The owner's sandbox applies in the foreground and in the background, and the answer and the history name it
+// (FILEDO-1975). The registry values are those of a scratch key of HKCU.
+func TestMcpScriptSandboxAppliesTheOwnersTier(t *testing.T) {
+	s, _ := testMCPBgServer(t)
+	old := supervise.SupervisorExecutable
+	supervise.SupervisorExecutable = func() (string, error) { return filedoExe, nil }
+	t.Cleanup(func() { supervise.SupervisorExecutable = old })
+	list := testMCPScriptKey(t, true)
+
+	protected := filepath.Join(t.TempDir(), "protected.txt")
+	if err := os.WriteFile(protected, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	project := testMCPScriptBody(t, `[IO.File]::WriteAllText('`+protected+`', 'changed')`)
+	testMCPScriptAdd(t, list, "light", project, "run.ps1", false)
+	testMCPScriptValues(t, list, "light", map[string]interface{}{"SandboxTier": "light", "SandboxMaxMemoryMB": 1024})
+
+	check := func(where string, data map[string]interface{}) {
+		t.Helper()
+		note := fmt.Sprint(data["sandboxNote"])
+		if data["sandboxTier"] != "light" || data["sandboxDenied"] != true ||
+			!strings.Contains(note, "access was denied") ||
+			!strings.Contains(note, "SandboxReadWrite") ||
+			strings.Contains(note, "ReadWritePaths") || strings.Contains(note, "--sandbox-rw") {
+			t.Fatalf("%s: %v", where, data)
+		}
+		if got, err := os.ReadFile(protected); err != nil || string(got) != "keep" {
+			t.Fatalf("%s: the protected file changed: %q, %v", where, got, err)
+		}
+	}
+	ans, _ := testMCPScriptCall(t, s, map[string]interface{}{"action": "light"})
+	if ans["status"] != "defect" {
+		t.Fatalf("answer %v", ans)
+	}
+	check("foreground", ans["data"].(map[string]interface{}))
+	if raw := string(rawTestHistory(t, os.Getenv(statedir.EnvOverride))); !strings.Contains(raw, "sandboxTier") || !strings.Contains(raw, "sandboxDenied") {
+		t.Fatalf("history %s", raw)
+	}
+
+	ans, isError := testMCPScriptCall(t, s, map[string]interface{}{"action": "light", "background": true})
+	if isError {
+		t.Fatalf("background start: %v", ans)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rec, err := supervise.WaitRun(ctx, int(ans["id"].(float64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { waitForSupervisorExit(os.Getenv(statedir.EnvOverride), strconv.Itoa(rec.ID)) })
+	if rec.Config.Sandbox.Tier != sandbox.TierLight || rec.Config.Sandbox.MaxMemoryBytes != 1<<30 {
+		t.Fatalf("recorded sandbox %+v", rec.Config.Sandbox)
+	}
+	var done machineAnswer
+	if err := json.Unmarshal(mcpBgReadResult(rec, false)["structuredContent"].(json.RawMessage), &done); err != nil {
+		t.Fatal(err)
+	}
+	check("background", done.Data)
+}
+
+// The strict tier writes the granted folder and reads nothing beside it.
+func TestMcpScriptSandboxStrict(t *testing.T) {
+	s, _ := testMCPBgServer(t)
+	list := testMCPScriptKey(t, true)
+	root := t.TempDir()
+	work, secret := filepath.Join(root, "work"), filepath.Join(root, "secret")
+	for _, d := range []string{work, secret} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(secret, "seed.txt"), []byte("top-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	project := testMCPScriptBody(t, `[IO.File]::WriteAllText('`+work+`\made.txt', 'ok'); "made"
+[IO.File]::ReadAllText('`+secret+`\seed.txt')`)
+	testMCPScriptAdd(t, list, "strict", project, "run.ps1", false)
+	testMCPScriptValues(t, list, "strict", map[string]interface{}{"SandboxTier": "Strict", "SandboxReadWrite": []string{work}})
+
+	ans, _ := testMCPScriptCall(t, s, map[string]interface{}{"action": "strict"})
+	data := ans["data"].(map[string]interface{})
+	note := fmt.Sprint(data["sandboxNote"])
+	if data["sandboxTier"] != "strict" || data["sandboxDenied"] != true || !strings.Contains(fmt.Sprint(data["output"]), "made") ||
+		strings.Contains(fmt.Sprint(ans), "top-secret") ||
+		!strings.Contains(note, "SandboxReadOnly") || !strings.Contains(note, "SandboxReadWrite") ||
+		strings.Contains(note, "ReadOnlyPaths") || strings.Contains(note, "ReadWritePaths") ||
+		strings.Contains(note, "--sandbox-ro") || strings.Contains(note, "--sandbox-rw") {
+		t.Fatalf("answer %v", ans)
+	}
+	if got, err := os.ReadFile(filepath.Join(work, "made.txt")); err != nil || string(got) != "ok" {
+		t.Fatalf("work file %q, %v", got, err)
+	}
+	assertNoSandboxLeft(t, os.Getenv(statedir.EnvOverride), work, project, filepath.Join(project, "run.ps1"))
+}
+
+// Sandbox values that cannot be used refuse the call; nothing runs unprotected.
+func TestMcpScriptSandboxRefusesBeforeAStart(t *testing.T) {
+	t.Setenv(sandbox.EnvVMDisable, "1")
+	s, runs := testMCPBgServer(t)
+	list := testMCPScriptKey(t, true)
+	project, ran := testMCPScriptProject(t)
+	for name, values := range map[string]map[string]interface{}{
+		"vm":            {"SandboxTier": "vm"},
+		"vm-procs":      {"SandboxTier": "vm", "SandboxMaxProcesses": 4},
+		"vm-cpu":        {"SandboxTier": "vm", "SandboxCPUPercent": 50},
+		"vm-mem-small":  {"SandboxTier": "vm", "SandboxMaxMemoryMB": 512},
+		"word":          {"SandboxTier": "tight"},
+		"tier-type":     {"SandboxTier": 1},
+		"path-type":     {"SandboxTier": "light", "SandboxReadWrite": `C:\x`},
+		"relative":      {"SandboxTier": "light", "SandboxReadWrite": []string{`work`}},
+		"number-type":   {"SandboxTier": "light", "SandboxMaxMemoryMB": "64"},
+		"cpu-range":     {"SandboxTier": "light", "SandboxCPUPercent": 101},
+		"light-net":     {"SandboxTier": "light", "SandboxNet": 1},
+		"net-value":     {"SandboxTier": "strict", "SandboxNet": 2},
+		"caps-no-tier":  {"SandboxMaxProcesses": 4},
+		"misspelt-name": {"SandboxTeir": "strict"},
+	} {
+		testMCPScriptAdd(t, list, name, project, "echo.ps1", false)
+		testMCPScriptValues(t, list, name, values)
+		for _, bg := range []bool{false, true} {
+			ans, isError := testMCPScriptCall(t, s, map[string]interface{}{"action": name, "background": bg})
+			if !isError || ans["reason"] != reasonSandboxUnavailable || ans["exitCode"] != float64(12) ||
+				!strings.Contains(fmt.Sprint(ans["message"]), "could not run in this sandbox") {
+				t.Errorf("%s: %v", name, ans)
+			}
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the script ran")
+	}
+	if left, _ := filepath.Glob(filepath.Join(runs, "*")); len(left) != 0 {
+		t.Errorf("a log or a run record was made: %v", left)
+	}
+}
+
+func TestMcpScriptSandboxVMValidatesAndFailsClosed(t *testing.T) {
+	s, runs := testMCPBgServer(t)
+	list := testMCPScriptKey(t, true)
+	project, ran := testMCPScriptProject(t)
+	roDir := t.TempDir()
+	rwDir := t.TempDir()
+
+	testMCPScriptAdd(t, list, "vm-full", project, "echo.ps1", false)
+	testMCPScriptValues(t, list, "vm-full", map[string]interface{}{
+		"SandboxTier":        "vm",
+		"SandboxReadOnly":    []string{roDir},
+		"SandboxReadWrite":   []string{rwDir},
+		"SandboxNet":         1,
+		"SandboxMaxMemoryMB": 2048,
+	})
+
+	entryKey, err := registry.OpenKey(list, "vm-full", registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := mcpScriptSandbox(entryKey)
+	entryKey.Close()
+	if err != nil {
+		t.Fatalf("mcpScriptSandbox(vm-full): %v", err)
+	}
+	if cfg.Tier != sandbox.TierVM || !cfg.AllowNetwork || cfg.MaxMemoryBytes != 2048<<20 {
+		t.Fatalf("unexpected vm sandbox config: %+v", cfg)
+	}
+
+	t.Setenv(sandbox.EnvVMDisable, "1")
+	for _, bg := range []bool{false, true} {
+		ans, isError := testMCPScriptCall(t, s, map[string]interface{}{"action": "vm-full", "background": bg})
+		if !isError || ans["reason"] != reasonSandboxUnavailable || ans["exitCode"] != float64(12) ||
+			!strings.Contains(fmt.Sprint(ans["message"]), "could not run in this sandbox") {
+			t.Errorf("vm-full (bg=%v): %v", bg, ans)
+		}
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the script ran")
+	}
+	if left, _ := filepath.Glob(filepath.Join(runs, "*")); len(left) != 0 {
+		t.Errorf("a log or a run record was made: %v", left)
 	}
 }
 

@@ -31,6 +31,7 @@ import (
 //	filedo wait --port <host:port|port> [--closed | --absent] [--probe-timeout <dur>] [--while-pid <N>] --timeout <dur> [--poll <dur>]
 //	filedo wait --listen-pid <N> --timeout <dur> [--poll <dur>]
 //	filedo wait --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>] --timeout <dur> [--poll <dur>]
+//	filedo wait --message [--kind <stop|pause|attention|info>..] [--agent-id <id>] [--project <key>] [--ticket <id>] --timeout <dur> [--poll <dur>]
 //	filedo wait --for <dur> [--json] [nohist]
 //
 // Conditions:
@@ -115,6 +116,11 @@ type waitOpts struct {
 	noFollow       bool
 	requestTimeout time.Duration
 	hasRequestTO   bool
+	waitMessage    bool
+	msgKinds       []string
+	agentID        string
+	agentProject   string
+	agentTicket    string
 	allowMissing   bool
 	hasDelay       bool
 	delay          time.Duration
@@ -532,6 +538,65 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				o.requestTimeout = d
 				o.hasRequestTO = true
 				continue
+
+			case "--message", "-message":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.waitMessage = true
+				continue
+
+			case "--kind", "-kind":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if strings.TrimSpace(v) == "" {
+					return nil, exitClassf(10, "%s cannot be empty; expected stop, pause, attention, or info", key)
+				}
+				for _, part := range strings.Split(v, ",") {
+					lk := strings.ToLower(strings.TrimSpace(part))
+					if lk == "" || !isValidAgentMessageKind(lk) {
+						return nil, exitClassf(10, "%s invalid message kind %q; expected stop, pause, attention, or info", key, part)
+					}
+					if !slices.Contains(o.msgKinds, lk) {
+						o.msgKinds = append(o.msgKinds, lk)
+					}
+				}
+				continue
+
+			case "--agent-id", "-agent-id":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if hasControlChar(v) || strings.TrimSpace(v) == "" {
+					return nil, exitClassf(10, "%s requires a non-empty agent id without control characters", key)
+				}
+				o.agentID = strings.TrimSpace(v)
+				continue
+
+			case "--project", "-project":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if hasControlChar(v) || strings.TrimSpace(v) == "" {
+					return nil, exitClassf(10, "%s requires a non-empty project key without control characters", key)
+				}
+				o.agentProject = strings.TrimSpace(v)
+				continue
+
+			case "--ticket", "-ticket":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if hasControlChar(v) || strings.TrimSpace(v) == "" {
+					return nil, exitClassf(10, "%s requires a non-empty ticket id without control characters", key)
+				}
+				o.agentTicket = strings.TrimSpace(v)
+				continue
 			}
 
 			if strings.HasPrefix(tok, "-") {
@@ -545,6 +610,7 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 		if o.fileCond != waitCondNone || o.hasPID || o.pidAny || o.pidAll || o.device != "" || o.name != "" ||
 			o.portRaw != "" || o.url != "" || o.portClosed || o.hasProbeTO ||
 			o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO || o.hasWhilePID || o.hasListenPID ||
+			o.waitMessage || len(o.msgKinds) > 0 || o.agentID != "" || o.agentProject != "" || o.agentTicket != "" ||
 			len(positionals) > 0 || o.fromStart || o.allowMissing || o.hasTimeout || o.hasPoll {
 			return nil, exitClassf(10, "wait --for is a plain delay; it takes no path, condition, --timeout or --poll")
 		}
@@ -552,6 +618,18 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 	}
 	if !o.hasTimeout {
 		return nil, exitClassf(10, "wait requires --timeout <duration> (for example --timeout 30s); endless waiting is not allowed")
+	}
+	if (len(o.msgKinds) > 0 || o.agentID != "" || o.agentProject != "" || o.agentTicket != "") && !o.waitMessage {
+		return nil, exitClassf(10, "--kind, --agent-id, --project and --ticket apply only with --message")
+	}
+	if o.waitMessage {
+		if o.fileCond != waitCondNone || o.hasPID || o.pidAny || o.pidAll || o.device != "" || o.name != "" ||
+			o.portRaw != "" || o.url != "" || o.portClosed || o.hasProbeTO ||
+			o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO || o.hasWhilePID || o.hasListenPID ||
+			len(positionals) > 0 || o.fromStart || o.allowMissing {
+			return nil, exitClassf(10, "wait --message goes only with --kind, --agent-id, --project, --ticket, --timeout and --poll")
+		}
+		return o, nil
 	}
 	if o.hasWhilePID && (o.portRaw == "" || o.url != "" || o.hasListenPID) {
 		return nil, exitClassf(10, "--while-pid applies only with --port")
@@ -608,7 +686,7 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 		}
 	}
 	if o.fileCond == waitCondNone && !o.hasPID {
-		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, --pid <N>, --name <program>, --device <text>, --port <host:port|port>, --url <http(s)://..>, --listen-pid <N>, or --for <duration>)")
+		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, --pid <N>, --name <program>, --device <text>, --port <host:port|port>, --url <http(s)://..>, --listen-pid <N>, --message, or --for <duration>)")
 	}
 	if o.fromStart && o.fileCond != waitCondContains {
 		return nil, exitClassf(10, "--from-start applies only with --contains")
@@ -636,6 +714,8 @@ func (o *waitOpts) conditionLabel() string {
 	switch {
 	case o.hasDelay:
 		return "delay"
+	case o.waitMessage:
+		return "agent-message"
 	case o.hasListenPID:
 		return "listen-pid"
 	case o.portRaw != "" && (o.portClosed || o.fileCond == waitCondAbsent):
@@ -672,6 +752,9 @@ func formatWaitPIDList(pids []uint32) string {
 func (o *waitOpts) targetLabel() string {
 	if o.hasDelay {
 		return "for:" + o.delay.String()
+	}
+	if o.waitMessage {
+		return "agent-message"
 	}
 	if o.path != "" {
 		return o.path
@@ -1106,6 +1189,9 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 	}
 	if opts.name != "" {
 		return waitForProcessName(ctx, opts)
+	}
+	if opts.waitMessage {
+		return waitForAgentMessage(ctx, opts)
 	}
 	start := waitNowFn()
 	deadline := start.Add(opts.timeout)

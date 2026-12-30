@@ -983,6 +983,42 @@ Die sechs Schalter, die die Build-Skripte aufrufen - `filedo_win.exe selftest ru
 
 Entwicklerwerkzeuge und Agenten können `docs/CLI.md` lesen und `filedo commands --json` ausführen, um zu sehen, worum man FileDO bitten kann; den Zustand des Produkts liefern ohne Screenshot `filedo status`, `filedo job list` und `filedo vd status json`. Anleitung: [Befehle für Skripte und Agenten](https://serzhyale.github.io/FileDO/de/guides/commands.html).
 
+### FileDO als MCP-Server für Agenten
+
+`filedo mcp` startet FileDO als Server für das Model Context Protocol (MCP), sodass ein Agentenprogramm Datei- und Systemschritte über FileDO erledigen kann. Er spricht JSON-RPC über stdin und stdout und läuft nur unter Windows, mit den Protokollversionen 2026-07-28, 2025-11-25 und 2025-06-18. Der Client muss `filedo` finden: Das Microsoft-Store-Paket, das MSI und winget legen es in den `PATH`; beim ZIP geben Sie den vollständigen Pfad zu `filedo.exe` an.
+
+In Claude Code oder Codex binden Sie ihn mit einem Befehl ein:
+
+```
+claude mcp add --scope user filedo -- filedo mcp
+codex mcp add filedo -- filedo mcp
+```
+
+Andere Clients nehmen denselben Befehl in ihren JSON-Einstellungen:
+
+```json
+{ "mcpServers": { "filedo": { "command": "filedo", "args": ["mcp"] } } }
+```
+
+Der Agent erhält Funktionen für:
+
+- Auflistungen und Ordnergrößen, Prüfsummen und Vergleichen;
+- Suchen und Lesen von Text, auch in ZIP-Archiven, sowie Bearbeiten und Schreiben von Textdateien;
+- Kopieren, Verschieben und Löschen (einzeln oder im Stapel), Rückgängigmachen und Warten auf eine Datei, einen Prozess oder einen Port;
+- Dateidaten, laufende Prozesse und den vom Dienst FileDOServ aufgezeichneten Verlauf des Computers;
+- Android-Protokolle und -Pakete, Energieaktionen, Geräte und Reservierungen (Leases);
+- Hintergrundläufe, verwaltete Sitzungen und Nachrichten zwischen Agenten;
+- Systemabfragen, Netzwerkprüfungen, Prozesssteuerung, Datendateien, Dateiwerkzeuge, Archive, geplante Aufgaben und virtuelle Maschinen.
+
+Die Antworten sind JSON. Mit `host` laufen die Funktionen, die das unterstützen, auf einem eingerichteten Windows-Computer über SSH oder auf einem Android-Gerät über adb.
+
+Vor dem Einbinden:
+
+- **Löschen und Verschieben über MCP sind endgültig** - nichts landet im Papierkorb. Das gilt auch für Dateien, die `copy` oder `copy_batch` mit `replace` überschreiben, und für Text, den `replace_text` oder `write_text` ändern. `undo` macht Läufe aus der Befehlszeile rückgängig.
+- `delete`, `move` und `move_batch` verlangen `yes`, und der Agent übergibt es selbst: FileDO fragt keinen Menschen. Die Berechtigungsabfragen Ihres Agentenprogramms sind die Stelle, an der ein Mensch zustimmt.
+- Das Ausführen externer Programme ist aus, bis ein Administrator es einschaltet; für das Registrieren einer geplanten Aufgabe gilt dasselbe.
+- Energieaktionen und Änderungen an virtuellen Maschinen erfordern in den Einstellungen den Schalter **Anderen Programmen erlauben, FileDO um Arbeit mit meinen Dateien, dem Bildschirm, der Zwischenablage oder dem Netzwerk zu bitten**, der standardmäßig aus ist.
+
 ---
 
 ## FileDO Commander

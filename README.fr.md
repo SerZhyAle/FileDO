@@ -980,6 +980,42 @@ Les six commutateurs qu’appellent les scripts de build - `filedo_win.exe selft
 
 Les outils et agents de développement peuvent lire `docs/CLI.md` et lancer `filedo commands --json` pour voir ce qu’on peut demander à FileDO ; l’état du produit, sans capture d’écran, vient de `filedo status`, `filedo job list` et `filedo vd status json`. Guide : [commandes pour scripts et agents](https://serzhyale.github.io/FileDO/fr/guides/commands.html).
 
+### FileDO comme serveur MCP pour les agents
+
+`filedo mcp` lance FileDO comme serveur Model Context Protocol (MCP), pour qu’un programme agent effectue des opérations sur les fichiers et le système au moyen de FileDO. Il parle JSON-RPC sur stdin et stdout et fonctionne uniquement sous Windows, avec les versions de protocole 2026-07-28, 2025-11-25 et 2025-06-18. Le client doit trouver `filedo` : le paquet du Microsoft Store, le MSI et winget le placent dans le `PATH` ; avec le ZIP, indiquez le chemin complet de `filedo.exe`.
+
+Dans Claude Code ou Codex, une seule commande suffit pour le connecter :
+
+```
+claude mcp add --scope user filedo -- filedo mcp
+codex mcp add filedo -- filedo mcp
+```
+
+Les autres clients reprennent la même commande dans leurs réglages JSON :
+
+```json
+{ "mcpServers": { "filedo": { "command": "filedo", "args": ["mcp"] } } }
+```
+
+L’agent dispose de fonctions pour :
+
+- les listes et les tailles de dossiers, les sommes de contrôle et la comparaison ;
+- la recherche et la lecture de texte, y compris dans les archives zip, ainsi que la modification et l’écriture de fichiers texte ;
+- la copie, le déplacement et la suppression (à l’unité ou par lots), l’annulation et l’attente d’un fichier, d’un processus ou d’un port ;
+- les informations sur les fichiers, les processus actifs et l’historique de l’ordinateur enregistré par le service FileDOServ ;
+- les journaux et paquets Android, les actions d’alimentation, les appareils et leurs réservations (baux) ;
+- les exécutions en arrière-plan, les sessions gérées et les messages entre agents ;
+- les requêtes système, les vérifications réseau, le contrôle des processus, les fichiers de données, les outils de fichiers, les archives, les tâches planifiées et les machines virtuelles.
+
+Les réponses sont en JSON. Avec `host`, les fonctions qui le prennent en charge s’exécutent sur un ordinateur Windows configuré via SSH ou sur un appareil Android via adb.
+
+Avant de le connecter :
+
+- **La suppression et le déplacement par MCP sont définitifs** - rien ne va dans la Corbeille. Il en va de même pour les fichiers que `copy` ou `copy_batch` écrasent avec `replace`, et pour le texte modifié par `replace_text` ou `write_text`. `undo` annule les exécutions lancées en ligne de commande.
+- `delete`, `move` et `move_batch` exigent `yes`, et l’agent le transmet lui-même : FileDO ne demande rien à une personne. Ce sont les demandes d’autorisation de votre programme agent qui permettent à un humain d’approuver.
+- L’exécution de programmes externes est désactivée tant qu’un administrateur ne l’active pas ; l’enregistrement d’une tâche planifiée suit la même règle.
+- Les actions d’alimentation et les changements sur les machines virtuelles exigent dans les réglages l’option **Permettre à d’autres programmes de demander à FileDO de travailler avec mes fichiers, l’écran, le presse-papiers ou le réseau**, désactivée par défaut.
+
 ---
 
 ## FileDO Commander

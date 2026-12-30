@@ -133,6 +133,11 @@ func remoteDispatchWrite(spec remoteWriteSpec, rawArgs []string, hostName string
 			if cfgErr != nil {
 				return remoteFail(spec.command, host.Name, rawArgs, hl, remoteUsageError(spec.command, host.Name, "%v", cfgErr))
 			}
+			ctx := inspectContext()
+			hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+			if hookRes.Refused {
+				return cliRefuseForeignDeviceLease(spec.command, host.Name, rawArgs, hookRes.Warning, hl, batch)
+			}
 			runner := defaultADBRunnerFactory(cfg)
 			opt := adbWriteOptions{
 				NoHistory:   noHist,
@@ -140,8 +145,9 @@ func remoteDispatchWrite(spec remoteWriteSpec, rawArgs []string, hostName string
 				FullCommand: fullCmd,
 				Command:     spec.command,
 			}
-			ans, _ := dispatchADBWriteTool(inspectContext(), runner, host, spec.toolName, spec.toolArgs, opt)
-			return emitAndroidMachineAnswer(spec.command, host.Name, rawArgs, ans, hl, batch)
+			ans, _ := dispatchADBWriteTool(ctx, runner, host, spec.toolName, spec.toolArgs, opt)
+			hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+			return emitAndroidMachineAnswer(spec.command, host.Name, rawArgs, ans, hl, batch, hookRes.Warning)
 		}
 		return androidRefuseCommand(spec.command, host.Name, hl, rawArgs)
 	}
@@ -166,6 +172,13 @@ func remoteDispatchWrite(spec remoteWriteSpec, rawArgs []string, hostName string
 		return remoteFail(spec.command, host.Name, rawArgs, hl, spec.postGuardErr)
 	}
 
+	hookRes := runDeviceHostHookForHost(ctx, nil, host)
+	if hookRes.Refused {
+		elapsedMs := time.Since(started).Milliseconds()
+		remoteRecordWriteEntry(host.Name, spec, fullCmd, elapsedMs, 10, string(VerdictNotProven), reasonConflict, hookRes.Warning.Message, "", nil, noHist)
+		return cliRefuseForeignDeviceLease(spec.command, host.Name, rawArgs, hookRes.Warning, nil, batch)
+	}
+
 	res, cerr := pool.callTool(ctx, host.Name, spec.toolName, spec.toolArgs, spec.retryOnDrop)
 	elapsedMs := time.Since(started).Milliseconds()
 	if cerr != nil {
@@ -179,7 +192,7 @@ func remoteDispatchWrite(spec remoteWriteSpec, rawArgs []string, hostName string
 				"remoteState": remoteStateUnknown,
 				"retried":     false,
 			}, noHist)
-			return emitRemoteUnknownDrop(spec.command, host.Name, rawArgs, ans, batch)
+			return emitRemoteUnknownDrop(spec.command, host.Name, rawArgs, ans, batch, hookRes.Warning)
 		}
 		cliErr := remoteMCPErrorToCLI(host.Name, cerr)
 		code, reason := remoteWriteErrorMeta(cliErr)
@@ -187,11 +200,12 @@ func remoteDispatchWrite(spec remoteWriteSpec, rawArgs []string, hostName string
 		return remoteFail(spec.command, host.Name, rawArgs, hl, cliErr)
 	}
 
-	return emitRemoteWriteToolResult(spec, host.Name, fullCmd, rawArgs, res, elapsedMs, noHist, batch)
+	return emitRemoteWriteToolResult(spec, host.Name, fullCmd, rawArgs, res, elapsedMs, noHist, batch, hookRes.Warning)
 }
 
-func emitRemoteUnknownDrop(command, hostName string, rawArgs []string, ans machineAnswer, batch bool) error {
+func emitRemoteUnknownDrop(command, hostName string, rawArgs []string, ans machineAnswer, batch bool, warn *deviceLeaseWarning) error {
 	if batch {
+		printDeviceLeaseWarningStderr(warn)
 		if !quietMode {
 			fmt.Printf("Host: %s\n%s\nResult: %s [host: %s] | %s%s\n", hostName, ans.Message, command, hostName, ans.Verdict, stepEndText(ans.ExitCode, ans.Reason))
 		}
@@ -199,12 +213,14 @@ func emitRemoteUnknownDrop(command, hostName string, rawArgs []string, ans machi
 	}
 	beginRun(runActs, command, hostName, rawArgs)
 	if jsonOutputMode && jsonAnswerOut != nil {
+		ans.DeviceLeaseWarning = warn
 		b, err := json.Marshal(ans)
 		if err == nil {
 			b = append(b, '\n')
 			_, _ = jsonAnswerOut.Write(b)
 		}
 	} else {
+		printDeviceLeaseWarningStderr(warn)
 		fmt.Printf("Host: %s\n", hostName)
 		fmt.Printf("%s\n", ans.Message)
 		if !quietMode {
@@ -220,7 +236,7 @@ func emitRemoteUnknownDrop(command, hostName string, rawArgs []string, ans machi
 	return errLineFailed
 }
 
-func emitRemoteWriteToolResult(spec remoteWriteSpec, hostName, fullCmd string, rawArgs []string, res remoteMCPResult, elapsedMs int64, noHist, batch bool) error {
+func emitRemoteWriteToolResult(spec remoteWriteSpec, hostName, fullCmd string, rawArgs []string, res remoteMCPResult, elapsedMs int64, noHist, batch bool, warn *deviceLeaseWarning) error {
 	if len(res.StructuredContent) == 0 {
 		detail := remoteContentText(res.Content)
 		if detail == "" {
@@ -260,6 +276,7 @@ func emitRemoteWriteToolResult(spec remoteWriteSpec, hostName, fullCmd string, r
 	remoteRecordWriteEntry(hostName, spec, fullCmd, elapsedMs, meta.ExitCode, meta.Verdict, meta.Reason, errMsg, meta.Message, meta.Numbers, noHist)
 
 	if batch {
+		printDeviceLeaseWarningStderr(warn)
 		if !quietMode {
 			printRemoteHumanSummary(hostName, meta)
 		}
@@ -271,12 +288,19 @@ func emitRemoteWriteToolResult(spec remoteWriteSpec, hostName, fullCmd string, r
 
 	beginRun(runActs, meta.Command, hostName, rawArgs)
 	if jsonOutputMode && jsonAnswerOut != nil {
-		line := bytes.TrimSpace(tagged)
+		outJSON := tagged
+		if warn != nil {
+			if withWarn, wok := attachDeviceLeaseWarningJSON(outJSON, warn); wok {
+				outJSON = withWarn
+			}
+		}
+		line := bytes.TrimSpace(outJSON)
 		var buf bytes.Buffer
 		buf.Write(line)
 		buf.WriteByte('\n')
 		_, _ = jsonAnswerOut.Write(buf.Bytes())
 	} else {
+		printDeviceLeaseWarningStderr(warn)
 		printRemoteHumanSummary(hostName, meta)
 	}
 	currentRun.mu.Lock()
@@ -324,6 +348,7 @@ func remoteBuildReplaceTextSpec(hostName string, args []string) (remoteWriteSpec
 		expectSet bool
 		dryRun    = activeDryRun().DryRun
 		encoding  string
+		endings   string
 		noHist    bool
 		endOpts   bool
 	)
@@ -418,6 +443,13 @@ func remoteBuildReplaceTextSpec(hostName string, args []string) (remoteWriteSpec
 				}
 				encoding = canon
 				continue
+			case "--line-endings", "-line-endings":
+				v, err := remoteConsumeLineEndings(args, &i, key, inlineVal, hasEq, hostName, cmd)
+				if err != nil {
+					return remoteWriteSpec{}, err
+				}
+				endings = v
+				continue
 			case "--no-undo", "-no-undo", "--permanent", "-permanent":
 				if hasEq {
 					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s does not take a value", key)
@@ -442,16 +474,30 @@ func remoteBuildReplaceTextSpec(hostName string, args []string) (remoteWriteSpec
 	if expectSet {
 		fallbackExpect = expect
 	}
-	pairs, allRegex, perr := remoteLoadReplacePairs(hostName, pairsArg, hasOld, oldText, oldFile, hasNew, newText, newFile, encoding, regex, fallbackExpect)
-	if perr != nil {
-		return remoteWriteSpec{}, perr
+	var (
+		pairs    []map[string]interface{}
+		allRegex bool
+	)
+	if endings == "" || pairsArg != "" || hasOld || oldFile != "" || hasNew || newFile != "" {
+		var perr error
+		pairs, allRegex, perr = remoteLoadReplacePairs(hostName, pairsArg, hasOld, oldText, oldFile, hasNew, newText, newFile, encoding, regex, fallbackExpect)
+		if perr != nil {
+			return remoteWriteSpec{}, perr
+		}
 	}
 	toolArgs := make(map[string]json.RawMessage)
 	if err := remoteSetJSON(toolArgs, "paths", targets); err != nil {
 		return remoteWriteSpec{}, err
 	}
-	if err := remoteSetJSON(toolArgs, "pairs", pairs); err != nil {
-		return remoteWriteSpec{}, err
+	if len(pairs) > 0 {
+		if err := remoteSetJSON(toolArgs, "pairs", pairs); err != nil {
+			return remoteWriteSpec{}, err
+		}
+	}
+	if endings != "" {
+		if err := remoteSetJSON(toolArgs, "line-endings", endings); err != nil {
+			return remoteWriteSpec{}, err
+		}
 	}
 	if allRegex {
 		if err := remoteSetJSON(toolArgs, "regex", true); err != nil {
@@ -464,6 +510,9 @@ func remoteBuildReplaceTextSpec(hostName string, args []string) (remoteWriteSpec
 		}
 	}
 	params := map[string]interface{}{"pairCount": len(pairs)}
+	if endings != "" {
+		params["lineEndings"] = endings
+	}
 	if allRegex {
 		params["regex"] = true
 	}
@@ -483,6 +532,19 @@ func remoteBuildReplaceTextSpec(hostName string, args []string) (remoteWriteSpec
 			return guardRemoteWildcardTargets(ctx, host, pool, cmd, false, targets...)
 		},
 	}, nil
+}
+
+// remoteConsumeLineEndings reads the value of --line-endings of a --host call.
+func remoteConsumeLineEndings(args []string, i *int, key, inlineVal string, hasEq bool, hostName, cmd string) (string, error) {
+	v, err := remoteConsumeNonEmpty(args, i, key, inlineVal, hasEq, hostName, cmd)
+	if err != nil {
+		return "", err
+	}
+	choice, err := parseLineEndings(v)
+	if err != nil {
+		return "", remoteUsageError(cmd, hostName, "%v", err)
+	}
+	return choice, nil
 }
 
 func remoteLoadReplacePairs(hostName, pairsArg string, hasOld bool, oldText, oldFile string, hasNew bool, newText, newFile, encoding string, regex bool, fallback textExpectRule) ([]map[string]interface{}, bool, error) {
@@ -664,6 +726,8 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 		base64Flag    bool
 		createParents bool
 		ifChanged     bool
+		expectVersion string
+		endings       string
 		writesFrom    string
 		dryRun        = activeDryRun().DryRun
 		noHist        bool
@@ -752,6 +816,27 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 				}
 				ifChanged = true
 				continue
+			case "--line-endings", "-line-endings":
+				v, err := remoteConsumeLineEndings(args, &i, key, inlineVal, hasEq, hostName, cmd)
+				if err != nil {
+					return remoteWriteSpec{}, err
+				}
+				endings = v
+				continue
+			case "--expect-version", "-expect-version":
+				if expectVersion != "" {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s cannot be specified more than once", key)
+				}
+				v, err := remoteConsumeNonEmpty(args, &i, key, inlineVal, hasEq, hostName, cmd)
+				if err != nil {
+					return remoteWriteSpec{}, err
+				}
+				normVer, verr := parseExpectVersion(v)
+				if verr != nil {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%v", verr)
+				}
+				expectVersion = normVer
+				continue
 			case "--dry-run", "-dry-run", "--trial", "-trial", "--preview", "-preview":
 				if hasEq {
 					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s does not take a value", key)
@@ -776,8 +861,8 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 	params := make(map[string]interface{})
 
 	if writesFrom != "" {
-		if len(targets) > 0 || hasText || fromStdin || appendFlag || base64Flag {
-			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--writes-from cannot be combined with a target path, --text, --stdin, --append, or --base64")
+		if len(targets) > 0 || hasText || fromStdin || appendFlag || base64Flag || expectVersion != "" {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--writes-from cannot be combined with a target path, --text, --stdin, --append, --base64, or --expect-version")
 		}
 		writes, paths, werr := remoteLoadWriteManifest(hostName, writesFrom, replaceFlag, encoding, bomFlag)
 		if werr != nil {
@@ -797,6 +882,9 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 		}
 		if replaceFlag && appendFlag {
 			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "write-text: --replace and --append cannot be used together")
+		}
+		if base64Flag && endings != "" {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "write-text: --base64 writes bytes as they are and cannot be combined with --line-endings")
 		}
 		target := targets[0]
 		if strings.HasSuffix(target, `\`) || strings.HasSuffix(target, "/") {
@@ -837,6 +925,9 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 			if bomFlag {
 				item["bom"] = true
 			}
+			if expectVersion != "" {
+				item["expect-version"] = expectVersion
+			}
 			if err := remoteSetJSON(toolArgs, "writes", []map[string]interface{}{item}); err != nil {
 				return remoteWriteSpec{}, err
 			}
@@ -856,9 +947,17 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 			if err := remoteSetJSON(toolArgs, "mode", mode); err != nil {
 				return remoteWriteSpec{}, err
 			}
+			if expectVersion != "" {
+				if err := remoteSetJSON(toolArgs, "expect-version", expectVersion); err != nil {
+					return remoteWriteSpec{}, err
+				}
+			}
 		}
 		guardPaths = []string{target}
 		params["mode"] = mode
+		if expectVersion != "" {
+			params["expectVersion"] = expectVersion
+		}
 	}
 	if createParents {
 		if err := remoteSetJSON(toolArgs, "create-parents", true); err != nil {
@@ -871,6 +970,12 @@ func remoteBuildWriteTextSpec(hostName string, args []string) (remoteWriteSpec, 
 			return remoteWriteSpec{}, err
 		}
 		params["ifChanged"] = true
+	}
+	if endings != "" {
+		if err := remoteSetJSON(toolArgs, "line-endings", endings); err != nil {
+			return remoteWriteSpec{}, err
+		}
+		params["lineEndings"] = endings
 	}
 	var postGuardErr error
 	if dryRun {
@@ -940,6 +1045,9 @@ func remoteLoadWriteManifest(hostName, source string, defaultReplace bool, defau
 			} else if defaultBOM {
 				item["bom"] = true
 			}
+			if row.expectVersion != "" {
+				item["expect-version"] = row.expectVersion
+			}
 		}
 		writes = append(writes, item)
 		paths = append(paths, row.path)
@@ -991,6 +1099,8 @@ func remoteBuildCopyMoveSpecFor(isMove, isAndroid bool, hostName string, args []
 		verifySHA256  bool
 		yesFlag       bool
 		dryRun        = activeDryRun().DryRun
+		targetMode    copyTargetMode
+		explicitDst   string
 		noHist        bool
 		endOpts       bool
 	)
@@ -1055,9 +1165,57 @@ func remoteBuildCopyMoveSpecFor(isMove, isAndroid bool, hostName string, args []
 				}
 				// Remote MCP copy/move tools already run with --permanent.
 				continue
+			case copyIntoFlag, "-into":
+				if isMove {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s is not supported with --host %q on move; end the destination folder with a trailing backslash instead", key, hostName)
+				}
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%v", perr)
+				}
+				if on {
+					if targetMode == copyTargetExact {
+						return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s may specify a destination path only once", key)
+						}
+						if err := checkPath(val); err != nil {
+							return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%v", err)
+						}
+						explicitDst = val
+					}
+					targetMode = copyTargetInto
+				}
+				continue
+			case copyToFlag, "-to":
+				if isMove {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s is not supported with --host %q on move; use '<src> to <dst>' or '--exact'", key, hostName)
+				}
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%v", perr)
+				}
+				if on {
+					if targetMode == copyTargetInto {
+						return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s may specify a destination path only once", key)
+						}
+						if err := checkPath(val); err != nil {
+							return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%v", err)
+						}
+						explicitDst = val
+					}
+					targetMode = copyTargetExact
+				}
+				continue
 			case "--exact", "--no-nest":
 				if !isMove {
-					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s is not supported on %s", key, cmd)
+					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s is not supported on copy; use --to for an exact target path", key)
 				}
 				if hasEq {
 					return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s does not take a value", key)
@@ -1102,6 +1260,9 @@ func remoteBuildCopyMoveSpecFor(isMove, isAndroid bool, hostName string, args []
 	}
 
 	if mapFrom != "" {
+		if targetMode != copyTargetAuto {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--into/--to cannot be combined with %s; each manifest row already names its exact dst", mapFromFlag)
+		}
 		if len(pos) > 0 {
 			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s %s takes its paths from the manifest only; remove %q", cmd, mapFromFlag, pos[0])
 		}
@@ -1191,6 +1352,9 @@ func remoteBuildCopyMoveSpecFor(isMove, isAndroid bool, hostName string, args []
 	if createParents || verifySHA256 {
 		return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "--create-parents and --verify-sha256 require %s with --host %q on %s", mapFromFlag, hostName, cmd)
 	}
+	if explicitDst != "" {
+		pos = append(pos, explicitDst)
+	}
 	if len(pos) < 2 {
 		return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s requires source and destination paths", cmd)
 	}
@@ -1211,6 +1375,24 @@ func remoteBuildCopyMoveSpecFor(isMove, isAndroid bool, hostName string, args []
 	isAndroidDst := isAndroid && (strings.HasPrefix(dst, "/") || (len(dst) >= len("run-as:") && strings.EqualFold(dst[:len("run-as:")], "run-as:")))
 	useDestination := len(sources) > 1 || fsx.HasMask(sources[0]) ||
 		strings.HasSuffix(dst, `\`) || strings.HasSuffix(dst, "/") || (!isAndroidDst && mcpIsDevice(dstNorm))
+	switch targetMode {
+	case copyTargetInto:
+		useDestination = true
+	case copyTargetExact:
+		if len(sources) != 1 {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s --to takes a single source; use --into for a destination folder", cmd)
+		}
+		if fsx.HasMask(sources[0]) {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s --to does not take wildcard patterns; use --into for a destination folder", cmd)
+		}
+		if strings.HasSuffix(dst, `\`) || strings.HasSuffix(dst, "/") {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s --to takes an exact target path, not a folder; use --into for a destination folder", cmd)
+		}
+		if !isAndroidDst && mcpIsDevice(dstNorm) {
+			return remoteWriteSpec{}, remoteUsageError(cmd, hostName, "%s --to takes an exact target path, not a drive; use --into for a destination folder", cmd)
+		}
+		useDestination = false
+	}
 	if useDestination {
 		if err := remoteSetJSON(toolArgs, "destination", dst); err != nil {
 			return remoteWriteSpec{}, err

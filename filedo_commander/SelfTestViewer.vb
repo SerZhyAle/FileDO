@@ -2,9 +2,12 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Diagnostics
 Imports System.IO
 Imports System.Text
 Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows.Threading
 
 ' Self-test for TextViewerBuffer and TextViewerWindow (FILEDO-0710, phase P05 of FILEDO-0384).
 Friend Module SelfTestViewer
@@ -23,6 +26,9 @@ Friend Module SelfTestViewer
         CheckChunkedBoundarySearch(folder)
         CheckSiblingSteppingAndModes(folder)
         CheckToolbarModesAndMatchStatus(folder)
+        CheckSiblingCacheCallCounts(folder)
+        CheckSpanByteSearchParityAndSpeed(folder)
+        CheckAsyncInteractiveSearchAndCancel(folder)
     End Sub
 
     Private Sub CheckBoundedLargeFileOpen(folder As String)
@@ -443,6 +449,334 @@ Friend Module SelfTestViewer
         Finally
             bigWin.Close()
         End Try
+    End Sub
+
+    Private Function PumpUntilTask(t As Task, Optional timeoutMs As Integer = 3000) As Boolean
+        If t Is Nothing OrElse t.IsCompleted Then Return True
+        Dim sw = Stopwatch.StartNew()
+        While Not t.IsCompleted AndAlso sw.ElapsedMilliseconds < timeoutMs
+            Dim frame As New DispatcherFrame()
+            Dispatcher.CurrentDispatcher.BeginInvoke(
+                DispatcherPriority.Background, Sub() frame.Continue = False)
+            Dispatcher.PushFrame(frame)
+            If Not t.IsCompleted Then Thread.Sleep(5)
+        End While
+        Return t.IsCompleted
+    End Function
+
+    Private Sub CheckSiblingCacheCallCounts(folder As String)
+        Dim cacheDir = Path.Combine(folder, "sibling_cache")
+        Directory.CreateDirectory(cacheDir)
+        Dim f1 = Path.Combine(cacheDir, "01_a.txt")
+        Dim f2 = Path.Combine(cacheDir, "02_b.txt")
+        Dim f3 = Path.Combine(cacheDir, "03_c.txt")
+        File.WriteAllText(f1, "alpha", New UTF8Encoding(False))
+        File.WriteAllText(f2, New String("B"c, 300 * 1024), New UTF8Encoding(False))
+        File.WriteAllText(f3, "gamma", New UTF8Encoding(False))
+
+        TextViewerBuffer.ResetListSiblingFilesCallCountForTest()
+        Dim win As New TextViewerWindow("en", Function(role) ThemePalette.FallbackBrush(role))
+        Try
+            Dim loaded = win.LoadFile(f2)
+            Dim afterLoad = TextViewerBuffer.ListSiblingFilesCallCount
+            Dim buttonsMid = win.PrevFileButton.IsEnabled AndAlso win.NextFileButton.IsEnabled
+
+            win.SwitchMode(ViewerMode.Hex)
+            win.SetHexWidth(8)
+            win.SwitchMode(ViewerMode.Binary)
+            win.SwitchMode(ViewerMode.Text)
+            win.SetEncoding(ViewerEncoding.Utf8)
+            win.CycleEncoding()
+            win.ToggleWrap()
+            win.ToggleWrap()
+            win.NavigateChunk(1)
+            win.NavigateChunk(-1)
+            Dim afterSyncs = TextViewerBuffer.ListSiblingFilesCallCount
+
+            Dim steppedForward = win.StepFile(1)
+            Dim afterStep1 = TextViewerBuffer.ListSiblingFilesCallCount
+            Dim buttonsEnd = win.PrevFileButton.IsEnabled AndAlso Not win.NextFileButton.IsEnabled
+            Dim blockedAtEnd = Not win.StepFile(1)
+            Dim afterBlocked = TextViewerBuffer.ListSiblingFilesCallCount
+
+            Dim steppedBack = win.StepFile(-1)
+            Dim afterStep2 = TextViewerBuffer.ListSiblingFilesCallCount
+
+            win.LoadText("mem", "hello", "src")
+            Dim buttonsAfterText = Not win.PrevFileButton.IsEnabled AndAlso Not win.NextFileButton.IsEnabled
+            Dim afterLoadText = TextViewerBuffer.ListSiblingFilesCallCount
+
+            Dim ok = loaded AndAlso
+                     afterLoad = 1 AndAlso buttonsMid AndAlso
+                     afterSyncs = 1 AndAlso
+                     steppedForward AndAlso afterStep1 = 2 AndAlso buttonsEnd AndAlso
+                     blockedAtEnd AndAlso afterBlocked = 2 AndAlso
+                     steppedBack AndAlso afterStep2 = 3 AndAlso
+                     buttonsAfterText AndAlso afterLoadText = 3
+            Check("viewer:sibling-cache-single-list", ok,
+                  String.Format("load={0}, sync={1}, step1={2}, blocked={3}, step2={4}, text={5}, mid={6}, end={7}, textBtns={8}",
+                                afterLoad, afterSyncs, afterStep1, afterBlocked, afterStep2, afterLoadText,
+                                buttonsMid, buttonsEnd, buttonsAfterText))
+        Finally
+            win.Close()
+        End Try
+    End Sub
+
+    Private Sub CheckSpanByteSearchParityAndSpeed(folder As String)
+        Dim hay = Encoding.ASCII.GetBytes("start_mid_end")
+        Dim pStart = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("start"), 0) = 0
+        Dim pEnd = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("end"), 0) = hay.Length - 3
+        Dim pSingle = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("_"), 0) = 5 AndAlso
+                      TextViewerBuffer.LastIndexOfBytes(hay, Encoding.ASCII.GetBytes("_"), hay.Length) = 9
+        Dim pMiss = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("xyz"), 0) = -1 AndAlso
+                    TextViewerBuffer.LastIndexOfBytes(hay, Encoding.ASCII.GetBytes("xyz"), hay.Length) = -1
+        Dim pEmpty = TextViewerBuffer.IndexOfBytes(hay, Array.Empty(Of Byte)(), 0) = -1 AndAlso
+                     TextViewerBuffer.LastIndexOfBytes(hay, Array.Empty(Of Byte)(), hay.Length) = -1
+        Dim pLonger = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("longer_than_haystack_text"), 0) = -1 AndAlso
+                      TextViewerBuffer.LastIndexOfBytes(hay, Encoding.ASCII.GetBytes("longer_than_haystack_text"), hay.Length) = -1
+        Dim pOobStart = TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("end"), -1) = -1 AndAlso
+                        TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("end"), hay.Length - 2) = -1 AndAlso
+                        TextViewerBuffer.IndexOfBytes(hay, Encoding.ASCII.GetBytes("end"), hay.Length + 5) = -1
+        Dim pOobMax = TextViewerBuffer.LastIndexOfBytes(hay, Encoding.ASCII.GetBytes("start"), -1) = -1 AndAlso
+                      TextViewerBuffer.LastIndexOfBytes(hay, Encoding.ASCII.GetBytes("end"), hay.Length + 5) = hay.Length - 3
+        Dim overlap = Encoding.ASCII.GetBytes("aaaa")
+        Dim aa = Encoding.ASCII.GetBytes("aa")
+        Dim pOverlap = TextViewerBuffer.IndexOfBytes(overlap, aa, 0) = 0 AndAlso
+                       TextViewerBuffer.IndexOfBytes(overlap, aa, 1) = 1 AndAlso
+                       TextViewerBuffer.LastIndexOfBytes(overlap, aa, 1) = 1 AndAlso
+                       TextViewerBuffer.LastIndexOfBytes(overlap, aa, 2) = 2
+
+        Dim wordFile = Path.Combine(folder, "span_word_boundary.txt")
+        Const chunkBoundary As Integer = 256 * 1024
+        Dim crossNeedle = "CROSS_SPAN_KEY"
+        Dim prefixLen = chunkBoundary - 4
+        Dim sb As New StringBuilder(prefixLen + 128)
+        sb.Append("Z"c, prefixLen)
+        sb.Append(crossNeedle)
+        sb.Append(" category cat concat cat")
+        File.WriteAllText(wordFile, sb.ToString(), New UTF8Encoding(False))
+        Dim crossOk = False
+        Using buf As New TextViewerBuffer(wordFile, 64 * 1024)
+            Dim mCross = buf.FindNext(crossNeedle, 0, True)
+            buf.WholeWord = True
+            Dim mWordFirst = buf.FindNext("cat", 0, True)
+            Dim mWordLast = buf.FindPrevious("cat", buf.FileLength, True)
+            Dim mWordBack = buf.FindPrevious("cat", If(mWordLast Is Nothing, 0L, mWordLast.ByteOffset), True)
+            buf.WholeWord = False
+            Dim mSubFirst = buf.FindNext("cat", 0, True)
+            Dim firstCatPos = CLng(prefixLen + crossNeedle.Length + " category ".Length)
+            Dim lastCatPos = CLng(prefixLen + crossNeedle.Length + " category cat concat ".Length)
+            Dim categoryPos = CLng(prefixLen + crossNeedle.Length + " ".Length)
+            crossOk = mCross IsNot Nothing AndAlso mCross.ByteOffset = prefixLen AndAlso
+                      mWordFirst IsNot Nothing AndAlso mWordFirst.ByteOffset = firstCatPos AndAlso
+                      mWordLast IsNot Nothing AndAlso mWordLast.ByteOffset = lastCatPos AndAlso
+                      mWordBack IsNot Nothing AndAlso mWordBack.ByteOffset = firstCatPos AndAlso
+                      mSubFirst IsNot Nothing AndAlso mSubFirst.ByteOffset = categoryPos
+        End Using
+
+        Check("viewer:span-byte-search-parity",
+              pStart AndAlso pEnd AndAlso pSingle AndAlso pMiss AndAlso pEmpty AndAlso
+              pLonger AndAlso pOobStart AndAlso pOobMax AndAlso pOverlap AndAlso crossOk,
+              String.Format("s={0} e={1} 1={2} m={3} emp={4} lng={5} oobS={6} oobM={7} ov={8} cross={9}",
+                            pStart, pEnd, pSingle, pMiss, pEmpty, pLonger, pOobStart, pOobMax, pOverlap, crossOk))
+
+        ' 4 MB scan speed (median of 5 runs after warm-up).
+        Const size4Mb As Integer = 4 * 1024 * 1024
+        Dim fwdBuf(size4Mb - 1) As Byte
+        Dim revBuf(size4Mb - 1) As Byte
+        Array.Fill(fwdBuf, CByte(AscW("A"c)))
+        Array.Fill(revBuf, CByte(AscW("A"c)))
+        Dim needle4 = Encoding.ASCII.GetBytes("NEEDLE_4MB_X")
+        Dim fwdExpected = size4Mb - needle4.Length
+        Array.Copy(needle4, 0, fwdBuf, fwdExpected, needle4.Length)
+        Array.Copy(needle4, 0, revBuf, 0, needle4.Length)
+
+        Dim warmFwd = TextViewerBuffer.IndexOfBytes(fwdBuf, needle4, 0)
+        Dim warmRev = TextViewerBuffer.LastIndexOfBytes(revBuf, needle4, size4Mb - 1)
+        Dim fwdTimes(4) As Double
+        Dim revTimes(4) As Double
+        Dim sw As New Stopwatch()
+        Dim fwdOk = (warmFwd = fwdExpected)
+        Dim revOk = (warmRev = 0)
+        For i = 0 To 4
+            sw.Restart()
+            Dim idxF = TextViewerBuffer.IndexOfBytes(fwdBuf, needle4, 0)
+            sw.Stop()
+            fwdTimes(i) = sw.Elapsed.TotalMilliseconds
+            If idxF <> fwdExpected Then fwdOk = False
+
+            sw.Restart()
+            Dim idxR = TextViewerBuffer.LastIndexOfBytes(revBuf, needle4, size4Mb - 1)
+            sw.Stop()
+            revTimes(i) = sw.Elapsed.TotalMilliseconds
+            If idxR <> 0 Then revOk = False
+        Next
+        Array.Sort(fwdTimes)
+        Array.Sort(revTimes)
+        Dim fwdMed = fwdTimes(2)
+        Dim revMed = revTimes(2)
+        Check("viewer:span-byte-search-4mb-speed",
+              fwdOk AndAlso revOk AndAlso fwdMed < 1.0 AndAlso revMed < 1.0,
+              String.Format("fwdMed={0:F3}ms revMed={1:F3}ms fwdOk={2} revOk={3}", fwdMed, revMed, fwdOk, revOk))
+    End Sub
+
+    Private Sub CheckAsyncInteractiveSearchAndCancel(folder As String)
+        Dim asyncDir = Path.Combine(folder, "async_search")
+        Directory.CreateDirectory(asyncDir)
+        Dim fileA = Path.Combine(asyncDir, "async_a.txt")
+        Dim fileB = Path.Combine(asyncDir, "async_b.txt")
+        File.WriteAllText(fileA,
+                          "alpha line" & vbLf &
+                          "FIRST_TOKEN here" & vbLf &
+                          "middle line" & vbLf &
+                          "FIRST_TOKEN again" & vbLf &
+                          "SECOND_TOKEN tail",
+                          New UTF8Encoding(False))
+        File.WriteAllText(fileB, "OTHER_FILE_TEXT", New UTF8Encoding(False))
+
+        Dim uiThreadId = Thread.CurrentThread.ManagedThreadId
+        Dim win As New TextViewerWindow("en", Function(role) ThemePalette.FallbackBrush(role))
+        Try
+            win.LoadFile(fileA)
+            win.SearchBox.Text = "FIRST_TOKEN"
+
+            Dim h1 = win.HandleViewerKey(Key.Enter, ModifierKeys.None, True)
+            Dim t1Done = PumpUntilTask(win.ActiveSearchTask)
+            Dim ok1 = h1 AndAlso t1Done AndAlso win.LastMatch IsNot Nothing AndAlso
+                      win.ContentView.SelectedText = "FIRST_TOKEN" AndAlso
+                      win.StatusText.Text.Contains("Line 2") AndAlso
+                      win.LastSearchWorkerThreadId > 0 AndAlso win.LastSearchWorkerThreadId <> uiThreadId
+
+            Dim h2 = win.HandleViewerKey(Key.F3, ModifierKeys.None, False)
+            Dim t2Done = PumpUntilTask(win.ActiveSearchTask)
+            Dim ok2 = h2 AndAlso t2Done AndAlso win.LastMatch IsNot Nothing AndAlso
+                      win.StatusText.Text.Contains("Line 4") AndAlso
+                      win.LastSearchWorkerThreadId <> uiThreadId
+
+            Dim h3 = win.HandleViewerKey(Key.F3, ModifierKeys.Shift, False)
+            Dim t3Done = PumpUntilTask(win.ActiveSearchTask)
+            Dim ok3 = h3 AndAlso t3Done AndAlso win.LastMatch IsNot Nothing AndAlso
+                      win.StatusText.Text.Contains("Line 2") AndAlso
+                      win.LastSearchWorkerThreadId <> uiThreadId
+
+            win.FindNextButton.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+            Dim t4Done = PumpUntilTask(win.ActiveSearchTask)
+            Dim ok4 = t4Done AndAlso win.LastMatch IsNot Nothing AndAlso
+                      win.StatusText.Text.Contains("Line 4") AndAlso
+                      win.LastSearchWorkerThreadId <> uiThreadId
+
+            Check("viewer:async-search-off-ui", ok1 AndAlso ok2 AndAlso ok3 AndAlso ok4,
+                  String.Format("ok1={0} ok2={1} ok3={2} ok4={3} uiTid={4} workerTid={5}",
+                                ok1, ok2, ok3, ok4, uiThreadId, win.LastSearchWorkerThreadId))
+
+            ' Cancellation on LoadFile switch.
+            Dim entered1 As New ManualResetEventSlim(False)
+            win.BeforeBackgroundSearchForTest = Sub(tok)
+                                                    entered1.Set()
+                                                    tok.WaitHandle.WaitOne(2000)
+                                                End Sub
+            win.HandleViewerKey(Key.F3, ModifierKeys.None, False)
+            Dim oldTask1 = win.ActiveSearchTask
+            Dim started1 = entered1.Wait(2000)
+            win.LoadFile(fileB)
+            Dim done1 = PumpUntilTask(oldTask1)
+            Dim cancelLoadOk = started1 AndAlso done1 AndAlso
+                               String.Equals(win.CurrentFilePath, fileB, StringComparison.OrdinalIgnoreCase) AndAlso
+                               win.LastMatch Is Nothing
+
+            ' Cancellation on LoadText.
+            Dim entered2 As New ManualResetEventSlim(False)
+            win.BeforeBackgroundSearchForTest = Sub(tok)
+                                                    entered2.Set()
+                                                    tok.WaitHandle.WaitOne(2000)
+                                                End Sub
+            win.HandleViewerKey(Key.F3, ModifierKeys.None, False)
+            Dim oldTask2 = win.ActiveSearchTask
+            Dim started2 = entered2.Wait(2000)
+            win.LoadText("Inline", "plain")
+            Dim done2 = PumpUntilTask(oldTask2)
+            Dim cancelTextOk = started2 AndAlso done2 AndAlso win.LastMatch Is Nothing
+
+            ' Cancellation on Close.
+            win.BeforeBackgroundSearchForTest = Nothing
+            win.LoadFile(fileA)
+            Dim entered3 As New ManualResetEventSlim(False)
+            win.BeforeBackgroundSearchForTest = Sub(tok)
+                                                    entered3.Set()
+                                                    tok.WaitHandle.WaitOne(2000)
+                                                End Sub
+            win.HandleViewerKey(Key.F3, ModifierKeys.None, False)
+            Dim oldTask3 = win.ActiveSearchTask
+            Dim started3 = entered3.Wait(2000)
+            win.Close()
+            Dim done3 = PumpUntilTask(oldTask3)
+            Dim cancelCloseOk = started3 AndAlso done3 AndAlso win.Buffer Is Nothing
+
+            Check("viewer:async-search-cancel", cancelLoadOk AndAlso cancelTextOk AndAlso cancelCloseOk,
+                  String.Format("load={0} text={1} close={2}", cancelLoadOk, cancelTextOk, cancelCloseOk))
+        Finally
+            win.BeforeBackgroundSearchForTest = Nothing
+            win.Close()
+        End Try
+
+        ' Stream lock safety under concurrent ReadWindow + FindNext + Dispose.
+        Dim lockFile = Path.Combine(asyncDir, "stream_lock.txt")
+        Const lockSize As Integer = 1024 * 1024
+        Dim lockBytes(lockSize - 1) As Byte
+        Array.Fill(lockBytes, CByte(AscW("X"c)))
+        Dim lockNeedle = Encoding.ASCII.GetBytes("NEEDLE_LOCK")
+        Array.Copy(lockNeedle, 0, lockBytes, lockSize - lockNeedle.Length - 1, lockNeedle.Length)
+        File.WriteAllBytes(lockFile, lockBytes)
+
+        Dim badEx As Exception = Nothing
+        Dim foundCount = 0
+        Using buf As New TextViewerBuffer(lockFile, 16 * 1024)
+            Dim stopSearch = False
+            Dim searchTask = Task.Run(Sub()
+                                          Try
+                                              While Not Volatile.Read(stopSearch)
+                                                  Dim m = buf.FindNext("NEEDLE_LOCK", 0, True)
+                                                  If m IsNot Nothing AndAlso m.ByteOffset = lockSize - lockNeedle.Length - 1 Then
+                                                      Interlocked.Increment(foundCount)
+                                                  End If
+                                              End While
+                                          Catch ex As Exception
+                                              Interlocked.CompareExchange(badEx, ex, Nothing)
+                                          End Try
+                                      End Sub)
+            For i = 0 To 19
+                Dim offset = If((i Mod 2) = 0, 0L, CLng(lockSize \ 2))
+                Dim page = buf.ReadWindow(offset)
+                If page.BytesRead <= 0 Then badEx = New InvalidOperationException("Empty ReadWindow during concurrent search.")
+            Next
+            Volatile.Write(stopSearch, True)
+            searchTask.Wait(3000)
+            buf.Dispose()
+        End Using
+
+        ' Dispose race: only clean return or ObjectDisposedException is allowed.
+        Dim disposeBadEx As Exception = Nothing
+        Dim raceBuf As New TextViewerBuffer(lockFile, 16 * 1024)
+        Dim raceTask = Task.Run(Sub()
+                                    For i = 0 To 19
+                                        Try
+                                            raceBuf.FindNext("NEEDLE_LOCK", 0, True)
+                                        Catch ex As ObjectDisposedException
+                                            Exit For
+                                        Catch ex As Exception
+                                            Interlocked.CompareExchange(disposeBadEx, ex, Nothing)
+                                            Exit For
+                                        End Try
+                                    Next
+                                End Sub)
+        Thread.Sleep(5)
+        raceBuf.Dispose()
+        Dim raceFinished = raceTask.Wait(3000)
+        Check("viewer:stream-lock-concurrent",
+              badEx Is Nothing AndAlso disposeBadEx Is Nothing AndAlso foundCount > 0 AndAlso raceFinished,
+              String.Format("found={0} bad={1} disposeBad={2} finished={3}",
+                            foundCount, If(badEx?.GetType().Name, "none"),
+                            If(disposeBadEx?.GetType().Name, "none"), raceFinished))
     End Sub
 
 End Module

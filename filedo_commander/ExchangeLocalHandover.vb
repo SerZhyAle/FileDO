@@ -156,6 +156,7 @@ Public Interface ILocalHandoverCoordinatorPorts
     Function HeldEntryId() As String
     Function HoldGeneration() As Long
     Function GetCircleStatus() As ExchangeCircleStatusInfo
+    Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo)
     Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer,
                                   ct As CancellationToken) As Task(Of ExchangeCircleJoinReply)
     Function StartLocalHandoverServerAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeLocalHandoverServerResult)
@@ -191,6 +192,8 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
     Private _activeServer As IExchangeLocalHandoverServer
     Private _activeServerEntryId As String = ""
     Private _activeServerHoldGeneration As Long = -1
+    ' A moved epoch restarts the server: the kit closes it by itself while behind, and the catch-up moves the epoch.
+    Private _activeServerEpoch As UInteger
     Private _disposed As Integer
 
     Public Event SamePcNoticeChanged As EventHandler(Of SamePcNoticeChangeEventArgs)
@@ -424,6 +427,19 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
 
             Dim recipient = CurrentRecipient()
             Dim notice As SamePcJoinNotice
+            If reply.ReusedExisting Then
+                ' Another caller already enrolled and linked this PC while we waited (FILEDO-1903):
+                ' refresh state and start serving, but emit no duplicate/spurious Undo notice.
+                notice = New SamePcJoinNotice With {
+                    .Generation = 0,
+                    .EntryId = joinedEntryId,
+                    .CircleId = joinedCircleId,
+                    .DidEnrollNewAccount = didEnroll
+                }
+                RaiseJoinedLocally(notice)
+                Await SyncServerAsync(ct).ConfigureAwait(False)
+                Return True
+            End If
             SyncLock _stateGate
                 _noticeGeneration += 1
                 notice = New SamePcJoinNotice With {
@@ -454,13 +470,16 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
     Public Async Function SyncServerAsync(Optional ct As CancellationToken = Nothing) As Task
         Dim acquired = False
         Try
+            ' Read before the server gate: it can take a network round trip and must not hold up a stop.
+            Dim mayGive = Await MayGiveSecretAsync(ct).ConfigureAwait(False)
             Await _serverGate.WaitAsync(ct).ConfigureAwait(False)
             acquired = True
 
             Dim wantActive = False
             Dim wantEntry = ""
             Dim wantGen As Long = -1
-            If Not IsDisposed() AndAlso _ports.IsConnectionOwner() Then
+            Dim wantEpoch As UInteger = 0UI
+            If mayGive AndAlso Not IsDisposed() AndAlso _ports.IsConnectionOwner() Then
                 Dim acct = SafeAccount()
                 Dim cleanEntry = Normalize(acct.EntryId)
                 Dim held = Normalize(_ports.HeldEntryId())
@@ -473,13 +492,15 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
                     wantActive = True
                     wantEntry = cleanEntry
                     wantGen = _ports.HoldGeneration()
+                    wantEpoch = status.Epoch
                 End If
             End If
 
             If _activeServer IsNot Nothing Then
                 If wantActive AndAlso
                    String.Equals(_activeServerEntryId, wantEntry, StringComparison.Ordinal) AndAlso
-                   _activeServerHoldGeneration = wantGen Then
+                   _activeServerHoldGeneration = wantGen AndAlso
+                   _activeServerEpoch = wantEpoch Then
                     Return
                 End If
                 Await DisposeActiveServerLockedAsync().ConfigureAwait(False)
@@ -522,10 +543,24 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
             _activeServer = started.Server
             Volatile.Write(_activeServerEntryId, wantEntry)
             Interlocked.Exchange(_activeServerHoldGeneration, wantGen)
+            _activeServerEpoch = wantEpoch
         Catch ex As ObjectDisposedException
         Catch ex As OperationCanceledException
         Finally
             If acquired Then ReleaseGate(_serverGate)
+        End Try
+    End Function
+
+    ' DEVICE-EXCHANGE 1.57 item JX: a computer that is behind hands the circle to nobody. A read that fails
+    ' blocks nothing: the kit's own server start refuses while behind.
+    Private Async Function MayGiveSecretAsync(ct As CancellationToken) As Task(Of Boolean)
+        If IsDisposed() Then Return True
+        Try
+            If Not _ports.IsConnectionOwner() Then Return True
+            Dim health = Await _ports.GetCircleHealthAsync(_timeoutMs, ct).ConfigureAwait(False)
+            Return health Is Nothing OrElse health.MayGiveSecret
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Return True
         End Try
     End Function
 
@@ -649,6 +684,19 @@ Public NotInheritable Class ExchangeLocalHandoverCoordinator
         End SyncLock
         If cleared Then RaiseNoticeChanged(Nothing, Nothing)
     End Sub
+
+    Public Async Function SuspendServerAsync(Optional ct As CancellationToken = Nothing) As Task
+        Dim acquired = False
+        Try
+            Await _serverGate.WaitAsync(ct).ConfigureAwait(False)
+            acquired = True
+            Await DisposeActiveServerLockedAsync().ConfigureAwait(False)
+        Catch ex As ObjectDisposedException
+        Catch ex As OperationCanceledException
+        Finally
+            If acquired Then ReleaseGate(_serverGate)
+        End Try
+    End Function
 
     Public Async Function StopServerAsync() As Task
         Dim acquired = False
@@ -798,6 +846,10 @@ Public Module ExchangeLocalHandover
             Return ExchangeCircle.GetCircleStatus()
         End Function
 
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements ILocalHandoverCoordinatorPorts.GetCircleHealthAsync
+            Return ExchangeCircle.GetCircleHealthAsync(timeoutMs, ct)
+        End Function
+
         Public Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer,
                                              ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements ILocalHandoverCoordinatorPorts.JoinCircleLocalAsync
             Return ExchangeCircle.JoinCircleLocalAsync(deviceName, existingEntryId, timeoutMs, ct)
@@ -842,9 +894,19 @@ Public Module ExchangeLocalHandover
                 AddHandler ExchangeConnection.HoldChanged, AddressOf OnExternalHoldChanged
                 AddHandler ExchangeCircle.CircleStateChanged, AddressOf OnExternalCircleChanged
                 AddHandler CommanderExchange.Changed, AddressOf OnExternalExchangeChanged
+                ExchangeConnection.RegisterRestartParticipant(_coordinator, AddressOf SuspendServerAsync, Nothing)
             End If
             Return _coordinator
         End SyncLock
+    End Function
+
+    Friend Function SuspendServerAsync(Optional ct As CancellationToken = Nothing) As Task
+        Dim coord As ExchangeLocalHandoverCoordinator
+        SyncLock _gate
+            coord = _coordinator
+        End SyncLock
+        If coord Is Nothing Then Return Task.CompletedTask
+        Return coord.SuspendServerAsync(ct)
     End Function
 
     Private Sub OnCoordinatorNoticeChanged(sender As Object, e As SamePcNoticeChangeEventArgs)
@@ -978,6 +1040,7 @@ Public Module ExchangeLocalHandover
             RemoveHandler CommanderExchange.Changed, AddressOf OnExternalExchangeChanged
         End If
         If oldCoord IsNot Nothing Then
+            ExchangeConnection.UnregisterRestartParticipant(oldCoord)
             RemoveHandler oldCoord.SamePcNoticeChanged, AddressOf OnCoordinatorNoticeChanged
             RemoveHandler oldCoord.JoinedLocally, AddressOf OnCoordinatorJoinedLocally
             Try

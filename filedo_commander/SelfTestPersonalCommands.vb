@@ -220,6 +220,12 @@ Friend Module SelfTestPersonalCommands
             Return New ExchangeCircleStatusInfo With {.EntryId = entryId, .IsActive = Active, .CircleId = "c-1", .Epoch = 1UI}
         End Function
 
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
+        End Function
+
         Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
             If String.IsNullOrEmpty(ModeFile) OrElse Not File.Exists(ModeFile) Then Return ExchangeKitAccessMode.Strict
             Return If(String.Equals(File.ReadAllText(ModeFile).Trim(), "personal", StringComparison.Ordinal),

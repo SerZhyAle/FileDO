@@ -71,6 +71,12 @@ Friend Module SelfTestExchangeCliCircle
             End Get
         End Property
 
+        Public CircleHealth As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCliCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(CircleHealth)
+        End Function
+
         Public Function StoredDeviceName() As String Implements IExchangeCliCirclePorts.StoredDeviceName
             Return ""
         End Function
@@ -249,6 +255,23 @@ Friend Module SelfTestExchangeCliCircle
         SelfTest.Check("cli-circle:mode-bad-arg",
                        code = 10 AndAlso output.Contains("bad-argument", StringComparison.Ordinal) AndAlso ports.ModeLogs.Count = 0,
                        "code=" & code.ToString())
+
+        Dim behindTarget = Path.Combine(dir, "behind.fmslink")
+        ports = New FakePorts With {
+            .Personal = True,
+            .CircleHealth = New ExchangeCircleHealthInfo With {
+                .IsCircleActive = True, .IsBehind = True, .ShowRelinkNote = True, .MayGiveSecret = False
+            }
+        }
+        code = Cli(ports, output, "exchange", "link", "--out", behindTarget, "--json")
+        SelfTest.Check("cli-circle:link-out-behind-refused",
+                       code = 1 AndAlso output.Contains("""status"":""refused""", StringComparison.Ordinal) AndAlso
+                       output.Contains("""reason"":""operation-failed""", StringComparison.Ordinal) AndAlso
+                       output.Contains("""outcome"":""behind""", StringComparison.Ordinal) AndAlso
+                       Not File.Exists(behindTarget) AndAlso Not ports.Calls.Contains("create") AndAlso
+                       ports.Calls.Contains("take") AndAlso ports.Calls.Contains("release") AndAlso
+                       Not output.Contains(LinkSecretMarker, StringComparison.Ordinal),
+                       "code=" & code.ToString() & " calls=" & String.Join(",", ports.Calls))
     End Sub
 
 End Module

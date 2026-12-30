@@ -42,6 +42,8 @@ Partial Public NotInheritable Class PanelList
     Public Event FileOpenRequested As EventHandler(Of PanelItem)
     ' Raised after the cursor, the marks, the order or the rows change.
     Public Event ListChanged As EventHandler
+    ' Raised after standard column sort order changes (SortBy), so PanelView keeps its raw list in sync.
+    Public Event SortChanged As EventHandler
     ' Raised after each OnRender with the time it took, for the measured scene.
     Public Event Rendered As EventHandler(Of Double)
     ' Raised when the right mouse button asks for the Explorer menu (FILEDO-0401), with the screen point.
@@ -63,6 +65,13 @@ Partial Public NotInheritable Class PanelList
     Public Property IconSource As Func(Of PanelItem, ImageSource)
     ' Non-blocking thumbnail lookup for PanelViewMode.Thumbnails (FILEDO-0712).
     Public Property ThumbnailSource As Func(Of PanelItem, Integer, BitmapSource)
+    ' Notified when the visible thumbnail slice or target edge changes so off-screen requests drop.
+    Public Property ThumbnailViewportChanged As Action(Of IReadOnlyList(Of PanelItem), Integer)
+    Private _lastThumbViewportTop As Integer = -1
+    Private _lastThumbViewportLast As Integer = -1
+    Private _lastThumbViewportEdge As Integer = -1
+    Private _lastThumbViewportItems As List(Of PanelItem)
+    Private _lastThumbViewportCount As Integer = -1
     ' True: the right mouse button marks (Norton habit); False: it opens the Explorer menu.
     Public Property RightButtonMarks As Boolean = True
     Private _dragColumn As Integer = -1
@@ -101,6 +110,18 @@ Partial Public NotInheritable Class PanelList
     End Function
 
     ' ---- data -------------------------------------------------------------------------------------
+
+    ' The status tally depends on membership and marks, independent of order and cursor.
+    Private _contentVersion As Long
+    Friend ReadOnly Property ContentVersion As Long
+        Get
+            Return _contentVersion
+        End Get
+    End Property
+
+    Private Sub ContentChanged()
+        _contentVersion += 1
+    End Sub
 
     Public ReadOnly Property Items As IReadOnlyList(Of PanelItem)
         Get
@@ -144,17 +165,34 @@ Partial Public NotInheritable Class PanelList
 
     ' Shows new rows, sorted by the current order; the cursor goes to the item named cursorName when
     ' given (the folder just left, after ".."), else to the first row.
-    Public Sub SetItems(items As List(Of PanelItem), Optional cursorName As String = Nothing)
+    Private Sub ResetThumbViewport()
+        _lastThumbViewportTop = -1
+        _lastThumbViewportLast = -1
+        _lastThumbViewportEdge = -1
+        _lastThumbViewportItems = Nothing
+        _lastThumbViewportCount = -1
+    End Sub
+
+    Public Sub SetItems(items As List(Of PanelItem), Optional cursorName As String = Nothing, Optional alreadySorted As Boolean = False)
         _items = If(items, New List(Of PanelItem)())
-        SortItemsForCurrentMode()
+        ResetThumbViewport()
+        If Not alreadySorted OrElse IsCustomColumnsActive Then SortItemsForCurrentMode()
         _textCache.Clear()
         _top = 0
         _cursor = 0
         If cursorName IsNot Nothing Then
-            Dim index = _items.FindIndex(Function(i) String.Equals(i.Name, cursorName, StringComparison.OrdinalIgnoreCase))
-            If index >= 0 Then _cursor = index
+            For idx = 0 To _items.Count - 1
+                Dim item = _items(idx)
+                If String.Equals(item.Name, cursorName, StringComparison.OrdinalIgnoreCase) OrElse
+                   ((Not String.IsNullOrEmpty(item.FullPath) OrElse Not String.IsNullOrEmpty(item.RemoteResourceId)) AndAlso
+                    String.Equals(item.IdentityKey, cursorName, StringComparison.OrdinalIgnoreCase)) Then
+                    _cursor = idx
+                    Exit For
+                End If
+            Next
         End If
         EnsureCursorVisible()
+        ContentChanged()
         Changed()
     End Sub
 
@@ -163,10 +201,12 @@ Partial Public NotInheritable Class PanelList
         Dim desc = If(descending, column = _sort.Column AndAlso Not _sort.Descending)
         Dim keep = CursorItem
         _sort = New PanelSort(column, desc)
-        _items.Sort(_sort)
+        _items = PanelSort.SortList(_items, _sort)
+        ResetThumbViewport()
         _textCache.Clear()
         If keep IsNot Nothing Then _cursor = Math.Max(0, _items.IndexOf(keep))
         EnsureCursorVisible()
+        RaiseEvent SortChanged(Me, EventArgs.Empty)
         Changed()
     End Sub
 
@@ -175,6 +215,7 @@ Partial Public NotInheritable Class PanelList
         Dim item = _items(index)
         If item.IsParent Then Return
         item.Marked = Not item.Marked
+        ContentChanged()
         Changed()
     End Sub
 
@@ -193,6 +234,7 @@ Partial Public NotInheritable Class PanelList
         For Each item In _items
             If Not item.IsParent AndAlso test(item) Then item.Marked = value
         Next
+        ContentChanged()
         Changed()
     End Sub
 
@@ -202,6 +244,7 @@ Partial Public NotInheritable Class PanelList
         For Each item In _items
             item.Marked = Not item.IsParent AndAlso test(item)
         Next
+        ContentChanged()
         Changed()
         Return MarkedCount
     End Function
@@ -212,6 +255,7 @@ Partial Public NotInheritable Class PanelList
         For Each item In _items
             If Not item.IsParent AndAlso Not item.IsFolder Then item.Marked = Not item.Marked
         Next
+        ContentChanged()
         Changed()
     End Sub
 
@@ -223,6 +267,7 @@ Partial Public NotInheritable Class PanelList
         For Each item In _items
             item.Marked = Not item.IsParent AndAlso keep.Contains(item.Name)
         Next
+        ContentChanged()
         Changed()
     End Sub
 
@@ -250,6 +295,7 @@ Partial Public NotInheritable Class PanelList
         For i = Math.Min(from, _cursor) To Math.Max(from, _cursor)
             If Not _items(i).IsParent Then _items(i).Marked = True
         Next
+        ContentChanged()
         Changed()
     End Sub
 
@@ -258,6 +304,7 @@ Partial Public NotInheritable Class PanelList
         For i = Math.Max(0, Math.Min(a, b)) To Math.Min(_items.Count - 1, Math.Max(a, b))
             If Not _items(i).IsParent Then _items(i).Marked = True
         Next
+        ContentChanged()
     End Sub
 
     ' The first row at or after start whose name matches typed text (PanelView.NameMatches), or -1.
@@ -266,7 +313,7 @@ Partial Public NotInheritable Class PanelList
 
     Public Function FindTyped(text As String, Optional start As Integer = 0) As Integer
         For i = Math.Max(0, start) To _items.Count - 1
-            If Not _items(i).IsParent AndAlso PanelView.NameMatches(_items(i).Name, text, MatchAnyPart) Then Return i
+            If Not _items(i).IsParent AndAlso (PanelView.NameMatches(_items(i).DisplayLabel, text, MatchAnyPart) OrElse PanelView.NameMatches(_items(i).Name, text, MatchAnyPart)) Then Return i
         Next
         Return -1
     End Function
@@ -278,6 +325,7 @@ Partial Public NotInheritable Class PanelList
         Set(value As PanelViewMode)
             If value = _viewMode Then Return
             _viewMode = value
+            ResetThumbViewport()
             _textCache.Clear()
             EnsureCursorVisible()
             Changed()
@@ -295,7 +343,7 @@ Partial Public NotInheritable Class PanelList
         New DateTime(2028, 12, 28, 22, 58, 0)
     }
 
-    ' Draws everything again (icons switched, an icon arrived).
+    ' Rebuilds row text and widths when the panel appearance changes.
     Public Sub Redraw()
         _defaultDateWidth = Double.NaN
         _textCache.Clear()
@@ -430,7 +478,7 @@ Partial Public NotInheritable Class PanelList
 
     ' The name a row shows: folder names in capitals or in brackets when the scheme asks.
     Private Function ShownName(item As PanelItem, name As String) As String
-        If item.IsParent OrElse Not item.IsFolder Then Return name
+        If item.IsParent OrElse Not item.IsFolder OrElse item.IsRemoteDrive Then Return name
         If _scheme IsNot Nothing AndAlso _scheme.FolderCapitals Then name = name.ToUpper(Culture)
         Dim brackets = If(_options.FolderMark = "scheme", _scheme IsNot Nothing AndAlso _scheme.FolderBrackets, _options.FolderMark = "brackets")
         If brackets Then name = "[" & name & "]"
@@ -476,6 +524,7 @@ Partial Public NotInheritable Class PanelList
             If clamped = _thumbnailTileSize Then Return
             _thumbnailTileSize = clamped
             If _viewMode = PanelViewMode.Thumbnails Then
+                ResetThumbViewport()
                 _textCache.Clear()
                 EnsureCursorVisible()
                 Changed()
@@ -1008,6 +1057,7 @@ Partial Public NotInheritable Class PanelList
         If index < 0 OrElse index = _rightDragIndex OrElse index >= _items.Count Then Return
         _rightDragIndex = index
         If Not _items(index).IsParent Then _items(index).Marked = _rightDragMark
+        ContentChanged()
         MoveCursor(index)
     End Sub
 
@@ -1244,13 +1294,32 @@ Partial Public NotInheritable Class PanelList
         Dim row As New RowText() With {.Marked = item.Marked, .Width = ActualWidth, .OnCursor = onCursor, .BuiltAtUtc = now}
         Dim iconRoom = If(IconSource Is Nothing, 0, IconSize + Math.Round(_fontSize * 0.4)) + Math.Round(3 * ppd) / ppd
         Dim nameInk = If(MarkPlate(item, onCursor), _scheme.Brush("mark.text"), ink)
-        row.Name = MakeText(If(item.IsParent, "..", ShownName(item, If(_options.ExtColumn, item.BaseName, item.Name))), face, nameInk, cols(0).Width - 2 * pad - iconRoom, ppd)
+        row.Name = MakeText(If(item.IsParent, "..", ShownName(item, If(_options.ExtColumn, item.BaseName, item.DisplayLabel))), face, nameInk, cols(0).Width - 2 * pad - iconRoom, ppd)
         If _options.ExtColumn Then row.Ext = MakeText(item.Ext, _regular, muted, cols(1).Width - 2 * pad, ppd)
         row.Size = MakeText(SizeShown(item), face, ink, cols(2).Width - 2 * pad, ppd)
         row.Date = MakeText(DateShown(item), _regular, muted, cols(3).Width - 2 * pad, ppd)
         _textCache(item) = row
         Return row
     End Function
+
+    Friend Function CachedRowForTest(item As PanelItem) As Object
+        Dim row As RowText = Nothing
+        _textCache.TryGetValue(item, row)
+        Return row
+    End Function
+
+    Friend ReadOnly Property HasCachedDateWidthForTest As Boolean
+        Get
+            Return Not Double.IsNaN(_defaultDateWidth)
+        End Get
+    End Property
+
+    Friend Sub RenderForTest()
+        Dim dv As New DrawingVisual()
+        Using dc = dv.RenderOpen()
+            OnRender(dc)
+        End Using
+    End Sub
 
     ' FILEDO-0586: the colour lab draws the focused cursor without a shown window.
     Friend Property DrawFocusedForTest As Boolean
@@ -1437,7 +1506,7 @@ Partial Public NotInheritable Class PanelList
             Else
                 Dim ink = If(_scheme Is Nothing, If(item.Marked, _role("Accent"), _role("TextPrimary")), InkBrush(If(MarkPlate(item, onCursor), "mark.text", InkRole(item, onCursor))))
                 Dim face = If(item.IsFolder OrElse (item.Marked AndAlso _scheme IsNot Nothing), _heavy, _regular)
-                ft = MakeText(If(item.IsParent, "..", ShownName(item, item.Name)), face, ink, maxW, ppd)
+                ft = MakeText(If(item.IsParent, "..", ShownName(item, item.DisplayLabel)), face, ink, maxW, ppd)
                 If cached Is Nothing Then cached = New RowText()
                 cached.BriefName = ft
                 cached.BriefWidth = maxW
@@ -1468,6 +1537,24 @@ Partial Public NotInheritable Class PanelList
         Dim pad = ThumbnailTileMetrics.TilePaddingDip
         Dim thumbSource = ThumbnailSource
         Dim iconSrc = IconSource
+        Dim viewportChanged = ThumbnailViewportChanged
+        If viewportChanged IsNot Nothing AndAlso
+           (_lastThumbViewportTop <> _top OrElse
+            _lastThumbViewportLast <> last OrElse
+            _lastThumbViewportEdge <> metrics.ImageEdgePixels OrElse
+            _lastThumbViewportItems IsNot _items OrElse
+            _lastThumbViewportCount <> _items.Count) Then
+            _lastThumbViewportTop = _top
+            _lastThumbViewportLast = last
+            _lastThumbViewportEdge = metrics.ImageEdgePixels
+            _lastThumbViewportItems = _items
+            _lastThumbViewportCount = _items.Count
+            Dim visible As New List(Of PanelItem)(Math.Max(0, last - _top + 1))
+            For vIdx = _top To last
+                visible.Add(_items(vIdx))
+            Next
+            viewportChanged(visible, metrics.ImageEdgePixels)
+        End If
 
         For index = _top To last
             Dim item = _items(index)
@@ -1583,6 +1670,7 @@ Partial Public NotInheritable Class PanelList
         If index < 0 OrElse index >= _items.Count Then Return ""
         Dim item = _items(index)
         If item.IsParent Then Return CommanderText.T("row.parent", LanguageCode)
+        If item.IsRemoteDrive Then Return item.DisplayLabel & ", " & CommanderText.T(DriveEntry.KindKey(item.RemoteDriveType.Value), LanguageCode)
         Dim kind = CommanderText.T(If(item.IsFolder, "row.folder", "row.file"), LanguageCode)
         Return item.Name & ", " & kind
     End Function
@@ -1592,7 +1680,7 @@ Partial Public NotInheritable Class PanelList
         If index < 0 OrElse index >= _items.Count Then Return ""
         Dim item = _items(index)
         Select Case column
-            Case 0 : Return If(item.IsParent, "..", If(_options.ExtColumn, item.BaseName, item.Name))
+            Case 0 : Return If(item.IsParent, "..", If(_options.ExtColumn, item.BaseName, item.DisplayLabel))
             Case 1 : Return item.Ext
             Case 2 : Return SizeShown(item)
             Case Else : Return DateShown(item)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"filedo/cmdmask"
 	"filedo/netdiag"
 )
 
@@ -101,6 +102,9 @@ func redactCredentialArgs(args []string) []string {
 	}
 	redactQueryPastText(out)
 	redactFetchHeaders(out)
+	if redactShellArgs(out) {
+		return out
+	}
 	// The backup pair names its verb first; `sec` after it is an option of
 	// backup, not the fdsec verb, so the pair is screened by its own grammar.
 	if at := backupVerbAt(out); at >= 0 {
@@ -281,6 +285,167 @@ func redactFetchHeaderValue(raw string) string {
 		return strings.TrimRight(name, " \t") + ": ***"
 	}
 	return raw
+}
+
+// redactShellArgs masks secrets, shortcut arguments, drive credentials, and
+// clipboard text payloads in `filedo shell` command lines before they are
+// written to history.json, events, or run reports (FILEDO-2027). It returns
+// true when `shell` owns the line so fdsec does not intercept `shell reveal`.
+func redactShellArgs(out []string) bool {
+	shellAt := -1
+	start := 0
+	if len(out) > 0 {
+		low0 := strings.ToLower(filepath.Base(out[0]))
+		if strings.Contains(low0, "filedo") {
+			start = 1
+		}
+	}
+	for i := start; i < len(out); i++ {
+		t := out[i]
+		if t == "--" {
+			return false
+		}
+		lt := strings.ToLower(t)
+		if strings.HasPrefix(lt, "-") {
+			if (lt == "--events" || lt == "--stop-file" || lt == "--max-bytes" || lt == "--max-files" ||
+				lt == "--max-duration" || lt == "--plan-out" || lt == "--receipt" || lt == "--retry-locked" ||
+				lt == "--host" || lt == "--from-host" || lt == "--to-host") && i+1 < len(out) {
+				i++
+			}
+			continue
+		}
+		if lt == "shell" {
+			shellAt = i
+			break
+		}
+		// Another top-level verb owns this line.
+		return false
+	}
+	if shellAt < 0 {
+		return false
+	}
+	if shellAt+1 >= len(out) {
+		return true
+	}
+
+	sub1 := ""
+	sub2 := ""
+	subIdx := -1
+	for i := shellAt + 1; i < len(out); i++ {
+		t := out[i]
+		if t == "--" {
+			break
+		}
+		lt := strings.ToLower(t)
+		if strings.HasPrefix(lt, "-") || isNoHistToken(lt) {
+			continue
+		}
+		if sub1 == "" {
+			sub1 = lt
+			subIdx = i
+			if sub1 == "shortcut" || sub1 == "recycle" || sub1 == "drive" || sub1 == "clipboard" {
+				continue
+			}
+			break
+		}
+		sub2 = lt
+		subIdx = i
+		break
+	}
+
+	isDriveConnect := sub1 == "drive" && sub2 == "connect"
+	isClipWrite := sub1 == "clipboard" && sub2 == "write"
+	seenSharePos := false
+
+	for i := shellAt + 1; i < len(out); i++ {
+		t := out[i]
+		if t == "--" {
+			break
+		}
+		lt := strings.ToLower(t)
+		key, val, hasEq := strings.Cut(lt, "=")
+		origVal := ""
+		if hasEq {
+			_, origVal, _ = strings.Cut(t, "=")
+		}
+
+		switch key {
+		case "--password", "-p", "--pass":
+			if hasEq {
+				out[i] = t[:len(key)+1] + "***"
+			} else if i+1 < len(out) {
+				i++
+				out[i] = "***"
+			}
+			continue
+		case "--text":
+			if isClipWrite {
+				if hasEq {
+					out[i] = t[:len(key)+1] + "***"
+				} else if i+1 < len(out) {
+					i++
+					out[i] = "***"
+				}
+				continue
+			}
+		case "--args", "--arguments", "--params", "--parameters":
+			if hasEq {
+				out[i] = t[:len(key)+1] + cmdmask.Mask(origVal)
+			} else if i+1 < len(out) {
+				i++
+				out[i] = cmdmask.Mask(out[i])
+			}
+			continue
+		case "--username", "--user":
+			if isDriveConnect {
+				maskUser := func(u string) string {
+					if c := strings.IndexByte(u, ':'); c >= 0 {
+						u = u[:c+1] + "***"
+					}
+					return cmdmask.Mask(u)
+				}
+				if hasEq {
+					out[i] = t[:len(key)+1] + maskUser(origVal)
+				} else if i+1 < len(out) {
+					i++
+					out[i] = maskUser(out[i])
+				}
+				continue
+			}
+		case "--password-env":
+			if isDriveConnect {
+				checkEnv := func(v string) string {
+					if v == "" {
+						return ""
+					}
+					for j := 0; j < len(v); j++ {
+						c := v[j]
+						isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+						isDigit := c >= '0' && c <= '9'
+						if !isAlpha && (j == 0 || !isDigit) {
+							return "***"
+						}
+					}
+					return v
+				}
+				if hasEq {
+					_ = val
+					out[i] = t[:len(key)+1] + checkEnv(origVal)
+				} else if i+1 < len(out) {
+					i++
+					out[i] = checkEnv(out[i])
+				}
+				continue
+			}
+		}
+
+		// Mask UNC share positional token for `shell drive connect`.
+		if isDriveConnect && i > subIdx && !seenSharePos && !strings.HasPrefix(lt, "-") && !isNoHistToken(lt) {
+			seenSharePos = true
+			out[i] = cmdmask.Mask(t)
+		}
+	}
+	return true
 }
 
 // ------------------------------------------------------------ the backup pair

@@ -373,10 +373,14 @@ func runCrossHostTransfer(
 		}
 		if st.Exists {
 			if st.IsDir {
+				hint := "; use destination to put the source into that folder"
+				if req.Origin == "cli" {
+					hint = "; pass --into to put the source into that folder"
+				}
 				err := &jsonRefusalError{
 					code:   10,
 					reason: reasonBadArgument,
-					err:    fmt.Errorf("destination %q on %s is a directory, not a file", fp.dstPath, to.name),
+					err:    fmt.Errorf("destination %q on %s is a directory, not a file%s", fp.dstPath, to.name, hint),
 				}
 				files[fp.rowIndex].Status = "refused"
 				files[fp.rowIndex].Error = err.Error()
@@ -414,6 +418,31 @@ func runCrossHostTransfer(
 				code:   10,
 				reason: reasonBadArgument,
 				err:    fmt.Errorf("destination folder %q on %s already exists as a file", dp.dstPath, to.name),
+			}
+			ans := buildCrossHostTransferErrorAnswer(cmd, hostLabel, req, started, err, map[string]interface{}{"files": files})
+			recordCrossHostTransferHistory(hostLabel, cmd, from.name, to.name, req, nil, ans, started)
+			return ans, err
+		}
+	}
+
+	// Refuse an existing regular file when destination explicitly names a folder (even in --dry-run).
+	if !isBatch && req.Destination != "" {
+		st, serr := statCrossHostPath(ctx, to, dstClient, req.Destination)
+		if serr != nil {
+			cliErr := remoteXferErrorToCLI(to.name, serr)
+			ans := buildCrossHostTransferErrorAnswer(cmd, hostLabel, req, started, cliErr, map[string]interface{}{"files": files})
+			recordCrossHostTransferHistory(hostLabel, cmd, from.name, to.name, req, nil, ans, started)
+			return ans, cliErr
+		}
+		if st.Exists && !st.IsDir {
+			msg := fmt.Sprintf("destination %q on %s is a file; give a folder for destination or use to for an exact file path", req.Destination, to.name)
+			if req.Origin == "cli" {
+				msg = fmt.Sprintf("destination %q on %s is a file; give a folder for --into or use --to for an exact file path", req.Destination, to.name)
+			}
+			err := &jsonRefusalError{
+				code:   10,
+				reason: reasonBadArgument,
+				err:    errors.New(msg),
 			}
 			ans := buildCrossHostTransferErrorAnswer(cmd, hostLabel, req, started, err, map[string]interface{}{"files": files})
 			recordCrossHostTransferHistory(hostLabel, cmd, from.name, to.name, req, nil, ans, started)

@@ -125,7 +125,7 @@ func (m *Manifest) Validate() error {
 // manifest. It returns ErrNoManifest for an ordinary zip, ErrBadManifest for a
 // manifest it refuses and backupzip.ErrHostileEntry for an unsafe entry.
 func ReadManifest(zipPath string) (*Manifest, error) {
-	zr, err := zip.OpenReader(zipPath)
+	zr, err := backupzip.OpenReader(zipPath)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, err
 	}

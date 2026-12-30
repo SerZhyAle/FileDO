@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"filedo/fsx"
+	"filedo/servwire"
 )
 
 // Single-file non-undo `replace-text` of one small local file, answered inside
@@ -41,7 +42,8 @@ func sessionReplaceArgvPlain(argv []string) bool {
 			"--pairs", "-pairs", "--encoding", "-encoding",
 			"--insert-after", "-insert-after", "--insert-before", "-insert-before",
 			"--delete-lines", "-delete-lines", "--expect", "-expect",
-			"--max-shrink", "-max-shrink", "--plan", "-plan":
+			"--max-shrink", "-max-shrink", "--plan", "-plan",
+			"--line-endings", "-line-endings":
 			if inline || i+1 >= len(argv) {
 				continue
 			}
@@ -155,6 +157,12 @@ func sessionReplaceResolveOpts(o *replaceTextOpts, workDir string) bool {
 // sessionReplaceText answers `replace-text <args>` for one small local file
 // without Recycle Bin undo.
 func sessionReplaceText(args []string, workDir string, cancelled func() bool) (ans machineAnswer, answered, wasStopped bool) {
+	return sessionReplaceTextWithSession(args, workDir, cancelled, fileActivitySession{})
+}
+
+// sessionReplaceTextWithSession answers `replace-text <args>` using sess for
+// cross-session file activity reporting.
+func sessionReplaceTextWithSession(args []string, workDir string, cancelled func() bool, sess fileActivitySession) (ans machineAnswer, answered, wasStopped bool) {
 	startedAt := time.Now()
 	var abs string
 	changed := false
@@ -239,6 +247,8 @@ func sessionReplaceText(args []string, workDir string, cancelled func() bool) (a
 		Hunks:           pl.hunks,
 		PreviewTrunc:    pl.previewTrunc,
 		AlreadyThere:    pl.alreadyThere,
+
+		LineEndingsChanged: pl.eolChanged,
 	}}
 
 	if !pl.changed {
@@ -252,6 +262,9 @@ func sessionReplaceText(args []string, workDir string, cancelled func() bool) (a
 			"dryRun":   false,
 			"undoable": false,
 			"files":    summaryReports(reports, opts.summary),
+		}
+		if opts.lineEndings != "" {
+			numbers["lineEndingsChanged"] = pl.eolChanged
 		}
 		now := time.Now()
 		return newMachineAnswer("replace-text", VerdictDone, 0, "", "", "", numbers, nil, 0, data, nil, nil, machineAnswerExtras{
@@ -327,12 +340,16 @@ func sessionReplaceText(args []string, workDir string, cancelled func() bool) (a
 		return machineAnswer{}, false, false
 	}
 	changed = true
+	recordFileActivityTouchWithSession(sess, servwire.FileActivityActionReplace, pl.path, fileVersionFromSHA256Hex(pl.newSha256))
 
 	numbers := map[string]interface{}{
 		"filesScanned":   1,
 		"filesChanged":   1,
 		"unchangedFiles": 0,
 		"replacements":   pl.replacements,
+	}
+	if opts.lineEndings != "" {
+		numbers["lineEndingsChanged"] = pl.eolChanged
 	}
 	data := map[string]interface{}{
 		"dryRun":   false,

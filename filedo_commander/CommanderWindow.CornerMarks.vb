@@ -120,7 +120,7 @@ Partial Public NotInheritable Class CommanderWindow
         End Try
         If _runStore IsNot _lastRunStamp.Store OrElse files <> _lastRunStamp.Files OrElse newest <> _lastRunStamp.Newest Then
             _lastRunStamp = (_runStore, files, newest)
-            _lastRunRecord = _runStore.All().LastOrDefault(Function(r) r.Kind <> RunKind.Undo)
+            _lastRunRecord = _runStore.FindLast(Function(r) r.Kind <> RunKind.Undo)
         End If
         Dim last = _lastRunRecord
         If last Is Nothing OrElse Not last.Undoable OrElse IsUndoInFlight(last.FileDoRun) Then Return Nothing

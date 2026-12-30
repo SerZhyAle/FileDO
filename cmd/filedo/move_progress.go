@@ -14,6 +14,9 @@ import (
 // without an events file. Its first call comes from the walking goroutine,
 // before the copy of a file starts.
 func (p *CopyProgress) openJob() *copyJobProgress {
+	if !p.host.enableJobEvents() {
+		return nil
+	}
 	if p.job == nil {
 		var count []string
 		if p.jobSource != "" {

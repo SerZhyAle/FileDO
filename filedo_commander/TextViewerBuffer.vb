@@ -131,11 +131,13 @@ Public NotInheritable Class TextViewerBuffer
     Private Shared ReadOnly CodePagesLock As New Object()
 
     Private ReadOnly _stream As FileStream
+    Private ReadOnly _streamLock As New Object()
     Private _disposed As Boolean
     Private _cacheOffset As Long = -1
     Private _cacheData As Byte() = Array.Empty(Of Byte)()
     Private _cacheLength As Integer
     Private _totalBytesRead As Long
+    Private Shared _listSiblingCalls As Integer
 
     Public ReadOnly Property FilePath As String
     Public ReadOnly Property FileLength As Long
@@ -164,9 +166,21 @@ Public NotInheritable Class TextViewerBuffer
 
     Public ReadOnly Property TotalBytesRead As Long
         Get
-            Return _totalBytesRead
+            SyncLock _streamLock
+                Return _totalBytesRead
+            End SyncLock
         End Get
     End Property
+
+    Friend Shared ReadOnly Property ListSiblingFilesCallCount As Integer
+        Get
+            Return Volatile.Read(_listSiblingCalls)
+        End Get
+    End Property
+
+    Friend Shared Sub ResetListSiblingFilesCallCountForTest()
+        Volatile.Write(_listSiblingCalls, 0)
+    End Sub
 
     Shared Sub New()
         EnsureCodePages()
@@ -205,9 +219,11 @@ Public NotInheritable Class TextViewerBuffer
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
-        If _disposed Then Return
-        _disposed = True
-        _stream.Dispose()
+        SyncLock _streamLock
+            If _disposed Then Return
+            _disposed = True
+            _stream.Dispose()
+        End SyncLock
     End Sub
 
     Public Function EffectiveEncoding() As ViewerEncoding
@@ -1014,40 +1030,22 @@ Public NotInheritable Class TextViewerBuffer
         Return Nothing
     End Function
 
-    Private Shared Function IndexOfBytes(haystack As Byte(), needle As Byte(), startIndex As Integer) As Integer
-        Dim limit = haystack.Length - needle.Length
-        If limit < startIndex Then Return -1
-        Dim first = needle(0)
-        For i = startIndex To limit
-            If haystack(i) <> first Then Continue For
-            Dim matched = True
-            For j = 1 To needle.Length - 1
-                If haystack(i + j) <> needle(j) Then
-                    matched = False
-                    Exit For
-                End If
-            Next
-            If matched Then Return i
-        Next
-        Return -1
+    Friend Shared Function IndexOfBytes(haystack As Byte(), needle As Byte(), startIndex As Integer) As Integer
+        If haystack Is Nothing OrElse needle Is Nothing OrElse needle.Length = 0 Then Return -1
+        If startIndex < 0 OrElse startIndex > haystack.Length - needle.Length Then Return -1
+        Dim found = MemoryExtensions.IndexOf(Of Byte)(
+            haystack.AsSpan(startIndex, haystack.Length - startIndex),
+            needle.AsSpan())
+        Return If(found < 0, -1, startIndex + found)
     End Function
 
-    Private Shared Function LastIndexOfBytes(haystack As Byte(), needle As Byte(), maxStartIndex As Integer) As Integer
+    Friend Shared Function LastIndexOfBytes(haystack As Byte(), needle As Byte(), maxStartIndex As Integer) As Integer
+        If haystack Is Nothing OrElse needle Is Nothing OrElse needle.Length = 0 Then Return -1
         Dim upper = Math.Min(maxStartIndex, haystack.Length - needle.Length)
         If upper < 0 Then Return -1
-        Dim first = needle(0)
-        For i = upper To 0 Step -1
-            If haystack(i) <> first Then Continue For
-            Dim matched = True
-            For j = 1 To needle.Length - 1
-                If haystack(i + j) <> needle(j) Then
-                    matched = False
-                    Exit For
-                End If
-            Next
-            If matched Then Return i
-        Next
-        Return -1
+        Return MemoryExtensions.LastIndexOf(Of Byte)(
+            haystack.AsSpan(0, upper + needle.Length),
+            needle.AsSpan())
     End Function
 
     Private Shared Sub ComputeHexHighlight(match As ViewerMatch, winStart As Long, winLen As Integer,
@@ -1110,6 +1108,7 @@ Public NotInheritable Class TextViewerBuffer
     Public Shared Function ListSiblingFiles(filePath As String) As List(Of String)
         Dim result As New List(Of String)()
         If String.IsNullOrWhiteSpace(filePath) Then Return result
+        Interlocked.Increment(_listSiblingCalls)
         Try
             Dim dir = Path.GetDirectoryName(Path.GetFullPath(filePath))
             If String.IsNullOrEmpty(dir) OrElse Not Directory.Exists(dir) Then Return result
@@ -1164,14 +1163,17 @@ Public NotInheritable Class TextViewerBuffer
         If length <= 0 OrElse offset >= FileLength Then Return Array.Empty(Of Byte)()
         Dim want = CInt(Math.Min(CLng(length), FileLength - offset))
         Dim buf(want - 1) As Byte
-        _stream.Seek(offset, SeekOrigin.Begin)
         Dim total As Integer = 0
-        While total < want
-            Dim got = _stream.Read(buf, total, want - total)
-            If got <= 0 Then Exit While
-            total += got
-        End While
-        _totalBytesRead += total
+        SyncLock _streamLock
+            If _disposed Then Throw New ObjectDisposedException(NameOf(TextViewerBuffer))
+            _stream.Seek(offset, SeekOrigin.Begin)
+            While total < want
+                Dim got = _stream.Read(buf, total, want - total)
+                If got <= 0 Then Exit While
+                total += got
+            End While
+            _totalBytesRead += total
+        End SyncLock
         If total = want Then Return buf
         Dim trimmed(total - 1) As Byte
         Array.Copy(buf, trimmed, total)
@@ -1179,7 +1181,9 @@ Public NotInheritable Class TextViewerBuffer
     End Function
 
     Private Sub ThrowIfDisposed()
-        If _disposed Then Throw New ObjectDisposedException(NameOf(TextViewerBuffer))
+        SyncLock _streamLock
+            If _disposed Then Throw New ObjectDisposedException(NameOf(TextViewerBuffer))
+        End SyncLock
     End Sub
 
 End Class

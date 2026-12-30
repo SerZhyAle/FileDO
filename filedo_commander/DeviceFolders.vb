@@ -37,6 +37,10 @@ Public Enum DeviceFailureKind
     ServerNoE2e = 17
     PasswordRefused = 18
     Refused = 19
+    Busy = 20
+    NoSpace = 21
+    LocalTempNoSpace = 22
+    SessionReplaced = 23
 End Enum
 
 Public NotInheritable Class DeviceFailure
@@ -47,6 +51,10 @@ Public NotInheritable Class DeviceFailure
     Public Property Device As String = ""
     ' The exchange kit's reason of a refusal that has no words of its own.
     Public Property Reason As String = ""
+    ' Concise, sanitized detail forwarded from an SFTP server error message.
+    Public Property PeerDetail As String = ""
+    ' True when a final rename's outcome could not be confirmed; prevents replay that could duplicate a file.
+    Public Property UncertainPublication As Boolean
 
     Public Sub New(kind As DeviceFailureKind, Optional detail As String = Nothing, Optional inner As Exception = Nothing)
         MyBase.New(If(detail, kind.ToString()), inner)
@@ -54,13 +62,22 @@ Public NotInheritable Class DeviceFailure
     End Sub
 
     Public Shared Function TextKey(kind As DeviceFailureKind) As String
+        If kind = DeviceFailureKind.SessionReplaced Then Return "exch.session.replaced"
         Dim name = kind.ToString()
         Return "exch.folder.fail." & Char.ToLowerInvariant(name(0)) & name.Substring(1)
     End Function
 
     ' " {0}" is the device's name and leaves with its space when there is none; "{1}" is the reason.
     Public Function Words(lang As String) As String
-        Return ExchangeTexts.T(TextKey(Kind), lang).Replace(" {0}", If(Device.Length = 0, "", " " & Device)).Replace("{1}", Reason)
+        If Kind = DeviceFailureKind.SessionReplaced Then Return ExchangeTexts.T("exch.session.replaced", lang)
+        ' The person knows computers, not the program's record name (FILEDO-2059).
+        Dim computer = ExchangeDeviceName.HostPart(Device)
+        Dim text = ExchangeTexts.T(TextKey(Kind), lang).Replace(" {0}", If(computer.Length = 0, "", " " & computer)).Replace("{1}", Reason)
+        If Not String.IsNullOrWhiteSpace(PeerDetail) AndAlso
+           Not text.Contains(PeerDetail, StringComparison.OrdinalIgnoreCase) Then
+            text &= " (" & PeerDetail & ")"
+        End If
+        Return text
     End Function
 
     ' A failure of the connection itself: the next request may open it again.
@@ -68,6 +85,27 @@ Public NotInheritable Class DeviceFailure
         Get
             Return Kind = DeviceFailureKind.Offline OrElse Kind = DeviceFailureKind.TimedOut OrElse Kind = DeviceFailureKind.Dropped OrElse
                    Kind = DeviceFailureKind.NotConnected
+        End Get
+    End Property
+
+    ' True for transient transport or peer failures that may clear on a fresh attempt or reconnect.
+    ' Never retries auth, host-key, access, missing/existing, permission, unsupported, disk-full, or uncertain-publication errors.
+    Public ReadOnly Property IsRetryable As Boolean
+        Get
+            If UncertainPublication Then Return False
+            Return IsTransport OrElse Kind = DeviceFailureKind.Busy OrElse Kind = DeviceFailureKind.Failed
+        End Get
+    End Property
+
+    ' A failure of the connection, authentication, or trust: remaining files in the job cannot proceed on this session.
+    Public ReadOnly Property IsSessionFatal As Boolean
+        Get
+            Return IsTransport OrElse Kind = DeviceFailureKind.SignIn OrElse Kind = DeviceFailureKind.PinNeeded OrElse
+                   Kind = DeviceFailureKind.WrongPin OrElse Kind = DeviceFailureKind.PasswordRefused OrElse
+                   Kind = DeviceFailureKind.KeyChanged OrElse Kind = DeviceFailureKind.NoAccess OrElse
+                   Kind = DeviceFailureKind.ThisPcNoKey OrElse Kind = DeviceFailureKind.PeerNoKey OrElse
+                   Kind = DeviceFailureKind.ProtectionKeyChanged OrElse Kind = DeviceFailureKind.ServerNoE2e OrElse
+                   Kind = DeviceFailureKind.Refused OrElse Kind = DeviceFailureKind.SessionReplaced
         End Get
     End Property
 End Class
@@ -84,11 +122,18 @@ Public NotInheritable Class DeviceFolder
     Public Property CanOpen As Boolean = True
     ' True when the device declares that deleting a file under this root moves it to its Recycle Bin (DEVICE-EXCHANGE 1.49 JI).
     Public Property RecycleBin As Boolean
+    ' Optional non-secret drive metadata for whole drives (DEVICE-EXCHANGE 1.55 section 78 item JV).
+    Public Property Drive As ExchangeKitResourceDrive
+    Public ReadOnly Property IsDrive As Boolean
+        Get
+            Return Drive IsNot Nothing
+        End Get
+    End Property
 
     Public Shared Function FromKit(r As ExchangeKitResource) As DeviceFolder
         Return New DeviceFolder With {.ResourceId = If(r.ResourceId, ""), .DeviceId = If(r.DeviceId, ""), .DeviceName = If(r.DeviceName, ""),
                                       .Name = If(r.Name, ""), .IsOnline = r.IsOnline, .RequiresPin = r.RequiresPin, .CanOpen = r.CanOpen,
-                                      .RecycleBin = r.RecycleBin}
+                                      .RecycleBin = r.RecycleBin, .Drive = r.Drive}
     End Function
 End Class
 
@@ -133,9 +178,18 @@ Public Interface IDeviceFolderClient
     Sub Download(inner As String, target As Stream, progress As Action(Of Long), token As CancellationToken)
     ' Creates a new file; refuses (DeviceFailureKind.Exists) when one is there.
     Sub Upload(source As Stream, inner As String, progress As Action(Of Long), token As CancellationToken)
+    ' Sets a file's modified time. A server may answer success and ignore it: only a Stat afterwards tells (FILEDO-2060).
+    Sub SetModified(inner As String, modifiedUtc As DateTime)
     Sub MakeFolder(inner As String)
     Sub Delete(inner As String, isFolder As Boolean)
     Sub Rename(fromInner As String, toInner As String)
+End Interface
+
+' Abstracts executing SFTP operations against either the shared DeviceSessions entry or a leased pool slot.
+Public Interface IDeviceSessionRunner
+    Function Run(Of T)(work As Func(Of IDeviceFolderClient, T), token As CancellationToken) As T
+    Function TryOnOpen(work As Action(Of IDeviceFolderClient)) As Boolean
+    Sub Drop()
 End Interface
 
 Public Module DevicePaths
@@ -305,11 +359,78 @@ Public NotInheritable Class SftpFolderClient
         End Try
     End Function
 
+    ' Extracts a concise, safe server reason detail from an SFTP message, stripping boilerplate and rejecting unsafe text.
+    Friend Shared Function SafePeerDetail(raw As String) As String
+        If String.IsNullOrWhiteSpace(raw) Then Return ""
+        Dim sb As New System.Text.StringBuilder(raw.Length)
+        Dim lastSpace = False
+        For Each ch In raw
+            Dim c = If(ch = vbCr(0) OrElse ch = vbLf(0) OrElse ch = vbTab(0), " "c, ch)
+            If Char.IsControl(c) Then Continue For
+            If c = " "c Then
+                If Not lastSpace Then
+                    sb.Append(" "c)
+                    lastSpace = True
+                End If
+            Else
+                sb.Append(c)
+                lastSpace = False
+            End If
+        Next
+        Dim s = sb.ToString().Trim()
+        Dim prefixes = {"failure:", "permission denied:", "no such file:", "sftp error:"}
+        For Each prefix In prefixes
+            If s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) Then
+                s = s.Substring(prefix.Length).Trim()
+                Exit For
+            End If
+        Next
+        If s.Length < 3 Then Return ""
+        Dim lower = s.ToLowerInvariant()
+        Dim boilerplate = {"failure", "general failure", "failed", "error", "unknown error", "permission denied",
+                           "no such file", "no such file or directory", "path not found", "connection lost",
+                           "no connection", "operation unsupported", "eof", "bad message", "sftp failure", "status failure"}
+        If boilerplate.Contains(lower) Then Return ""
+        Dim unsafeTokens = {":\", ":/", "\\", "filedo.places", "/users/", "/home/", "/var/", "/tmp/", "/etc/",
+                            "exception", "stacktrace", " at ", "system.", "renci.", "password", "secret",
+                            "token", "sha256:", "pin=", "pin:"}
+        If unsafeTokens.Any(Function(tok) lower.Contains(tok, StringComparison.Ordinal)) Then Return ""
+        If s.Length > 80 Then s = s.Substring(0, 78).TrimEnd() & ".."
+        Return s
+    End Function
+
+    Private Shared Function ClassifySftpMessage(message As String) As DeviceFailureKind
+        Dim lower = If(message, "").ToLowerInvariant()
+        Dim noSpaceTokens = {"no space", "disk full", "not enough space", "insufficient storage", "insufficient space",
+                             "quota exceeded", "enospc", "out of space", "volume full", "storage full", "not enough disk"}
+        If noSpaceTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.NoSpace
+        Dim busyTokens = {"busy", "in use", "sharing violation", "being used by another process", "locked",
+                          "resource temporarily unavailable", "temporarily unavailable", "too many", "rate limit",
+                          "throttl", "try again", "ebusy", "eagain"}
+        If busyTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.Busy
+        Dim droppedTokens = {"connection lost", "connection reset", "broken pipe", "connection closed", "connection aborted",
+                             "disconnected", "peer closed", "session closed", "channel closed", "unexpected eof", "end of stream"}
+        If droppedTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.Dropped
+        Dim deniedTokens = {"refused", "rejected", "permission denied", "access denied", "access is denied",
+                            "not permitted", "not allowed", "forbidden", "read-only", "readonly",
+                            "write protected", "write-protected", "denied"}
+        If deniedTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.Denied
+        Dim notFoundTokens = {"no such file", "not found", "does not exist", "cannot find the file", "cannot find the path"}
+        If notFoundTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.NotFound
+        Dim existsTokens = {"already exists", "file exists"}
+        If existsTokens.Any(Function(t) lower.Contains(t, StringComparison.Ordinal)) Then Return DeviceFailureKind.Exists
+        Return DeviceFailureKind.Failed
+    End Function
+
     ' The plain class of a failure during work on an open connection.
     Public Shared Function Classify(ex As Exception) As DeviceFailure
         If TypeOf ex Is DeviceFailure Then Return DirectCast(ex, DeviceFailure)
-        If TypeOf ex Is SftpPermissionDeniedException Then Return New DeviceFailure(DeviceFailureKind.Denied, ex.Message, ex)
-        If TypeOf ex Is SftpPathNotFoundException Then Return New DeviceFailure(DeviceFailureKind.NotFound, ex.Message, ex)
+        If TypeOf ex Is SftpPermissionDeniedException Then
+            Return New DeviceFailure(DeviceFailureKind.Denied, ex.Message, ex) With {.PeerDetail = SafePeerDetail(ex.Message)}
+        End If
+        If TypeOf ex Is SftpPathNotFoundException Then
+            Return New DeviceFailure(DeviceFailureKind.NotFound, ex.Message, ex) With {.PeerDetail = SafePeerDetail(ex.Message)}
+        End If
         If TypeOf ex Is SshOperationTimeoutException OrElse TypeOf ex Is TimeoutException OrElse TypeOf ex Is OperationCanceledException Then
             Return New DeviceFailure(DeviceFailureKind.TimedOut, ex.Message, ex)
         End If
@@ -317,7 +438,23 @@ Public NotInheritable Class SftpFolderClient
            TypeOf ex Is IOException Then
             Return New DeviceFailure(DeviceFailureKind.Dropped, ex.Message, ex)
         End If
-        If TypeOf ex Is SftpException Then Return New DeviceFailure(DeviceFailureKind.Failed, ex.Message, ex)
+        If TypeOf ex Is SftpException Then
+            Dim sftpEx = DirectCast(ex, SftpException)
+            Dim kind As DeviceFailureKind
+            Select Case sftpEx.StatusCode
+                Case Renci.SshNet.Sftp.StatusCode.PermissionDenied
+                    kind = DeviceFailureKind.Denied
+                Case Renci.SshNet.Sftp.StatusCode.NoSuchFile
+                    kind = DeviceFailureKind.NotFound
+                Case Renci.SshNet.Sftp.StatusCode.OperationUnsupported
+                    kind = DeviceFailureKind.Unsupported
+                Case Renci.SshNet.Sftp.StatusCode.ConnectionLost, Renci.SshNet.Sftp.StatusCode.NoConnection, Renci.SshNet.Sftp.StatusCode.Eof
+                    kind = DeviceFailureKind.Dropped
+                Case Else
+                    kind = ClassifySftpMessage(sftpEx.Message)
+            End Select
+            Return New DeviceFailure(kind, sftpEx.Message, sftpEx) With {.PeerDetail = SafePeerDetail(sftpEx.Message)}
+        End If
         If TypeOf ex Is SshException Then Return New DeviceFailure(DeviceFailureKind.Dropped, ex.Message, ex)
         Return New DeviceFailure(DeviceFailureKind.Failed, ex.Message, ex)
     End Function
@@ -372,6 +509,14 @@ Public NotInheritable Class SftpFolderClient
             _client.UploadFile(New CountingStream(source, progress, token), Full(inner), False)
         Catch ex As OperationCanceledException When token.IsCancellationRequested
             Throw
+        Catch ex As Exception
+            Throw Classify(ex)
+        End Try
+    End Sub
+
+    Public Sub SetModified(inner As String, modifiedUtc As DateTime) Implements IDeviceFolderClient.SetModified
+        Try
+            _client.SetLastWriteTimeUtc(Full(inner), modifiedUtc)
         Catch ex As Exception
             Throw Classify(ex)
         End Try
@@ -474,9 +619,21 @@ Public Module DeviceSessions
     Private _generation As Long
     Private ReadOnly Open As New Dictionary(Of String, OpenFolder)(StringComparer.Ordinal)
 
-    Private NotInheritable Class OpenFolder
+    Friend NotInheritable Class OpenFolder
+        Implements IDisposable
         Public Client As IDeviceFolderClient
         Public Tunnel As IDisposable
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Try
+                Client?.Dispose()
+            Catch
+            End Try
+            Try
+                Tunnel?.Dispose()
+            Catch
+            End Try
+        End Sub
     End Class
 
     ' The self-test's stand-ins: the account's folders and the connection to one of them (folder, pin -> client).
@@ -508,7 +665,10 @@ Public Module DeviceSessions
 
     Public Function FoldersOf(deviceId As String) As List(Of DeviceFolder)
         Return Folders().Where(Function(f) String.Equals(f.DeviceId, deviceId, StringComparison.Ordinal)).
-                         OrderBy(Function(f) f.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
+                         OrderBy(Function(f) DevicePlace.SortGroupOf(f)).
+                         ThenBy(Function(f) If(f.Drive?.Letter, ""), StringComparer.OrdinalIgnoreCase).
+                         ThenBy(Function(f) If(f.Name, ""), StringComparer.CurrentCultureIgnoreCase).
+                         ThenBy(Function(f) If(f.ResourceId, ""), StringComparer.Ordinal).ToList()
     End Function
 
     ' Reads the account's published folders (the kit's directory); throws DeviceFailure.
@@ -520,18 +680,62 @@ Public Module DeviceSessions
         SyncLock Gate
             generation = _generation
         End SyncLock
-        Dim list As List(Of DeviceFolder)
-        Try
-            Dim rows = Await CommanderExchange.Client().ListResourcesAsync(entry.EntryId, CommanderExchange.ListTimeoutMs, ct).ConfigureAwait(False)
-            list = rows.Where(Function(r) r.DeviceId <> entry.DeviceId).Select(AddressOf DeviceFolder.FromKit).ToList()
-        Catch ex As ExchangeKitSignInRequiredException
-            CommanderExchange.NoteAsksAgain(ex.Reason)
-            Throw New DeviceFailure(DeviceFailureKind.SignIn, ex.Reason.ToString(), ex)
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
-                                   TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is TimeoutException OrElse
-                                   TypeOf ex Is Net.Sockets.SocketException OrElse TypeOf ex Is ArgumentException
-            Throw New DeviceFailure(DeviceFailureKind.NotConnected, ex.Message, ex)
-        End Try
+        Dim list As List(Of DeviceFolder) = Nothing
+        If ExchangeConnection.OpenWindowCount > 0 Then
+            Await ExchangeConnection.EnsureSyncedAsync(ct).ConfigureAwait(False)
+        End If
+        Dim useDirect = True
+        Dim secretsDir = ""
+        If ExchangeConnection.ShouldRouteViaBroker(secretsDir) Then
+            useDirect = False
+            Dim brokerRes = Await ExchangeSessionBrokerClient.ListResourcesAsync(secretsDir, entry.EntryId, CommanderExchange.ListTimeoutMs, ct).ConfigureAwait(False)
+            Select Case brokerRes.Outcome
+                Case BrokerCallOutcome.Ok
+                    list = If(brokerRes.Value, New List(Of DeviceFolder)())
+                Case BrokerCallOutcome.OwnerUnavailable
+                    If Await ExchangeConnection.TryTakeOverAfterBrokerDropAsync(ct).ConfigureAwait(False) Then
+                        useDirect = True
+                    Else
+                        Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
+                    End If
+                Case BrokerCallOutcome.SessionReplaced
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
+                Case BrokerCallOutcome.SignInRequired
+                    Dim reason = If(brokerRes.SignInReason, ExchangeKitSignInRequiredReason.TokenNotAccepted)
+                    CommanderExchange.NoteAsksAgain(reason)
+                    Throw New DeviceFailure(DeviceFailureKind.SignIn, reason.ToString())
+                Case BrokerCallOutcome.EntryMismatch
+                    Throw New DeviceFailure(DeviceFailureKind.SignIn)
+                Case Else
+                    Throw New DeviceFailure(DeviceFailureKind.NotConnected, brokerRes.ErrorMessage)
+            End Select
+        End If
+        If useDirect Then
+            If CommanderExchange.IsSessionReplacedFor(entry.EntryId) Then
+                Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
+            End If
+            Try
+                Dim rows = Await CommanderExchange.Client().ListResourcesAsync(entry.EntryId, CommanderExchange.ListTimeoutMs, ct).ConfigureAwait(False)
+                list = rows.Where(Function(r) r.DeviceId <> entry.DeviceId).Select(AddressOf DeviceFolder.FromKit).ToList()
+            Catch ex As ExchangeKitSignInRequiredException
+                CommanderExchange.NoteAsksAgain(ex.Reason)
+                Throw New DeviceFailure(DeviceFailureKind.SignIn, ex.Reason.ToString(), ex)
+            Catch ex As OperationCanceledException When ct.IsCancellationRequested
+                Throw
+            Catch ex As TimeoutException
+                If CommanderExchange.IsSessionReplacedFor(entry.EntryId) Then
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced, ex.Message, ex)
+                End If
+                Throw New DeviceFailure(DeviceFailureKind.TimedOut, ex.Message, ex)
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
+                                       TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is TimeoutException OrElse
+                                       TypeOf ex Is Net.Sockets.SocketException OrElse TypeOf ex Is ArgumentException
+                If CommanderExchange.IsSessionReplacedFor(entry.EntryId) Then
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced, ex.Message, ex)
+                End If
+                Throw New DeviceFailure(DeviceFailureKind.NotConnected, ex.Message, ex)
+            End Try
+        End If
         If EntryId() <> entry.EntryId Then Throw New DeviceFailure(DeviceFailureKind.SignIn)
         Dim retired As List(Of String)
         SyncLock Gate
@@ -549,17 +753,16 @@ Public Module DeviceSessions
         Return list
     End Function
 
-    ' The open connection to a folder, opened when needed; throws DeviceFailure.
-    Public Function ClientOf(resourceId As String, token As CancellationToken) As IDeviceFolderClient
+    ' Opens a new independent connection to a published folder without placing it in the shared cache.
+    Friend Function OpenFreshSession(resourceId As String, token As CancellationToken, ByRef openedGeneration As Long) As OpenFolder
+        openedGeneration = 0
         Dim entry = EntryId()
         If entry Is Nothing Then Throw New DeviceFailure(DeviceFailureKind.SignIn)
         Dim generation As Long
         SyncLock Gate
             generation = _generation
-            Dim held As OpenFolder = Nothing
-            If Open.TryGetValue(resourceId, held) AndAlso held.Client.IsConnected Then Return held.Client
         End SyncLock
-        Drop(resourceId)
+        openedGeneration = generation
         Dim folder = FolderOf(resourceId)
         If folder Is Nothing AndAlso ClientForTest Is Nothing Then
             ReadFoldersAsync(token).GetAwaiter().GetResult()
@@ -576,19 +779,45 @@ Public Module DeviceSessions
                         Connect(entry, folder, pin, token))
         Catch ex As DeviceFailure When ex.Kind = DeviceFailureKind.WrongPin
             DevicePins.Forget(entry, resourceId)
+            If ex.Device.Length = 0 Then ex.Device = folder.DeviceName
+            Throw
+        Catch ex As DeviceFailure
+            If ex.Device.Length = 0 Then ex.Device = folder.DeviceName
             Throw
         End Try
+        If opened Is Nothing OrElse opened.Client Is Nothing Then
+            opened?.Dispose()
+            Throw New DeviceFailure(DeviceFailureKind.NotConnected, "no client") With {.Device = folder.DeviceName}
+        End If
+        SyncLock Gate
+            If generation <> _generation Then
+                opened.Dispose()
+                Throw New DeviceFailure(DeviceFailureKind.SignIn)
+            End If
+        End SyncLock
+        Return opened
+    End Function
+
+    ' The open connection to a folder, opened when needed; throws DeviceFailure.
+    Public Function ClientOf(resourceId As String, token As CancellationToken) As IDeviceFolderClient
+        Dim entry = EntryId()
+        If entry Is Nothing Then Throw New DeviceFailure(DeviceFailureKind.SignIn)
+        SyncLock Gate
+            Dim held As OpenFolder = Nothing
+            If Open.TryGetValue(resourceId, held) AndAlso held.Client.IsConnected Then Return held.Client
+        End SyncLock
+        Drop(resourceId)
+        Dim generation As Long = 0
+        Dim opened = OpenFreshSession(resourceId, token, generation)
         ' Two requests may have opened it at once: the first one kept wins, the other closes.
         Dim kept As OpenFolder = Nothing
         SyncLock Gate
             If generation <> _generation Then
-                opened.Client.Dispose()
-                opened.Tunnel?.Dispose()
+                opened.Dispose()
                 Throw New DeviceFailure(DeviceFailureKind.SignIn)
             End If
             If Open.TryGetValue(resourceId, kept) AndAlso kept.Client.IsConnected Then
-                opened.Client.Dispose()
-                opened.Tunnel?.Dispose()
+                opened.Dispose()
                 Return kept.Client
             End If
             Open(resourceId) = opened
@@ -599,24 +828,71 @@ Public Module DeviceSessions
     ' The kit's access, then each direct address within its bound, then the server's tunnel.
     Private Function Connect(entry As String, folder As DeviceFolder, pin As String, token As CancellationToken) As OpenFolder
         Dim kit = CommanderExchange.Client()
-        Dim access As DeviceFolderAccess
-        Try
-            access = DeviceFolderAccess.FromKit(kit.GetResourceAccessAsync(entry, folder.ResourceId, AccessWaitMs, token).GetAwaiter().GetResult())
-        Catch ex As ExchangeKitSignInRequiredException
-            CommanderExchange.NoteAsksAgain(ex.Reason)
-            Throw New DeviceFailure(DeviceFailureKind.SignIn, ex.Reason.ToString(), ex)
-        Catch ex As InvalidOperationException
-            Dim failure = AccessFailure(ex.Message, ex)
-            ' A device the list shows as away sends no access at all: that is its absence, not its refusal.
-            If failure.Kind = DeviceFailureKind.NoAccess AndAlso Not folder.IsOnline Then
-                Throw New DeviceFailure(DeviceFailureKind.Offline, failure.Message, ex)
+        Dim access As DeviceFolderAccess = Nothing
+        If ExchangeConnection.OpenWindowCount > 0 Then
+            ExchangeConnection.EnsureSyncedAsync(token).GetAwaiter().GetResult()
+        End If
+        Dim useDirect = True
+        Dim secretsDir = ""
+        If ExchangeConnection.ShouldRouteViaBroker(secretsDir) Then
+            useDirect = False
+            Dim brokerRes = ExchangeSessionBrokerClient.GetResourceAccessAsync(secretsDir, entry, folder.ResourceId, AccessWaitMs, token).GetAwaiter().GetResult()
+            Select Case brokerRes.Outcome
+                Case BrokerCallOutcome.Ok
+                    access = brokerRes.Value
+                Case BrokerCallOutcome.OwnerUnavailable
+                    If ExchangeConnection.TryTakeOverAfterBrokerDropAsync(token).GetAwaiter().GetResult() Then
+                        useDirect = True
+                    Else
+                        Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
+                    End If
+                Case BrokerCallOutcome.SessionReplaced
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
+                Case BrokerCallOutcome.SignInRequired
+                    Dim reason = If(brokerRes.SignInReason, ExchangeKitSignInRequiredReason.TokenNotAccepted)
+                    CommanderExchange.NoteAsksAgain(reason)
+                    Throw New DeviceFailure(DeviceFailureKind.SignIn, reason.ToString())
+                Case BrokerCallOutcome.EntryMismatch
+                    Throw New DeviceFailure(DeviceFailureKind.SignIn)
+                Case BrokerCallOutcome.OperationError
+                    Dim failure = AccessFailure(brokerRes.ErrorMessage)
+                    If failure.Kind = DeviceFailureKind.NoAccess AndAlso Not folder.IsOnline Then
+                        Throw New DeviceFailure(DeviceFailureKind.Offline, failure.Message)
+                    End If
+                    Throw failure
+                Case Else
+                    Throw New DeviceFailure(DeviceFailureKind.Offline, brokerRes.ErrorMessage)
+            End Select
+        End If
+        If useDirect Then
+            If CommanderExchange.IsSessionReplacedFor(entry) Then
+                Throw New DeviceFailure(DeviceFailureKind.SessionReplaced)
             End If
-            Throw failure
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is OperationCanceledException OrElse
-                                   TypeOf ex Is TimeoutException OrElse TypeOf ex Is Net.Sockets.SocketException
-            If token.IsCancellationRequested Then Throw New OperationCanceledException(token)
-            Throw New DeviceFailure(DeviceFailureKind.Offline, ex.Message, ex)
-        End Try
+            Try
+                access = DeviceFolderAccess.FromKit(kit.GetResourceAccessAsync(entry, folder.ResourceId, AccessWaitMs, token).GetAwaiter().GetResult())
+            Catch ex As ExchangeKitSignInRequiredException
+                CommanderExchange.NoteAsksAgain(ex.Reason)
+                Throw New DeviceFailure(DeviceFailureKind.SignIn, ex.Reason.ToString(), ex)
+            Catch ex As InvalidOperationException
+                Dim failure = AccessFailure(ex.Message, ex)
+                If CommanderExchange.IsSessionReplacedFor(entry) AndAlso
+                   (failure.Kind = DeviceFailureKind.NotConnected OrElse failure.Kind = DeviceFailureKind.TimedOut) Then
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced, ex.Message, ex)
+                End If
+                ' A device the list shows as away sends no access at all: that is its absence, not its refusal.
+                If failure.Kind = DeviceFailureKind.NoAccess AndAlso Not folder.IsOnline Then
+                    Throw New DeviceFailure(DeviceFailureKind.Offline, failure.Message, ex)
+                End If
+                Throw failure
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is OperationCanceledException OrElse
+                                       TypeOf ex Is TimeoutException OrElse TypeOf ex Is Net.Sockets.SocketException
+                If token.IsCancellationRequested Then Throw New OperationCanceledException(token)
+                If CommanderExchange.IsSessionReplacedFor(entry) Then
+                    Throw New DeviceFailure(DeviceFailureKind.SessionReplaced, ex.Message, ex)
+                End If
+                Throw New DeviceFailure(DeviceFailureKind.Offline, ex.Message, ex)
+            End Try
+        End If
         For Each host In access.Hosts
             Try
                 Return New OpenFolder With {.Client = SftpFolderClient.Connect(access, host, access.Port, pin, DirectWait, token)}
@@ -700,20 +976,36 @@ Public Module DeviceSessions
         End Try
     End Function
 
-    Public Sub Drop(resourceId As String)
+    ' Runs work against an already-open, connected client without opening a new connection.
+    Friend Function TryOnOpen(resourceId As String, work As Action(Of IDeviceFolderClient)) As Boolean
+        Dim client As IDeviceFolderClient = Nothing
+        SyncLock Gate
+            Dim held As OpenFolder = Nothing
+            If Open.TryGetValue(resourceId, held) AndAlso held.Client IsNot Nothing AndAlso held.Client.IsConnected Then
+                client = held.Client
+            End If
+        End SyncLock
+        If client Is Nothing Then Return False
+        Try
+            work(client)
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
+
+    Friend Function TryDropIfOpen(resourceId As String) As Boolean
         Dim held As OpenFolder = Nothing
         SyncLock Gate
-            If Not Open.TryGetValue(resourceId, held) Then Return
+            If Not Open.TryGetValue(resourceId, held) Then Return False
             Open.Remove(resourceId)
         End SyncLock
-        Try
-            held.Client?.Dispose()
-        Catch
-        End Try
-        Try
-            held.Tunnel?.Dispose()
-        Catch
-        End Try
+        held.Dispose()
+        Return True
+    End Function
+
+    Public Sub Drop(resourceId As String)
+        TryDropIfOpen(resourceId)
     End Sub
 
     ' Sign-out, a new sign-in or exit: every connection closes and every PIN is forgotten.
@@ -727,14 +1019,7 @@ Public Module DeviceSessions
             DevicePins.ForgetAll()
         End SyncLock
         For Each held In sessions
-            Try
-                held.Client?.Dispose()
-            Catch
-            End Try
-            Try
-                held.Tunnel?.Dispose()
-            Catch
-            End Try
+            held.Dispose()
         Next
     End Sub
 
@@ -747,3 +1032,378 @@ Public Module DeviceSessions
         EntryIdForTest = Nothing
     End Sub
 End Module
+
+' Scoped per-transfer worker session pool with bounded concurrency per resourceId.
+' Owns its worker connections independently of DeviceSessions.Open, falls back cleanly to 1 slot
+' when extra opens are refused with Busy/transport/Refused, and disposes every connection on Dispose().
+Public NotInheritable Class DeviceTransferPool
+    Implements IDisposable
+
+    Public Const DefaultMaxSlots As Integer = 4
+
+    Friend NotInheritable Class PooledSlot
+        Implements IDisposable
+
+        Private ReadOnly _gate As New Object()
+        Private _session As DeviceSessions.OpenFolder
+
+        Public Sub New(session As DeviceSessions.OpenFolder)
+            _session = session
+        End Sub
+
+        Public ReadOnly Property IsConnected As Boolean
+            Get
+                SyncLock _gate
+                    Return _session IsNot Nothing AndAlso _session.Client IsNot Nothing AndAlso _session.Client.IsConnected
+                End SyncLock
+            End Get
+        End Property
+
+        Public Function CurrentClient() As IDeviceFolderClient
+            SyncLock _gate
+                If _session IsNot Nothing AndAlso _session.Client IsNot Nothing AndAlso _session.Client.IsConnected Then
+                    Return _session.Client
+                End If
+                Return Nothing
+            End SyncLock
+        End Function
+
+        Public Sub SetSession(session As DeviceSessions.OpenFolder)
+            Dim previous As DeviceSessions.OpenFolder = Nothing
+            SyncLock _gate
+                previous = _session
+                _session = session
+            End SyncLock
+            previous?.Dispose()
+        End Sub
+
+        Public Sub CloseConnection()
+            Dim previous As DeviceSessions.OpenFolder = Nothing
+            SyncLock _gate
+                previous = _session
+                _session = Nothing
+            End SyncLock
+            previous?.Dispose()
+        End Sub
+
+        Public Function TryOnOpen(work As Action(Of IDeviceFolderClient)) As Boolean
+            Dim client = CurrentClient()
+            If client Is Nothing Then Return False
+            Try
+                work(client)
+                Return True
+            Catch
+                Return False
+            End Try
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            CloseConnection()
+        End Sub
+    End Class
+
+    Public NotInheritable Class Lease
+        Implements IDeviceSessionRunner, IDisposable
+
+        Private ReadOnly _pool As DeviceTransferPool
+        Private ReadOnly _slot As PooledSlot
+        Private _returned As Integer
+
+        Friend Sub New(pool As DeviceTransferPool, slot As PooledSlot)
+            _pool = pool
+            _slot = slot
+        End Sub
+
+        Public Function Run(Of T)(work As Func(Of IDeviceFolderClient, T), token As CancellationToken) As T Implements IDeviceSessionRunner.Run
+            If Volatile.Read(_returned) <> 0 Then Throw New ObjectDisposedException(NameOf(Lease))
+            Return _pool.RunOnSlot(_slot, work, token)
+        End Function
+
+        Public Function TryOnOpen(work As Action(Of IDeviceFolderClient)) As Boolean Implements IDeviceSessionRunner.TryOnOpen
+            If Volatile.Read(_returned) <> 0 Then Return False
+            Return _slot.TryOnOpen(work)
+        End Function
+
+        Public Sub Drop() Implements IDeviceSessionRunner.Drop
+            If Volatile.Read(_returned) <> 0 Then Return
+            _slot.CloseConnection()
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If Interlocked.Exchange(_returned, 1) = 0 Then
+                _pool.ReleaseSlot(_slot)
+            End If
+        End Sub
+    End Class
+
+    Private ReadOnly _gate As New Object()
+    Private ReadOnly _resourceId As String
+    Private ReadOnly _maxSlots As Integer
+    Private _effectiveCap As Integer
+    Private _inUseCount As Integer
+    Private _openingCount As Integer
+    Private _disposed As Boolean
+    Private ReadOnly _idle As New Queue(Of PooledSlot)()
+    Private ReadOnly _allSlots As New List(Of PooledSlot)()
+
+    Public Sub New(resourceId As String, Optional maxSlots As Integer = DefaultMaxSlots)
+        If String.IsNullOrWhiteSpace(resourceId) Then Throw New ArgumentException("resourceId is required", NameOf(resourceId))
+        _resourceId = resourceId
+        _maxSlots = Math.Max(1, maxSlots)
+        _effectiveCap = _maxSlots
+    End Sub
+
+    Public ReadOnly Property ResourceId As String
+        Get
+            Return _resourceId
+        End Get
+    End Property
+
+    Public ReadOnly Property MaxSlots As Integer
+        Get
+            Return _maxSlots
+        End Get
+    End Property
+
+    Public ReadOnly Property EffectiveCap As Integer
+        Get
+            SyncLock _gate
+                Return _effectiveCap
+            End SyncLock
+        End Get
+    End Property
+
+    Public ReadOnly Property ActiveCount As Integer
+        Get
+            SyncLock _gate
+                Return _inUseCount
+            End SyncLock
+        End Get
+    End Property
+
+    Public ReadOnly Property IdleCount As Integer
+        Get
+            SyncLock _gate
+                Return _idle.Count
+            End SyncLock
+        End Get
+    End Property
+
+    Public ReadOnly Property LiveCount As Integer
+        Get
+            SyncLock _gate
+                Dim live = 0
+                For Each s In _allSlots
+                    If s.IsConnected Then live += 1
+                Next
+                Return live
+            End SyncLock
+        End Get
+    End Property
+
+    Public Shared Function IsSlotLimitFallback(ex As DeviceFailure) As Boolean
+        Return ex IsNot Nothing AndAlso (ex.Kind = DeviceFailureKind.Busy OrElse ex.IsTransport OrElse ex.Kind = DeviceFailureKind.Refused)
+    End Function
+
+    Public Function Acquire(token As CancellationToken) As Lease
+        Using reg = token.Register(Sub()
+                                       SyncLock _gate
+                                           Monitor.PulseAll(_gate)
+                                       End SyncLock
+                                   End Sub)
+            Do
+                Dim toDispose As List(Of PooledSlot) = Nothing
+                Dim idleSlot As PooledSlot = Nothing
+                Dim needOpen = False
+                SyncLock _gate
+                    If _disposed Then Throw New ObjectDisposedException(NameOf(DeviceTransferPool))
+                    token.ThrowIfCancellationRequested()
+                    While _idle.Count > 0
+                        Dim candidate = _idle.Dequeue()
+                        If candidate.IsConnected AndAlso _inUseCount < _effectiveCap Then
+                            idleSlot = candidate
+                            _inUseCount += 1
+                            Exit While
+                        Else
+                            _allSlots.Remove(candidate)
+                            If toDispose Is Nothing Then toDispose = New List(Of PooledSlot)()
+                            toDispose.Add(candidate)
+                        End If
+                    End While
+                    If idleSlot Is Nothing Then
+                        If _inUseCount + _openingCount < _effectiveCap Then
+                            _openingCount += 1
+                            needOpen = True
+                        Else
+                            Monitor.Wait(_gate)
+                            Continue Do
+                        End If
+                    End If
+                End SyncLock
+                DisposeSlots(toDispose)
+                If idleSlot IsNot Nothing Then Return New Lease(Me, idleSlot)
+
+                Dim opened As DeviceSessions.OpenFolder = Nothing
+                Dim openedGen As Long = 0
+                Dim fallbackToOne = False
+                Try
+                    Try
+                        opened = DeviceSessions.OpenFreshSession(_resourceId, token, openedGen)
+                    Catch ex As DeviceFailure When IsSlotLimitFallback(ex)
+                        Dim canDropShared = False
+                        SyncLock _gate
+                            canDropShared = (_inUseCount = 0 AndAlso _idle.Count = 0)
+                        End SyncLock
+                        If canDropShared AndAlso Not token.IsCancellationRequested AndAlso DeviceSessions.TryDropIfOpen(_resourceId) Then
+                            opened = DeviceSessions.OpenFreshSession(_resourceId, token, openedGen)
+                        Else
+                            Throw
+                        End If
+                    End Try
+                Catch ex As OperationCanceledException When token.IsCancellationRequested
+                    SyncLock _gate
+                        _openingCount -= 1
+                        Monitor.PulseAll(_gate)
+                    End SyncLock
+                    Throw
+                Catch ex As DeviceFailure When IsSlotLimitFallback(ex)
+                    Dim trim As List(Of PooledSlot) = Nothing
+                    SyncLock _gate
+                        _openingCount -= 1
+                        If Not _disposed AndAlso Not token.IsCancellationRequested AndAlso
+                           (_inUseCount > 0 OrElse _idle.Count > 0 OrElse _openingCount > 0) Then
+                            _effectiveCap = 1
+                            trim = TrimExcessIdleLocked()
+                            fallbackToOne = True
+                        End If
+                        Monitor.PulseAll(_gate)
+                    End SyncLock
+                    DisposeSlots(trim)
+                    If fallbackToOne Then Continue Do
+                    If token.IsCancellationRequested Then Throw New OperationCanceledException(token)
+                    Throw
+                Catch
+                    SyncLock _gate
+                        _openingCount -= 1
+                        Monitor.PulseAll(_gate)
+                    End SyncLock
+                    Throw
+                End Try
+
+                Dim slot As PooledSlot = Nothing
+                Dim rejectDisposed = False
+                Dim rejectCanceled = False
+                SyncLock _gate
+                    _openingCount -= 1
+                    If _disposed Then
+                        rejectDisposed = True
+                    ElseIf token.IsCancellationRequested Then
+                        rejectCanceled = True
+                    Else
+                        slot = New PooledSlot(opened)
+                        _allSlots.Add(slot)
+                        _inUseCount += 1
+                    End If
+                    Monitor.PulseAll(_gate)
+                End SyncLock
+                If rejectDisposed Then
+                    opened.Dispose()
+                    Throw New ObjectDisposedException(NameOf(DeviceTransferPool))
+                End If
+                If rejectCanceled Then
+                    opened.Dispose()
+                    Throw New OperationCanceledException(token)
+                End If
+                Return New Lease(Me, slot)
+            Loop
+        End Using
+    End Function
+
+    Friend Function RunOnSlot(Of T)(slot As PooledSlot, work As Func(Of IDeviceFolderClient, T), token As CancellationToken) As T
+        token.ThrowIfCancellationRequested()
+        Dim client = slot.CurrentClient()
+        If client Is Nothing Then
+            slot.CloseConnection()
+            Dim openedGen As Long = 0
+            Dim opened = DeviceSessions.OpenFreshSession(_resourceId, token, openedGen)
+            Dim rejectDisposed = False
+            Dim rejectCanceled = False
+            SyncLock _gate
+                If _disposed Then
+                    rejectDisposed = True
+                ElseIf token.IsCancellationRequested Then
+                    rejectCanceled = True
+                End If
+            End SyncLock
+            If rejectDisposed Then
+                opened.Dispose()
+                Throw New ObjectDisposedException(NameOf(DeviceTransferPool))
+            End If
+            If rejectCanceled Then
+                opened.Dispose()
+                Throw New OperationCanceledException(token)
+            End If
+            slot.SetSession(opened)
+            client = opened.Client
+        End If
+        Try
+            Return work(client)
+        Catch ex As DeviceFailure
+            If ex.Device.Length = 0 Then ex.Device = If(DeviceSessions.FolderOf(_resourceId)?.DeviceName, "")
+            If ex.IsTransport Then slot.CloseConnection()
+            Throw
+        End Try
+    End Function
+
+    Friend Sub ReleaseSlot(slot As PooledSlot)
+        Dim disposeSlot = False
+        SyncLock _gate
+            _inUseCount = Math.Max(0, _inUseCount - 1)
+            If _disposed OrElse Not slot.IsConnected OrElse (_inUseCount + _idle.Count >= _effectiveCap) Then
+                _allSlots.Remove(slot)
+                disposeSlot = True
+            Else
+                _idle.Enqueue(slot)
+            End If
+            Monitor.PulseAll(_gate)
+        End SyncLock
+        If disposeSlot Then slot.Dispose()
+    End Sub
+
+    Public Function Run(Of T)(work As Func(Of IDeviceFolderClient, T), token As CancellationToken) As T
+        Using lease = Acquire(token)
+            Return lease.Run(work, token)
+        End Using
+    End Function
+
+    Public Sub Dispose() Implements IDisposable.Dispose
+        Dim toDispose As List(Of PooledSlot) = Nothing
+        SyncLock _gate
+            If _disposed Then Return
+            _disposed = True
+            toDispose = _allSlots.ToList()
+            _allSlots.Clear()
+            _idle.Clear()
+            Monitor.PulseAll(_gate)
+        End SyncLock
+        DisposeSlots(toDispose)
+    End Sub
+
+    Private Function TrimExcessIdleLocked() As List(Of PooledSlot)
+        Dim trim As List(Of PooledSlot) = Nothing
+        While _idle.Count > 0 AndAlso (_inUseCount + _idle.Count > _effectiveCap)
+            Dim extra = _idle.Dequeue()
+            _allSlots.Remove(extra)
+            If trim Is Nothing Then trim = New List(Of PooledSlot)()
+            trim.Add(extra)
+        End While
+        Return trim
+    End Function
+
+    Private Shared Sub DisposeSlots(slots As List(Of PooledSlot))
+        If slots Is Nothing Then Return
+        For Each slot In slots
+            slot.Dispose()
+        Next
+    End Sub
+End Class

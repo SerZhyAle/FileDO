@@ -37,6 +37,7 @@ Friend Module SelfTestMyDevices
         Public SignedIn As Boolean = True
         Public ServerLacksCircle As Boolean
         Public Unreachable As Boolean
+        Public Health As ExchangeCircleHealthInfo
         Public Devices As List(Of ExchangeCircleDeviceInfo) = New List(Of ExchangeCircleDeviceInfo)()
         Public Folders As List(Of DeviceFolder) = New List(Of DeviceFolder)()
         Public FoldersFail As Boolean
@@ -45,6 +46,7 @@ Friend Module SelfTestMyDevices
         Public SeenMap As New Dictionary(Of String, DateTimeOffset)(StringComparer.Ordinal)
 
         Public LinkOpens As Integer
+        Public LastLinkForceJoinOnly As Boolean
         Public FullLogOpens As Integer
         Public PersonalMode As Boolean
         Public OfferedOpens As Integer
@@ -75,7 +77,7 @@ Friend Module SelfTestMyDevices
 
         Public Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult) Implements IMyDevicesOperations.ListMyDevicesAsync
             Dim status = GetCircleStatus()
-            Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(SignedIn, status, Devices, Not ServerLacksCircle, Unreachable)
+            Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(SignedIn, status, Devices, Not ServerLacksCircle, Unreachable, Health)
             Return Task.FromResult(New MyDevicesReadResult With {.EntryId = CurrentEntryId(), .Snapshot = snap})
         End Function
 
@@ -112,8 +114,9 @@ Friend Module SelfTestMyDevices
             FullLogOpens += 1
         End Sub
 
-        Public Sub OpenLinkScreen() Implements IMyDevicesOperations.OpenLinkScreen
+        Public Sub OpenLinkScreen(Optional forceJoinOnly As Boolean = False) Implements IMyDevicesOperations.OpenLinkScreen
             LinkOpens += 1
+            LastLinkForceJoinOnly = forceJoinOnly
         End Sub
 
         Public Sub OpenPeerFiles(device As ExchangeCircleDeviceInfo, targetPath As String) Implements IMyDevicesOperations.OpenPeerFiles
@@ -186,6 +189,12 @@ Friend Module SelfTestMyDevices
                 Return ExchangeCircleStatusInfo.Inactive(entryId)
             End If
             Return New ExchangeCircleStatusInfo With {.EntryId = entryId, .IsActive = True, .CircleId = CircleId, .Epoch = 3UI}
+        End Function
+
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
         End Function
 
         Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
@@ -290,6 +299,7 @@ Friend Module SelfTestMyDevices
         CheckRemoveConfirmRotateAndAccountGuards(root)
         CheckMainWindowJoinNotices(root)
         CheckTextsFiveLanguages()
+        CheckBehindRelinkW38AndR53(root)
     End Sub
 
     Private Sub CheckEntryPointsAndSingleInstance(root As String)
@@ -303,12 +313,19 @@ Friend Module SelfTestMyDevices
             Dim flat = win.ExchangeMenuItems(win.LeftHost).OfType(Of MenuItem)().Where(Function(m) m.IsEnabled).ToList()
             Dim flatFirstId = If(flat.Count > 0, AutomationProperties.GetAutomationId(flat(0)), "")
             Dim flatHasMyDevices = flat.Any(Function(m) AutomationProperties.GetAutomationId(m) = "my-devices")
+            Dim yourDevicesText = ExchangeTexts.T("exch.devices", win.LanguageCode)
+            Dim myDevicesText = PersonalTexts.T("my-devices", win.LanguageCode)
+            Dim flatNoDup = Not win.ExchangeMenuItems(win.LeftHost).OfType(Of MenuItem)().Any(Function(m) String.Equals(TryCast(m.Header, String), yourDevicesText, StringComparison.Ordinal)) AndAlso
+                            win.ExchangeMenuItems(win.LeftHost).OfType(Of MenuItem)().Where(Function(m) String.Equals(TryCast(m.Header, String), myDevicesText, StringComparison.Ordinal)).Count() = 1
 
             Dim grouped As New ContextMenu()
             win.PopulateExchangeSubmenu(grouped.Items, win.LeftHost, 10)
             Dim subItems = grouped.Items.OfType(Of MenuItem)().Where(Function(m) m.IsEnabled).ToList()
             Dim subFirstId = If(subItems.Count > 0, AutomationProperties.GetAutomationId(subItems(0)), "")
             Dim subHasMyDevices = subItems.Any(Function(m) AutomationProperties.GetAutomationId(m) = "my-devices")
+            Dim devMenu = win.DevicesMenu(win.LeftHost)
+            Dim devMenuNoDup = Not devMenu.Items.OfType(Of MenuItem)().Any(Function(m) String.Equals(TryCast(m.Header, String), yourDevicesText, StringComparison.Ordinal)) AndAlso
+                               devMenu.Items.OfType(Of MenuItem)().Where(Function(m) String.Equals(TryCast(m.Header, String), myDevicesText, StringComparison.Ordinal)).Count() = 1
 
             Dim ctx As New SettingsContext With {.Host = CommanderSettings.KitHost(store), .Window = Function() win}
             Dim page = SettingsPagePanels.BuildDrivesNetwork(ctx)
@@ -325,11 +342,11 @@ Friend Module SelfTestMyDevices
             Dim clearedAfterClose = MyDevicesWindow.ActiveInstance Is Nothing
 
             Check("mydev:entry-points-and-single-instance",
-                  flatFirstId = "link-screen" AndAlso flatHasMyDevices AndAlso
-                  subFirstId = "link-screen" AndAlso subHasMyDevices AndAlso
+                  flatFirstId = "link-screen" AndAlso flatHasMyDevices AndAlso flatNoDup AndAlso
+                  subFirstId = "link-screen" AndAlso subHasMyDevices AndAlso devMenuNoDup AndAlso
                   rowAction IsNot Nothing AndAlso rowAction.EnabledWhen.Invoke() AndAlso
                   rowNonShareable AndAlso searchable AndAlso sameInstance AndAlso clearedAfterClose,
-                  $"flat={flatFirstId}/{flatHasMyDevices} sub={subFirstId}/{subHasMyDevices} row={rowAction IsNot Nothing} nonShare={rowNonShareable} search={searchable} same={sameInstance} cleared={clearedAfterClose}")
+                  $"flat={flatFirstId}/{flatHasMyDevices}/{flatNoDup} sub={subFirstId}/{subHasMyDevices}/{devMenuNoDup} row={rowAction IsNot Nothing} nonShare={rowNonShareable} search={searchable} same={sameInstance} cleared={clearedAfterClose}")
         Finally
             MyDevicesWindow.ActiveInstance?.Close()
             win.Close()
@@ -440,9 +457,39 @@ Friend Module SelfTestMyDevices
         Dim liveOk = w.LinkedRowCount = 3 AndAlso FindByAutomationId(w, "my-device.3") IsNot Nothing
         w.Close()
 
+        ' Multiple programs on one computer group into one card; offline without SeenAt says Offline (never current time).
+        Dim opsGrouped As New FakeMyDevicesOps() With {
+            .SignedIn = True,
+            .CircleActive = True,
+            .NowUtc = New DateTimeOffset(2026, 12, 29, 14, 30, 0, TimeSpan.Zero),
+            .Devices = New List(Of ExchangeCircleDeviceInfo) From {
+                Peer("h-1", "HW11 (CyrFlip)", "cyrflip-windows", "online", ExchangeKitMyDeviceStatus.LinkedMember, True),
+                Peer("h-2", "HW11 (STREAMS Player)", "streamsplayer-windows", "online", ExchangeKitMyDeviceStatus.LinkedMember, True),
+                Peer("h-3", "HW11 (FMS Viewer)", "fms-windows", "offline", ExchangeKitMyDeviceStatus.LinkedMember, True),
+                Peer("m-1", "MARK", "cyrflip-windows", "offline", ExchangeKitMyDeviceStatus.LinkedMember, True)
+            }
+        }
+        Dim wGrp As New MyDevicesWindow(store, "en", AddressOf TestRole, opsGrouped)
+        wGrp.RefreshNowAsync().GetAwaiter().GetResult()
+        Dim grp1 = FindByAutomationId(wGrp, "my-devices-group.1")
+        Dim grp2 = FindByAutomationId(wGrp, "my-devices-group.2")
+        Dim offlineRow = FindByAutomationId(wGrp, "my-device.3")
+        Dim offlineName = If(offlineRow Is Nothing, "", AutomationProperties.GetName(offlineRow))
+        Dim markRow = FindByAutomationId(wGrp, "my-device.4")
+        Dim markName = If(markRow Is Nothing, "", AutomationProperties.GetName(markRow))
+        Dim groupedOk = wGrp.LinkedGroupCount = 2 AndAlso wGrp.LinkedRowCount = 4 AndAlso
+                        grp1 IsNot Nothing AndAlso grp2 IsNot Nothing AndAlso
+                        AutomationProperties.GetName(grp1).StartsWith("HW11,", StringComparison.Ordinal) AndAlso
+                        AutomationProperties.GetName(grp2).StartsWith("MARK,", StringComparison.Ordinal) AndAlso
+                        offlineName.Contains(ExchangeTexts.T("exch.offline", "en"), StringComparison.Ordinal) AndAlso
+                        Not offlineName.Contains("Last seen", StringComparison.Ordinal) AndAlso
+                        markName.Contains(ExchangeTexts.T("exch.offline", "en"), StringComparison.Ordinal) AndAlso
+                        Not markName.Contains("Last seen", StringComparison.Ordinal)
+        wGrp.Close()
+
         Check("mydev:rows-ids-presence-and-live-updates",
-              idsOk AndAlso textOk AndAlso noRefresh AndAlso liveOk,
-              $"ids={idsOk} text={textOk} noRefresh={noRefresh} live={liveOk} rows={w.LinkedRowCount}")
+              idsOk AndAlso textOk AndAlso noRefresh AndAlso liveOk AndAlso groupedOk,
+              $"ids={idsOk} text={textOk} noRefresh={noRefresh} live={liveOk} grouped={groupedOk} rows={w.LinkedRowCount} grps={wGrp.LinkedGroupCount}")
     End Sub
 
     Private Sub CheckOpenFilesControlAndRecentLog(root As String)
@@ -514,7 +561,8 @@ Friend Module SelfTestMyDevices
         wOk.RefreshNowAsync().GetAwaiter().GetResult()
         Dim removed = wOk.RemoveMemberAsync("e1", "c1", target).GetAwaiter().GetResult()
         Dim removeOk = removed AndAlso opsOk.ConfirmCalls = 1 AndAlso opsOk.RemoveCalls.Count = 1 AndAlso
-                       opsOk.RemoveCalls(0) = "e1|c1|d-drop" AndAlso wOk.LinkedRowCount = 0 AndAlso opsOk.CircleEpoch = 2UI
+                       opsOk.RemoveCalls(0) = "e1|c1|d-drop" AndAlso wOk.LinkedRowCount = 0 AndAlso opsOk.CircleEpoch = 2UI AndAlso
+                       wOk.StatusText = "DropPhone was removed from your devices." AndAlso wOk.StatusElementId = "my-devices-removed-done"
         wOk.Close()
 
         ' 3. Refusal -> localized secret-free failure text, never reports success.
@@ -528,7 +576,7 @@ Friend Module SelfTestMyDevices
         Dim failed = wFail.RemoveMemberAsync("e1", "c1", target).GetAwaiter().GetResult()
         Dim failOk = Not failed AndAlso wFail.StatusText.Contains("DropPhone", StringComparison.Ordinal) AndAlso
                      Not wFail.StatusText.Contains("TOP-SECRET-TOKEN", StringComparison.Ordinal) AndAlso
-                     wFail.LinkedRowCount = 1
+                     wFail.LinkedRowCount = 1 AndAlso wFail.StatusElementId = ""
         wFail.Close()
 
         ' 4. Account change during confirmation -> 0 removal calls on replacement account.
@@ -590,7 +638,9 @@ Friend Module SelfTestMyDevices
             win.ObserveJoinNotice(MakeRead("e1", "c1", True, True, {d1, d2, d3, d4}), "e1")
             Dim burstShown = win.CircleNoticeBarControl.Visibility = Visibility.Visible AndAlso
                              AutomationProperties.GetAutomationId(win.CircleNoticeTextControl) = "notice-devices-added" AndAlso
-                             win.CircleNoticeTextControl.Text.Contains("2", StringComparison.Ordinal)
+                             win.CircleNoticeTextControl.Text.Contains("2", StringComparison.Ordinal) AndAlso
+                             AutomationProperties.GetAutomationId(win.CircleNoticeRemoveButton) = "notice-devices-added-show" AndAlso
+                             AutomationProperties.GetName(win.CircleNoticeRemoveButton) = PersonalTexts.T("notice-devices-added-show", win.LanguageCode)
 
             ' Late result from old entry ignored.
             win.ObserveJoinNotice(MakeRead("e-old", "c-old", True, True, {d1}, stale:=False), "e1")
@@ -614,7 +664,8 @@ Friend Module SelfTestMyDevices
             Dim validRemoved = win.InvokeCircleNoticeRemoveAsync(opsValid).GetAwaiter().GetResult() AndAlso
                                opsValid.ConfirmCalls = 1 AndAlso opsValid.RemoveCalls.Count = 1 AndAlso
                                opsValid.RemoveCalls(0) = "e4|c4|d-2" AndAlso
-                               win.CircleNoticeBarControl.Visibility = Visibility.Collapsed
+                               win.CircleNoticeBarControl.Visibility = Visibility.Collapsed AndAlso
+                               win.ActiveHost.InfoText.Text = MyDevicesModel.RemovedDoneText("Phone", win.LanguageCode)
 
             Check("mydev:main-window-join-notices",
                   firstSilent AndAlso oneShown AndAlso reconnectSilent AndAlso burstShown AndAlso
@@ -629,7 +680,7 @@ Friend Module SelfTestMyDevices
     Private Sub CheckTextsFiveLanguages()
         Dim keys = {
             "exch.mydev.loading", "exch.mydev.unlinkedHeading", "exch.mydev.unlinkedNote", "exch.mydev.keyChanged",
-            "exch.mydev.remove.title", "exch.mydev.remove.ask", "exch.mydev.remove.failed",
+            "exch.mydev.remove.failed",
             "exch.mydev.remove.accountChanged", "exch.mydev.remove.noRotate", "exch.mydev.removing",
             "exch.mydev.notice.dismiss"
         }
@@ -646,8 +697,103 @@ Friend Module SelfTestMyDevices
         Next
         Dim personalCount = PersonalTexts.Keys.Count()
         Dim missingAll = ExchangeTexts.Missing().Count
-        Check("mydev:texts-five-languages", bad.Count = 0 AndAlso missingAll = 0 AndAlso personalCount = 39,
+        Check("mydev:texts-five-languages", bad.Count = 0 AndAlso missingAll = 0 AndAlso personalCount = 47,
               $"bad={String.Join(",", bad.Take(5))} missing={missingAll} personal={personalCount}")
+    End Sub
+
+    Private Sub CheckBehindRelinkW38AndR53(root As String)
+        Dim store As New SettingsStore(Path.Combine(root, "mydev-w38-settings"))
+        Dim behindHealth As New ExchangeCircleHealthInfo With {
+            .EntryId = "e1", .IsCircleActive = True, .IsBehind = True, .ShowRelinkNote = True,
+            .MayGiveSecret = False, .LocalEpoch = 1UI, .HighestPeerEpoch = 2UI, .VerifiedPeersAtLocalEpoch = 0
+        }
+        Dim aheadHealth As New ExchangeCircleHealthInfo With {
+            .EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False,
+            .MayGiveSecret = True, .LocalEpoch = 2UI, .HighestPeerEpoch = 1UI, .VerifiedPeersAtLocalEpoch = 0
+        }
+
+        ' 1. W38 in MyDevicesWindow while behind.
+        Dim opsBehind As New FakeMyDevicesOps() With {.SignedIn = True, .CircleActive = True, .Health = behindHealth}
+        Dim wBehind As New MyDevicesWindow(store, "en", AddressOf TestRole, opsBehind)
+        wBehind.RefreshNowAsync().GetAwaiter().GetResult()
+        Click(wBehind.RelinkButton)
+        Dim w38WinOk = wBehind.RelinkPanel.Visibility = Visibility.Visible AndAlso
+                       AutomationProperties.GetAutomationId(wBehind.RelinkNoteControl) = "my-devices-relink-note" AndAlso
+                       wBehind.RelinkNoteControl.Text = PersonalTexts.T("my-devices-relink-note", "en") AndAlso
+                       AutomationProperties.GetAutomationId(wBehind.RelinkButton) = "my-devices-relink" AndAlso
+                       CStr(wBehind.RelinkButton.Content) = PersonalTexts.T("my-devices-relink", "en") AndAlso
+                       wBehind.EmptyTextControl.Visibility = Visibility.Collapsed AndAlso
+                       wBehind.AddButton.Visibility = Visibility.Collapsed AndAlso
+                       opsBehind.LinkOpens = 1 AndAlso opsBehind.LastLinkForceJoinOnly
+        wBehind.Close()
+
+        ' 2. W38 in CommanderWindow Devices menu (flat and submenu).
+        Dim win As New CommanderWindow(store)
+        Dim menuOk = False
+        Try
+            win.ExchangeStateForTest = ExchangeState.SignedIn
+            win.CircleHealthForTest = behindHealth
+            Dim flatBehind = win.ExchangeMenuItems(win.LeftHost).OfType(Of MenuItem)().Select(Function(m) AutomationProperties.GetAutomationId(m)).ToList()
+            Dim subBehindMenu As New ContextMenu()
+            win.PopulateExchangeSubmenu(subBehindMenu.Items, win.LeftHost, 10)
+            Dim subBehind = subBehindMenu.Items.OfType(Of MenuItem)().Select(Function(m) AutomationProperties.GetAutomationId(m)).ToList()
+            Dim behindMenusOk = flatBehind.Contains("my-devices-relink-note") AndAlso flatBehind.Contains("my-devices-relink") AndAlso Not flatBehind.Contains("my-devices-add") AndAlso
+                                subBehind.Contains("my-devices-relink-note") AndAlso subBehind.Contains("my-devices-relink") AndAlso Not subBehind.Contains("my-devices-add")
+
+            win.CircleHealthForTest = aheadHealth
+            Dim flatAhead = win.ExchangeMenuItems(win.LeftHost).OfType(Of MenuItem)().Select(Function(m) AutomationProperties.GetAutomationId(m)).ToList()
+            Dim subAheadMenu As New ContextMenu()
+            win.PopulateExchangeSubmenu(subAheadMenu.Items, win.LeftHost, 10)
+            Dim subAhead = subAheadMenu.Items.OfType(Of MenuItem)().Select(Function(m) AutomationProperties.GetAutomationId(m)).ToList()
+            Dim aheadMenusOk = flatAhead.Contains("my-devices-add") AndAlso Not flatAhead.Contains("my-devices-relink-note") AndAlso Not flatAhead.Contains("my-devices-relink") AndAlso
+                               subAhead.Contains("my-devices-add") AndAlso Not subAhead.Contains("my-devices-relink-note") AndAlso Not subAhead.Contains("my-devices-relink")
+            menuOk = behindMenusOk AndAlso aheadMenusOk
+        Finally
+            win.CircleHealthForTest = Nothing
+            win.ExchangeStateForTest = Nothing
+            win.Close()
+        End Try
+
+        ' 3. R50 current ahead peer in MyDevicesWindow shows no relink note and keeps Add visible.
+        Dim opsAhead As New FakeMyDevicesOps() With {.SignedIn = True, .CircleActive = True, .CircleEpoch = 2UI, .Health = aheadHealth}
+        Dim wAhead As New MyDevicesWindow(store, "en", AddressOf TestRole, opsAhead)
+        wAhead.RefreshNowAsync().GetAwaiter().GetResult()
+        Dim aheadWinOk = wAhead.RelinkPanel.Visibility = Visibility.Collapsed AndAlso wAhead.AddButton.Visibility = Visibility.Visible
+        wAhead.Close()
+
+        ' 4. R52 revoke-only removal while behind does not rotate epoch.
+        Dim dropTarget = Peer("d-drop", "DropPC", "fms-windows", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+        Dim opsRevoke As New FakeMyDevicesOps() With {
+            .SignedIn = True, .CircleActive = True, .CircleEpoch = 1UI, .Health = behindHealth,
+            .Devices = New List(Of ExchangeCircleDeviceInfo) From {dropTarget},
+            .ConfirmResult = True
+        }
+        opsRevoke.RemoveReplyFactory = Function(e, c, d)
+                                           opsRevoke.Devices.RemoveAll(Function(x) x.DeviceId = d)
+                                           Return New ExchangeCircleRotationReply With {.Outcome = ExchangeKitCircleOutcome.Ok, .NewEpoch = 1UI, .RecipientCount = 0, .Rotated = False}
+                                       End Function
+        Dim wRevoke As New MyDevicesWindow(store, "en", AddressOf TestRole, opsRevoke)
+        wRevoke.RefreshNowAsync().GetAwaiter().GetResult()
+        Dim revokeOk = wRevoke.RemoveMemberAsync("e1", "c1", dropTarget).GetAwaiter().GetResult() AndAlso
+                       opsRevoke.CircleEpoch = 1UI AndAlso wRevoke.LinkedRowCount = 0
+        wRevoke.Close()
+
+        ' 5. R53 consumer leg: UpdateNeeded peer shows my-devices-update-device and no relink note.
+        Dim oldPeer = Peer("d-old", "OldPC", "fms-windows", "online", ExchangeKitMyDeviceStatus.UpdateNeeded, False, True)
+        Dim opsR53 As New FakeMyDevicesOps() With {
+            .SignedIn = True, .CircleActive = True, .CircleEpoch = 1UI, .Health = aheadHealth,
+            .Devices = New List(Of ExchangeCircleDeviceInfo) From {oldPeer}
+        }
+        Dim wR53 As New MyDevicesWindow(store, "en", AddressOf TestRole, opsR53)
+        wR53.RefreshNowAsync().GetAwaiter().GetResult()
+        Dim updNode = TryCast(FindByAutomationId(wR53, "my-devices-update-device"), TextBlock)
+        Dim r53Ok = updNode IsNot Nothing AndAlso updNode.Text = PersonalTexts.T("my-devices-update-device", "en") AndAlso
+                    wR53.RelinkPanel.Visibility = Visibility.Collapsed AndAlso wR53.LinkedRowCount = 0 AndAlso
+                    FindByAutomationId(wR53, "my-device.1") Is Nothing
+        wR53.Close()
+
+        Check("mydev:behind-relink-w38-and-r53", w38WinOk AndAlso menuOk AndAlso aheadWinOk AndAlso revokeOk AndAlso r53Ok,
+              $"w38={w38WinOk} menu={menuOk} ahead={aheadWinOk} revoke={revokeOk} r53={r53Ok}")
     End Sub
 
     Private Sub Click(button As Button)

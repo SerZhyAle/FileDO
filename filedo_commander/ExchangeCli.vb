@@ -59,6 +59,11 @@ Friend Interface IExchangeCliPorts
     Function SignOutAsync(ct As CancellationToken) As Task(Of Boolean)
 End Interface
 
+' Optional companion interface so CLI sign-in shares the per-store enrollment lock (FILEDO-1903).
+Friend Interface IExchangeCliEnrollLockProvider
+    Function EnrollLock() As IExchangeEnrollLock
+End Interface
+
 ' The circle calls of the link, devices and device-remove verbs (FILEDO-1654), so tests need no server.
 Friend Interface IExchangeCliCirclePorts
     ReadOnly Property IsSignedIn As Boolean
@@ -67,6 +72,7 @@ Friend Interface IExchangeCliCirclePorts
     ' True only when this process now owns the account connection; a circle change needs it.
     Function TakeConnectionAsync(ct As CancellationToken) As Task(Of Boolean)
     Function ReleaseConnectionAsync() As Task
+    Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo)
     Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult)
     Function EnsureCircleAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleEnsureResult)
     Function CreateCircleLinkAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleLinkInviteResult)
@@ -109,6 +115,10 @@ Public Module ExchangeCli
 
         Public Function ReleaseConnectionAsync() As Task Implements IExchangeCliCirclePorts.ReleaseConnectionAsync
             Return ExchangeConnection.StopAsync(2500)
+        End Function
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCliCirclePorts.GetCircleHealthAsync
+            Return ExchangeCircle.GetCircleHealthAsync(timeoutMs, ct)
         End Function
 
         Public Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult) Implements IExchangeCliCirclePorts.ListMyDevicesAsync
@@ -193,6 +203,14 @@ Public Module ExchangeCli
 
     Private NotInheritable Class DefaultExchangeCliPorts
         Implements IExchangeCliPorts
+        Implements IExchangeCliEnrollLockProvider
+
+        Private ReadOnly _enrollLock As IExchangeEnrollLock =
+            New SecretsDirectoryExchangeEnrollLock(AddressOf CommanderExchange.SecretsDirectory)
+
+        Public Function EnrollLock() As IExchangeEnrollLock Implements IExchangeCliEnrollLockProvider.EnrollLock
+            Return _enrollLock
+        End Function
 
         Public Function GetEntry() As ExchangeCliEntryInfo Implements IExchangeCliPorts.GetEntry
             Dim e = CommanderExchange.Entry()
@@ -346,6 +364,14 @@ Public Module ExchangeCli
 
     ' ---- exchange sign-in ----------------------------------------------------------------------------------------
 
+    Private Function AcquireCliEnrollLockAsync(ports As IExchangeCliPorts, ct As CancellationToken) As Task(Of IDisposable)
+        Dim provider = TryCast(ports, IExchangeCliEnrollLockProvider)
+        If provider Is Nothing OrElse provider.EnrollLock() Is Nothing Then
+            Return Task.FromResult(Of IDisposable)(Nothing)
+        End If
+        Return provider.EnrollLock().AcquireAsync(ct)
+    End Function
+
     Private Async Function RunSignInAsync(args As String(), ports As IExchangeCliPorts, reqId As String) As Task(Of CliAnswer)
         Const Cmd As String = "exchange sign-in"
         Dim opts As Dictionary(Of String, String) = Nothing
@@ -447,50 +473,53 @@ Public Module ExchangeCli
             End If
 
             Dim registers = input.HasInvitation OrElse useSharedWord
-            Dim existing = ports.GetEntry()
-            Dim sameAccount = existing IsNot Nothing AndAlso
-                              String.Equals(If(existing.Server, "").Trim(), input.Server, StringComparison.OrdinalIgnoreCase) AndAlso
-                              String.Equals(If(existing.Login, "").Trim(), login, StringComparison.OrdinalIgnoreCase)
-
-            If sameAccount AndAlso Not existing.NeedsSignIn AndAlso Not replace Then
-                Return CliAnswer.Done(reqId, Cmd, "Already signed in to this exchange account.",
-                                      New Dictionary(Of String, Object) From {{"outcome", "already"}})
-            End If
-            If existing IsNot Nothing AndAlso Not sameAccount AndAlso Not replace Then
-                Return CliAnswer.Refused(reqId, Cmd, 10, "bad-argument", "Another exchange account is already configured; pass --replace to switch.")
-            End If
-
-            If registers Then
-                Dim issue = ExchangeKitSignInInput.CheckRegistrationPassword(secretText)
-                If issue <> ExchangeKitPasswordIssue.None Then
-                    Return CliAnswer.Refused(reqId, Cmd, 10, "bad-argument", PasswordIssueMessage(issue))
-                End If
-            End If
 
             Using bound As New CancellationTokenSource(NetworkBoundMs)
                 Try
-                    If existing IsNot Nothing AndAlso Not sameAccount AndAlso replace Then
-                        Await ports.SignOutAsync(bound.Token).ConfigureAwait(False)
-                    End If
+                    Using Await AcquireCliEnrollLockAsync(ports, bound.Token).ConfigureAwait(False)
+                        Dim existing = ports.GetEntry()
+                        Dim sameAccount = existing IsNot Nothing AndAlso
+                                          String.Equals(If(existing.Server, "").Trim(), input.Server, StringComparison.OrdinalIgnoreCase) AndAlso
+                                          String.Equals(If(existing.Login, "").Trim(), login, StringComparison.OrdinalIgnoreCase)
 
-                    Dim seenFp = ""
-                    Dim confirmTrust As Func(Of String, String, Boolean) =
-                        Function(hostPort As String, fp As String) As Boolean
-                            seenFp = If(fp, "")
-                            Return False
-                        End Function
-                    Dim deviceName = ExchangeDeviceName.ForSignIn(GetOpt(opts, "device-name"), If(sameAccount, existing.DeviceName, ""))
+                        If sameAccount AndAlso Not existing.NeedsSignIn AndAlso Not replace Then
+                            Return CliAnswer.Done(reqId, Cmd, "Already signed in to this exchange account.",
+                                                  New Dictionary(Of String, Object) From {{"outcome", "already"}})
+                        End If
+                        If existing IsNot Nothing AndAlso Not sameAccount AndAlso Not replace Then
+                            Return CliAnswer.Refused(reqId, Cmd, 10, "bad-argument", "Another exchange account is already configured; pass --replace to switch.")
+                        End If
 
-                    Dim reply As ExchangeCliSignInReply
-                    If registers Then
-                        reply = Await ports.RegisterAsync(input, login, secretText, deviceName, If(useSharedWord, wordText, ""), confirmTrust, bound.Token).ConfigureAwait(False)
-                    ElseIf useCode Then
-                        reply = Await ports.SignInWithPairingCodeAsync(input, login, secretText.Trim(), deviceName, confirmTrust, bound.Token).ConfigureAwait(False)
-                    Else
-                        reply = Await ports.SignInAsync(input, login, secretText, deviceName, confirmTrust, bound.Token).ConfigureAwait(False)
-                    End If
+                        If registers Then
+                            Dim issue = ExchangeKitSignInInput.CheckRegistrationPassword(secretText)
+                            If issue <> ExchangeKitPasswordIssue.None Then
+                                Return CliAnswer.Refused(reqId, Cmd, 10, "bad-argument", PasswordIssueMessage(issue))
+                            End If
+                        End If
 
-                    Return MapSignInReply(reqId, Cmd, reply, registers, seenFp, bound.IsCancellationRequested)
+                        If existing IsNot Nothing AndAlso Not sameAccount AndAlso replace Then
+                            Await ports.SignOutAsync(bound.Token).ConfigureAwait(False)
+                        End If
+
+                        Dim seenFp = ""
+                        Dim confirmTrust As Func(Of String, String, Boolean) =
+                            Function(hostPort As String, fp As String) As Boolean
+                                seenFp = If(fp, "")
+                                Return False
+                            End Function
+                        Dim deviceName = ExchangeDeviceName.ForSignIn(GetOpt(opts, "device-name"), If(sameAccount, existing.DeviceName, ""))
+
+                        Dim reply As ExchangeCliSignInReply
+                        If registers Then
+                            reply = Await ports.RegisterAsync(input, login, secretText, deviceName, If(useSharedWord, wordText, ""), confirmTrust, bound.Token).ConfigureAwait(False)
+                        ElseIf useCode Then
+                            reply = Await ports.SignInWithPairingCodeAsync(input, login, secretText.Trim(), deviceName, confirmTrust, bound.Token).ConfigureAwait(False)
+                        Else
+                            reply = Await ports.SignInAsync(input, login, secretText, deviceName, confirmTrust, bound.Token).ConfigureAwait(False)
+                        End If
+
+                        Return MapSignInReply(reqId, Cmd, reply, registers, seenFp, bound.IsCancellationRequested)
+                    End Using
                 Catch ex As OperationCanceledException
                     Return CliAnswer.Failed(reqId, Cmd, 2, "timeout", "The exchange sign-in timed out.", Nothing)
                 End Try
@@ -660,6 +689,9 @@ Public Module ExchangeCli
                     Dim ensured = Await ports.EnsureCircleAsync(ExchangeCircleFacade.DefaultTimeoutMs, bound.Token).ConfigureAwait(False)
                     If Not ensured.Succeeded Then Return CircleRefusal(reqId, Cmd, ensured.Outcome)
                 End If
+                ' DEVICE-EXCHANGE 1.57 item JX: a computer that is behind makes no link.
+                Dim health = Await ports.GetCircleHealthAsync(ExchangeCircleFacade.DefaultTimeoutMs, bound.Token).ConfigureAwait(False)
+                If health IsNot Nothing AndAlso Not health.MayGiveSecret Then Return BehindRefusal(reqId, Cmd)
             End Using
 
             Dim created = Await ports.CreateCircleLinkAsync(ExchangeCircleFacade.DefaultTimeoutMs, CancellationToken.None).ConfigureAwait(False)
@@ -740,7 +772,8 @@ Public Module ExchangeCli
                     Dim reply = Await ports.JoinCircleByLinkAsync(input, name, ExchangeCircleFacade.DefaultTimeoutMs, confirmTrust, bound.Token).ConfigureAwait(False)
                     If reply IsNot Nothing AndAlso reply.Succeeded Then
                         ' The link works once, and a consumed link file is erased (DEVICE-EXCHANGE 1.43 section 67).
-                        If Not ExchangeLink.IsPictureFile(full) Then TryDelete(full)
+                        ' Leave an unspent file untouched when another caller's enrollment was reused (FILEDO-1903).
+                        If Not reply.ReusedExisting AndAlso Not ExchangeLink.IsPictureFile(full) Then TryDelete(full)
                         Return CliAnswer.Done(reqId, Cmd, "This device is linked.", New Dictionary(Of String, Object) From {{"outcome", "joined"}})
                     End If
                     If seenFp.Length > 0 Then
@@ -995,6 +1028,12 @@ Public Module ExchangeCli
     Private Function ConnectionBusy(reqId As String, cmd As String) As CliAnswer
         Return New CliAnswer With {.RequestId = reqId, .Command = cmd, .Status = "busy", .ExitCode = 11, .Reason = "busy",
             .Message = "The account connection is not available: close other FileDO Commander windows or check the network, then try again."}
+    End Function
+
+    Private Function BehindRefusal(reqId As String, cmd As String) As CliAnswer
+        Return CliAnswer.Refused(reqId, cmd, 1, "operation-failed",
+            "This computer is behind your other devices, so it cannot make a link now; it catches up when one of them is reachable.",
+            New Dictionary(Of String, Object) From {{"outcome", "behind"}})
     End Function
 
     Private Function CircleRefusal(reqId As String, cmd As String, outcome As ExchangeKitCircleOutcome) As CliAnswer

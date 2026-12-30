@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"filedo/callstat"
+	"filedo/gateway"
+	"filedo/servwire"
 
 	"golang.org/x/sys/windows"
 )
@@ -27,7 +29,7 @@ import (
 // `filedo mcp` (FILEDO-1001): a Model Context Protocol server on stdin and stdout, one JSON-RPC message per line.
 // It does no work itself except the pure reads `exists` (callExists), `processes` (callProcesses), and `list` of
 // one local folder at depth 1, `read_text`, `file_info` and `checksum` of small local files, `read_archive` of small
-// zip files, `replace_text` of one small local file, and permanent one-file same-volume `move` (callSession): every
+// zip files, `replace_text` of one small local file, small local `copy`, and permanent one-file same-volume `move` (callSession): every
 // other call is a child `filedo .. --json` (mcp_run_windows.go), because the run state of this program belongs
 // to one process. So the answer and the safety checks are those of the command.
 //
@@ -42,6 +44,7 @@ const (
 
 	mcpMetaVersion      = "io.modelcontextprotocol/protocolVersion"
 	mcpMetaCapabilities = "io.modelcontextprotocol/clientCapabilities"
+	mcpMetaClientInfo   = "io.modelcontextprotocol/clientInfo"
 	mcpMetaServerInfo   = "io.modelcontextprotocol/serverInfo"
 
 	// mcpMetaAnswerOnce (FILEDO-1637): a client that reads structuredContent sets this key of a call's `_meta` to
@@ -81,9 +84,15 @@ const (
 		"read_text reads text files and find_text searches inside them; read_archive reads files inside a zip without unpacking it. " +
 		"list takes path globs in name (src/**/*.{ts,tsx}) and gitignore; find_text has the options of Grep: before/after, multiline, count, only-matching, offset, type and gitignore. " +
 		"For shorter read_text and find_text answers pass compact and max-line-chars, and filter lines with include-line or exclude-line. " +
+		"find_text caps answers by default (250 items / 48 KB) with truncated and nextOffset for offset paging (max-matches: 0 for all). " +
 		"With host, single-host functions (reads, writes, delete, undo, compare, power) run on a configured remote computer over SSH (wait polls it back online) or on an Android device over adb (adb:<serial>, adb, or settings name; supports list, sizes, exists, file_info incl. device facts, read_text, checksum, processes, wait, copy, copy_batch, move, move_batch, delete, android_log, and android_packages; not compare). " +
 		"With from-host and to-host, copy, move, copy_batch, move_batch and compare run across configured Windows SSH computers and local. " +
-		"Pass background: true on copy, move, copy_batch, move_batch, delete, compare, checksum, sizes or find_text to run detached; use background_run to check, wait for, read result or cancel by id."
+		"Pass background: true on copy, move, copy_batch, move_batch, delete, compare, checksum, sizes or find_text to run detached; use background_run to check, wait for, read result, stream stdout/stderr chunks (up to 64 KB), or cancel by id. " +
+		"When enabled by the owner, run_program executes local external programs with separate args, stdin, env/secretEnv, timeouts, and optional background: true; run_chain links FileDO tools and external programs without a shell. " +
+		"Use session to start (with slots/waitSeconds), list, inspect, read output, message, interrupt, stop managed local process sessions or query host resources. " +
+		"Use agents to list active agents across projects and send, read or confirm coordination messages. " +
+		"Use devices to list configured computers and Android devices with connectivity and lease state, or claim, release, renew and sweep device leases. " +
+		"os_query, network, process_control, data, file_tools, archive, task and vm hold the other commands of this computer: pass action and args; action help lists the arguments of an action."
 )
 
 var (
@@ -98,8 +107,14 @@ type mcpMessage struct {
 	Params  json.RawMessage `json:"params"`
 }
 
+type mcpClientInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
 type mcpParams struct {
 	ProtocolVersion string                     `json:"protocolVersion"`
+	ClientInfo      *mcpClientInfo             `json:"clientInfo"`
 	Name            string                     `json:"name"`
 	Arguments       json.RawMessage            `json:"arguments"`
 	RequestID       json.RawMessage            `json:"requestId"`
@@ -122,21 +137,25 @@ type mcpServer struct {
 	outMu sync.Mutex
 	out   io.Writer
 
-	mu       sync.Mutex
-	stopping bool
-	seq      int
-	running  map[*mcpCall]bool // the calls not yet answered
+	mu         sync.Mutex
+	stopping   bool
+	seq        int
+	running    map[*mcpCall]bool // the calls not yet answered
+	clientInfo *agentMCPClientInfo
 
 	// The pool of children started ahead (mcp_spare_windows.go); mu guards all but the channel.
-	spares     chan *mcpSpare
-	want       int // spares the server aims to hold now
-	warming    int // spares being started
-	busy       int // children at work
-	restAfter  time.Duration
-	emptyAfter time.Duration
-	idle       *time.Timer
-	idleGen    int
-	gc         *sessionGC
+	spares      chan *mcpSpare
+	spareTarget int           // 0: mcpSpares
+	noSpares    bool          // the workers are the resident gateway's (FILEDO-1994)
+	relay       *gatewayRelay // nil: the server works alone
+	want        int           // spares the server aims to hold now
+	warming     int           // spares being started
+	busy        int           // children at work
+	restAfter   time.Duration
+	emptyAfter  time.Duration
+	idle        *time.Timer
+	idleGen     int
+	gc          *sessionGC
 
 	// Persistent SSH MCP client pool (FILEDO-1787), initialized lazily on first host call.
 	remotePool        *remoteMCPPool
@@ -144,6 +163,21 @@ type mcpServer struct {
 	remoteXferFactory func() *remoteXferClientFactory        // test seam
 	adbRunnerFactory  func(cfg remoteHostsConfig) *adbRunner // test seam
 	remoteDone        chan struct{}                          // closed once in shutdown to cancel remote calls
+
+	// Bounded per-session file-version cache for stale-write guards, initialized lazily under mu.
+	versions *mcpVersionCache
+
+	// Per-session read-only waiting-message hint tracker (AGENT-MESSAGES).
+	agentNotes mcpAgentsNoteTracker
+
+	// Stable per-server session identity for cross-session file activity hints.
+	fileActivitySessionID string
+	fileActivityProgram   string
+
+	// Test-only seams for spawning the test binary as child CLI processes.
+	childArgsPrefix  []string
+	childBaseEnv     []string
+	deviceOwnerPIDFn func() int // test seam for persistent device lease owner PID
 
 	legacy bool // an `initialize` was answered; read and written by the reading loop only
 }
@@ -219,11 +253,48 @@ func mcpMain(noHistory bool) int {
 	s := &mcpServer{exe: exe, stopDir: stopDir, out: out, slots: make(chan struct{}, mcpParallel), running: map[*mcpCall]bool{},
 		spares: make(chan *mcpSpare, mcpSpares), restAfter: mcpRestAfter, emptyAfter: mcpEmptyAfter, noHistory: noHistory,
 		gc: startSessionGC(sessionGCIdleAfter), remoteDone: make(chan struct{})}
+	s.initFileActivitySessionLocked()
+	// Switched off, or in doubt, the server works alone (FILEDO-1994).
+	if cfg, cerr := gateway.LoadConfig(); cerr == nil {
+		if s.relay = newGatewayRelay(s, cfg); s.relay != nil {
+			s.relay.start()
+		}
+	}
 	s.startSpares()
+	return s.serveStdio(os.Stdin)
+}
+
+func (s *mcpServer) initFileActivitySessionLocked() {
+	if s.fileActivitySessionID != "" {
+		return
+	}
+	base := resolveFileActivitySession()
+	s.fileActivitySessionID = newMCPFileActivitySessionID(base.ID)
+	s.fileActivityProgram = base.Program
+}
+
+func (s *mcpServer) activitySession(ci *agentMCPClientInfo) fileActivitySession {
+	s.mu.Lock()
+	s.initFileActivitySessionLocked()
+	id := s.fileActivitySessionID
+	prog := s.fileActivityProgram
+	if ci == nil {
+		ci = s.clientInfo
+	}
+	s.mu.Unlock()
+	if ci != nil {
+		if p := normalizeFileActivityProgram(ci.Name); p != "" {
+			prog = p
+		}
+	}
+	return fileActivitySession{ID: id, Program: prog}
+}
+
+func (s *mcpServer) serveStdio(in io.Reader) int {
 	code := 0
-	in := bufio.NewReader(os.Stdin)
+	r := bufio.NewReader(in)
 	for {
-		line, rerr := in.ReadBytes('\n')
+		line, rerr := r.ReadBytes('\n')
 		line = bytes.TrimSpace(bytes.TrimPrefix(line, []byte("\xef\xbb\xbf")))
 		if len(line) > 0 {
 			s.handle(line)
@@ -356,6 +427,9 @@ func (s *mcpServer) shutdown() {
 	if pool != nil {
 		_ = pool.Close()
 	}
+	if s.relay != nil {
+		s.relay.close()
+	}
 	s.gc.stop()
 }
 
@@ -469,6 +543,7 @@ func (s *mcpServer) handle(line []byte) {
 		switch m.Method {
 		case "initialize":
 			s.legacy = true
+			s.setClientInfo(p.ClientInfo)
 			answer := mcpLegacyVersion
 			if contains(mcpLegacyVersions, p.ProtocolVersion) {
 				answer = p.ProtocolVersion
@@ -507,7 +582,7 @@ func (s *mcpServer) handle(line []byte) {
 			return
 		}
 		if m.Method == "tools/list" {
-			result := map[string]interface{}{"tools": mcpDescribeTools(mcpListedTools(tools))}
+			result := map[string]interface{}{"tools": mcpDescribeTools(mcpListedPrivOpsTools(mcpListedProgramTools(mcpListedTools(tools))))}
 			if current {
 				result["ttlMs"] = mcpListTTLMs
 				result["cacheScope"] = "public"
@@ -515,16 +590,25 @@ func (s *mcpServer) handle(line []byte) {
 			s.reply(m.ID, current, result)
 			return
 		}
-		for _, t := range mcpCallableTools(tools) {
+		for _, t := range mcpCallablePrivOpsTools(mcpCallableProgramTools(mcpCallableTools(tools))) {
 			if t.name != p.Name {
 				continue
 			}
+			started := time.Now()
+			ci := mcpExtractMetaClientInfo(p.Meta)
+			if ci == nil {
+				ci = s.getClientInfo()
+			}
 			arguments, err := t.arguments(p.Arguments)
 			if err != nil {
+				s.recordMCPCallStat(t.name, mcpRawAction(t, p.Arguments), ci, nil, started, 1)
 				s.fail(m.ID, mcpInvalidParams, "Invalid params: "+err.Error(), nil)
 				return
 			}
+			action := mcpCallAction(t, arguments)
 			call := s.register(m.ID, p.Meta["progressToken"])
+			call.clientInfo = ci
+			call.statTool = t.name
 			once := mcpWantsAnswerOnce(p.Meta)
 			s.calls.Add(1)
 			go func(t mcpTool) {
@@ -532,12 +616,19 @@ func (s *mcpServer) handle(line []byte) {
 				defer s.unregister(call)
 				result, err := s.callWithAnswerOnce(call, t, arguments, once)
 				if err != nil {
+					s.recordMCPCallStat(t.name, action, ci, nil, started, 1)
 					s.sendFor(call, mcpErrorAnswer(m.ID, mcpInvalidParams, "Invalid params: "+err.Error(), nil), true)
 					return
 				}
 				if result == nil {
 					return
 				}
+				exit := 0
+				if bad, _ := result["isError"].(bool); bad {
+					exit = 1
+				}
+				s.recordMCPCallStat(t.name, action, ci, call.inprocLine, started, exit)
+				s.attachAgentMessagesNote(call, t.name, arguments, result, once)
 				if once {
 					mcpAnswerOnce(result)
 				}
@@ -557,6 +648,47 @@ func mcpCapabilities() map[string]interface{} {
 		"tools":        map[string]interface{}{},
 		"experimental": map[string]interface{}{mcpMetaAnswerOnce: map[string]interface{}{}},
 	}
+}
+
+func (s *mcpServer) setClientInfo(ci *mcpClientInfo) {
+	if ci == nil {
+		return
+	}
+	name := cleanIdentityToken(ci.Name)
+	ver := cleanIdentityToken(ci.Version)
+	if name == "" && ver == "" {
+		return
+	}
+	s.mu.Lock()
+	s.clientInfo = &agentMCPClientInfo{Name: name, Version: ver}
+	s.mu.Unlock()
+}
+
+func (s *mcpServer) getClientInfo() *agentMCPClientInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.clientInfo == nil {
+		return nil
+	}
+	cp := *s.clientInfo
+	return &cp
+}
+
+func mcpExtractMetaClientInfo(meta map[string]json.RawMessage) *agentMCPClientInfo {
+	raw, ok := meta[mcpMetaClientInfo]
+	if !ok {
+		return nil
+	}
+	var ci mcpClientInfo
+	if json.Unmarshal(raw, &ci) != nil {
+		return nil
+	}
+	name := cleanIdentityToken(ci.Name)
+	ver := cleanIdentityToken(ci.Version)
+	if name == "" && ver == "" {
+		return nil
+	}
+	return &agentMCPClientInfo{Name: name, Version: ver}
 }
 
 // mcpWantsAnswerOnce is true only for the JSON value true.
@@ -591,11 +723,26 @@ func (s *mcpServer) call(c *mcpCall, t mcpTool, arguments map[string]json.RawMes
 }
 
 func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[string]json.RawMessage, wantAnswerOnce bool) (map[string]interface{}, error) {
+	if t.group != nil {
+		return s.callGroupTool(c, t, arguments, wantAnswerOnce)
+	}
 	if t.name == mcpBackgroundRunToolName {
 		return s.callBackgroundRun(c, arguments, wantAnswerOnce)
 	}
 	if t.name == mcpScriptToolName {
 		return s.callRunScript(c, arguments)
+	}
+	if t.name == mcpProgramToolName {
+		return s.callRunProgram(c, arguments)
+	}
+	if t.name == mcpProgramChainToolName {
+		return s.callRunChain(c, arguments)
+	}
+	if t.name == mcpPrivOpsToolName {
+		return s.callPrivileged(c, arguments)
+	}
+	if t.name == mcpSessionToolName {
+		return s.callSessionTool(c, arguments)
 	}
 	bg, arguments, err := extractMCPBackground(arguments)
 	if err != nil {
@@ -630,6 +777,9 @@ func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[stri
 	if isAndroidOnlyMCPTool(t.name) {
 		return s.androidOnlyRefusal(t, ""), nil
 	}
+	if t.name == "write_text" {
+		arguments = s.applyWriteTextVersionGuard("", arguments)
+	}
 	started := time.Now()
 	line, cleanup, err := t.commandLine(arguments, s.stopDir)
 	if errors.Is(err, errMcpUnknownArgument) {
@@ -639,6 +789,14 @@ func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[stri
 		return mcpFailedCall(err.Error()), nil
 	}
 	defer cleanup()
+	if t.command == "devices" && len(line) >= 2 && line[1] == "claim" {
+		if ownerPID := s.persistentDeviceOwnerPID(); ownerPID > 0 {
+			withOwner := make([]string, 0, len(line)+1)
+			withOwner = append(withOwner, line[0], line[1], "--owner-pid="+strconv.Itoa(ownerPID))
+			withOwner = append(withOwner, line[2:]...)
+			line = withOwner
+		}
+	}
 
 	select {
 	case s.slots <- struct{}{}:
@@ -660,39 +818,65 @@ func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[stri
 	switch t.command {
 	case "exists":
 		res, err := s.callExists(c, line[1:])
-		return inprocAnswer(line, started, res), err
+		return inprocAnswer(c, line, started, res), err
 	case "list":
 		if result, answered := callSession(c, sessionList, line[1:]); answered {
-			return inprocAnswer(line, started, result), nil
+			return inprocAnswer(c, line, started, result), nil
+		}
+	case "find-text": // read-only, so its line carries nohist (FILEDO-1998)
+		if c.eventsFile == "" { // a call that asked for progress is the child's, which reports it
+			if result, answered := callSession(c, sessionFindText, line[1:]); answered {
+				return inprocAnswer(c, line, started, result), nil
+			}
+		}
+	case "sizes": // read-only, so its line carries nohist (FILEDO-1981)
+		if result, answered := callSession(c, sessionSizes, line[1:]); answered {
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "query.processes":
 		if result, answered := s.callProcesses(c, line[2:]); answered {
-			return inprocAnswer(line, started, result), nil
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "read-text":
-		if result, answered := callSession(c, sessionReadText, line[1:]); answered {
-			return inprocAnswer(line, started, result), nil
+		sess := s.activitySession(c.clientInfo)
+		if result, answered := callSession(c, func(args []string, workDir string, cancelled func() bool) (machineAnswer, bool, bool) {
+			return sessionReadTextWithSession(args, workDir, cancelled, sess)
+		}, line[1:]); answered {
+			s.recordToolVersionResult("", t.name, arguments, result, c.clientInfo)
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "info":
 		if result, answered := callSession(c, sessionInfo, line); answered {
-			return inprocAnswer(line, started, result), nil
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "hash":
 		if result, answered := callSession(c, sessionHash, line[1:]); answered {
-			return inprocAnswer(line, started, result), nil
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "archive.extract":
 		if result, answered := callSession(c, sessionArchiveRead, line[1:]); answered {
-			return inprocAnswer(line, started, result), nil
+			return inprocAnswer(c, line, started, result), nil
 		}
 	case "replace-text":
-		if result, answered := callSession(c, sessionReplaceText, line[1:]); answered {
-			return inprocAnswer(line, started, result), nil
+		sess := s.activitySession(c.clientInfo)
+		if result, answered := callSession(c, func(args []string, workDir string, cancelled func() bool) (machineAnswer, bool, bool) {
+			return sessionReplaceTextWithSession(args, workDir, cancelled, sess)
+		}, line[1:]); answered {
+			s.recordToolVersionResult("", t.name, arguments, result, c.clientInfo)
+			return inprocAnswer(c, line, started, result), nil
+		}
+	case "copy":
+		if t.name == "copy" && c.eventsFile == "" {
+			if result, answered := s.callSessionCopy(c, line); answered {
+				s.recordToolVersionResult("", t.name, arguments, result, c.clientInfo)
+				return inprocAnswer(c, line, started, result), nil
+			}
 		}
 	case "move":
 		if t.name == "move" {
 			if result, answered := callSession(c, sessionMove, line[1:]); answered {
-				return inprocAnswer(line, started, result), nil
+				s.recordToolVersionResult("", t.name, arguments, result, c.clientInfo)
+				return inprocAnswer(c, line, started, result), nil
 			}
 		}
 	}
@@ -705,9 +889,18 @@ func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[stri
 		words = append(words, "--events", c.eventsFile)
 	}
 	endProgress := s.followProgress(c)
-	out, code, err := s.runChild(append(words, line...), c.cancel)
+	ci := c.clientInfo
+	if ci == nil {
+		ci = s.getClientInfo()
+	}
+	sess := s.activitySession(ci)
+	extraEnv := mcpChildExtraEnv(sess.ID, ci)
+	out, code, err := s.runChildWithEnv(append(words, line...), extraEnv, c.cancel)
 	endProgress()
 	if err != nil {
+		if errors.Is(err, errGatewayLost) {
+			return mcpFailedCall(err.Error()), nil
+		}
 		return mcpFailedCall(fmt.Sprintf("filedo did not run: %v", err)), nil
 	}
 	answer := bytes.TrimSpace(out)
@@ -717,17 +910,57 @@ func (s *mcpServer) callWithAnswerOnce(c *mcpCall, t mcpTool, arguments map[stri
 	if !bytes.HasPrefix(answer, []byte("{")) || !json.Valid(answer) {
 		return mcpFailedCall(fmt.Sprintf("filedo exited with code %d and gave no JSON answer", code)), nil
 	}
-	return map[string]interface{}{
+	result := map[string]interface{}{
 		"content":           mcpText(string(answer)),
 		"structuredContent": json.RawMessage(answer),
 		"isError":           code == 2 || code >= 10 || code < 0,
-	}, nil
+	}
+	s.recordToolVersionResult("", t.name, arguments, result, ci)
+	return result, nil
+}
+
+func (s *mcpServer) persistentDeviceOwnerPID() int {
+	if s.deviceOwnerPIDFn != nil {
+		if pid := s.deviceOwnerPIDFn(); pid > 0 {
+			return pid
+		}
+	}
+	if list, err := defaultAgentAncestors(os.Getpid()); err == nil {
+		if idx, outcome := resolveAgentHostWalk(list); idx >= 0 && outcome == "resolved" && list[idx].PID > 0 {
+			return int(list[idx].PID)
+		}
+	}
+	return os.Getpid()
+}
+
+func mcpChildExtraEnv(sessionID string, ci *agentMCPClientInfo) []string {
+	var env []string
+	if id := cleanIdentityToken(sessionID); id != "" {
+		env = append(env, fileActivitySessionHintEnv+"="+truncateUTF8Bytes(id, servwire.MaxFileActivitySessionBytes))
+	}
+	if ci != nil {
+		name := cleanIdentityToken(ci.Name)
+		ver := cleanIdentityToken(ci.Version)
+		if name != "" || ver != "" {
+			env = append(env,
+				agentMCPClientNameEnv+"="+name,
+				agentMCPClientVersionEnv+"="+ver,
+			)
+		}
+	}
+	return env
 }
 
 // inprocAnswer records an answer the server gave inside its own process (FILEDO-1682)
-// and returns it. A call with no answer (cancelled) is not counted.
-func inprocAnswer(line []string, started time.Time, result map[string]interface{}) map[string]interface{} {
+// and returns it. When handled inside handle() for a non-chain tool, the CLI line is
+// attached to c so the single route:"mcp" record carries verb/options without double-counting.
+// A call with no answer (cancelled) is not counted.
+func inprocAnswer(c *mcpCall, line []string, started time.Time, result map[string]interface{}) map[string]interface{} {
 	if result != nil {
+		if c != nil && c.statTool != "" && c.statTool != mcpProgramChainToolName {
+			c.inprocLine = line
+			return result
+		}
 		exit := 0
 		if bad, _ := result["isError"].(bool); bad {
 			exit = 1
@@ -764,6 +997,55 @@ func callSession(c *mcpCall, run sessionCall, args []string) (result map[string]
 		return nil, true
 	}
 	return mcpAnswerResult(ans), true
+}
+
+// callSessionCopy answers plain small local `copy` in-process and records the
+// matching history entry when history is enabled (FILEDO-2004).
+func (s *mcpServer) callSessionCopy(c *mcpCall, line []string) (result map[string]interface{}, answered bool) {
+	ans, answered, wasStopped := sessionCopy(line[1:], "", c.isCancelled)
+	if !answered {
+		return nil, false
+	}
+	if wasStopped || c.isCancelled() {
+		return nil, true
+	}
+	s.recordSessionCopyHistory(c, line, ans)
+	return mcpAnswerResult(ans), true
+}
+
+func (s *mcpServer) recordSessionCopyHistory(c *mcpCall, line []string, ans machineAnswer) {
+	if s.noHistory || copyArgsHaveNoHist(line[1:]) || ans.ExitCode != 0 {
+		return
+	}
+	prog := s.exe
+	if prog == "" {
+		prog = "filedo"
+	}
+	fullArgs := append([]string{prog}, line...)
+	hl := NewHistoryLogger(fullArgs)
+	pos, _ := splitCopyPositionals(line[1:])
+	target := ""
+	if len(pos) >= 3 {
+		target = summarizeTargetList(pos[:len(pos)-1])
+	} else if len(pos) >= 1 {
+		target = pos[0]
+	}
+	hl.SetCommand("auto-copy", target, "auto-copy")
+	hl.ApplyOutcomeSnapshot(historyOutcomeSnapshot{
+		command:      ans.Command,
+		verdict:      Verdict(ans.Verdict),
+		exitCode:     ans.ExitCode,
+		reason:       ans.Reason,
+		errorMessage: ans.Message,
+		elapsedMs:    ans.ElapsedMs,
+		hasElapsed:   true,
+		numbers:      ans.Numbers,
+		artifacts:    ans.Artifacts,
+		undo:         ans.Undo,
+		detailFile:   ans.DetailFile,
+	})
+	hl.SetSuccess()
+	hl.Finish()
 }
 
 // callProcesses answers `processes` in-process (FILEDO-1556) with the envelope of `filedo query processes ..
@@ -949,6 +1231,11 @@ func (s *mcpServer) callAndroid(c *mcpCall, t mcpTool, cfg remoteHostsConfig, ho
 	ctx, cancel := s.remoteContext(c)
 	defer cancel()
 
+	hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+	if hookRes.Refused {
+		return mcpForeignDeviceLeaseRefusal(t.command, host.Name, hookRes.Warning), nil
+	}
+
 	runner := s.getADBRunner(cfg)
 	var (
 		ans     machineAnswer
@@ -971,6 +1258,8 @@ func (s *mcpServer) callAndroid(c *mcpCall, t mcpTool, cfg remoteHostsConfig, ho
 	if c.isCancelled() {
 		return nil, nil
 	}
+	hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+	ans.DeviceLeaseWarning = hookRes.Warning
 	return mcpAnswerResult(ans), nil
 }
 
@@ -1001,6 +1290,11 @@ func (s *mcpServer) callCrossHost(c *mcpCall, t mcpTool, fromHost, toHost string
 	ctx, cancel := s.remoteContext(c)
 	defer cancel()
 
+	hookRes := runDeviceHostHookForHostNames(ctx, fromHost, toHost)
+	if hookRes.Refused {
+		return mcpForeignDeviceLeaseRefusal(t.command, crossHostLabelFor(fromHost, toHost), hookRes.Warning), nil
+	}
+
 	if t.name == "compare" {
 		var src, dst string
 		_ = json.Unmarshal(arguments["source"], &src)
@@ -1016,6 +1310,7 @@ func (s *mcpServer) callCrossHost(c *mcpCall, t mcpTool, fromHost, toHost string
 		if c.isCancelled() {
 			return nil, nil
 		}
+		ans.DeviceLeaseWarning = hookRes.Warning
 		return mcpAnswerResult(ans), nil
 	}
 
@@ -1066,6 +1361,7 @@ func (s *mcpServer) callCrossHost(c *mcpCall, t mcpTool, fromHost, toHost string
 	if c.isCancelled() {
 		return nil, nil
 	}
+	ans.DeviceLeaseWarning = hookRes.Warning
 	return mcpAnswerResult(ans), nil
 }
 
@@ -1154,6 +1450,10 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 		}
 		ctx, cancel := s.remoteContext(c)
 		defer cancel()
+		hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+		if hookRes.Refused {
+			return mcpForeignDeviceLeaseRefusal(t.command, host.Name, hookRes.Warning), nil
+		}
 		runner := s.getADBRunner(cfg)
 		ans, handled := dispatchADBReadTool(ctx, runner, host, t.name, arguments)
 		if !handled {
@@ -1168,6 +1468,8 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 		if c.isCancelled() {
 			return nil, nil
 		}
+		hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+		ans.DeviceLeaseWarning = hookRes.Warning
 		return mcpAnswerResult(ans), nil
 	}
 	if isAndroidOnlyMCPTool(t.name) {
@@ -1178,7 +1480,13 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 	defer cancel()
 
 	if t.name == "wait" && probeMode {
-		return mcpRemoteWaitHost(ctx, c, pool, host.Name, absent, timeout, poll), nil
+		hookRes := runDeviceHostHookForHost(ctx, nil, host)
+		if hookRes.Refused {
+			return mcpForeignDeviceLeaseRefusal(t.command, host.Name, hookRes.Warning), nil
+		}
+		res := mcpRemoteWaitHost(ctx, c, pool, host.Name, absent, timeout, poll)
+		attachMCPDeviceLeaseWarning(res, hookRes.Warning, wantAnswerOnce)
+		return res, nil
 	}
 
 	isMutating := mcpRemoteIsMutating(t.name, arguments)
@@ -1216,7 +1524,32 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 		}
 	}
 
-	res, err := pool.callTool(ctx, host.Name, t.name, arguments, !isMutating)
+	hookRes := runDeviceHostHookForHost(ctx, nil, host)
+	if hookRes.Refused {
+		if isMutating {
+			elapsedMs := max(time.Since(started).Milliseconds(), 0)
+			_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
+				Host:        host.Name,
+				Command:     t.command,
+				Target:      targetSummary,
+				Operation:   t.name,
+				FullCommand: "mcp " + t.name + " --host " + host.Name,
+				Parameters:  paramsSummary,
+				ExitCode:    10,
+				Verdict:     string(VerdictNotProven),
+				Reason:      reasonConflict,
+				ErrorMsg:    hookRes.Warning.Message,
+				ElapsedMs:   elapsedMs,
+				NoHistory:   s.noHistory,
+			})
+		}
+		return mcpForeignDeviceLeaseRefusal(t.command, host.Name, hookRes.Warning), nil
+	}
+
+	if t.name == "write_text" {
+		arguments = s.applyWriteTextVersionGuard(host.Name, arguments)
+	}
+	res, err := s.remoteCallTool(ctx, pool, host.Name, t.name, arguments, !isMutating)
 	elapsedMs := max(time.Since(started).Milliseconds(), 0)
 	if c.isCancelled() || errors.Is(err, context.Canceled) {
 		return nil, nil
@@ -1227,6 +1560,7 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 			if errors.As(err, &re) && re.Kind == remoteErrTransportDrop {
 				dropAns := remoteUnknownDropMachineAnswer(t.command, host.Name, re)
 				dropAns.ElapsedMs = elapsedMs
+				dropAns.DeviceLeaseWarning = hookRes.Warning
 				_ = recordRemoteWriteHistory(remoteWriteHistoryRecord{
 					Host:        host.Name,
 					Command:     t.command,
@@ -1274,7 +1608,10 @@ func (s *mcpServer) callRemote(c *mcpCall, t mcpTool, hostName string, arguments
 	if isMutating {
 		mcpRecordRemoteWriteOutcome(host.Name, t.command, t.name, targetSummary, paramsSummary, res, elapsedMs, s.noHistory)
 	}
-	return mcpFormatRemoteResult(res, wantAnswerOnce), nil
+	result := mcpFormatRemoteResult(res, wantAnswerOnce)
+	attachMCPDeviceLeaseWarning(result, hookRes.Warning, wantAnswerOnce)
+	s.recordToolVersionResult(host.Name, t.name, arguments, result, c.clientInfo)
+	return result, nil
 }
 
 func mcpRemoteIsMutating(toolName string, args map[string]json.RawMessage) bool {
@@ -1354,6 +1691,12 @@ func mcpRemoteWriteParamsSummary(toolName string, args map[string]json.RawMessag
 			params[outKey] = true
 		}
 	}
+	addLineEndings := func() {
+		var v string
+		if json.Unmarshal(args["line-endings"], &v) == nil && v != "" {
+			params["lineEndings"] = v
+		}
+	}
 	switch toolName {
 	case "replace_text":
 		var pairs []json.RawMessage
@@ -1361,6 +1704,7 @@ func mcpRemoteWriteParamsSummary(toolName string, args map[string]json.RawMessag
 			params["pairCount"] = len(pairs)
 		}
 		addBool("regex", "regex")
+		addLineEndings()
 		addBool("dry-run", "dryRun")
 	case "write_text":
 		if raw, ok := args["writes"]; ok {
@@ -1373,9 +1717,14 @@ func mcpRemoteWriteParamsSummary(toolName string, args map[string]json.RawMessag
 			if json.Unmarshal(args["mode"], &mode) == nil && mode != "" {
 				params["mode"] = mode
 			}
+			var ev string
+			if json.Unmarshal(args["expect-version"], &ev) == nil && ev != "" {
+				params["expectVersion"] = ev
+			}
 		}
 		addBool("create-parents", "createParents")
 		addBool("if-changed", "ifChanged")
+		addLineEndings()
 	case "copy", "move":
 		var dest, to string
 		if json.Unmarshal(args["destination"], &dest) == nil && dest != "" {

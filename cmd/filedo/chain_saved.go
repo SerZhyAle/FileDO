@@ -320,6 +320,16 @@ func chainStepUndoGap(args []string) string {
 			return ""
 		}
 		return noRecord("lock")
+	case "agents":
+		if len(rest) > 0 && strings.EqualFold(rest[0], "list") {
+			return ""
+		}
+		return noRecord("agents")
+	case "session":
+		if len(rest) > 0 && (strings.EqualFold(rest[0], "list") || strings.EqualFold(rest[0], "status") || strings.EqualFold(rest[0], "output") || strings.EqualFold(rest[0], "resources")) {
+			return ""
+		}
+		return noRecord("session")
 	case "list", "sizes", "holders", "exists", "wait", "watch", "tail", "query", "text-info", "read-text", "find-text", "check", "hist", "receipt":
 		return ""
 	case "compare", "delete", "move", "copy", "fastcopy", "synccopy", "balanced", "maxcopy", "smartcopy", "safecopy",

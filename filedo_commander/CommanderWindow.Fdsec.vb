@@ -233,7 +233,7 @@ Partial Public NotInheritable Class CommanderWindow
         Else
             Dim answer = CopyMovePrompt.Ask(Me, TT("fkey.f5"), TF("dlg.copyTo", ItemsText(c.Paths)), other, False, SavedWay(),
                                             JobPlanner.QueueNames(UsedQueues()), LanguageCode, AddressOf Role, choice, SavedEnter())
-            destination = ResolveFolder(c.Folder, answer)
+            destination = DevicePlace.ResolveDestination(c.Folder, answer, other, LanguageCode)
         End If
         If destination Is Nothing OrElse choice Is Nothing Then Return True
         If Places.IsInsideArchive(destination) OrElse SecretPlace.IsInside(destination) OrElse

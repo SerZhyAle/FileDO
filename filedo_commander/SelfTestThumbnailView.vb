@@ -24,6 +24,7 @@ Friend Module SelfTestThumbnailView
         CheckTileMetricsAndCaptions()
         CheckKeyboardMarkingSortAndFilter(folder)
         CheckProgressiveFillCacheReuseAndCancel(folder)
+        CheckWorkerCountAndVisibleFirstAfterJump(folder)
         CheckAutoSwitchRuleAndRestore(folder)
         CheckWindowActionToggle(folder)
     End Sub
@@ -183,60 +184,143 @@ Friend Module SelfTestThumbnailView
         Dim item2 As New PanelItem("p2.png", info2.Length, info2.LastWriteTime, False)
         Dim txtItem As New PanelItem("readme.txt", 10, DateTime.Now, False)
 
-        Dim cache As New ThumbnailCache(cacheDir, 10L * 1024L * 1024L)
-        Using loader As New ThumbnailLoader(cache)
-            Dim readyCount = 0
-            AddHandler loader.ThumbnailReady, Sub(path, fromCache) Interlocked.Increment(readyCount)
+        Using cache As New ThumbnailCache(cacheDir, 10L * 1024L * 1024L)
+            Using loader As New ThumbnailLoader(cache)
+                Dim readyCount = 0
+                AddHandler loader.ThumbnailReady, Sub(path, fromCache) Interlocked.Increment(readyCount)
 
-            ' Non-picture item returns Nothing and never queues work.
-            Dim txtRes = loader.Request(picDir, txtItem, 96)
-            ' First request returns Nothing immediately (non-blocking).
-            Dim sw = Stopwatch.StartNew()
-            Dim r1 = loader.Request(picDir, item1, 96)
-            Dim r2 = loader.Request(picDir, item2, 96)
-            sw.Stop()
+                ' Non-picture item returns Nothing and never queues work.
+                Dim txtRes = loader.Request(picDir, txtItem, 96)
+                ' First request returns Nothing immediately (non-blocking).
+                Dim sw = Stopwatch.StartNew()
+                Dim r1 = loader.Request(picDir, item1, 96)
+                Dim r2 = loader.Request(picDir, item2, 96)
+                sw.Stop()
 
-            Dim deadline = DateTime.UtcNow.AddSeconds(5)
-            While Volatile.Read(readyCount) < 2 AndAlso DateTime.UtcNow < deadline
-                Thread.Sleep(10)
-            End While
+                Dim deadline = DateTime.UtcNow.AddSeconds(5)
+                While Volatile.Read(readyCount) < 2 AndAlso DateTime.UtcNow < deadline
+                    Thread.Sleep(10)
+                End While
 
-            Dim r1Loaded = loader.Request(picDir, item1, 96)
-            Dim r2Loaded = loader.Request(picDir, item2, 96)
-            Check("thumbview:progressive-nonblocking-fill",
-                  txtRes Is Nothing AndAlso
-                  r1 Is Nothing AndAlso r2 Is Nothing AndAlso
-                  sw.ElapsedMilliseconds < 200 AndAlso
-                  Volatile.Read(readyCount) = 2 AndAlso
-                  r1Loaded IsNot Nothing AndAlso r2Loaded IsNot Nothing,
-                  "ready=" & readyCount & " elapsed=" & sw.ElapsedMilliseconds & "ms")
+                Dim r1Loaded = loader.Request(picDir, item1, 96)
+                Dim r2Loaded = loader.Request(picDir, item2, 96)
+                Check("thumbview:progressive-nonblocking-fill",
+                      txtRes Is Nothing AndAlso
+                      r1 Is Nothing AndAlso r2 Is Nothing AndAlso
+                      sw.ElapsedMilliseconds < 200 AndAlso
+                      Volatile.Read(readyCount) = 2 AndAlso
+                      r1Loaded IsNot Nothing AndAlso r2Loaded IsNot Nothing,
+                      "ready=" & readyCount & " elapsed=" & sw.ElapsedMilliseconds & "ms")
+            End Using
+
+            ' Second visit with a fresh loader hits the persisted disk cache (FromCache = True).
+            Using secondLoader As New ThumbnailLoader(cache)
+                Dim ready2 = 0
+                AddHandler secondLoader.ThumbnailReady, Sub(path, fromCache) Interlocked.Increment(ready2)
+                Dim missMem = secondLoader.Request(picDir, item1, 96)
+                Dim deadline = DateTime.UtcNow.AddSeconds(5)
+                While Volatile.Read(ready2) < 1 AndAlso DateTime.UtcNow < deadline
+                    Thread.Sleep(10)
+                End While
+                Dim hitMem = secondLoader.Request(picDir, item1, 96)
+                Check("thumbview:cache-reuse-second-visit",
+                      missMem Is Nothing AndAlso hitMem IsNot Nothing AndAlso secondLoader.CacheHitCount = 1,
+                      "cacheHits=" & secondLoader.CacheHitCount)
+            End Using
+
+            ' CancelPending / BeginFolder stops queued loads cleanly.
+            Using cancelLoader As New ThumbnailLoader(cache)
+                For i = 1 To 6
+                    Dim fp = Path.Combine(otherDir, "c" & i.ToString() & ".png")
+                    WriteTestPng(fp, 240, 240, 100 + i)
+                    Dim fi = New FileInfo(fp)
+                    cancelLoader.Request(otherDir, New PanelItem("c" & i.ToString() & ".png", fi.Length, fi.LastWriteTime, False), 128)
+                Next
+                cancelLoader.BeginFolder(picDir)
+                Check("thumbview:cancel-on-folder-change", cancelLoader.InFlightCount = 0)
+            End Using
         End Using
+    End Sub
 
-        ' Second visit with a fresh loader hits the persisted disk cache (FromCache = True).
-        Using secondLoader As New ThumbnailLoader(cache)
-            Dim ready2 = 0
-            AddHandler secondLoader.ThumbnailReady, Sub(path, fromCache) Interlocked.Increment(ready2)
-            Dim missMem = secondLoader.Request(picDir, item1, 96)
-            Dim deadline = DateTime.UtcNow.AddSeconds(5)
-            While Volatile.Read(ready2) < 1 AndAlso DateTime.UtcNow < deadline
-                Thread.Sleep(10)
-            End While
-            Dim hitMem = secondLoader.Request(picDir, item1, 96)
-            Check("thumbview:cache-reuse-second-visit",
-                  missMem Is Nothing AndAlso hitMem IsNot Nothing AndAlso secondLoader.CacheHitCount = 1,
-                  "cacheHits=" & secondLoader.CacheHitCount)
-        End Using
+    Private Sub CheckWorkerCountAndVisibleFirstAfterJump(folder As String)
+        Dim cacheDir = Path.Combine(folder, "jump-cache")
+        Dim picDir = Path.Combine(folder, "jump-500")
+        Directory.CreateDirectory(picDir)
 
-        ' CancelPending / BeginFolder stops queued loads cleanly.
-        Using cancelLoader As New ThumbnailLoader(cache)
-            For i = 1 To 6
-                Dim fp = Path.Combine(otherDir, "c" & i.ToString() & ".png")
-                WriteTestPng(fp, 240, 240, 100 + i)
+        Dim expectedWorkers = Math.Max(2, Math.Min(8, Environment.ProcessorCount \ 2))
+        Using cache As New ThumbnailCache(cacheDir, 64L * 1024L * 1024L)
+            cache.IndexSaveDelayMs = 60000
+            Using defaultLoader As New ThumbnailLoader(cache)
+                Check("thumbview:worker-count-by-cores",
+                      ThumbnailLoader.DefaultWorkerCount() = expectedWorkers AndAlso
+                      defaultLoader.MaxWorkerCount = expectedWorkers,
+                      "actual=" & defaultLoader.MaxWorkerCount & " expected=" & expectedWorkers)
+            End Using
+
+            Dim seedPath = Path.Combine(picDir, "p000.png")
+            WriteTestPng(seedPath, 16, 16, 901)
+            Dim items As New List(Of PanelItem)(500)
+            Dim seedInfo = New FileInfo(seedPath)
+            items.Add(New PanelItem("p000.png", seedInfo.Length, seedInfo.LastWriteTime, False))
+            For i = 1 To 499
+                Dim name = "p" & i.ToString("D3") & ".png"
+                Dim fp = Path.Combine(picDir, name)
+                File.Copy(seedPath, fp, True)
                 Dim fi = New FileInfo(fp)
-                cancelLoader.Request(otherDir, New PanelItem("c" & i.ToString() & ".png", fi.Length, fi.LastWriteTime, False), 128)
+                items.Add(New PanelItem(name, fi.Length, fi.LastWriteTime, False))
             Next
-            cancelLoader.BeginFolder(picDir)
-            Check("thumbview:cancel-on-folder-change", cancelLoader.InFlightCount = 0)
+
+            Dim visible = items.Skip(480).Take(20).ToList()
+            Dim visiblePaths As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each it In visible
+                visiblePaths.Add(Path.Combine(picDir, it.Name))
+            Next
+
+            Using loader As New ThumbnailLoader(cache, maxWorkers:=1)
+                Dim readyGate As New Object()
+                Dim visibleReady As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                Dim offScreenAfterJump = 0
+                Dim afterJump = 0
+                AddHandler loader.ThumbnailReady,
+                    Sub(fullPath, fromCache)
+                        If Volatile.Read(afterJump) = 0 Then Return
+                        SyncLock readyGate
+                            If visiblePaths.Contains(fullPath) Then
+                                visibleReady.Add(fullPath)
+                            Else
+                                offScreenAfterJump += 1
+                            End If
+                        End SyncLock
+                    End Sub
+
+                ' Queue 480 scrolled-past items, then immediately jump to the last 20 visible tiles.
+                For i = 0 To 479
+                    loader.Request(picDir, items(i), 64)
+                Next
+                loader.SetVisible(picDir, visible, 64)
+                Volatile.Write(afterJump, 1)
+
+                Dim deadline = DateTime.UtcNow.AddSeconds(10)
+                While DateTime.UtcNow < deadline
+                    Dim done As Integer
+                    SyncLock readyGate
+                        done = visibleReady.Count
+                    End SyncLock
+                    If done >= 20 Then Exit While
+                    Thread.Sleep(5)
+                End While
+
+                Dim allLoaded = visible.All(Function(it) loader.Request(picDir, it, 64) IsNot Nothing)
+                Dim visCount As Integer
+                Dim badCount As Integer
+                SyncLock readyGate
+                    visCount = visibleReady.Count
+                    badCount = offScreenAfterJump
+                End SyncLock
+                Check("thumbview:visible-first-after-jump-500",
+                      allLoaded AndAlso visCount = 20 AndAlso badCount = 0 AndAlso loader.DroppedCount >= 400,
+                      String.Format("allLoaded={0} vis={1} offScreenAfter={2} dropped={3}", allLoaded, visCount, badCount, loader.DroppedCount))
+            End Using
         End Using
     End Sub
 

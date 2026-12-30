@@ -122,7 +122,14 @@ Friend Module SelfTest
     ' exchangeOfferedOnly: the personal-mode offered-storage model without Share Manager ("--selftest exchange-offered", FILEDO-1656).
     ' offeredFoldersOnly: the "What is open to my devices" window, entries and publish redirect ("--selftest offered-folders", FILEDO-1657).
     ' exchangeRemoteOnly: the remote exchange rename and fake-mode probe checks alone ("--selftest exchange-remote", FILEDO-1624).
-    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False, Optional exchangeConnectionOnly As Boolean = False, Optional exchangeRemoteOnly As Boolean = False, Optional exchangeCliOnly As Boolean = False, Optional exchangeCircleOnly As Boolean = False, Optional exchangeLinkOnly As Boolean = False, Optional myDevicesOnly As Boolean = False, Optional exchangeLocalHandoverOnly As Boolean = False, Optional exchangeOfferedOnly As Boolean = False, Optional offeredFoldersOnly As Boolean = False) As Integer
+    ' sortFilterOnly: parallel PanelSort and 100k filter checks alone ("--selftest sort-filter", FILEDO-2036).
+    ' viewerOnly: text viewer sibling cache, Span byte search and async search checks alone ("--selftest viewer", FILEDO-2038).
+    ' branchViewOnly: branch view progressive batching, 50k timing and final sort checks alone ("--selftest branch-view", FILEDO-2037).
+    ' columnsOnly: column views, cross-refresh cache and SSD parallel fill checks alone ("--selftest columns", FILEDO-2043).
+    ' multiRenameOnly: multi-rename speed, 1,000-plan parity and debounce checks alone ("--selftest multi-rename", FILEDO-1988).
+    ' archivesOnly: zip forward-parse speed/parity and multi-file extract checks alone ("--selftest archives", FILEDO-1988).
+    ' runsStoreOnly: run store isolation, dead/live hosted settle/prune and 1,000-record LastUndoable speed checks alone ("--selftest runs-store", FILEDO-1989).
+    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False, Optional exchangeConnectionOnly As Boolean = False, Optional exchangeRemoteOnly As Boolean = False, Optional exchangeCliOnly As Boolean = False, Optional exchangeCircleOnly As Boolean = False, Optional exchangeLinkOnly As Boolean = False, Optional myDevicesOnly As Boolean = False, Optional exchangeLocalHandoverOnly As Boolean = False, Optional exchangeOfferedOnly As Boolean = False, Optional offeredFoldersOnly As Boolean = False, Optional sortFilterOnly As Boolean = False, Optional viewerOnly As Boolean = False, Optional branchViewOnly As Boolean = False, Optional columnsOnly As Boolean = False, Optional multiRenameOnly As Boolean = False, Optional archivesOnly As Boolean = False, Optional runsStoreOnly As Boolean = False) As Integer
         Log.Clear()
         Passed = 0
         Failed = 0
@@ -134,6 +141,7 @@ Friend Module SelfTest
         Dim scratch = Path.Combine(Path.GetTempPath(), "filedo_commander_selftest_" & Guid.NewGuid().ToString("N"))
         ' FILEDO-0421: the history length is FileDO's own setting; no check may touch the person's state folder.
         Dim savedState = Environment.GetEnvironmentVariable("FILEDO_STATE_DIR")
+        Dim savedRuns = Environment.GetEnvironmentVariable(RunStore.FolderVariable)
         Dim currentPid = GetCurrentProcessId()
         Dim shownWindows As New List(Of String)()
         Dim onWinEvent As WinEventDelegate = Sub(hHook, ev, hwnd, idObj, idChild, th, tm)
@@ -151,6 +159,7 @@ Friend Module SelfTest
             SharedPrefs.ValuesForTest = New Dictionary(Of String, Object)(StringComparer.Ordinal)
             CommanderPlace.PointerFileOverride = Path.Combine(scratch, "pointer", "settings-folder.txt")
             Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", Path.Combine(scratch, "state"))
+            Environment.SetEnvironmentVariable(RunStore.FolderVariable, Path.Combine(scratch, "runs-store"))
             ' FILEDO-0451: the window's device section reads the kit's store; point it at scratch places first
             CommanderExchange.PlacesForTest = SelfTestExchange.ScratchPlaces(scratch)
             ' FILEDO-0453: nothing is received into, or counted in, the real Downloads folder
@@ -198,6 +207,27 @@ Friend Module SelfTest
             ElseIf offeredFoldersOnly Then
                 Directory.CreateDirectory(scratch)
                 SelfTestOfferedFolders.Run(scratch)
+            ElseIf sortFilterOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestPanels.CheckParallelSortAndFilter()
+            ElseIf viewerOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestViewer.Run(scratch)
+            ElseIf branchViewOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestBranchView.Run(scratch)
+            ElseIf columnsOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestColumns.Run(scratch)
+            ElseIf multiRenameOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestMultiRename.Run(scratch)
+            ElseIf archivesOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestArchives.Run(scratch)
+            ElseIf runsStoreOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestRuns.CheckStore(scratch)
             ElseIf exchangeRemoteOnly Then
                 Directory.CreateDirectory(scratch)
                 SelfTestExchange.CheckStatic(scratch)
@@ -289,6 +319,7 @@ Friend Module SelfTest
             CommanderPlace.PointerFileOverride = Nothing
             Environment.SetEnvironmentVariable(SettingsStore.FolderVariable, savedVar)
             Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", savedState)
+            Environment.SetEnvironmentVariable(RunStore.FolderVariable, savedRuns)
             Try
                 Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(SelfTestExchange.ScratchPlaces(scratch).Item1, False)
             Catch

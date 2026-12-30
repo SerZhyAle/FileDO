@@ -2196,6 +2196,7 @@ func runRestoreDryRun(path string, fi os.FileInfo, parent, exact string, sealed 
 			if zerr != nil {
 				return defectf("%s is not a zip archive that can be read (%v); nothing was written", path, zerr)
 			}
+			backupzip.UseInflater(zr)
 			comment = zr.Comment
 			entries, err = backupzip.ScreenEntries(zr.File)
 			if err != nil {

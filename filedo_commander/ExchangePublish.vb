@@ -281,7 +281,8 @@ Public Module ExchangePublish
                 Else
                     Dim result = Await CommanderExchange.Client().PublishFolderAsync(entry.EntryId, w,
                         New ExchangeKitPublishRequest With {.FolderName = record.Name, .DisplayName = record.DisplayName,
-                                                            .ResourceId = record.ResourceId, .RequirePin = record.PinProtected},
+                                                            .ResourceId = record.ResourceId, .RequirePin = record.PinProtected,
+                                                            .Drive = OfferedDriveInfo.ProbeDriveMetadata(record.HostPath)},
                         TimeoutMs, ct).ConfigureAwait(False)
                     report = ReportOf(result)
                     If report.Outcome = PublishOutcome.Done Then record.ResourceId = result.ResourceId
@@ -410,7 +411,8 @@ Public Module ExchangePublish
                 For Each r In pending
                     Dim result = Await CommanderExchange.Client().PublishFolderAsync(r.EntryId, w,
                         New ExchangeKitPublishRequest With {.FolderName = r.Name, .DisplayName = r.DisplayName,
-                                                            .ResourceId = r.ResourceId, .RequirePin = r.PinProtected},
+                                                            .ResourceId = r.ResourceId, .RequirePin = r.PinProtected,
+                                                            .Drive = OfferedDriveInfo.ProbeDriveMetadata(r.HostPath)},
                         TimeoutMs, ct).ConfigureAwait(False)
                     changed = True
                     If result.Outcome = ExchangeKitPublishOutcome.Offline OrElse
@@ -425,6 +427,19 @@ Public Module ExchangePublish
             _gate.Release()
         End Try
         If changed Then RaiseEvent Changed(Nothing, EventArgs.Empty)
+    End Function
+
+    Friend Async Function SuspendForSessionRestartAsync(Optional ct As CancellationToken = Nothing) As Task
+        Try
+            Dim entry = CommanderExchange.Entry()
+            If entry Is Nothing OrElse String.IsNullOrEmpty(entry.EntryId) Then Return
+            If CommanderExchange.Client().ListPublished(entry.EntryId).Count = 0 Then Return
+            Using localCts = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                localCts.CancelAfter(150)
+                Await CommanderExchange.Client().UnpublishAllAsync(entry.EntryId, 150, localCts.Token).ConfigureAwait(False)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+        End Try
     End Function
 
     ' Commander is closing: serving stops, the records stay for the next start.

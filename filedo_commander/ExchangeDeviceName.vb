@@ -38,10 +38,11 @@ Friend Module ExchangeDeviceName
         Return DefaultName()
     End Function
 
-    ' The computer's name inside a default name a Windows program of the family gave ("MARK (FMS Share)" is MARK);
-    ' any other name as it is.
+    ' The computer's or phone's name inside a default name a program of the family gave ("MARK (FMS Share)" is MARK;
+    ' the short names are DEVICE-EXCHANGE item DN-1's); any other name as it is.
     Public Function HostPart(name As String) As String
-        For Each program In {ShortProgramName, "FMS Share", "FMS Viewer", "FMS Agent", "CyrFlip", "STREAMS Player"}
+        If String.IsNullOrEmpty(name) Then Return ""
+        For Each program In {ShortProgramName, "FMS Share", "FMS Viewer", "FMS Agent", "FMS Android", "FMS Watch", "FMS Web", "FMS", "CyrFlip", "STREAMS Player", "StreamsPlayer"}
             Dim suffix = " (" & program & ")"
             If name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) Then Return name.Substring(0, name.Length - suffix.Length)
         Next

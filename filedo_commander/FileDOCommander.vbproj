@@ -23,9 +23,6 @@
          assets\make-product-icons.ps1: never edit the file by hand. -->
     <ApplicationIcon>..\assets\commander.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- FILEDO-0934: no background GC thread and its bookkeeping; the heap is small enough for blocking
-         collections, and private memory at 10,001 rows sits on the 140 MB stage budget. -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <Deterministic>true</Deterministic>
     <BuildStamp Condition="'$(BuildStamp)' == ''">dev</BuildStamp>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
@@ -38,10 +35,10 @@
     <ActivationKitPackageFile>..\filedo_wpf\packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg</ActivationKitPackageFile>
     <ActivationKitPackageSha256>33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8</ActivationKitPackageSha256>
     <!-- FILEDO-0451 / FILEDO-1755: the layered device exchange client lifted out of FMS_Win (fms-lite:FMSWIN-0898 / FMSWIN-1357), vendored beside the UI kit. -->
-    <ExchangeKitPackageFile>..\filedo_wpf\packages\exchangekit\Sza.ExchangeKit.26.1228.1112.nupkg</ExchangeKitPackageFile>
-    <ExchangeKitPackageSha256>77275e6e60c24dc752796f65f412cd231667584ec07069b21b4b367c7ef0add8</ExchangeKitPackageSha256>
-    <ExchangeKitCorePackageFile>..\filedo_wpf\packages\exchangekitcore\Sza.ExchangeKit.Core.26.1227.1815.nupkg</ExchangeKitCorePackageFile>
-    <ExchangeKitCorePackageSha256>1d57d9eca300a4a7bdb53028f1e6fa15d0736b126a90756d83585a3cae1d1331</ExchangeKitCorePackageSha256>
+    <ExchangeKitPackageFile>..\filedo_wpf\packages\exchangekit\Sza.ExchangeKit.26.1229.2000.nupkg</ExchangeKitPackageFile>
+    <ExchangeKitPackageSha256>68fa2dbafb272439c36195accb0a6896e490ca8507acdb9c522776cfadd2013a</ExchangeKitPackageSha256>
+    <ExchangeKitCorePackageFile>..\filedo_wpf\packages\exchangekitcore\Sza.ExchangeKit.Core.26.1229.2000.nupkg</ExchangeKitCorePackageFile>
+    <ExchangeKitCorePackageSha256>9c60c91d428f70c558ff81fc44ae174e9fad06a1edfdae514185ba94c251957c</ExchangeKitCorePackageSha256>
     <!-- FILEDO-1758: Sza.FileEngineKit sibling invocation discovery and record store (SIBLING-INVOCATION 0.7). -->
     <FileEngineKitPackageFile>..\filedo_wpf\packages\fileenginekit\Sza.FileEngineKit.26.1227.1036.nupkg</FileEngineKitPackageFile>
     <FileEngineKitPackageSha256>fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91</FileEngineKitPackageSha256>
@@ -75,8 +72,8 @@
     <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
     <!-- FILEDO-1283 / FILEDO-1432: the kit's buildTransitive target copies fms-share-worker.exe and its .sha256
          into fms-share-worker\ beside the output and the publish (WORKER-LAUNCH); every package carries that folder. -->
-    <PackageReference Include="Sza.ExchangeKit" Version="26.1228.1112" />
-    <PackageReference Include="Sza.ExchangeKit.Core" Version="26.1227.1815" />
+    <PackageReference Include="Sza.ExchangeKit" Version="26.1229.2000" />
+    <PackageReference Include="Sza.ExchangeKit.Core" Version="26.1229.2000" />
     <!-- FILEDO-1758: sibling invocation discovery, carried-copy check, shell open-command parser, and record store. -->
     <PackageReference Include="Sza.FileEngineKit" Version="26.1227.1036" />
     <!-- FILEDO-1753: atomic write-flush-rename with transient-lock retries and temp cleanup. -->
@@ -85,6 +82,12 @@
     <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.126" />
     <!-- FILEDO-0452: the SFTP client of the device folders (MIT; the version FMS_Win ships). -->
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
+  </ItemGroup>
+
+  <!-- FILEDO-1987: keep shared kits byte-identical with non-R2R filedo_win for the loose portable ZIP hash check. -->
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
+    <PublishReadyToRunExclude Include="Sza.ActivationKit.dll" />
+    <PublishReadyToRunExclude Include="Sza.UiKit.dll" />
   </ItemGroup>
 
   <!-- The SDK adds no WPF namespaces to a VB project; the sources rely on these. -->

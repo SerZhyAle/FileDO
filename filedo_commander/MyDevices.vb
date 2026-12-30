@@ -27,7 +27,7 @@ Friend Interface IMyDevicesOperations
                                      timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleRotationReply)
     Function ReadRecentRequests(maxLines As Integer) As List(Of String)
     Sub OpenFullLog()
-    Sub OpenLinkScreen()
+    Sub OpenLinkScreen(Optional forceJoinOnly As Boolean = False)
     Sub OpenPeerFiles(device As ExchangeCircleDeviceInfo, targetPath As String)
     Sub OpenPeerControl(device As ExchangeCircleDeviceInfo)
     Function IsPersonalMode() As Boolean
@@ -112,8 +112,8 @@ Friend NotInheritable Class DefaultMyDevicesOperations
         ExternalControlWindow.OpenLogFile()
     End Sub
 
-    Public Sub OpenLinkScreen() Implements IMyDevicesOperations.OpenLinkScreen
-        _owner.LinkDevices()
+    Public Sub OpenLinkScreen(Optional forceJoinOnly As Boolean = False) Implements IMyDevicesOperations.OpenLinkScreen
+        _owner.OpenLinkScreen(forceJoinOnly)
     End Sub
 
     Public Sub OpenPeerFiles(device As ExchangeCircleDeviceInfo, targetPath As String) Implements IMyDevicesOperations.OpenPeerFiles
@@ -136,10 +136,10 @@ Friend NotInheritable Class DefaultMyDevicesOperations
     Public Function ConfirmRemove(device As ExchangeCircleDeviceInfo) As Boolean Implements IMyDevicesOperations.ConfirmRemove
         Dim lang = _owner.LanguageCode
         Dim shownName = MyDevicesModel.DisplayName(device)
-        Dim title = String.Format(CultureInfo.CurrentCulture, ExchangeTexts.T("exch.mydev.remove.title", lang), shownName)
-        Dim body = String.Format(CultureInfo.CurrentCulture, ExchangeTexts.T("exch.mydev.remove.ask", lang), shownName)
+        Dim title = PersonalTexts.Format("my-devices-remove-title", lang, "{deviceName}", shownName)
+        Dim body = PersonalTexts.T("my-devices-remove-body", lang)
         Dim yesText = PersonalTexts.T("my-devices-remove", lang)
-        Return ConfirmPrompt.Ask(_owner, title, body, yesText, lang, AddressOf _owner.Role, confirmIsDefault:=False)
+        Return ConfirmPrompt.Ask(_owner, title, body, yesText, lang, AddressOf _owner.Role, confirmIsDefault:=False, elementId:="my-devices-remove")
     End Function
 
     Public Function SeenAt(deviceId As String) As DateTimeOffset? Implements IMyDevicesOperations.SeenAt
@@ -176,12 +176,68 @@ Friend NotInheritable Class DefaultMyDevicesOperations
     End Sub
 End Class
 
+Public NotInheritable Class MyDeviceComputerGroup
+    Public Property ComputerName As String = ""
+    Public Property IsThisComputer As Boolean
+    Public Property Devices As New List(Of ExchangeCircleDeviceInfo)()
+
+    Public ReadOnly Property IsOnline As Boolean
+        Get
+            Return Devices.Any(Function(d) d IsNot Nothing AndAlso d.IsOnline)
+        End Get
+    End Property
+End Class
+
 Public Module MyDevicesModel
 
     Public Function DisplayName(device As ExchangeCircleDeviceInfo) As String
         If device Is Nothing Then Return ""
         If Not String.IsNullOrWhiteSpace(device.Name) Then Return device.Name.Trim()
         Return If(device.DeviceId, "").Trim()
+    End Function
+
+    Public Function ComputerNameOf(device As ExchangeCircleDeviceInfo) As String
+        Dim display = DisplayName(device)
+        Dim host = ExchangeDeviceName.HostPart(display).Trim()
+        Return If(host.Length > 0, host, display)
+    End Function
+
+    ' Groups device rows into one card per computer (WINDOW.md 0.35 section 4a): this computer first,
+    ' then online groups, then by computer name; inside a group online first, then by program name.
+    Public Function GroupByComputer(devices As IEnumerable(Of ExchangeCircleDeviceInfo),
+                                    Optional thisComputer As String = "",
+                                    Optional lang As String = Nothing) As List(Of MyDeviceComputerGroup)
+        Dim groups As New Dictionary(Of String, MyDeviceComputerGroup)(StringComparer.CurrentCultureIgnoreCase)
+        Dim thisHost = If(thisComputer, "").Trim()
+        If devices IsNot Nothing Then
+            For Each d In devices
+                If d Is Nothing Then Continue For
+                Dim comp = ComputerNameOf(d)
+                Dim key = If(comp.Length > 0, comp, If(d.DeviceId, "").Trim())
+                Dim group As MyDeviceComputerGroup = Nothing
+                If Not groups.TryGetValue(key, group) Then
+                    group = New MyDeviceComputerGroup With {
+                        .ComputerName = comp,
+                        .IsThisComputer = thisHost.Length > 0 AndAlso String.Equals(comp, thisHost, StringComparison.OrdinalIgnoreCase)
+                    }
+                    groups(key) = group
+                End If
+                group.Devices.Add(d)
+            Next
+        End If
+        Dim ordered = groups.Values.
+            OrderBy(Function(g) If(g.IsThisComputer, 0, 1)).
+            ThenBy(Function(g) If(g.IsOnline, 0, 1)).
+            ThenBy(Function(g) g.ComputerName, StringComparer.CurrentCultureIgnoreCase).
+            ToList()
+        For Each g In ordered
+            g.Devices = g.Devices.
+                OrderBy(Function(d) If(d.IsOnline, 0, 1)).
+                ThenBy(Function(d) CommanderExchange.ProgramName(If(d.Product, ""), lang), StringComparer.CurrentCultureIgnoreCase).
+                ThenBy(Function(d) If(d.DeviceId, ""), StringComparer.Ordinal).
+                ToList()
+        Next
+        Return ordered
     End Function
 
     ' Offered storage is read independently of CanReceiveFiles.
@@ -207,10 +263,30 @@ Public Module MyDevicesModel
     End Function
 
     Public Function PresenceText(device As ExchangeCircleDeviceInfo, lang As String,
-                                 seenAt As DateTimeOffset?, fallbackSeen As DateTimeOffset) As String
+                                 seenAt As DateTimeOffset?, Optional fallbackSeen As DateTimeOffset? = Nothing) As String
         If device IsNot Nothing AndAlso device.IsOnline Then Return ExternalControlTexts.T("online", lang)
-        Dim ts = If(seenAt.HasValue, seenAt.Value, fallbackSeen)
-        Return ExternalControlTexts.T("last-seen", lang).Replace("{time}", ts.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+        Dim ts = If(seenAt, fallbackSeen)
+        If ts.HasValue Then
+            Return ExternalControlTexts.T("last-seen", lang).Replace("{time}", ts.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+        End If
+        Return ExchangeTexts.T("exch.offline", lang)
+    End Function
+
+    Public Function GroupPresenceText(group As MyDeviceComputerGroup, lang As String,
+                                      seenAt As Func(Of String, DateTimeOffset?)) As String
+        If group IsNot Nothing AndAlso group.IsOnline Then Return ExternalControlTexts.T("online", lang)
+        Dim latest As DateTimeOffset? = Nothing
+        If group IsNot Nothing AndAlso seenAt IsNot Nothing Then
+            For Each d In group.Devices
+                If d Is Nothing Then Continue For
+                Dim ts = seenAt(d.DeviceId)
+                If ts.HasValue AndAlso (Not latest.HasValue OrElse ts.Value > latest.Value) Then latest = ts
+            Next
+        End If
+        If latest.HasValue Then
+            Return ExternalControlTexts.T("last-seen", lang).Replace("{time}", latest.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+        End If
+        Return ExchangeTexts.T("exch.offline", lang)
     End Function
 
     ' Shows both device/computer name and program identity (DEVICE-EXCHANGE item JA DN-3).
@@ -220,6 +296,11 @@ Public Module MyDevicesModel
         If program.Length = 0 Then Return name
         If name.Length = 0 Then Return program
         Return name & "  -  " & program
+    End Function
+
+    ' The quiet line after a confirmed removal (REMOTE-CONTROL WINDOW.md section 4a).
+    Public Function RemovedDoneText(deviceName As String, lang As String) As String
+        Return PersonalTexts.Format("my-devices-removed-done", lang, "{deviceName}", If(deviceName, "").Trim())
     End Function
 
     ' Localized, secret-free failure wording for removal errors. Never echoes raw RefusalReason or exception text.
@@ -273,6 +354,7 @@ End Class
 
 ' Account- and circle-scoped join-notice state machine.
 ' - Silence on the first valid read for an account/circle.
+' - A program seen before, or another program of this computer, is no addition (FILEDO-2059).
 ' - Failed/unreachable reads never clear the baseline (prevents announcing everyone on reconnect).
 ' - Late/stale results from a replaced entry are dropped without mutating state.
 ' - Burst additions coalesce into one notice; sign-out or account change dismisses old notices.
@@ -282,6 +364,7 @@ Public NotInheritable Class CircleJoinNoticeMonitor
     Private _baselineEntryId As String = ""
     Private _baselineCircleId As String = ""
     Private _knownLinkedIds As HashSet(Of String)
+    Private _memory As New CircleKnownMembers()
     Private _activeNotice As CircleAddedNotice
     Private _activeEntryId As String = ""
     Private _activeCircleId As String = ""
@@ -290,6 +373,13 @@ Public NotInheritable Class CircleJoinNoticeMonitor
     Private Shared Function Normalize(value As String) As String
         Return If(value, "").Trim()
     End Function
+
+    ' Where the members seen are kept between sessions.
+    Public Sub UseMemory(memory As CircleKnownMembers)
+        SyncLock _gate
+            _memory = memory
+        End SyncLock
+    End Sub
 
     Public ReadOnly Property ActiveNotice As CircleAddedNotice
         Get
@@ -340,6 +430,8 @@ Public NotInheritable Class CircleJoinNoticeMonitor
                 _baselineEntryId = resEntry
                 _baselineCircleId = resCircle
                 _knownLinkedIds = currentIds
+                _knownLinkedIds.UnionWith(_memory.Ids(resEntry, resCircle))
+                _memory.Remember(resEntry, resCircle, OtherComputers(snap), currentIds)
                 If _activeNotice IsNot Nothing Then
                     _activeNotice = Nothing
                     _activeEntryId = ""
@@ -350,8 +442,10 @@ Public NotInheritable Class CircleJoinNoticeMonitor
                 Return CircleNoticeDecision.None(_generation)
             End If
 
-            Dim added = ExchangeCircle.DetectAddedLinkedMembers(_knownLinkedIds, snap)
-            _knownLinkedIds = currentIds
+            Dim added = ExchangeCircle.DetectAddedLinkedMembers(_knownLinkedIds, snap).
+                Where(Function(d) Not LinkedDevices.IsOwnComputer(d) AndAlso Not _memory.Knows(resEntry, resCircle, d, currentIds)).ToList()
+            _memory.Remember(resEntry, resCircle, OtherComputers(snap), currentIds)
+            _knownLinkedIds.UnionWith(currentIds)
 
             If added.Count > 0 Then
                 Dim nextNotice = If(_activeNotice IsNot Nothing AndAlso
@@ -428,6 +522,11 @@ Public NotInheritable Class CircleJoinNoticeMonitor
             If _activeCircleId.Length > 0 AndAlso Not String.Equals(curCircle, _activeCircleId, StringComparison.Ordinal) Then Return False
             Return True
         End SyncLock
+    End Function
+
+    ' The members the memory holds: this computer's own programs are never news here.
+    Private Shared Function OtherComputers(snap As MyDevicesSnapshot) As IEnumerable(Of ExchangeCircleDeviceInfo)
+        Return snap.LinkedMembers.Where(Function(d) d IsNot Nothing AndAlso Not LinkedDevices.IsOwnComputer(d))
     End Function
 
     Private Shared Function LinkedIdSet(members As IReadOnlyList(Of ExchangeCircleDeviceInfo)) As HashSet(Of String)

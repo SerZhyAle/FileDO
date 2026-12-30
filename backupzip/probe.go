@@ -1,12 +1,12 @@
 package backupzip
 
 import (
-	"compress/flate"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -104,19 +104,33 @@ func Probe(w Walked, open func(Entry) (io.ReadCloser, error), stop func() bool) 
 		return finish(), nil
 	}
 
-	for _, level := range probeLevels {
-		if stop != nil && stop() {
-			return ProbeResult{}, ErrStopped
+	if stop != nil && stop() {
+		return ProbeResult{}, ErrStopped
+	}
+	// The levels are tried side by side: the probe takes as long as its slowest.
+	type trial struct {
+		out  int64
+		done bool
+		err  error
+	}
+	trials := make([]trial, len(probeLevels))
+	var wg sync.WaitGroup
+	for i, level := range probeLevels {
+		wg.Go(func() {
+			t := &trials[i]
+			t.out, t.done, t.err = deflatedSize(sample, level, deadline, stop)
+		})
+	}
+	wg.Wait()
+	for i, level := range probeLevels {
+		if trials[i].err != nil {
+			return ProbeResult{}, trials[i].err
 		}
-		out, done, err := deflatedSize(sample, level, deadline, stop)
-		if err != nil {
-			return ProbeResult{}, err
-		}
-		if !done {
+		if !trials[i].done {
 			res.TimedOut = true
-			break
+			continue
 		}
-		res.Saving[level] = 100 * (1 - float64(out)/float64(res.SampleBytes))
+		res.Saving[level] = 100 * (1 - float64(trials[i].out)/float64(res.SampleBytes))
 	}
 	return finish(), nil
 }
@@ -208,7 +222,7 @@ func (c *countWriter) Write(p []byte) (int, error) {
 // its size; done is false when the deadline came first.
 func deflatedSize(sample [][]byte, level int, deadline time.Time, stop func() bool) (int64, bool, error) {
 	var cw countWriter
-	fw, err := flate.NewWriter(&cw, level)
+	fw, err := newDeflateWriter(&cw, level)
 	if err != nil {
 		return 0, false, err
 	}

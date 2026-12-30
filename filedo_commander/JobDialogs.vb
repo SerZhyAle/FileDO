@@ -33,12 +33,14 @@ Public NotInheritable Class CopyMovePrompt
                                  Optional treeChecked As Boolean = False, Optional treeBase As String = "",
                                  Optional showWay As Boolean = True) As Window
         Dim pal = DialogPalette.Resolve(owner, role)
+        title = DevicePlace.SanitizeText(title, lang)
+        label = DevicePlace.SanitizeText(label, lang)
         Dim w = MakeWindow(title, pal)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
         stack.Children.Add(New TextBlock() With {.Text = label, .Margin = New Thickness(0, 0, 0, 6), .MaxWidth = 640, .TextWrapping = TextWrapping.Wrap})
-        Dim input As New TextBox() With {.Text = If(initial, ""), .MinWidth = 480, .Background = pal.EditSurface,
+        Dim input As New TextBox() With {.Text = DevicePlace.DisplayPath(If(initial, ""), lang), .MinWidth = 480, .Background = pal.EditSurface,
                                          .Foreground = pal.EditText, .CaretBrush = pal.EditText, .BorderBrush = pal.Accent}
         AutomationProperties.SetName(input, label)
         AutomationProperties.SetAutomationId(input, "help:destination")
@@ -77,7 +79,7 @@ Public NotInheritable Class CopyMovePrompt
             stack.Children.Add(treeBox)
             stack.Children.Add(New TextBlock() With {.Text = CommanderText.T("job.keepTree.base", lang), .Foreground = pal.TextPrimary,
                                                     .Margin = New Thickness(18, 4, 0, 2), .MaxWidth = 640, .TextWrapping = TextWrapping.Wrap})
-            baseBox = New TextBox() With {.Text = If(treeBase, ""), .MinWidth = 480, .Margin = New Thickness(18, 0, 0, 0),
+            baseBox = New TextBox() With {.Text = DevicePlace.DisplayPath(If(treeBase, ""), lang), .MinWidth = 480, .Margin = New Thickness(18, 0, 0, 0),
                                           .Background = pal.EditSurface, .Foreground = pal.EditText, .CaretBrush = pal.EditText,
                                           .BorderBrush = pal.Accent, .IsEnabled = treeChecked}
             AutomationProperties.SetAutomationId(baseBox, "help:tree-base")
@@ -199,6 +201,8 @@ Public NotInheritable Class ClosePrompt
     Friend Shared Function Build(owner As Window, title As String, text As String, lang As String, role As Func(Of String, Brush),
                                  onAnswer As Action(Of String)) As Window
         Dim pal = DialogPalette.Resolve(owner, role)
+        title = DevicePlace.SanitizeText(title, lang)
+        text = DevicePlace.SanitizeText(text, lang)
         Dim w = MakeWindow(title, pal)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily

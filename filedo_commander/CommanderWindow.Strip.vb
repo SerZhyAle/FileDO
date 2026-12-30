@@ -187,26 +187,38 @@ Partial Public NotInheritable Class CommanderWindow
                String.Equals(_lastRecord.HostRunId, job.RunId, StringComparison.OrdinalIgnoreCase)
     End Function
 
-    ' Jobs outlive the window: a job an earlier Commander started keeps the words of its run record. Read once
-    ' per store - the runs this window starts itself are in _jobs and _recentJobDescribes.
+    ' Jobs outlive the window: a job an earlier Commander started keeps the words of its run record. Cached
+    ' per store and language (misses included, bounded) so strip repaints never scan the folder.
     Private _storedWords As Dictionary(Of String, String)
+    Private _storedUndoTargets As Dictionary(Of Long, String)
     Private _storedWordsOf As RunStore
+    Private _storedWordsLang As String
+
+    Private Sub EnsureStripRecordCache()
+        If _storedWords IsNot Nothing AndAlso _storedWordsOf Is _runStore AndAlso
+           String.Equals(_storedWordsLang, LanguageCode, StringComparison.Ordinal) Then Return
+        _storedWords = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        _storedUndoTargets = New Dictionary(Of Long, String)()
+        _storedWordsOf = _runStore
+        _storedWordsLang = LanguageCode
+    End Sub
 
     Private Function StoredWords(runId As String) As String
         If _runStore Is Nothing OrElse String.IsNullOrEmpty(runId) Then Return ""
-        If _storedWords Is Nothing OrElse _storedWordsOf IsNot _runStore Then
-            _storedWords = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-            _storedWordsOf = _runStore
-            For Each r In _runStore.All()
-                If String.IsNullOrEmpty(r.HostRunId) OrElse r.Kind = RunKind.Undo Then Continue For
-                ' The line of a running job names the item without its folder; so does this one.
-                Dim name = Path.GetFileName(If(r.FirstItem, ""))
-                If name <> "" Then r.FirstItem = name
-                _storedWords(r.HostRunId) = DescribeRecord(r)
-            Next
-        End If
+        EnsureStripRecordCache()
         Dim words As String = Nothing
-        Return If(_storedWords.TryGetValue(runId, words), words, "")
+        If _storedWords.TryGetValue(runId, words) Then Return words
+        words = ""
+        Dim r = _runStore.FindLastByHostRunId(runId)
+        If r IsNot Nothing Then
+            ' The line of a running job names the item without its folder; so does this one.
+            Dim name = Path.GetFileName(If(r.FirstItem, ""))
+            If name <> "" Then r.FirstItem = name
+            words = DescribeRecord(r)
+        End If
+        If _storedWords.Count >= 200 Then _storedWords.Clear()
+        _storedWords(runId) = words
+        Return words
     End Function
 
     Friend Sub ShowStripLines(lines As List(Of StripJob))
@@ -378,16 +390,20 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' What a job does: Commander's own words for its own job, else the verb with from and to.
     Friend Function StripWhat(job As StripJob) As String
-        If job.Describe <> "" Then Return job.Describe
+        If job.Describe <> "" Then Return DevicePlace.SanitizeText(job.Describe, LanguageCode)
         If String.Equals(job.Verb, "undo", StringComparison.OrdinalIgnoreCase) Then
             Dim undoNum As Long
             If job.Args.Count >= 2 AndAlso Long.TryParse(job.Args(1), NumberStyles.Integer, CultureInfo.InvariantCulture, undoNum) AndAlso
                undoNum > 0 AndAlso _runStore IsNot Nothing Then
-                Dim orig = _runStore.All().LastOrDefault(Function(x) x.FileDoRun = undoNum AndAlso x.Kind <> RunKind.Undo)
-                If orig IsNot Nothing Then
-                    Dim target = UndoTargetText(orig)
-                    If target <> "" Then Return If(job.State = StripState.Done, TF("run.undo.done", target), TF("run.undo.doing", target))
+                EnsureStripRecordCache()
+                Dim target As String = Nothing
+                If Not _storedUndoTargets.TryGetValue(undoNum, target) Then
+                    Dim orig = _runStore.FindLastByFileDoRun(undoNum)
+                    target = If(orig IsNot Nothing, UndoTargetText(orig), "")
+                    If _storedUndoTargets.Count >= 200 Then _storedUndoTargets.Clear()
+                    _storedUndoTargets(undoNum) = target
                 End If
+                If target <> "" Then Return If(job.State = StripState.Done, TF("run.undo.done", target), TF("run.undo.doing", target))
             End If
             Return If(job.State = StripState.Done, TT("run.undo.doneGeneric"), TT("run.undo"))
         End If
@@ -402,19 +418,20 @@ Partial Public NotInheritable Class CommanderWindow
             from = job.PathArgs().FirstOrDefault()
         End If
         If String.Equals(job.Verb, "chain", StringComparison.OrdinalIgnoreCase) Then
-            Dim chainDest = job.Destination
+            Dim chainDest = DevicePlace.DisplayPath(job.Destination, LanguageCode)
             Dim label = TT("chain.title")
             If Not String.IsNullOrEmpty(from) AndAlso from.EndsWith(ChainFiles.Ending, StringComparison.OrdinalIgnoreCase) Then
                 Return If(chainDest <> "", label & " -> " & chainDest, label)
             End If
-            If Not String.IsNullOrEmpty(from) Then label &= " " & from
-            Return If(chainDest <> "" AndAlso Not String.Equals(chainDest, from, StringComparison.OrdinalIgnoreCase), label & " -> " & chainDest, label)
+            Dim shownFrom = DevicePlace.DisplayPath(from, LanguageCode)
+            If Not String.IsNullOrEmpty(shownFrom) Then label &= " " & shownFrom
+            Return If(chainDest <> "" AndAlso Not String.Equals(job.Destination, from, StringComparison.OrdinalIgnoreCase), label & " -> " & chainDest, label)
         End If
         Dim text = If(job.Verb = "", job.RunId, job.Verb)
-        If Not String.IsNullOrEmpty(from) Then text &= " " & from
+        If Not String.IsNullOrEmpty(from) Then text &= " " & DevicePlace.DisplayPath(from, LanguageCode)
         Dim dest = job.Destination
-        If dest <> "" AndAlso Not String.Equals(dest, from, StringComparison.OrdinalIgnoreCase) Then text &= " -> " & dest
-        Return text
+        If dest <> "" AndAlso Not String.Equals(dest, from, StringComparison.OrdinalIgnoreCase) Then text &= " -> " & DevicePlace.DisplayPath(dest, LanguageCode)
+        Return DevicePlace.SanitizeText(text, LanguageCode)
     End Function
 
     ' FileDO's "Step i of N: verb" in the window's language.
@@ -423,11 +440,25 @@ Partial Public NotInheritable Class CommanderWindow
         Return If(m.Success, TF("chain.stepNow", m.Groups(1).Value, m.Groups(2).Value, m.Groups(3).Value), text)
     End Function
 
+    Friend Shared Function BytePairText(doneBytes As Long, totalBytes As Long, culture As CultureInfo, spaced As Boolean) As String
+        Dim sep = If(spaced, " / ", "/")
+        If totalBytes >= 1048576L Then
+            Return (doneBytes / 1048576.0).ToString("0.#", culture) & sep & (totalBytes / 1048576.0).ToString("0.#", culture) & " MB"
+        End If
+        If totalBytes >= 1024L Then
+            Return (doneBytes / 1024.0).ToString("0.#", culture) & sep & (totalBytes / 1024.0).ToString("0.#", culture) & " KB"
+        End If
+        Return doneBytes.ToString("0", culture) & sep & totalBytes.ToString("0", culture) & " B"
+    End Function
+
     Friend Function StateWord(job As StripJob) As String
         ' The tray marks a cut-off job that cannot continue (FILEDO-0423): it waits for the owner to run it again.
         If job.Interrupted OrElse job.Reason = "interrupted" Then Return TT("strip.state.interrupted")
         Select Case job.State
-            Case StripState.Running : Return TT("strip.state.running")
+            Case StripState.Running
+                If String.Equals(job.TransferPhase, "receiving", StringComparison.Ordinal) Then Return TT("strip.phase.receiving")
+                If String.Equals(job.TransferPhase, "sending", StringComparison.Ordinal) Then Return TT("strip.phase.sending")
+                Return TT("strip.state.running")
             Case StripState.Waiting : Return TT("strip.state.waiting")
             Case StripState.Done
                 If String.Equals(job.Reason, "stored", StringComparison.OrdinalIgnoreCase) Then Return TT("prog.share.stored")
@@ -438,7 +469,7 @@ Partial Public NotInheritable Class CommanderWindow
         End Select
     End Function
 
-    ' One line: what, the state word (colour is never the only cue), then percent, speed and time left - or the
+    ' One line: what, the state word (colour is never the only cue), then percent, files, bytes, speed and time left - or the
     ' time since the start when the job reports no progress - or where a waiting job waits.
     Friend Function StripLineText(job As StripJob) As String
         If job.State = StripState.Problems AndAlso job.ClashCount > 0 AndAlso job.FailedList = "" Then
@@ -458,7 +489,8 @@ Partial Public NotInheritable Class CommanderWindow
             Case StripState.Running
                 Dim culture = CultureFor(LanguageCode)
                 If job.Percent >= 0 Then parts.Add(job.Percent.ToString(culture) & "%")
-                If job.TotalBytes > 0 Then parts.Add((job.DoneBytes / 1048576.0).ToString("0.#", culture) & "/" & (job.TotalBytes / 1048576.0).ToString("0.#", culture) & " MB")
+                If job.TotalItems > 0 Then parts.Add(String.Format(culture, TT("jobprog.files"), job.DoneItems, job.TotalItems))
+                If job.TotalBytes > 0 Then parts.Add(BytePairText(job.DoneBytes, job.TotalBytes, culture, False))
                 If job.SpeedBps > 0 Then parts.Add(SpeedText(job.SpeedBps, culture))
                 If job.SecondsLeft >= 0 Then
                     parts.Add(TF("strip.left", ClockText(TimeSpan.FromSeconds(job.SecondsLeft))))
@@ -469,7 +501,7 @@ Partial Public NotInheritable Class CommanderWindow
                 ' FILEDO-0581: an ended job with problems says why; a 0% that never moved says nothing.
                 If job.Percent > 0 Then parts.Add(job.Percent.ToString(CultureFor(LanguageCode)) & "%")
                 Dim why = job.Problems.LastOrDefault(Function(p) Not String.IsNullOrWhiteSpace(p))
-                If why IsNot Nothing Then parts.Add(why)
+                If why IsNot Nothing Then parts.Add(DevicePlace.SanitizeText(why, LanguageCode))
             Case Else
                 If job.Percent >= 0 Then parts.Add(job.Percent.ToString(CultureFor(LanguageCode)) & "%")
         End Select
@@ -712,6 +744,20 @@ Partial Public NotInheritable Class CommanderWindow
                                    Dim job = Feed.Find(runId)
                                    If job Is Nothing OrElse
                                       Not JobProgressWindow.OpensByItself(ProgressWindowOn(), place, kind, Not job.Ended) Then Return
+                                   JobProgressWindow.Show(Me, job, byItself:=True)
+                               End Sub
+        timer.Start()
+    End Sub
+
+    ' Opens the progress window after the same 1-second delay for an in-process remote copy or move.
+    Private Sub OpenLocalProgressLater(job As StripJob, place As JobPlace, kind As RunKind)
+        If job Is Nothing OrElse CommanderSettings.HeadlessForTest OrElse
+           Not JobProgressWindow.OpensByItself(ProgressWindowOn(), place, kind, True) Then Return
+        Dim timer As New DispatcherTimer(DispatcherPriority.Background, Dispatcher) With {.Interval = JobProgressWindow.OpenAfter}
+        AddHandler timer.Tick, Sub()
+                                   timer.Stop()
+                                   If Not IsLoaded OrElse job.Ended OrElse
+                                      Not JobProgressWindow.OpensByItself(ProgressWindowOn(), place, kind, True) Then Return
                                    JobProgressWindow.Show(Me, job, byItself:=True)
                                End Sub
         timer.Start()

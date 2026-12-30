@@ -363,6 +363,16 @@
           "label": "Basisordner (--base-root)",
           "tooltip": "Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).",
           "help": "Ordner, ab dem --keep-tree die behaltenen Pfade misst (Standard: gemeinsamer übergeordneter Ordner)."
+        },
+        "into": {
+          "label": "In Ordner kopieren (--into)",
+          "tooltip": "Das Ziel als Ordner behandeln und jede Quelle unter eigenem Namen hineinlegen.",
+          "help": "Das Ziel als Ordner behandeln (wird bei Bedarf erstellt) und jede Quelle unter eigenem Namen hineinlegen; gilt lokal sowie mit --host, --from-host und --to-host (Standard: aus)."
+        },
+        "to": {
+          "label": "Genauer Zielpfad (--to)",
+          "tooltip": "Das Ziel als genauen Zielpfad für eine einzelne Quelle behandeln, ohne Einordnung in einen Ordner.",
+          "help": "Eine einzelne konkrete Quelle direkt zum genauen Zielpfad kopieren; lehnt Ordner, Laufwerke, Platzhalter oder mehrere Quellen ab; gilt lokal sowie mit --host, --from-host und --to-host (Standard: aus)."
         }
       }
     },
@@ -2296,7 +2306,7 @@
         "regex": {
           "label": ".NET-Regex-Muster verwenden (--regex)",
           "tooltip": "Alten Text oder Anker als regulären .NET-Ausdruck behandeln (--regex).",
-          "help": "Liest den alten Text oder den Anker als regulären .NET-Ausdruck."
+          "help": "Liest den alten Text oder den Anker als regulären .NET-Ausdruck. Jedes Zeilenende wird als \\n verglichen, \\r trifft also nie zu; neuer Text erhält das Zeilenende, das an der Stelle stand. Zum Ändern der Zeilenenden dient --line-endings."
         },
         "insert-after": {
           "label": "Nach Zeile oder Anker einfügen (--insert-after)",
@@ -2347,6 +2357,11 @@
           "label": "Zeilenumbrüche unverändert (--literal-newlines)",
           "tooltip": "Die Zeilenumbrüche des neuen Textes genau wie angegeben schreiben (--literal-newlines).",
           "help": "Nichts wird umgewandelt oder ergänzt. Nicht für Regex-Ersetzung, --delete-lines oder --plan."
+        },
+        "line-endings": {
+          "label": "Zeilenenden vereinheitlichen (--line-endings)",
+          "tooltip": "Allen Zeilenenden der Datei dieselbe Form geben (--line-endings) (Werte: `auto, crlf, lf`).",
+          "help": "Repariert eine Datei mit gemischten Zeilenenden: crlf, lf oder auto für die Form, die in der Datei überwiegt. Wirkt allein, ohne andere Änderungen, oder nach ihnen. Ohne die Option bleiben die Zeilenenden außerhalb der Änderungen, wie sie sind."
         },
         "summary": {
           "label": "Nur Zähler (--summary)",
@@ -2605,6 +2620,16 @@
           "tooltip": "Eine Datei mit denselben Bytes nicht anrühren (--if-changed).",
           "help": "Eine Datei, die schon genau diese Bytes enthält, wird nicht geschrieben und behält ihre Zeit. Eine Datei mit anderem Inhalt braucht weiterhin --replace."
         },
+        "line-endings": {
+          "label": "Zeilenenden des Textes (--line-endings)",
+          "tooltip": "Mit welchen Zeilenenden der Text geschrieben wird (--line-endings) (Werte: `auto, crlf, lf`).",
+          "help": "Wandelt die Zeilenenden des Textes vor dem Schreiben um: crlf, lf oder auto für die Form, die in der vorhandenen Datei überwiegt. Mit --append auto verwenden, damit eine Datei mit CRLF nicht gemischt wird. Ohne die Option, und mit auto bei einer neuen Datei, wird der Text wie angegeben geschrieben."
+        },
+        "expect-version": {
+          "label": "Erwartete Version (--expect-version)",
+          "tooltip": "Nur schreiben, wenn die Datei auf dem Datenträger noch dieser Versionsmarke entspricht (--expect-version <Marke>).",
+          "help": "Akzeptiert sha256:<64-hex> oder missing (wie von read-text geliefert). Wird vor dem Schreiben unter der Dateisperre auf dem Datenträger geprüft; eine Abweichung bricht mit Exit 12 source-changed ab und lässt die Datei unverändert."
+        },
         "no-flush": {
           "label": "Kein Flush pro Datei (--no-flush)",
           "tooltip": "Das Zurückschreiben Windows überlassen statt jede Datei einzeln zu flushen (--no-flush).",
@@ -2814,7 +2839,7 @@
     "wait": {
       "short": "Wartet innerhalb eines Zeitlimits auf eine Datei-, Ordner-, Protokoll-, Prozess- oder Gerätebedingung.",
       "summary": "Wartet innerhalb eines Zeitlimits auf eine Datei-, Ordner-, Protokoll-, Prozess- oder Gerätebedingung.",
-      "whatItDoes": "Wartet innerhalb eines verpflichtenden --timeout, bis eine Datei, ein Ordner, eine Protokollzeile oder ein Prozess eine Bedingung erfüllt - --exists, --absent, --stable, --unlocked, --contains oder --pid. Mit --device wartet es, bis ein passendes Gerät angeschlossen ist, mit --device und --absent, bis es weg ist. Mit --for allein ist es eine reine Pause.",
+      "whatItDoes": "Wartet innerhalb eines verpflichtenden --timeout, bis eine Datei, ein Ordner, eine Protokollzeile oder ein Prozess eine Bedingung erfüllt - --exists, --absent, --stable, --unlocked, --contains oder --pid. Mit --device wartet es, bis ein passendes Gerät angeschlossen ist, mit --device und --absent, bis es weg ist. Mit --message wartet es schreibgeschützt auf eine neue Agenten-Koordinationsnachricht. Mit --for allein ist es eine reine Pause.",
       "whenToUse": "Nützlich in Skripten und Automatisierung statt fester Wartezeiten: nutzt lokal Windows-Änderungsbenachrichtigungen, nennt bei --unlocked sperrende Programme und meldet bei Zeitüberschreitung den letzten Zustand.",
       "whatItChanges": "Es wird nur gelesen und beobachtet. Nichts wird erstellt oder verändert.",
       "params": {
@@ -2942,13 +2967,38 @@
           "label": "Anfrage-Zeitlimit (--request-timeout)",
           "tooltip": "Zeitlimit je HTTP-Anfrage (min. 1ms).",
           "help": "Begrenzt jede HTTP-Anfrage beim Warten auf --url; Standard ist 5s."
+        },
+        "message": {
+          "label": "Auf Agentennachricht warten (--message)",
+          "tooltip": "Wartet schreibgeschützt auf eine neue adressierte Koordinationsnachricht.",
+          "help": "Merkt sich bereits vorhandene unbestätigte Nachrichten beim Start und beendet sich, sobald eine neue aktive Nachricht für den Aufrufer eintrifft, ohne Empfangsquittungen zu schreiben."
+        },
+        "kind": {
+          "label": "Nachrichtenart filtern (--kind)",
+          "tooltip": "Nach stop, pause, attention oder info filtern (wiederholbar oder kommagetrennt).",
+          "help": "Mit --message reagiert der Befehl nur auf Nachrichten der angegebenen Arten."
+        },
+        "agent-id": {
+          "label": "Agenten-ID (--agent-id)",
+          "tooltip": "Ermittelte Agenten-ID für --message überschreiben.",
+          "help": "Wird mit --message für Direktnachrichten und Bestätigungsprüfungen verwendet."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektschlüssel für --message überschreiben.",
+          "help": "Ordnet mit --message Projektnachrichten ohne Groß-/Kleinschreibung zu."
+        },
+        "ticket": {
+          "label": "Ticket (--ticket)",
+          "tooltip": "Aktive Ticket-ID für --message überschreiben.",
+          "help": "Ordnet mit --message Ticketnachrichten ohne Groß-/Kleinschreibung zu."
         }
       }
     },
     "run": {
       "short": "Führt einen langen Befehl überwacht aus: Protokoll, Zeitgrenzen und Hintergrundmodus.",
       "summary": "Ein beliebiges Programm mit Ausgabe in ein Protokoll starten, bei Zeit- oder Stillegrenze beenden oder im Hintergrund lassen und über die Laufnummer steuern.",
-      "whatItDoes": "Startet das Programm nach --, schreibt seine gesamte Ausgabe in eine Protokolldatei und meldet Status, Exitcode, Zeiten, Speicherspitze, letzte Zeilen und Fehlerzeilen. Eine Zeit- oder Stillegrenze beendet das Programm und alles, was es gestartet hat. Mit --echo erscheint die Ausgabe live in der Konsole, während das Protokoll geschrieben wird (bei --json nach stderr), und Last lines entfällt in der Zusammenfassung. Mit --detach kommt sofort eine Laufnummer für status, wait, cancel und list zurück. Mit --lock hält es eine Koordinations-Sperrdatei, solange das Programm läuft, sodass sich zwei solche Läufe nie überschneiden.",
+      "whatItDoes": "Startet das Programm nach --, schreibt seine gesamte Ausgabe in eine Protokolldatei und meldet Status, Exitcode, Zeiten, Speicherspitze, letzte Zeilen und Fehlerzeilen. Eine Zeit- oder Stillegrenze beendet das Programm und alles, was es gestartet hat. Mit --echo erscheint die Ausgabe live in der Konsole, während das Protokoll geschrieben wird (bei --json nach stderr), und Last lines entfällt in der Zusammenfassung. Mit --detach kommt sofort eine Laufnummer für status, wait, cancel und list zurück. Mit --lock hält es eine Koordinations-Sperrdatei, solange das Programm läuft, sodass sich zwei solche Läufe nie überschneiden. Mit --sandbox läuft das Programm isoliert (light, strict oder vm), und die Antwort nennt die Stufe und was blockiert wurde; eine Sandbox, die nicht nutzbar ist, lehnt den Lauf ab und startet nichts.",
       "whenToUse": "Für Builds, Tests und andere lange Befehle, deren Ergebnis und Protokoll nicht verloren gehen dürfen.",
       "whatItChanges": "FileDO schreibt nur sein Protokoll und die Laufdaten (14 Tage). Das gestartete Programm ändert, was es selbst ändert.",
       "params": {
@@ -3026,6 +3076,41 @@
           "label": "Grund der Sperre (--lock-reason)",
           "tooltip": "Text, der in der Sperre gespeichert wird.",
           "help": "Text, der in der Sperre gespeichert wird."
+        },
+        "sandbox": {
+          "label": "Sandbox (--sandbox)",
+          "tooltip": "Programm isoliert ausführen: none, light, strict oder vm.",
+          "help": "light: ohne Administratorrechte, ändern nur in den --sandbox-rw-Ordnern, mit Ressourcengrenzen. strict: ein Windows-Container, der nur die freigegebenen Ordner liest und ändert, ohne Netzwerk. vm: eine Wegwerf-VM von Windows Sandbox mit standardmäßig deaktiviertem Netzwerk; bindet --sandbox-ro nur lesend ein, stellt --sandbox-rw bereit, kopiert Ergebnisse bei normalem Ende zurück und verwirft die VM danach. Eine nicht nutzbare Sandbox lehnt den Lauf ab (Exitcode 12); das Programm läuft nie ungeschützt."
+        },
+        "sandbox-ro": {
+          "label": "Nur-Lese-Ordner (--sandbox-ro)",
+          "tooltip": "Ordner oder Datei, die das Programm in der Sandbox lesen darf; wiederholbar.",
+          "help": "Braucht --sandbox light, strict oder vm. Wirkt bei strict und vm (in vm nur lesend eingebunden); light liest, was Ihr Konto liest. Ein relativer Pfad beginnt im aktuellen Ordner."
+        },
+        "sandbox-rw": {
+          "label": "Schreibbarer Ordner (--sandbox-rw)",
+          "tooltip": "Ordner oder Datei, die das Programm in der Sandbox ändern darf; wiederholbar.",
+          "help": "Braucht --sandbox light, strict oder vm. Bei light und strict wird das Recht für diesen Lauf gesetzt und danach entfernt; bei vm wird der Ordner bereitgestellt und das Ergebnis bei normalem Ende zurückkopiert."
+        },
+        "sandbox-net": {
+          "label": "Netzwerk in der Sandbox (--sandbox-net)",
+          "tooltip": "Einem strict- oder vm-Lauf das Netzwerk erlauben; standardmäßig aus.",
+          "help": "Braucht --sandbox strict oder vm. Verbindungen zu Programmen auf demselben Computer bleiben innerhalb der Sandbox blockiert oder isoliert. Die Stufe light schränkt das Netzwerk nicht ein."
+        },
+        "sandbox-max-memory": {
+          "label": "Speichergrenze der Sandbox (--sandbox-max-memory)",
+          "tooltip": "Höchster Speicher aller Programme der Sandbox zusammen, etwa 512MB.",
+          "help": "Braucht --sandbox light, strict oder vm (mindestens 2048MB für vm)."
+        },
+        "sandbox-max-processes": {
+          "label": "Prozessgrenze der Sandbox (--sandbox-max-processes)",
+          "tooltip": "Höchste Zahl gleichzeitig laufender Prozesse in der Sandbox.",
+          "help": "Braucht --sandbox light oder strict. Nicht unterstützt mit --sandbox vm."
+        },
+        "sandbox-cpu": {
+          "label": "Prozessorgrenze der Sandbox (--sandbox-cpu)",
+          "tooltip": "Anteil des Prozessors für die Sandbox, 1 bis 100 Prozent.",
+          "help": "Braucht --sandbox light oder strict. Nicht unterstützt mit --sandbox vm."
         },
         "running": {
           "label": "Nur laufende (--running)",
@@ -4793,7 +4878,7 @@
     "power": {
       "short": "Fährt einen Computer herunter, startet ihn neu, versetzt ihn in den Energiesparmodus oder weckt ihn.",
       "summary": "Einen Computer herunterfahren, neu starten, in den Energiesparmodus oder Ruhezustand versetzen, wecken oder seinen Bildschirm ausschalten.",
-      "whatItDoes": "`power shutdown` und `power restart` übergeben die Arbeit an Windows, das die Wartezeit auf dem Bildschirm zeigt (15 Sekunden, wenn --delay nichts anderes sagt). `power sleep` und `power hibernate` antworten nach dem Aufwachen und nennen die Schlafdauer. `power screen-off` und `power screen-on` schalten den Bildschirm. `power wake` sendet einem anderen Computer ein Wake-on-LAN-Paket. `power cancel` stoppt ein Herunterfahren, einen Neustart oder einen Energiesparmodus, der noch wartet. `power status` sagt, was dieser Computer kann.",
+      "whatItDoes": "`power shutdown` und `power restart` zeigen eine Warnung auf dem Bildschirm, warten (15 Sekunden, wenn --delay nichts anderes sagt) und übergeben die Arbeit dann an Windows. `power sleep` und `power hibernate` antworten nach dem Aufwachen und nennen die Schlafdauer. `power screen-off` und `power screen-on` schalten den Bildschirm. `power wake` sendet einem anderen Computer ein Wake-on-LAN-Paket. `power cancel` stoppt ein Herunterfahren, einen Neustart oder einen Energiesparmodus, der noch wartet. `power status` sagt, was dieser Computer kann.",
       "whenToUse": "Damit beenden Sie eine lange Arbeit mit dem Herunterfahren, starten einen Testcomputer aus einem Skript neu oder wecken einen Computer in Ihrem Netzwerk. Mit --host arbeitet der Befehl auf einem anderen Computer.",
       "whatItChanges": "Er ändert den Zustand des Computers, nicht Ihre Dateien. Ohne --force kann ein Programm mit nicht gespeicherter Arbeit das Herunterfahren stoppen; mit --force geht nicht gespeicherte Arbeit verloren. Ein anderes Programm darf den Befehl nur nutzen, solange in den Einstellungen erlaubt ist, dass andere Programme FileDO um Arbeit bitten.",
       "params": {
@@ -4825,7 +4910,7 @@
         "force": {
           "label": "Schließen erzwingen (--force)",
           "tooltip": "Programme beim Herunterfahren oder Neustart zwangsweise schließen; nicht gespeicherte Arbeit geht verloren.",
-          "help": "Meldet auch andere Benutzer ab. Ohne diese Option kann ein Programm mit nicht gespeicherter Arbeit das Herunterfahren stoppen. Sie ersetzt --yes nicht."
+          "help": "Meldet auch andere Benutzer ab. Ohne diese Option kann ein Programm mit nicht gespeicherter Arbeit das Herunterfahren stoppen, und ein Befehl von einem anderen Computer wird abgelehnt, solange jemand angemeldet ist. Sie ersetzt --yes nicht."
         },
         "no-wait": {
           "label": "Nicht warten (--no-wait)",
@@ -5765,6 +5850,1289 @@
           "help": "Führt nur adb install -r aus. Meldet Signaturabweichungen oder Downgrades ohne Deinstallation oder Datenlöschung. Nicht kombinierbar mit Listenfiltern."
         }
       }
+    },
+    "agents.list": {
+      "short": "Listet aktive und stille Agenten aus konfigurierten Projektordnern auf.",
+      "summary": "Agenten aller konfigurierten Projekte auflisten.",
+      "whatItDoes": "Liest Aktivitätsdatensätze nach Schema 1 aus konfigurierten Ordnern oder dem Verzeichnis und zeigt Zustand, Alter, Programm, Projekt, Ticket und letzte Aktivität. Meldet explizit not-configured oder unknown, wenn Einstellungen fehlen oder ein Ordner nicht lesbar ist.",
+      "whenToUse": "Vor dem Senden einer Nachricht oder vor konkurrierender Arbeit, um aktive Agenten zu prüfen.",
+      "whatItChanges": "Liest nur. Es wird nichts geändert.",
+      "params": {
+        "project": {
+          "label": "Projektfilter (--project)",
+          "tooltip": "Nur Agenten dieses Projektschlüssels anzeigen.",
+          "help": "Filter ohne Beachtung der Groß-/Kleinschreibung für den konfigurierten Schlüssel."
+        },
+        "state": {
+          "label": "Zustandsfilter (--state)",
+          "tooltip": "Nur alive oder silent Agenten anzeigen.",
+          "help": "Zulässige Werte sind alive und silent."
+        }
+      }
+    },
+    "agents.send": {
+      "short": "Sendet eine bereinigte Koordinationsnachricht an einen Agenten, ein Projekt oder ein Ticket.",
+      "summary": "Gezielte Koordinationsnachricht senden.",
+      "whatItDoes": "Schreibt eine geprüfte Nachricht nach Schema 1 mit authority=agent (niemals owner) in den konfigurierten Nachrichtenordner. Erfordert ein explizites Ziel (kein Broadcast), eine begrenzte Ablaufzeit für pause und schwärzt Geheimnisse vor dem Schreiben.",
+      "whenToUse": "Um einen anderen Agenten, ein Projekt oder ein Ticket um Stopp, Pause, Aufmerksamkeit oder Information zu bitten.",
+      "whatItChanges": "Erstellt eine JSON-Nachricht im Ordner messages und bereinigt abgelaufene Einträge nur innerhalb von messages und acks.",
+      "params": {
+        "kind": {
+          "label": "Art (--kind)",
+          "tooltip": "Nachrichtenart: stop, pause, attention oder info.",
+          "help": "Erforderlich. Bei pause ist eine Ablaufzeit von höchstens 24 Stunden nötig."
+        },
+        "to-agent": {
+          "label": "Zielagent (--to-agent)",
+          "tooltip": "An genau eine Agenten-ID senden.",
+          "help": "Schließt --to-project und --to-ticket aus. Broadcast-Ziele werden abgelehnt."
+        },
+        "to-project": {
+          "label": "Zielprojekt (--to-project)",
+          "tooltip": "An Agenten eines Projektschlüssels senden.",
+          "help": "Schließt --to-agent und --to-ticket aus. Vergleich ohne Groß-/Kleinschreibung."
+        },
+        "to-ticket": {
+          "label": "Zielticket (--to-ticket)",
+          "tooltip": "An Agenten eines Tickets senden.",
+          "help": "Schließt --to-agent und --to-project aus. Vergleich ohne Groß-/Kleinschreibung."
+        },
+        "text": {
+          "label": "Nachrichtentext (--text)",
+          "tooltip": "Kurzer Text der Koordinationsnachricht.",
+          "help": "Erforderlich. Geheimnisse werden vor dem Speichern und Ausgeben geschwärzt."
+        },
+        "ticket": {
+          "label": "Zugehöriges Ticket (--ticket)",
+          "tooltip": "Optionale Ticket-ID zur Nachricht.",
+          "help": "Hilft Empfängern bei der Einordnung des Hinweises."
+        },
+        "path": {
+          "label": "Zugehöriger Pfad (--path)",
+          "tooltip": "Optionaler Datei- oder Ordnerpfad (wiederholbar).",
+          "help": "Kann mehrfach angegeben werden."
+        },
+        "ttl-minutes": {
+          "label": "Laufzeit in Minuten (--ttl-minutes)",
+          "tooltip": "Relative Ablaufzeit in positiven Minuten.",
+          "help": "Schließt --expires-at aus. Für pause erforderlich (max. 1440 Minuten), falls --expires-at fehlt."
+        },
+        "expires-at": {
+          "label": "Ablaufzeitpunkt (--expires-at)",
+          "tooltip": "Expliziter UTC-RFC3339-Zeitstempel.",
+          "help": "Schließt --ttl-minutes aus. Muss nach dem Sendezeitpunkt liegen (max. 24 Stunden bei pause)."
+        },
+        "msg-id": {
+          "label": "Nachrichten-ID (--msg-id)",
+          "tooltip": "Optionale explizite Nachrichten-ID.",
+          "help": "Nur Buchstaben, Ziffern und Bindestriche. Wird abgelehnt, wenn bereits vorhanden."
+        },
+        "agent-id": {
+          "label": "Absender-ID (--agent-id)",
+          "tooltip": "Ermittelte Absender-ID überschreiben.",
+          "help": "Optionaler Wert für bekannte Sitzungen."
+        },
+        "agent-name": {
+          "label": "Absendername (--agent-name)",
+          "tooltip": "Anzeigenamen des Absenders überschreiben.",
+          "help": "Wird neben der Absender-ID angezeigt."
+        },
+        "program": {
+          "label": "Absenderprogramm (--program)",
+          "tooltip": "Programmbezeichnung des Absenders überschreiben.",
+          "help": "Wird in den Absenderdaten gespeichert."
+        },
+        "project": {
+          "label": "Absenderprojekt (--project)",
+          "tooltip": "Projektschlüssel des Absenders überschreiben.",
+          "help": "Wird in den Absenderdaten gespeichert."
+        },
+        "sender-ticket": {
+          "label": "Absenderticket (--sender-ticket)",
+          "tooltip": "Aktives Ticket des Absenders überschreiben.",
+          "help": "Wird in den Absenderdaten ohne Konflikt mit --ticket gespeichert."
+        }
+      }
+    },
+    "agents.read": {
+      "short": "Liest Koordinationsnachrichten für den aufrufenden Agenten und schreibt Empfangsbestätigungen.",
+      "summary": "Gezielte Agentennachrichten lesen.",
+      "whatItDoes": "Filtert Nachrichten an den aufrufenden Agenten, sein Projekt oder sein Ticket vor (andere nur auf ausdrückliche Anforderung). Blendet bestätigte Nachrichten standardmäßig aus, schreibt Empfangsquittungen für den Posteingang und liefert deliveredTo sowie confirmedBy.",
+      "whenToUse": "Zum Prüfen eingehender Signale (stop, pause, attention, info) oder mit --sent-by-me zum Prüfen von Zustellung und Bestätigung.",
+      "whatItChanges": "Schreibt Empfangsdateien im Ordner acks für adressierte Posteingänge, außer bei --no-delivery-ack oder --sent-by-me.",
+      "params": {
+        "agent-id": {
+          "label": "Agenten-ID (--agent-id)",
+          "tooltip": "Ermittelte Agenten-ID überschreiben.",
+          "help": "Für Direktnachrichten und Empfangsquittungen."
+        },
+        "agent-name": {
+          "label": "Agentenname (--agent-name)",
+          "tooltip": "Anzeigenamen überschreiben.",
+          "help": "Wird in neuen Empfangsquittungen gespeichert."
+        },
+        "program": {
+          "label": "Programm (--program)",
+          "tooltip": "Programmbezeichnung überschreiben.",
+          "help": "Optionale Laufzeitkennung."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektschlüssel überschreiben.",
+          "help": "Ordnet Projektnachrichten ohne Groß-/Kleinschreibung zu."
+        },
+        "ticket": {
+          "label": "Ticket (--ticket)",
+          "tooltip": "Aktive Ticket-ID überschreiben.",
+          "help": "Ordnet Ticketnachrichten ohne Groß-/Kleinschreibung zu."
+        },
+        "kind": {
+          "label": "Artfilter (--kind)",
+          "tooltip": "Nach stop, pause, attention oder info filtern.",
+          "help": "Wiederholbar oder kommagetrennt."
+        },
+        "target-type": {
+          "label": "Zieltyp (--target-type)",
+          "tooltip": "Nach agent, project oder ticket filtern.",
+          "help": "Zulässige Werte: agent, project und ticket."
+        },
+        "target-value": {
+          "label": "Zielwert (--target-value)",
+          "tooltip": "Nach Zielschlüssel filtern.",
+          "help": "Erfordert --target-type."
+        },
+        "include-confirmed": {
+          "label": "Bestätigte einschließen (--include-confirmed)",
+          "tooltip": "Bereits bestätigte Nachrichten anzeigen.",
+          "help": "Standardmäßig sind bestätigte Nachrichten ausgeblendet."
+        },
+        "include-others": {
+          "label": "Andere einschließen (--include-others)",
+          "tooltip": "Nicht adressierte Nachrichten anzeigen.",
+          "help": "Standardmäßig aus, um Rauschen zu vermeiden."
+        },
+        "include-expired": {
+          "label": "Abgelaufene einschließen (--include-expired)",
+          "tooltip": "Abgelaufene Nachrichten mitanzeigen.",
+          "help": "Standardmäßig ausgeblendet."
+        },
+        "sent-by-me": {
+          "label": "Von mir gesendet (--sent-by-me)",
+          "tooltip": "Vom aufrufenden Agenten gesendete Nachrichten zeigen.",
+          "help": "Zeigt deliveredTo und confirmedBy ohne neue Empfangsquittungen."
+        },
+        "no-delivery-ack": {
+          "label": "Ohne Empfangsquittung (--no-delivery-ack)",
+          "tooltip": "Keine Empfangsdateien schreiben.",
+          "help": "Für rein passives Prüfen des Posteingangs."
+        }
+      }
+    },
+    "agents.confirm": {
+      "short": "Bestätigt den Erhalt einer Koordinationsnachricht für den aufrufenden Agenten.",
+      "summary": "Agentennachricht bestätigen.",
+      "whatItDoes": "Schreibt eine idempotente, atomare Bestätigungsdatei je Nachrichten-ID und Empfänger-ID, damit die Nachricht beim nächsten Lesen ausgeblendet wird und der Absender die Bestätigung sieht.",
+      "whenToUse": "Nach dem Lesen und Bearbeiten einer Direkt-, Projekt- oder Ticketnachricht.",
+      "whatItChanges": "Erstellt eine Bestätigungsdatei im Ordner acks, sofern noch nicht vorhanden.",
+      "params": {
+        "msg-id": {
+          "label": "Nachrichten-ID (--msg-id)",
+          "tooltip": "ID der zu bestätigenden Nachricht.",
+          "help": "Alternativ als einzelnes Positionsargument, nicht beides."
+        },
+        "note": {
+          "label": "Notiz (--note)",
+          "tooltip": "Optionale kurze Bestätigungsnotiz.",
+          "help": "Geheimnisse werden vor dem Schreiben geschwärzt."
+        },
+        "agent-id": {
+          "label": "Empfänger-ID (--agent-id)",
+          "tooltip": "Ermittelte Empfänger-ID überschreiben.",
+          "help": "Kennzeichnet den bestätigenden Empfänger."
+        },
+        "agent-name": {
+          "label": "Empfängername (--agent-name)",
+          "tooltip": "Anzeigenamen des Empfängers überschreiben.",
+          "help": "Wird in der Bestätigungsdatei gespeichert."
+        },
+        "program": {
+          "label": "Programm (--program)",
+          "tooltip": "Programmbezeichnung überschreiben.",
+          "help": "Optionale Laufzeitkennung."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektschlüssel überschreiben.",
+          "help": "Optionaler Projektschlüssel."
+        },
+        "ticket": {
+          "label": "Ticket (--ticket)",
+          "tooltip": "Aktive Ticket-ID überschreiben.",
+          "help": "Optionale Ticket-ID."
+        }
+      }
+    },
+    "agents.ask": {
+      "short": "Startet oder setzt einen begrenzten Ticket-bezogenen Q&A-Austausch fort.",
+      "summary": "Eine Frage in einem begrenzten Agenten-Q&A-Austausch stellen.",
+      "whatItDoes": "Erstellt oder ergänzt einen Fragezug im Ordner exchanges unterhalb des Nachrichtenverzeichnisses, schwärzt Geheimnisse, prüft Ticket und Rundenlimit und versendet die Frage über den Nachrichtenspeicher mit optionaler Live-Zustellung.",
+      "whenToUse": "Für eine gezielte Rückfrage an einen anderen Agenten zu einem Ticket ohne unbegrenzten Dialog.",
+      "whatItChanges": "Erstellt oder aktualisiert eine Austauschdatei unter exchanges und schreibt eine attention-Nachricht unter messages (plus optionale Live-Zustellung).",
+      "params": {
+        "to-agent": {
+          "label": "Antwortender Agent (--to-agent)",
+          "tooltip": "Ziel-Agenten-ID für einen neuen Q&A-Austausch.",
+          "help": "Erforderlich für einen neuen Austausch ohne --exchange. Broadcast-Ziele werden abgelehnt."
+        },
+        "exchange": {
+          "label": "Austausch-ID (--exchange)",
+          "tooltip": "ID eines offenen Q&A-Austauschs zum Fortsetzen.",
+          "help": "Optional. Ohne Angabe wird ein neuer Austausch angelegt."
+        },
+        "ticket": {
+          "label": "Ticket-ID (--ticket)",
+          "tooltip": "Ticket-Kennung für den Geltungsbereich des Austauschs.",
+          "help": "Pflichtangabe. Muss beim Fortsetzen mit dem Ticket des Austauschs übereinstimmen."
+        },
+        "text": {
+          "label": "Fragetext (--text)",
+          "tooltip": "Text der Frage an den Antwortenden.",
+          "help": "Pflichtangabe. Geheimnisse werden vor dem Schreiben und der Ausgabe geschwärzt."
+        },
+        "max-rounds": {
+          "label": "Max. Runden (--max-rounds)",
+          "tooltip": "Optionale Obergrenze für Frage-Antwort-Runden.",
+          "help": "Positive Ganzzahl, höchstens das konfigurierte qaMaxRounds-Limit."
+        },
+        "agent-id": {
+          "label": "Absender-ID (--agent-id)",
+          "tooltip": "Ermittelte Absender-ID überschreiben.",
+          "help": "Optionale explizite Initiator-ID für eine bekannte Sitzung."
+        },
+        "agent-name": {
+          "label": "Absendername (--agent-name)",
+          "tooltip": "Anzeigenamen des Absenders überschreiben.",
+          "help": "Optionaler Anzeigename im Fragezug."
+        },
+        "program": {
+          "label": "Programm (--program)",
+          "tooltip": "Programmbezeichnung überschreiben.",
+          "help": "Optionale Laufzeitkennung."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektschlüssel überschreiben.",
+          "help": "Optionaler Projektschlüssel in den Absenderdaten."
+        },
+        "sender-ticket": {
+          "label": "Absender-Ticket (--sender-ticket)",
+          "tooltip": "Aktive Ticket-ID des Absenders überschreiben.",
+          "help": "Optionale Ticket-ID des Absenders ohne Konflikt mit --ticket."
+        }
+      }
+    },
+    "agents.answer": {
+      "short": "Antwortet auf einen offenen Q&A-Austausch und schließt ihn beim Rundenlimit.",
+      "summary": "Eine Frage in einem offenen Agenten-Q&A-Austausch beantworten.",
+      "whatItDoes": "Hängt einen geschwärzten Antwortzug an, erhöht roundsUsed, schließt den Austausch bei Erreichen von maxRounds mit round-limit und sendet die Antwort mit optionaler Live-Zustellung an den Initiator zurück.",
+      "whenToUse": "Als zugewiesener Antwortender auf einen offenen Fragezug zu einem Ticket antworten.",
+      "whatItChanges": "Aktualisiert die Austauschdatei unter exchanges und schreibt eine attention-Nachricht unter messages (plus optionale Live-Zustellung).",
+      "params": {
+        "exchange": {
+          "label": "Austausch-ID (--exchange)",
+          "tooltip": "Kennung des offenen Austauschs.",
+          "help": "Pflichtangabe. Muss auf einen offenen Austausch verweisen, der eine Antwort dieses Agenten erwartet."
+        },
+        "text": {
+          "label": "Antworttext (--text)",
+          "tooltip": "Text der Antwort an den Initiator.",
+          "help": "Pflichtangabe. Geheimnisse werden vor dem Schreiben und der Ausgabe geschwärzt."
+        },
+        "agent-id": {
+          "label": "Antwortender-ID (--agent-id)",
+          "tooltip": "Ermittelte Agenten-ID überschreiben.",
+          "help": "Muss mit responderId des Austauschs übereinstimmen."
+        },
+        "agent-name": {
+          "label": "Antwortender-Name (--agent-name)",
+          "tooltip": "Anzeigenamen des Antwortenden überschreiben.",
+          "help": "Optionaler Anzeigename im Antwortzug."
+        },
+        "program": {
+          "label": "Programm (--program)",
+          "tooltip": "Programmbezeichnung überschreiben.",
+          "help": "Optionale Laufzeitkennung."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektschlüssel überschreiben.",
+          "help": "Optionaler Projektschlüssel in den Absenderdaten."
+        },
+        "ticket": {
+          "label": "Ticket (--ticket)",
+          "tooltip": "Aktive Ticket-ID überschreiben.",
+          "help": "Optionale Ticket-ID in den Absenderdaten."
+        }
+      }
+    },
+    "agents.exchanges": {
+      "short": "Listet für den Eigentümer lesbare Q&A-Protokolle aus dem Nachrichtenspeicher auf.",
+      "summary": "Agenten-Q&A-Austausche auflisten.",
+      "whatItDoes": "Liest JSON-Protokolle unter exchanges im konfigurierten Nachrichtenverzeichnis, wendet optionale Filter für ID, Ticket und Status an und überspringt fehlerhafte Dateien mit Zähler.",
+      "whenToUse": "Zum Prüfen offener oder geschlossener Ticket-bezogener Q&A-Unterhaltungen zwischen Agenten.",
+      "whatItChanges": "Liest nur. Ändert nichts.",
+      "params": {
+        "id": {
+          "label": "Austausch-ID (--id)",
+          "tooltip": "Auf eine genaue Austausch-ID filtern.",
+          "help": "Optionaler sicherer Austausch-ID-Filter."
+        },
+        "ticket": {
+          "label": "Ticket-Filter (--ticket)",
+          "tooltip": "Austausche nach Ticket-ID filtern.",
+          "help": "Optionaler Filter ohne Beachtung der Groß-/Kleinschreibung."
+        },
+        "status": {
+          "label": "Status-Filter (--status)",
+          "tooltip": "Austausche nach open oder closed filtern.",
+          "help": "Erlaubte Werte sind open und closed."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Für Konsistenz mit anderen agents-Unterbefehlen akzeptiert.",
+          "help": "Optionale Projektbezeichnung in der Befehlszeile."
+        }
+      }
+    },
+    "session.start": {
+      "short": "Startet eine verwaltete Prozesssitzung aus einem konfigurierten Profil.",
+      "summary": "Eine verwaltete Sitzung anhand eines Profilnamens starten.",
+      "whatItDoes": "Prüft sessions.enabled, das gewählte Profil, erlaubte Umgebungsvariablen, Verschachtelungstiefe und Sitzungslimit, startet die Sitzung im residenten Benutzer-Host und liefert die Sitzungs-ID sofort zurück. Eigene Befehlszeilen werden abgelehnt.",
+      "whenToUse": "Verwenden Sie dies für langlebige Sitzungen, die nach dem Ende des startenden Befehls weiterlaufen.",
+      "whatItChanges": "Startet bei Bedarf den residenten Sitzungs-Host automatisch, startet den Profilprozess in einem eigenen Job Object und legt die Ausgabedatei im Statusverzeichnis an.",
+      "params": {
+        "profile": {
+          "label": "Profil (--profile)",
+          "tooltip": "Name des konfigurierten Sitzungsprofils.",
+          "help": "Pflichtangabe. Muss einem Profil unter sessions.profiles in cli-settings.json entsprechen."
+        },
+        "cwd": {
+          "label": "Arbeitsverzeichnis (--cwd)",
+          "tooltip": "Startverzeichnis des Sitzungsprozesses.",
+          "help": "Optionaler Pfad für das Arbeitsverzeichnis."
+        },
+        "prompt": {
+          "label": "Prompt (--prompt)",
+          "tooltip": "Anfänglicher Prompt-Text für die Sitzung.",
+          "help": "Geheimnisse werden in Befehlsprotokollen und Antworten maskiert."
+        },
+        "title": {
+          "label": "Titel (--title)",
+          "tooltip": "Kurze Anzeige-Bezeichnung der Sitzung.",
+          "help": "Optionaler Titel für die Sitzungsliste; Geheimnisse werden maskiert."
+        },
+        "model": {
+          "label": "Modell (--model)",
+          "tooltip": "Modellnamen des Profils überschreiben.",
+          "help": "Optionale Modellkennung für den Sitzungsadapter."
+        },
+        "env": {
+          "label": "Umgebungsvariable (--env)",
+          "tooltip": "Erlaubtes KEY=VALUE-Override übergeben.",
+          "help": "Wiederholbar. Nur Schlüssel aus envAllow des Profils werden akzeptiert; Werte werden maskiert und nicht gespeichert."
+        },
+        "slot": {
+          "label": "Benannter Slot (--slot)",
+          "tooltip": "Einen konfigurierten benannten Slot für diese Sitzung reservieren.",
+          "help": "Wiederholbar. Wird mit den Standard-Slots des Profils zusammengeführt. Bei vollem Slot folgt ein strukturierter Bericht mit den Inhabern."
+        },
+        "wait": {
+          "label": "Slot-Wartezeit (--wait)",
+          "tooltip": "Bis zu dieser Dauer warten, wenn ein angeforderter Slot voll ist.",
+          "help": "Akzeptiert eine nicht-negative Dauer wie 0, 5s oder 1m, begrenzt durch sessions.maxSlotWaitSeconds."
+        },
+        "sender": {
+          "label": "Absender (--sender)",
+          "tooltip": "Optionale Absenderkennung für den Start.",
+          "help": "In Agenten- oder Sitzungsumgebungen wird die Absenderrolle immer auf agent erzwungen."
+        },
+        "agent-id": {
+          "label": "Agenten-ID (--agent-id)",
+          "tooltip": "Optionale Agentenidentität für die Sitzung.",
+          "help": "Wird von der Live-Zustellung genutzt, um diese Sitzung direkt zu adressieren."
+        },
+        "project": {
+          "label": "Projektschlüssel (--project)",
+          "tooltip": "Optionaler Projektschlüssel für die Sitzung.",
+          "help": "Wird von der Live-Zustellung für projektbezogene Nachrichten genutzt."
+        },
+        "ticket": {
+          "label": "Ticket-ID (--ticket)",
+          "tooltip": "Optionale Ticket-ID für die Sitzung.",
+          "help": "Wird von der Live-Zustellung für ticketbezogene Nachrichten genutzt."
+        }
+      }
+    },
+    "session.list": {
+      "short": "Listet aktive (oder alle) verwalteten Sitzungen des residenten Hosts auf.",
+      "summary": "Verwaltete Sitzungen auflisten.",
+      "whatItDoes": "Fragt den residenten Sitzungs-Host ab, ohne ihn automatisch zu starten, und gibt maskierte Metadaten aktiver Sitzungen zurück (oder aller mit --all).",
+      "whenToUse": "Zum Prüfen laufender Sitzungen, ihres Zustands, der Verschachtelungstiefe und des Alters der letzten Ausgabe.",
+      "whatItChanges": "Liest nur. Ändert nichts und startet den Host nicht.",
+      "params": {
+        "all": {
+          "label": "Beendete einschließen (--all)",
+          "tooltip": "Beendete und fehlgeschlagene Sitzungen mit auflisten.",
+          "help": "Standardmäßig werden nur aktive Sitzungen aufgelistet."
+        }
+      }
+    },
+    "session.status": {
+      "short": "Zeigt Metadaten, Anbieter-Sitzungs-ID und Nachrichtenprotokoll einer Sitzung.",
+      "summary": "Status einer verwalteten Sitzung prüfen.",
+      "whatItDoes": "Liest maskierte Sitzungsmetadaten, optionale Anbieter-Sitzungs-ID und Absendereinträge (ohne Nachrichtentexte) vom residenten Host.",
+      "whenToUse": "Zum Prüfen von Status, Exit-Code, Stoppgrund und Zustellverlauf.",
+      "whatItChanges": "Liest nur. Ändert nichts.",
+      "params": {
+        "id": {
+          "label": "Sitzungs-ID (<id>)",
+          "tooltip": "Kennung der Zielsitzung.",
+          "help": "Pflichtargument aus session start oder list."
+        }
+      }
+    },
+    "session.output": {
+      "short": "Liest Live- oder gespeicherte Ausgabe einer Sitzung ab einem Byte-Offset.",
+      "summary": "Sitzungsausgabe ab einem Byte-Offset lesen.",
+      "whatItDoes": "Liest maskierte Ausgabe ab --offset bis --max-bytes und wartet mit --follow auf neue Ausgabe. Läuft der Host nicht, wird aus der gespeicherten Protokolldatei gelesen.",
+      "whenToUse": "Zum gleichzeitigen Lesen von Live-Ausgaben oder zum Prüfen gespeicherter Logs nach dem Ende.",
+      "whatItChanges": "Liest nur. Ändert nichts.",
+      "params": {
+        "id": {
+          "label": "Sitzungs-ID (<id>)",
+          "tooltip": "Kennung der Zielsitzung.",
+          "help": "Erforderliches Positionsargument."
+        },
+        "offset": {
+          "label": "Byte-Offset (--offset)",
+          "tooltip": "Startposition im Sitzungsprotokoll.",
+          "help": "Nicht-negative Ganzzahl. Nutzen Sie nextOffset des vorigen Aufrufs zum Weiterlesen."
+        },
+        "max-bytes": {
+          "label": "Maximale Bytes (--max-bytes)",
+          "tooltip": "Maximale Größe des gelesenen Abschnitts.",
+          "help": "Akzeptiert genaue Byte-Zahl oder Binärsuffix wie 64KB."
+        },
+        "follow": {
+          "label": "Wartedauer (--follow)",
+          "tooltip": "Maximale Wartezeit auf neue Ausgabe.",
+          "help": "Akzeptiert eine nicht-negative Dauer wie 0, 500ms oder 5s."
+        }
+      }
+    },
+    "session.message": {
+      "short": "Sendet eine Nachricht mit Absenderkennung an eine laufende Sitzung.",
+      "summary": "Nachricht an eine laufende Sitzung senden.",
+      "whatItDoes": "Übergibt Text an den Protokolladapter und meldet, ob er sofort, mitten im Zug oder für den nächsten Zug eingereiht wurde. Erzwingt in Agentenumgebungen immer senderRole=agent.",
+      "whenToUse": "Für Rückfragen oder Steuerung einer laufenden Sitzung.",
+      "whatItChanges": "Sendet die Nachricht an den Sitzungsprozess und protokolliert den Absendereintrag ohne Text.",
+      "params": {
+        "id": {
+          "label": "Sitzungs-ID (<id>)",
+          "tooltip": "Kennung der Zielsitzung.",
+          "help": "Erforderliches Positionsargument."
+        },
+        "text": {
+          "label": "Nachrichtentext (--text)",
+          "tooltip": "An die Sitzung gesendeter Text.",
+          "help": "Pflichtangabe; Geheimnisse werden in Befehlsprotokollen maskiert."
+        },
+        "sender": {
+          "label": "Absender (--sender)",
+          "tooltip": "Optionale Absenderkennung.",
+          "help": "In Agenten- oder Sitzungsumgebungen wird die Absenderrolle immer auf agent erzwungen."
+        }
+      }
+    },
+    "session.interrupt": {
+      "short": "Unterbricht den laufenden Zug einer Sitzung, ohne sie zu beenden.",
+      "summary": "Einen Sitzungszug unterbrechen.",
+      "whatItDoes": "Bittet den Protokolladapter, den aktuellen Zug abzubrechen und die Sitzung offen zu halten, sofern unterstützt.",
+      "whenToUse": "Zum Abbrechen eines hängenden oder unerwünschten Zugs ohne Beenden der Sitzung.",
+      "whatItChanges": "Sendet bei Unterstützung ein Unterbrechungssignal an den Sitzungsprozess.",
+      "params": {
+        "id": {
+          "label": "Sitzungs-ID (<id>)",
+          "tooltip": "Kennung der Zielsitzung.",
+          "help": "Erforderliches Positionsargument."
+        }
+      }
+    },
+    "session.stop": {
+      "short": "Stoppt eine verwaltete Sitzung sauber und beendet ihren Prozessbaum.",
+      "summary": "Verwaltete Sitzung stoppen.",
+      "whatItDoes": "Fordert zuerst einen sauberen Stopp an und beendet nach Ablauf von --grace nur das Job Object dieser Sitzung, ohne andere Sitzungen zu berühren. Speichert Exit-Code und Stoppgrund.",
+      "whenToUse": "Zum Beenden einer Sitzung ohne zurückbleibende Kindprozesse.",
+      "whatItChanges": "Beendet den Sitzungsprozess samt Kindprozessen und aktualisiert Status und Exit-Daten.",
+      "params": {
+        "id": {
+          "label": "Sitzungs-ID (<id>)",
+          "tooltip": "Kennung der Zielsitzung.",
+          "help": "Erforderliches Positionsargument."
+        },
+        "grace": {
+          "label": "Wartezeit (--grace)",
+          "tooltip": "Wartezeit vor dem Beenden des Prozessbaums.",
+          "help": "Akzeptiert eine nicht-negative Dauer wie 0, 500ms oder 5s."
+        }
+      }
+    },
+    "session.resources": {
+      "short": "Meldet Host-Speicher, CPU-Last, benannte Sitzungs-Slots mit Inhabern und Geräte mit Leasingstatus.",
+      "summary": "Live-Host-Ressourcen, Sitzungs-Slots und Geräte anzeigen.",
+      "whatItDoes": "Verknüpft RAM, CPU-Last und Slot-Inhaber des Sitzungs-Hosts (oder lokale Messwerte und leere konfigurierte Slots bei gestopptem Host) mit Live-Geräten und schreibgeschütztem Leasingstatus. Unlesbare Quellen melden unknown, niemals free.",
+      "whenToUse": "Vor dem Start einer Sitzung, um freien Speicher, CPU-Last, belegte Slots und erreichbare Geräte in einer Antwort zu prüfen.",
+      "whatItChanges": "Liest nur. Startet den Sitzungs-Host nicht automatisch und verändert niemals Leasingdateien.",
+      "params": {}
+    },
+    "gateway.status": {
+      "short": "Zeigt, ob die gemeinsame MCP-Engine läuft, wie viele Agent-Server sie nutzen und wie viel Speicher sie belegt.",
+      "summary": "Zustand der gemeinsamen MCP-Engine anzeigen.",
+      "whatItDoes": "Fragt die residente Engine dieses Benutzers nach Prozess, Version, verbundenen Agent-Servern, laufenden Aufrufen, bereitstehenden Arbeitsprozessen, SSH-Verbindungen und Speicher im Verhältnis zum Budget. Läuft keine, wird das gemeldet, samt Stand der Einstellung.",
+      "whenToUse": "Um zu sehen, was die FileDO-Werkzeugserver der Agenten teilen, oder vor einem Update von FileDO.",
+      "whatItChanges": "Liest nur. Startet keine Engine.",
+      "params": {}
+    },
+    "gateway.stop": {
+      "short": "Beendet die gemeinsame MCP-Engine; die Agent-Server arbeiten allein weiter.",
+      "summary": "Gemeinsame MCP-Engine beenden.",
+      "whatItDoes": "Bittet die residente Engine, laufende Aufrufe abzuschließen und zu enden. Verwaltete Sitzungen in ihrem Prozess laufen bis zu ihrem Ende weiter, außer mit --force. Läuft keine Engine, ist der Rückgabewert 0.",
+      "whenToUse": "Vor dem Ersetzen oder Aktualisieren von FileDO.",
+      "whatItChanges": "Beendet den Engine-Prozess. Mit --force auch die verwalteten Sitzungen dieses Prozesses.",
+      "params": {
+        "force": {
+          "label": "Auch Sitzungen beenden (--force)",
+          "tooltip": "Auch die verwalteten Sitzungen der Engine beenden.",
+          "help": "Ohne diese Option endet die Engine und laufende Sitzungen arbeiten weiter."
+        }
+      }
+    },
+    "gateway.enable": {
+      "short": "Schaltet das gemeinsame MCP-Gateway in cli-settings.json ein, ohne andere Einstellungen zu ändern.",
+      "summary": "Gemeinsames MCP-Gateway einschalten.",
+      "whatItDoes": "Setzt gateway.enabled in cli-settings.json atomar auf true, legt die Datei bei Bedarf an und behält alle übrigen Einstellungen (Hosts, Budgets, unbekannte Schlüssel). Startet keine Engine; bereits offene MCP-Server übernehmen die Änderung nach einer neuen Verbindung. Nicht über MCP verfügbar.",
+      "whenToUse": "Um die gemeinsame MCP-Engine per Befehlszeile zu aktivieren statt cli-settings.json von Hand zu bearbeiten.",
+      "whatItChanges": "Ändert nur gateway.enabled in cli-settings.json (kein Schreibvorgang, wenn bereits true). Startet oder stoppt keinen Engine-Prozess.",
+      "params": {}
+    },
+    "gateway.disable": {
+      "short": "Schaltet das gemeinsame MCP-Gateway in cli-settings.json aus, ohne andere Einstellungen zu ändern.",
+      "summary": "Gemeinsames MCP-Gateway ausschalten.",
+      "whatItDoes": "Setzt gateway.enabled in cli-settings.json atomar auf false und behält alle übrigen Einstellungen (Hosts, Budgets, unbekannte Schlüssel). Eine fehlende Datei bleibt unverändert. Stoppt keine laufende Engine; bereits offene MCP-Server übernehmen die Änderung nach einer neuen Verbindung. Nicht über MCP verfügbar.",
+      "whenToUse": "Um die gemeinsame MCP-Engine per Befehlszeile zu deaktivieren statt cli-settings.json von Hand zu bearbeiten.",
+      "whatItChanges": "Ändert nur gateway.enabled in cli-settings.json (kein Schreibvorgang, wenn fehlend oder bereits false). Startet oder stoppt keinen Engine-Prozess.",
+      "params": {}
+    },
+    "devices": {
+      "short": "Listet konfigurierte Computer und Android-Geräte mit Live-Erreichbarkeit und schreibgeschütztem Leasingstatus auf.",
+      "summary": "Konfigurierte Computer, Android-Geräte, aktuelle Erreichbarkeit und aktuellen Leasinginhaber anzeigen.",
+      "whatItDoes": "Prüft konfigurierte Computer per SSH und angeschlossene Android-Geräte per adb parallel, verknüpft die Ergebnisse mit schreibgeschützten Leasingdateien (falls konfiguriert) und gibt eine Tabelle oder JSON aus. Unabhängig von query devices, das lokale Windows-Hardware anzeigt.",
+      "whenToUse": "Zum Prüfen, welche Computer, Telefone oder Emulatoren gerade erreichbar sind und ob sie von einer anderen Sitzung belegt werden.",
+      "whatItChanges": "Nur Lesezugriff. Erstellt, ändert, verlängert oder löscht niemals Leasingdateien. Nicht konfigurierte oder unlesbare Leasingordner melden unknown statt free.",
+      "params": {
+        "fresh": {
+          "label": "Cache umgehen (--fresh)",
+          "tooltip": "Frische Verbindungsprüfungen statt zwischengespeicherter Ergebnisse ausführen.",
+          "help": "Erzwingt neue SSH- und adb-Prüfungen, auch wenn der Cache noch gültig ist. Der Leasingstatus wird immer frisch gelesen."
+        },
+        "kind": {
+          "label": "Gerätetyp (--kind)",
+          "tooltip": "Geräte nach Typ filtern: windows oder android.",
+          "help": "Beschränkt Prüfung und Ausgabe auf Windows-Computer oder Android-Geräte."
+        },
+        "name": {
+          "label": "Gerätename oder Seriennummer (--name)",
+          "tooltip": "Ausgabe auf einen Gerätenamen oder eine adb-Seriennummer beschränken.",
+          "help": "Vergleicht ohne Beachtung der Groß-/Kleinschreibung mit Gerätename, Seriennummer oder adb:<serial>."
+        },
+        "timeout": {
+          "label": "Prüf-Timeout (--timeout)",
+          "tooltip": "Timeout pro Verbindungsprüfung überschreiben (1ms..60s).",
+          "help": "Überschreibt das konfigurierte Timeout pro Gerät für diesen Aufruf. Akzeptiert Angaben wie 500ms oder 3s."
+        }
+      }
+    },
+    "devices.claim": {
+      "short": "Beansprucht ein oder mehrere Geräteleasings atomar im konfigurierten Speicher.",
+      "summary": "Geräteleasing(s) exklusiv für diese Sitzung und Kennung belegen.",
+      "whatItDoes": "Erwirbt die Speichersperre, bereinigt tote oder abgelaufene Einträge und erstellt Leasingdateien atomar mit O_CREATE|O_EXCL. Bei mehreren Zielen werden alle oder keines belegt (Rollback nur der neu erstellten Dateien). Mit --any wird das erste freie Ziel gewählt. Erneutes Belegen eigener Ziele liefert already-mine. Belegte Ziele sind ein reguläres Exit-0-Ergebnis mit Inhaberangaben.",
+      "whenToUse": "Vor Tests oder Fernzugriffen auf einem geteilten Computer, Telefon, Emulator oder Schlüssel nutzen, damit parallele Agenten sich nicht stören.",
+      "whatItChanges": "Erstellt oder behält Schema-1-JSON-Dateien in devices.leasesDir und kann tote, abgelaufene oder alte beschädigte Einträge vorab bereinigen. Lässt owner-hold und unbekannte Schemata unangetastet.",
+      "params": {
+        "target": {
+          "label": "Geräteziele (<target>)",
+          "tooltip": "Ein oder mehrere Gerätenamen, adb:<serial>-Werte oder rohe Leasing-Schlüssel.",
+          "help": "Zu belegende Zielkennungen. Konfigurierte Hostnamen werden auf ihre kanonischen Schlüssel aufgelöst; rohe Schlüssel müssen ^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$ entsprechen."
+        },
+        "any": {
+          "label": "Erstes freies Ziel (--any)",
+          "tooltip": "Nur das erste verfügbare Ziel statt aller gemeinsam belegen.",
+          "help": "Prüft die angegebenen Ziele der Reihe nach und belegt den ersten freien oder bereits eigenen Schlüssel; liefert busy nur, wenn alle belegt sind."
+        },
+        "reason": {
+          "label": "Grund (--reason)",
+          "tooltip": "Kurzer Text zum Zweck des Leasings.",
+          "help": "Wird in der Leasingdatei gespeichert, damit andere Agenten den Grund sehen."
+        },
+        "holder": {
+          "label": "Inhaberkennung (--holder)",
+          "tooltip": "Optionale Unterkennung für parallele Agenten derselben Sitzung.",
+          "help": "Bildet zusammen mit sessionId das Eigentümerpaar (sessionId, holder). Ohne Angabe wird die konfigurierte Variable holderEnv verwendet."
+        },
+        "session": {
+          "label": "Sitzungs-ID (--session)",
+          "tooltip": "Ermittelte Eigentümer-Sitzungs-ID überschreiben.",
+          "help": "Setzt sessionId explizit statt sie aus Umgebung oder Aufrufkontext abzuleiten."
+        },
+        "project": {
+          "label": "Projekt (--project)",
+          "tooltip": "Projektkennung für den Leasingeintrag überschreiben.",
+          "help": "Optionale Projektangabe, die anderen Sitzungen bei Konflikten angezeigt wird."
+        },
+        "owner-pid": {
+          "label": "Eigentümer-PID (--owner-pid)",
+          "tooltip": "Explizite dauerhafte Eigentümer-PID (0 = automatisch, -1 = aus).",
+          "help": "Legt die PID für Aktivitätsprüfungen fest. Positive Werte prüfen diese PID direkt, 0 sucht Vorfahren, -1 schreibt einen Legacy-Eintrag ohne ownerPid."
+        },
+        "transcript": {
+          "label": "Transkriptpfad (--transcript)",
+          "tooltip": "Optionaler Pfad zum Sitzungstranskript für Aktivitätsprüfungen.",
+          "help": "Wird als transcriptPath gespeichert, damit Legacy-Aktivitätsprüfungen die Änderungszeit berücksichtigen."
+        }
+      }
+    },
+    "devices.release": {
+      "short": "Gibt eigene Geräteleasings oder die einer beendeten Sitzung frei.",
+      "summary": "Ein oder mehrere Geräteleasings nach Eigentümerprüfung freigeben.",
+      "whatItDoes": "Erwirbt die Speichersperre und entfernt passende Leasingdateien. Prüft exakte sessionId und holder (unabhängig von Groß-/Kleinschreibung) und verweigert fremde, Geschwister- und owner-hold-Einträge mit Exit 10 und Grund conflict. Unterstützt --all und --owner-session.",
+      "whenToUse": "Nach Abschluss der Arbeit an einem Gerät oder beim Aufräumen einer beendeten Sitzung verwenden.",
+      "whatItChanges": "Löscht passende Leasing-JSON-Dateien aus devices.leasesDir. Fehlende Ziele gelten idempotent als absent. owner-hold und unerkannte Dateien bleiben erhalten.",
+      "params": {
+        "target": {
+          "label": "Geräteziele (<target>)",
+          "tooltip": "Ein oder mehrere Gerätenamen, adb:<serial>-Werte oder Schlüssel zur Freigabe.",
+          "help": "Nicht mit --all oder --owner-session kombinierbar. Fehlende Ziele liefern outcome absent."
+        },
+        "all": {
+          "label": "Alle eigenen freigeben (--all)",
+          "tooltip": "Alle Leasings der aktuellen Sitzung und Inhaberkennung freigeben.",
+          "help": "Durchsucht devices.leasesDir und entfernt alle gültigen Einträge mit passendem Paar (sessionId, holder), außer owner-hold."
+        },
+        "holder": {
+          "label": "Inhaberkennung (--holder)",
+          "tooltip": "Optionale Inhaberkennung für die Eigentümerprüfung.",
+          "help": "Wird ohne Beachtung der Groß-/Kleinschreibung verglichen. Ohne Angabe gilt holderEnv."
+        },
+        "session": {
+          "label": "Sitzungs-ID (--session)",
+          "tooltip": "Sitzungs-ID für die Eigentümerprüfung überschreiben.",
+          "help": "Muss exakt mit sessionId in der Leasingdatei übereinstimmen."
+        },
+        "owner-session": {
+          "label": "Beendete Sitzung (--owner-session)",
+          "tooltip": "Alle Leasings einer exakt passenden beendeten sessionId freigeben.",
+          "help": "Überspringt die Prozessprüfung nur für die Bereinigung beendeter Sitzungen. Verweigert immer owner-hold."
+        }
+      }
+    },
+    "devices.renew": {
+      "short": "Aktualisiert lastSeenAt eigener Geräteleasings ohne Änderung von claimedAt.",
+      "summary": "Aktivitätszeitstempel eigener Geräteleasings verlängern.",
+      "whatItDoes": "Erwirbt die Speichersperre, prüft (sessionId, holder) und aktualisiert lastSeenAt atomar, während claimedAt und unbekannte JSON-Felder erhalten bleiben. Verweigert fremde, Geschwister- und owner-hold-Einträge mit Exit 10 und Grund conflict.",
+      "whenToUse": "Bei längeren Gerätearbeiten nutzen, damit Aktivitätsprüfungen frische Rückmeldung sehen.",
+      "whatItChanges": "Schreibt lastSeenAt atomar in passende Leasing-JSON-Dateien in devices.leasesDir. claimedAt und andere Felder bleiben unverändert.",
+      "params": {
+        "target": {
+          "label": "Geräteziele (<target>)",
+          "tooltip": "Ein oder mehrere Gerätenamen, adb:<serial>-Werte oder Schlüssel zur Verlängerung.",
+          "help": "Nicht mit --all kombinierbar. Fehlende Ziele liefern outcome absent."
+        },
+        "all": {
+          "label": "Alle eigenen verlängern (--all)",
+          "tooltip": "Alle Leasings der aktuellen Sitzung und Inhaberkennung verlängern.",
+          "help": "Durchsucht devices.leasesDir und aktualisiert lastSeenAt in allen gültigen Einträgen mit (sessionId, holder)."
+        },
+        "holder": {
+          "label": "Inhaberkennung (--holder)",
+          "tooltip": "Optionale Inhaberkennung für die Eigentümerprüfung.",
+          "help": "Wird ohne Beachtung der Groß-/Kleinschreibung verglichen. Ohne Angabe gilt holderEnv."
+        },
+        "session": {
+          "label": "Sitzungs-ID (--session)",
+          "tooltip": "Sitzungs-ID für die Eigentümerprüfung überschreiben.",
+          "help": "Muss exakt mit sessionId in der Leasingdatei übereinstimmen."
+        }
+      }
+    },
+    "devices.sweep": {
+      "short": "Bereinigt tote, abgelaufene, überalterte und alte beschädigte Geräteleasings.",
+      "summary": "Verwaiste oder abgelaufene Leasingdateien im konfigurierten Speicher bereinigen.",
+      "whatItDoes": "Erwirbt die Speichersperre und prüft jede JSON-Datei nach DEVICE-LEASE: entfernt bestätigte tote ownerPid-Einträge, abgelaufene oder überalterte Legacy-Leasings und beschädigte Dateien älter als 60 s. Behält lebende Inhaber innerhalb der Grenze, unklare Prüfungen, owner-hold und unbekannte Schemata.",
+      "whenToUse": "Regelmäßig oder nach Abstürzen ausführen, um verwaiste Leasings sicher zu entfernen.",
+      "whatItChanges": "Löscht ausschließlich bestätigte tote, abgelaufene, überalterte oder >60 s beschädigte Leasing-JSON-Dateien aus devices.leasesDir.",
+      "params": {}
+    },
+    "priv.status": {
+      "short": "Zeigt die privilegierten Kategorienschalter und die erlaubten Programme für das aufrufende Konto.",
+      "summary": "Aktive privilegierte Kategorienschalter dieses Kontos anzeigen.",
+      "whatItDoes": "Fragt den FileDO-Hintergrunddienst nach den sechs Kategorienschaltern, dem Hauptschalter NoAdminQueries und der Liste erlaubter Programme.",
+      "whenToUse": "Vor priv-Aufrufen verwenden, um zu prüfen, welche Kategorien der Eigentümer aktiviert hat.",
+      "whatItChanges": "Nur lesen. Schreibt einen Audit-Eintrag bei Antwort des Dienstes und ändert keine Richtlinie.",
+      "params": {}
+    },
+    "priv.service": {
+      "short": "Startet, stoppt, startet neu, ändert den Starttyp oder stellt einen Windows-Dienst über den FileDO-Dienst wieder her.",
+      "summary": "Typisierte, protokollierte Windows-Dienstaktionen über den Hintergrunddienst ausführen.",
+      "whatItDoes": "Sendet eine typisierte Dienstanfrage (start, stop, restart, startup oder restore) an den FileDO-Hintergrunddienst, der CategoryServices prüft, vorher protokolliert und Starttyp-Schnappschüsse speichert.",
+      "whenToUse": "Verwenden, wenn der Eigentümer die Kategorie services aktiviert hat.",
+      "whatItChanges": "Ändert Zustand oder Starttyp des Zieldienstes. Geschützte Systemdienste werden abgelehnt.",
+      "params": {}
+    },
+    "priv.env": {
+      "short": "Setzt, entfernt oder stellt eine Systemumgebungsvariable mit Rückgängig-Schnappschuss wieder her.",
+      "summary": "Systemumgebungsvariablen umkehrbar über den Hintergrunddienst verwalten.",
+      "whatItDoes": "Sendet eine typisierte Umgebungsanfrage an den FileDO-Hintergrunddienst, der CategoryEnv prüft, den vorherigen Wert sichert, sensible Werte maskiert und Änderungen meldet.",
+      "whenToUse": "Verwenden, wenn der Eigentümer die Kategorie env aktiviert hat.",
+      "whatItChanges": "Ändert oder entfernt die genannte Systemumgebungsvariable und speichert einen Schnappschuss.",
+      "params": {
+        "expand": {
+          "label": "Erweiterbare Zeichenfolge (--expand)",
+          "tooltip": "Variable als REG_EXPAND_SZ statt REG_SZ speichern.",
+          "help": "Für Werte mit Verweisen wie %SystemRoot%, die Windows beim Lesen auflöst."
+        }
+      }
+    },
+    "priv.firewall": {
+      "short": "Fügt FileDO-eigene Windows-Firewallregeln hinzu, entfernt sie oder listet sie auf.",
+      "summary": "Mit FileDO markierte Windows-Firewallregeln über den Hintergrunddienst verwalten.",
+      "whatItDoes": "Sendet eine typisierte Firewall-Anfrage an den FileDO-Hintergrunddienst, der CategoryFirewall prüft, neue Regeln markiert und fremde Regeln niemals entfernt.",
+      "whenToUse": "Verwenden, wenn der Eigentümer die Kategorie firewall aktiviert hat.",
+      "whatItChanges": "Erstellt oder entfernt ausschließlich Windows-Firewallregeln von FileDO.",
+      "params": {
+        "direction": {
+          "label": "Richtung (--direction)",
+          "tooltip": "Verkehrsrichtung für die Regel (in oder out).",
+          "help": "Wählen Sie in für eingehende oder out für ausgehende Regeln."
+        },
+        "action": {
+          "label": "Regelaktion (--action)",
+          "tooltip": "Ob die Regel passenden Verkehr zulässt oder blockiert.",
+          "help": "Akzeptiert allow oder block."
+        },
+        "protocol": {
+          "label": "Protokoll (--protocol)",
+          "tooltip": "Netzwerkprotokoll der Regel (tcp, udp oder any).",
+          "help": "Beschränkt die Regel auf TCP, UDP oder beliebige Protokolle."
+        },
+        "local-ports": {
+          "label": "Lokale Ports (--local-ports)",
+          "tooltip": "Kommagetrennte lokale Ports oder Portbereiche.",
+          "help": "Ports 1-65535 oder Bereiche wie 8080-8090 angeben."
+        },
+        "remote-ports": {
+          "label": "Entfernte Ports (--remote-ports)",
+          "tooltip": "Kommagetrennte entfernte Ports oder Portbereiche.",
+          "help": "Ports 1-65535 oder Bereiche wie 443,8443 angeben."
+        },
+        "program": {
+          "label": "Programmpfad (--program)",
+          "tooltip": "Absoluter lokaler Pfad zur ausführbaren Datei der Regel.",
+          "help": "Muss ein lokaler Laufwerkspfad ohne Platzhalter oder UNC-Präfix sein."
+        },
+        "profile": {
+          "label": "Profil (--profile)",
+          "tooltip": "Windows-Firewallprofil (domain, private, public oder any).",
+          "help": "Beschränkt die Regel auf das gewählte Netzwerkprofil."
+        }
+      }
+    },
+    "priv.hosts": {
+      "short": "Setzt, entfernt oder stellt einen verwalteten Block in der Windows-hosts-Datei wieder her.",
+      "summary": "Einen verwalteten, umkehrbaren Block in der hosts-Datei bearbeiten.",
+      "whatItDoes": "Sendet eine typisierte hosts-Anfrage an den FileDO-Hintergrunddienst, der CategoryHosts prüft, alle Bytes außerhalb der Blockmarkierungen erhält und einen Schnappschuss speichert.",
+      "whenToUse": "Verwenden, wenn der Eigentümer die Kategorie hosts aktiviert hat.",
+      "whatItChanges": "Ändert oder entfernt nur den benannten FileDO-Block in der hosts-Datei und sichert einen Schnappschuss.",
+      "params": {
+        "entry": {
+          "label": "Hosts-Eintrag (--entry)",
+          "tooltip": "Zuordnung in der Form <ip>=<host1[,host2..]>.",
+          "help": "Mehrmals --entry angeben, um mehrere geprüfte IP-Hostname-Zeilen aufzunehmen."
+        }
+      }
+    },
+    "priv.installer": {
+      "short": "Führt ein SHA-256-geprüftes .msi- oder .exe-Installationsprogramm still über den Dienst aus.",
+      "summary": "Lokales Installationsprogramm nach verbindlicher SHA-256-Prüfung still starten.",
+      "whatItDoes": "Sendet Pfad, SHA-256-Prüfsumme, Zeitlimit und wörtliche Argumente an den FileDO-Hintergrunddienst, der CategoryInstaller und den Hash vor dem Start prüft.",
+      "whenToUse": "Verwenden, wenn der Eigentümer die Kategorie installer aktiviert hat und der genaue Hash bekannt ist.",
+      "whatItChanges": "Führt das geprüfte Installationsprogramm still unter Dienstaufsicht aus und protokolliert Hash und maskierte Argumente.",
+      "params": {
+        "sha256": {
+          "label": "SHA-256-Prüfsumme (--sha256)",
+          "tooltip": "Erforderlicher 64-stelliger hexadezimaler SHA-256-Hash der Datei.",
+          "help": "Der Start wird vorab abgelehnt, wenn der Hash nicht exakt übereinstimmt."
+        },
+        "timeout": {
+          "label": "Zeitlimit (--timeout)",
+          "tooltip": "Maximale Laufzeit in Sekunden oder als Dauer.",
+          "help": "Akzeptiert Werte wie 120 oder 5m bis maximal 3600 s."
+        },
+        "arg": {
+          "label": "Installationsargument (--arg)",
+          "tooltip": "Ein einzelnes wörtliches Argument ohne Shell.",
+          "help": "Mehrmals --arg verwenden oder Argumente nach -- übergeben."
+        }
+      }
+    },
+    "priv.run": {
+      "short": "Führt ein vom Eigentümer freigegebenes Programm über den FileDO-Hintergrunddienst aus.",
+      "summary": "Ein freigegebenes Programm unter dem separaten Schalter elevated-run starten.",
+      "whatItDoes": "Sendet den kanonischen Programmpfad, wörtliche Argumente, optionales Arbeitsverzeichnis, Prüfsumme und Zeitlimit an den FileDO-Hintergrunddienst, der CategoryElevatedRun und ElevatedAllowList prüft.",
+      "whenToUse": "Nur verwenden, wenn der Eigentümer elevated-run aktiviert und das Programm freigegeben hat.",
+      "whatItChanges": "Startet das freigegebene Programm nach dem Vorab-Audit unter Dienstaufsicht.",
+      "params": {
+        "cwd": {
+          "label": "Arbeitsordner (--cwd)",
+          "tooltip": "Absoluter lokaler Arbeitsordner für das freigegebene Programm.",
+          "help": "Muss in den erlaubten Ordnern des Eintrags liegen, falls welche festgelegt sind."
+        },
+        "sha256": {
+          "label": "SHA-256-Prüfsumme (--sha256)",
+          "tooltip": "Optionaler 64-stelliger SHA-256-Hash zur Prüfung vor dem Start.",
+          "help": "Wird zusätzlich zu einem im Eintrag hinterlegten Hash geprüft."
+        },
+        "timeout": {
+          "label": "Zeitlimit (--timeout)",
+          "tooltip": "Maximale Laufzeit in Sekunden oder als Dauer.",
+          "help": "Akzeptiert Werte wie 60 oder 2m bis maximal 3600 s."
+        },
+        "arg": {
+          "label": "Programmargument (--arg)",
+          "tooltip": "Ein einzelnes wörtliches Argument ohne Shell.",
+          "help": "Mehrmals --arg verwenden oder Argumente nach -- übergeben. Abgelehnt, wenn AllowArgs aus ist."
+        }
+      }
+    },
+    "priv.rollback": {
+      "short": "Listet gespeicherte Schnappschüsse auf oder stellt einen eigenen Schnappschuss wieder her.",
+      "summary": "Schnappschüsse privilegierter Operationen auflisten oder wiederherstellen.",
+      "whatItDoes": "Fragt den FileDO-Hintergrunddienst nach den eigenen Schnappschüssen oder stellt einen bestimmten Schnappschuss unter dem Schalter seiner Kategorie wieder her.",
+      "whenToUse": "Verwenden, um Dienst-Starttyp, Umgebungsvariable oder hosts-Block rückgängig zu machen.",
+      "whatItChanges": "Stellt den exakt gespeicherten vorherigen Zustand wieder her und markiert den Schnappschuss.",
+      "params": {}
+    },
+    "shell.open": {
+      "short": "Öffnet eine Datei, einen Ordner oder eine URL im Standardprogramm.",
+      "summary": "Eine Datei, einen Ordner oder eine URL per ShellExecuteExW ohne Blockierung öffnen.",
+      "whatItDoes": "Prüft das Ziel, weist Gerätepfade sowie unsichere URI-Schemas ab und startet das registrierte Programm mit optionalem Verb und Fensterstatus.",
+      "whenToUse": "Verwenden Sie es statt start, um Dokumente, Ordner oder Links aus Skripten zu öffnen.",
+      "whatItChanges": "Startet die Anwendung ohne zu warten; mit --dry-run wird nichts geändert.",
+      "params": {
+        "verb": {
+          "label": "Verb (--verb)",
+          "tooltip": "Windows-Shell-Verb.",
+          "help": "Optionales Verb wie open, edit oder print; leer nutzt das Standardverb."
+        },
+        "show": {
+          "label": "Fensterstatus (--show)",
+          "tooltip": "Anfänglicher Fensterstatus.",
+          "help": "normal, minimized, maximized oder hidden. Standard ist normal."
+        },
+        "params": {
+          "label": "Parameter (--params)",
+          "tooltip": "Argumente für das Programm.",
+          "help": "Optionale Befehlszeilenargumente; Geheimnisse werden im Verlauf maskiert."
+        },
+        "target": {
+          "label": "Ziel",
+          "tooltip": "Datei, Ordner oder URL.",
+          "help": "Lokaler Pfad oder sichere URI wie https://example.com. Gerätepfade und Skript-URIs werden abgewiesen."
+        },
+        "working-dir": {
+          "label": "Arbeitsordner (--working-dir)",
+          "tooltip": "Startordner des Programms.",
+          "help": "Optionaler vorhandener Ordner als Arbeitsverzeichnis."
+        }
+      }
+    },
+    "shell.reveal": {
+      "short": "Zeigt eine Datei oder einen Ordner in FileDO Commander oder Explorer.",
+      "summary": "Datei oder Ordner in FileDO Commander (Standard, falls installiert) oder Windows Explorer anzeigen.",
+      "whatItDoes": "Öffnet den Ordner in FileDO Commander, falls vorhanden, oder markiert die Datei im Explorer mit /select.",
+      "whenToUse": "Nutzen Sie es, um dem Benutzer den Speicherort einer Datei zu zeigen.",
+      "whatItChanges": "Startet FileDO Commander oder Explorer ohne Blockierung; mit --dry-run passiert nichts.",
+      "params": {
+        "app": {
+          "label": "Programm (--app)",
+          "tooltip": "Anwendung zum Anzeigen.",
+          "help": "auto bevorzugt FileDO Commander mit Explorer als Fallback; commander oder explorer wählt direkt."
+        },
+        "path": {
+          "label": "Pfad",
+          "tooltip": "Anzuzeigende Datei oder Ordner.",
+          "help": "Vorhandener Pfad; Gerätepfade und Anführungszeichen werden abgelehnt."
+        }
+      }
+    },
+    "shell.shortcut.read": {
+      "short": "Liest Metadaten einer Windows-Verknüpfung (.lnk).",
+      "summary": "Ziel, Argumente, Arbeitsordner, Beschreibung, Symbol und Fensterstil aus einer .lnk-Datei lesen.",
+      "whatItDoes": "Lädt die Verknüpfung über COM IShellLinkW und IPersistFile ohne Änderungen.",
+      "whenToUse": "Zur Prüfung von Desktop- und Startmenü-Verknüpfungen.",
+      "whatItChanges": "Ändert nichts auf dem Datenträger.",
+      "params": {
+        "path": {
+          "label": "Verknüpfungspfad",
+          "tooltip": "Pfad zur .lnk-Datei.",
+          "help": "Vorhandene Windows-Verknüpfungsdatei."
+        }
+      }
+    },
+    "shell.shortcut.create": {
+      "short": "Erstellt eine Windows-Verknüpfung (.lnk) atomar.",
+      "summary": "Eine .lnk-Verknüpfung mit Ziel, Argumenten, Arbeitsordner, Symbol und Fensterstil erstellen.",
+      "whatItDoes": "Schreibt über COM IShellLinkW und IPersistFile in eine temporäre Datei und verschiebt sie atomar. Bestehende Dateien werden ohne --overwrite abgelehnt.",
+      "whenToUse": "Zur zuverlässigen Erstellung von Verknüpfungen aus Skripten.",
+      "whatItChanges": "Erstellt eine .lnk-Datei (oder ersetzt sie mit --overwrite); nichts ändert sich mit --dry-run.",
+      "params": {
+        "working-dir": {
+          "label": "Arbeitsordner (--working-dir)",
+          "tooltip": "Startordner der Verknüpfung.",
+          "help": "Optionales Arbeitsverzeichnis."
+        },
+        "path": {
+          "label": "Verknüpfungspfad",
+          "tooltip": "Pfad der neuen .lnk-Datei.",
+          "help": "Zielpfad innerhalb eines vorhandenen Ordners."
+        },
+        "icon-index": {
+          "label": "Symbolindex (--icon-index)",
+          "tooltip": "Nullbasierter Symbolindex.",
+          "help": "Nichtnegative Ganzzahl für die Symbolressource."
+        },
+        "window-style": {
+          "label": "Fensterstil (--window-style)",
+          "tooltip": "Anfänglicher Fensterstatus.",
+          "help": "normal, minimized, maximized oder hidden. Standard ist normal."
+        },
+        "icon": {
+          "label": "Symbol (--icon)",
+          "tooltip": "Pfad zur Symboldatei.",
+          "help": "Optionale EXE-, DLL- oder ICO-Datei."
+        },
+        "overwrite": {
+          "label": "Überschreiben (--overwrite)",
+          "tooltip": "Bestehende Verknüpfung ersetzen.",
+          "help": "Ohne dieses Flag wird eine bestehende .lnk-Datei nicht ersetzt."
+        },
+        "description": {
+          "label": "Beschreibung (--description)",
+          "tooltip": "Kurzinfo zur Verknüpfung.",
+          "help": "Optionale Beschreibung in der .lnk-Datei."
+        },
+        "args": {
+          "label": "Argumente (--args)",
+          "tooltip": "Befehlszeilenargumente.",
+          "help": "Optionale Argumente; Geheimnisse werden im Verlauf maskiert."
+        },
+        "target": {
+          "label": "Ziel (--target)",
+          "tooltip": "Zielprogramm oder Dokument.",
+          "help": "Programm, Datei oder Ordner, den die Verknüpfung öffnet."
+        }
+      }
+    },
+    "shell.shortcut.update": {
+      "short": "Aktualisiert einzelne Felder einer .lnk-Verknüpfung.",
+      "summary": "Ziel, Argumente, Arbeitsordner, Beschreibung, Symbol oder Fensterstil einer .lnk-Datei teilweise ändern.",
+      "whatItDoes": "Liest die vorhandene Datei, übernimmt nur angegebene Felder (leerer Text löscht ein Textfeld) und speichert atomar.",
+      "whenToUse": "Zum Anpassen einer Verknüpfung ohne alle Felder neu anzugeben.",
+      "whatItChanges": "Aktualisiert die .lnk-Datei atomar; mit --dry-run passiert nichts.",
+      "params": {
+        "icon-index": {
+          "label": "Symbolindex (--icon-index)",
+          "tooltip": "Neuer Symbolindex.",
+          "help": "Ersetzt die Symbolressourcen-Nummer."
+        },
+        "working-dir": {
+          "label": "Arbeitsordner (--working-dir)",
+          "tooltip": "Neuer Arbeitsordner.",
+          "help": "Ersetzt den Startordner; leerer Text löscht ihn."
+        },
+        "window-style": {
+          "label": "Fensterstil (--window-style)",
+          "tooltip": "Neuer Fensterstil.",
+          "help": "normal, minimized, maximized oder hidden."
+        },
+        "description": {
+          "label": "Beschreibung (--description)",
+          "tooltip": "Neue Beschreibung.",
+          "help": "Ersetzt die Beschreibung; leerer Text löscht sie."
+        },
+        "args": {
+          "label": "Argumente (--args)",
+          "tooltip": "Neue Argumente.",
+          "help": "Ersetzt Argumente; leerer Text löscht sie. Geheimnisse werden maskiert."
+        },
+        "target": {
+          "label": "Ziel (--target)",
+          "tooltip": "Neuer Zielpfad.",
+          "help": "Ersetzt Programm- oder Dokumentpfad."
+        },
+        "icon": {
+          "label": "Symbol (--icon)",
+          "tooltip": "Neuer Symbolpfad.",
+          "help": "Ersetzt den Symbolpfad; leerer Text löscht ihn."
+        },
+        "path": {
+          "label": "Verknüpfungspfad",
+          "tooltip": "Vorhandene .lnk-Datei.",
+          "help": "Pfad zur zu ändernden Verknüpfung."
+        }
+      }
+    },
+    "shell.recycle.list": {
+      "short": "Listet Elemente im Windows-Papierkorb auf.",
+      "summary": "Papierkorbelemente mit Originalpfad, Größe, Löschzeit und ID auflisten.",
+      "whatItDoes": "Durchsucht $Recycle.Bin des Benutzers auf festen Laufwerken, liest $I-Kopfdaten (v1/v2) und sortiert neueste zuerst.",
+      "whenToUse": "Zum Auffinden gelöschter Dateien oder zur Vorschau vor dem Leeren.",
+      "whatItChanges": "Ändert nichts auf dem Datenträger.",
+      "params": {
+        "limit": {
+          "label": "Limit (--limit)",
+          "tooltip": "Maximale Anzahl der Einträge.",
+          "help": "Nichtnegative Grenze; 0 liefert alle Treffer."
+        },
+        "match": {
+          "label": "Filter (--match)",
+          "tooltip": "Teiltext oder Glob-Muster für Originalpfade.",
+          "help": "Filtert Einträge nach dem ursprünglichen Pfad."
+        },
+        "drive": {
+          "label": "Laufwerk (--drive)",
+          "tooltip": "Optionaler Laufwerksfilter.",
+          "help": "Laufwerksbuchstabe wie C:, um nur dieses Volume zu prüfen."
+        }
+      }
+    },
+    "shell.recycle.restore": {
+      "short": "Stellt ein Element aus dem Papierkorb ohne Überschreiben wieder her.",
+      "summary": "Ein bestimmtes Element per ID oder Originalpfad wiederherstellen.",
+      "whatItDoes": "Verschiebt die $R-Datei ohne Überschreiben an den Originalpfad (oder --target-dir) und entfernt die $I-Metadaten.",
+      "whenToUse": "Um gelöschte Dateien sicher zurückzuholen.",
+      "whatItChanges": "Stellt das Element wieder her und entfernt es aus dem Papierkorb; nichts ändert sich mit --dry-run.",
+      "params": {
+        "original-path": {
+          "label": "Originalpfad (--original-path)",
+          "tooltip": "Ursprünglicher Dateipfad.",
+          "help": "Wählt den neuesten passenden Eintrag, wenn --id fehlt."
+        },
+        "target-dir": {
+          "label": "Zielordner (--target-dir)",
+          "tooltip": "Alternativer Zielordner.",
+          "help": "Stellt die Datei in diesen Ordner statt am Originalpfad wieder her."
+        },
+        "drive": {
+          "label": "Laufwerk (--drive)",
+          "tooltip": "Optionaler Laufwerksfilter.",
+          "help": "Begrenzt die Suche auf das angegebene Laufwerk."
+        },
+        "id": {
+          "label": "Element-ID (--id)",
+          "tooltip": "ID aus recycle list.",
+          "help": "ID im Format <Laufwerk>:<Suffix> oder eindeutiges Suffix."
+        }
+      }
+    },
+    "shell.recycle.empty": {
+      "short": "Leert den Windows-Papierkorb nach ausdrücklicher Bestätigung.",
+      "summary": "Papierkorb endgültig leeren; erfordert --confirm EMPTY.",
+      "whatItDoes": "Ruft SHEmptyRecycleBinW auf. --force und --yes umgehen das Bestätigungswort EMPTY niemals.",
+      "whenToUse": "Nur verwenden, wenn Einträge endgültig gelöscht werden sollen; vorher --dry-run ausführen.",
+      "whatItChanges": "Entfernt Elemente endgültig aus dem Papierkorb; nichts ändert sich mit --dry-run.",
+      "params": {
+        "force": {
+          "label": "Force (--force)",
+          "tooltip": "Aus Konsistenzgründen akzeptiert; umgeht nichts.",
+          "help": "Überspringt niemals das erforderliche --confirm EMPTY."
+        },
+        "drive": {
+          "label": "Laufwerk (--drive)",
+          "tooltip": "Optionaler Laufwerksbuchstabe.",
+          "help": "Buchstabe wie C:; leer leert alle festen Laufwerke."
+        },
+        "confirm": {
+          "label": "Bestätigung (--confirm)",
+          "tooltip": "Ausdrückliches Bestätigungswort.",
+          "help": "Ohne --dry-run muss der Wert exakt EMPTY sein."
+        },
+        "yes": {
+          "label": "Yes (--yes)",
+          "tooltip": "Aus Konsistenzgründen akzeptiert; umgeht nichts.",
+          "help": "Überspringt niemals das erforderliche --confirm EMPTY."
+        }
+      }
+    },
+    "shell.handler": {
+      "short": "Fragt das Standardprogramm für Dateityp oder Protokoll ab.",
+      "summary": "Schreibgeschützte Abfrage der Windows-Zuordnung für Erweiterung, Pfad oder URI-Schema.",
+      "whatItDoes": "Ruft AssocQueryStringW für Anwendungsname, ausführbare Datei, Befehl und ProgID ab, ohne Standardwerte zu ändern.",
+      "whenToUse": "Zur Diagnose, welches Programm eine Datei oder einen Link öffnet.",
+      "whatItChanges": "Ändert keine Windows-Einstellungen.",
+      "params": {
+        "target": {
+          "label": "Ziel",
+          "tooltip": "Erweiterung, Dateipfad, Protokoll oder URL.",
+          "help": "Beispiele: .txt, report.pdf, https: oder https://example.com."
+        },
+        "verb": {
+          "label": "Verb (--verb)",
+          "tooltip": "Abzufragendes Shell-Verb.",
+          "help": "Optionales Verb wie open oder edit. Standard ist open."
+        }
+      }
+    },
+    "shell.drive.list": {
+      "short": "Listet verbundene und gespeicherte Netzlaufwerke auf.",
+      "summary": "Aktuelle und gespeicherte Windows-Netzlaufwerkszuordnungen anzeigen.",
+      "whatItDoes": "Fragt verbundene und gespeicherte Ressourcen über mpr.dll ab und sortiert nach Laufwerksbuchstabe.",
+      "whenToUse": "Zur Prüfung von Netzwerkfreigaben vor dem Verbinden oder Trennen.",
+      "whatItChanges": "Ändert nichts am System.",
+      "params": {}
+    },
+    "shell.drive.connect": {
+      "short": "Verbindet eine Netzwerkfreigabe sicher mit einem Laufwerksbuchstaben.",
+      "summary": "UNC-Freigabe per --password-env oder interaktivem --prompt verbinden.",
+      "whatItDoes": "Prüft die Freigabe und nutzt WNetAddConnection2W. Inline-Passwörter werden immer abgelehnt und Zugangsdaten im Verlauf maskiert.",
+      "whenToUse": "Für Skripte mit Umgebungsvariable statt Klartext-Passwort.",
+      "whatItChanges": "Legt eine temporäre (oder dauerhafte mit --persistent) Zuordnung an; nichts ändert sich mit --dry-run.",
+      "params": {
+        "persistent": {
+          "label": "Dauerhaft (--persistent)",
+          "tooltip": "Zuordnung im Profil speichern.",
+          "help": "Behält das Netzlaufwerk nach der Anmeldung bei."
+        },
+        "drive": {
+          "label": "Laufwerk (--drive)",
+          "tooltip": "Laufwerksbuchstabe oder *.",
+          "help": "Buchstabe wie Z: oder * für den höchsten freien Buchstaben."
+        },
+        "prompt": {
+          "label": "Eingabe (--prompt)",
+          "tooltip": "Passwort im Terminal abfragen.",
+          "help": "In --json oder ohne Terminal abgelehnt; dort --password-env nutzen."
+        },
+        "password-env": {
+          "label": "Passwort-Umgebung (--password-env)",
+          "tooltip": "Name einer Umgebungsvariable.",
+          "help": "Liest das Passwort aus der Umgebung statt aus der Befehlszeile."
+        },
+        "remote": {
+          "label": "Freigabe",
+          "tooltip": "UNC-Netzwerkpfad.",
+          "help": "Pfad im Format \\\\server\\share."
+        },
+        "username": {
+          "label": "Benutzer (--username)",
+          "tooltip": "Benutzername für die Freigabe.",
+          "help": "Optionaler Name; Doppelpunkte als Inline-Passwort werden abgelehnt."
+        }
+      }
+    },
+    "shell.drive.disconnect": {
+      "short": "Trennt ein Netzlaufwerk oder eine Netzwerkfreigabe.",
+      "summary": "Laufwerksbuchstaben oder alle Zuordnungen einer UNC-Freigabe entfernen.",
+      "whatItDoes": "Ruft WNetCancelConnection2W auf; lokale und Systemlaufwerke wie C: werden abgewiesen.",
+      "whenToUse": "Zum sauberen Trennen von Netzlaufwerken.",
+      "whatItChanges": "Entfernt die Netzwerkzuordnung; nichts ändert sich mit --dry-run.",
+      "params": {
+        "force": {
+          "label": "Erzwingen (--force)",
+          "tooltip": "Auch bei offenen Dateien trennen.",
+          "help": "Erzwingt die Trennung über WNetCancelConnection2W."
+        },
+        "target": {
+          "label": "Ziel",
+          "tooltip": "Netzlaufwerk oder UNC-Freigabe.",
+          "help": "Buchstabe wie Z: oder Pfad \\\\server\\share."
+        },
+        "update-profile": {
+          "label": "Profil aktualisieren (--update-profile)",
+          "tooltip": "Gespeicherte Zuordnung ebenfalls löschen.",
+          "help": "Entfernt die dauerhafte Zuordnung aus dem Benutzerprofil."
+        }
+      }
+    },
+    "shell.clipboard.read": {
+      "short": "Liest Text oder Dateiliste geschützt aus der lokalen Zwischenablage.",
+      "summary": "Text oder CF_HDROP-Dateiliste mit Größenlimit und Geheimnisprüfung lesen.",
+      "whatItDoes": "Prüft die Puffergröße vor dem Sperren, begrenzt Bytes und Dateianzahl und warnt, verweigert oder maskiert erkannte Geheimnisse.",
+      "whenToUse": "Zum sicheren Lesen der lokalen Zwischenablage aus Skripten.",
+      "whatItChanges": "Ändert weder Zwischenablage noch Verlauf.",
+      "params": {
+        "secret-mode": {
+          "label": "Geheimnismodus (--secret-mode)",
+          "tooltip": "Verhalten bei erkannten Geheimnissen.",
+          "help": "warn setzt secretWarning, refuse liefert Exit-Code 12, mask ersetzt durch ***."
+        },
+        "format": {
+          "label": "Format (--format)",
+          "tooltip": "Zu lesendes Format.",
+          "help": "auto prüft erst Dateien, dann Text; text oder files erzwingt ein Format."
+        }
+      }
+    },
+    "shell.clipboard.write": {
+      "short": "Schreibt Text oder Dateiliste sicher in die lokale Zwischenablage.",
+      "summary": "Text oder CF_HDROP-Dateiliste mit Limit, Geheimnisprüfung und Datenschutz-Flags schreiben.",
+      "whatItDoes": "Prüft Größe und Geheimnisse vor dem Öffnen; schließt Daten optional von Verlauf und Cloud-Sync aus. Inhalte gelangen nie in history.json.",
+      "whenToUse": "Zum Schreiben von Text oder Dateipfaden in die lokale Zwischenablage.",
+      "whatItChanges": "Ersetzt den aktuellen Inhalt; mit --dry-run passiert nichts.",
+      "params": {
+        "private": {
+          "label": "Privat (--private)",
+          "tooltip": "Aus Verlauf und Cloud-Sync ausschließen.",
+          "help": "Setzt Windows-Datenschutzformate neben den Daten."
+        },
+        "format": {
+          "label": "Format (--format)",
+          "tooltip": "Explizites Schreibformat.",
+          "help": "auto leitet es aus den Eingaben ab; text oder files wählt direkt."
+        },
+        "text": {
+          "label": "Text (--text)",
+          "tooltip": "Klartext für die Zwischenablage.",
+          "help": "UTF-8 wird in CRLF UTF-16LE umgewandelt und nie in history.json gespeichert."
+        },
+        "secret-mode": {
+          "label": "Geheimnismodus (--secret-mode)",
+          "tooltip": "Verhalten bei Geheimnissen.",
+          "help": "warn erlaubt mit Warnung; refuse bricht mit Exit-Code 12 ab."
+        },
+        "file": {
+          "label": "Datei (--file)",
+          "tooltip": "Pfad für eine Dateiliste.",
+          "help": "Wiederholen Sie --file für mehrere Pfade als CF_HDROP."
+        }
+      }
+    },
+    "shell.clipboard.clear": {
+      "short": "Leert die lokale Windows-Zwischenablage.",
+      "summary": "Lokale Zwischenablage mit begrenzten Wiederholungen leeren.",
+      "whatItDoes": "Öffnet die Zwischenablage mit begrenzten Versuchen und leert den Inhalt.",
+      "whenToUse": "Zum Löschen sensibler oder alter Daten in der Zwischenablage.",
+      "whatItChanges": "Entfernt den aktuellen Inhalt; mit --dry-run passiert nichts.",
+      "params": {}
     }
   }
 }

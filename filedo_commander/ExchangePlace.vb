@@ -45,6 +45,20 @@ Public NotInheritable Class ExchangeDeviceList
     Public Property AsksAgain As ExchangeKitSignInRequiredReason?
     ' True when the list could not be read for another reason (no connection, time-out).
     Public Property Unreachable As Boolean
+    ' True when the failure was caused by another copy of the program holding this device's connection.
+    Public Property SessionReplaced As Boolean
+End Class
+
+' Outcome of a guarded sign-in attempt that may reuse an enrollment completed by a concurrent caller (FILEDO-1903).
+Public NotInheritable Class CommanderSignInAttempt
+    Public Property Result As ExchangeKitSignInResult
+    Public Property ReusedExisting As Boolean
+
+    Public ReadOnly Property Succeeded As Boolean
+        Get
+            Return ReusedExisting OrElse (Result IsNot Nothing AndAlso Result.Outcome = ExchangeKitSignInOutcome.Added)
+        End Get
+    End Property
 End Class
 
 Public NotInheritable Class CommanderExchange
@@ -67,6 +81,9 @@ Public NotInheritable Class CommanderExchange
     Private Shared _reading As Boolean
     Private Shared _unreachable As Boolean
     Private Shared _replaced As Boolean
+    Private Shared _replacedEntryId As String = ""
+    Private Shared _lastConnectionState As ExchangeKitConnectionState = ExchangeKitConnectionState.Stopped
+    Private Shared _refreshPending As Boolean
 
     ' True when the last read could not reach the devices (the menu says so instead of "reading").
     Public Shared ReadOnly Property LastUnreachable As Boolean
@@ -77,6 +94,9 @@ Public NotInheritable Class CommanderExchange
 
     ' Raised (on any thread) when the device list or the sign-in changed.
     Public Shared Event Changed As EventHandler
+
+    ' Raised (on any thread) when the control stream becomes Online (including recovery from session-replaced).
+    Public Shared Event ConnectionOnline As EventHandler
 
     ' Raised (off the UI thread) when the server announces arriving files on the live connection.
     Public Shared Event FilesArriving As EventHandler(Of ExchangeKitFilesArrivingEventArgs)
@@ -151,6 +171,40 @@ Public NotInheritable Class CommanderExchange
         End Get
     End Property
 
+    ' True when the active signed-in entry is currently replaced by another copy.
+    Public Shared Function IsSessionReplacedFor(entryId As String) As Boolean
+        If String.IsNullOrEmpty(entryId) Then Return False
+        If State() <> ExchangeState.SignedIn Then Return False
+        Dim current = Entry()
+        If current Is Nothing OrElse Not String.Equals(current.EntryId, entryId, StringComparison.Ordinal) Then Return False
+        Dim client As ExchangeKitClient = Nothing
+        SyncLock _gate
+            If _replaced AndAlso (String.IsNullOrEmpty(_replacedEntryId) OrElse String.Equals(_replacedEntryId, entryId, StringComparison.Ordinal)) Then
+                Return True
+            End If
+            client = _client
+        End SyncLock
+        If client IsNot Nothing Then
+            Dim st = client.GetConnectionState(entryId)
+            If st IsNot Nothing AndAlso String.Equals(st.ReasonCode, "session-replaced", StringComparison.Ordinal) Then
+                Return True
+            End If
+        End If
+        Return False
+    End Function
+
+    Friend Shared Sub ClearSessionReplacedForRestart()
+        Dim changed = False
+        SyncLock _gate
+            If _replaced OrElse _replacedEntryId.Length > 0 Then
+                _replaced = False
+                _replacedEntryId = ""
+                changed = True
+            End If
+        End SyncLock
+        If changed Then RaiseEvent Changed(Nothing, EventArgs.Empty)
+    End Sub
+
     ' The retry after a replaced session passes through Connecting, so that state keeps the answer it found (pure:
     ' the self-test reads it).
     Friend Shared Function ReplacedAfter(wasReplaced As Boolean, state As ExchangeKitConnectionState, reasonCode As String) As Boolean
@@ -159,12 +213,31 @@ Public NotInheritable Class CommanderExchange
     End Function
 
     Private Shared Sub OnConnectionState(sender As Object, e As ExchangeKitConnectionStateChangedEventArgs)
+        If e Is Nothing OrElse e.Status Is Nothing Then Return
+        Dim currentEntry = If(Entry()?.EntryId, "")
+        Dim notifyChanged = False
+        Dim notifyOnline = False
         SyncLock _gate
-            Dim now = ReplacedAfter(_replaced, e.Status.State, e.Status.ReasonCode)
-            If now = _replaced Then Return
-            _replaced = now
+            If String.IsNullOrEmpty(currentEntry) Then
+                notifyChanged = _replaced
+                _replaced = False
+                _replacedEntryId = ""
+                _lastConnectionState = ExchangeKitConnectionState.Stopped
+            ElseIf Not String.IsNullOrEmpty(e.Status.EntryId) AndAlso Not String.Equals(e.Status.EntryId, currentEntry, StringComparison.Ordinal) Then
+                Return
+            Else
+                Dim wasReplaced = _replaced
+                Dim prevState = _lastConnectionState
+                Dim now = ReplacedAfter(wasReplaced, e.Status.State, e.Status.ReasonCode)
+                _replaced = now
+                _replacedEntryId = If(now, currentEntry, "")
+                _lastConnectionState = e.Status.State
+                notifyChanged = (now <> wasReplaced)
+                notifyOnline = (e.Status.State = ExchangeKitConnectionState.Online) AndAlso (prevState <> ExchangeKitConnectionState.Online OrElse wasReplaced)
+            End If
         End SyncLock
-        RaiseEvent Changed(Nothing, EventArgs.Empty)
+        If notifyChanged Then RaiseEvent Changed(Nothing, EventArgs.Empty)
+        If notifyOnline Then RaiseEvent ConnectionOnline(Nothing, EventArgs.Empty)
     End Sub
 
     Private Shared Sub OnFilesArriving(sender As Object, e As ExchangeKitFilesArrivingEventArgs)
@@ -193,6 +266,9 @@ Public NotInheritable Class CommanderExchange
             _lastRows = New List(Of ExchangeDeviceRow)()
             _unreachable = False
             _replaced = False
+            _replacedEntryId = ""
+            _lastConnectionState = ExchangeKitConnectionState.Stopped
+            _refreshPending = False
             _asksAgain = Nothing
             _lastRead = DateTime.MinValue
         End SyncLock
@@ -248,24 +324,67 @@ Public NotInheritable Class CommanderExchange
                String.Equals(If(e.Login, "").Trim(), login, StringComparison.OrdinalIgnoreCase)
     End Function
 
+    ' Signs in with what the person gave (item IC), guarded by the shared per-store enrollment lock (FILEDO-1903).
+    ' When a signed-out caller waits and another caller already enrolled this same account, reuses that result.
+    Public Shared Async Function SignInOrReuseAsync(input As ExchangeKitSignInInput, login As String, password As String,
+                                                    confirmTrust As Func(Of String, String, Boolean),
+                                                    Optional ct As CancellationToken = Nothing,
+                                                    Optional deviceName As String = "") As Task(Of CommanderSignInAttempt)
+        Dim beforeKept = Entry()
+        Using Await ExchangeEnrollLock.AcquireAsync(SecretsDirectory(), ct).ConfigureAwait(False)
+            Dim kept = Entry()
+            If beforeKept Is Nothing AndAlso kept IsNot Nothing AndAlso IsAccount(kept, input.Server, login) AndAlso Not kept.NeedsSignIn Then
+                DeviceSessions.CloseAll()
+                SyncLock _gate
+                    _asksAgain = Nothing
+                    _replaced = False
+                    _replacedEntryId = ""
+                    _lastConnectionState = ExchangeKitConnectionState.Stopped
+                    _lastRead = DateTime.MinValue
+                End SyncLock
+                RaiseEvent Changed(Nothing, EventArgs.Empty)
+                Return New CommanderSignInAttempt With {.ReusedExisting = True}
+            End If
+            Dim name = ExchangeDeviceName.ForSignIn(deviceName, If(IsAccount(kept, input.Server, login), kept.DeviceName, ""))
+            Dim result = Await Client().SignInAsync(input, login, password, name, confirmTrust, ct).ConfigureAwait(False)
+            If result.Outcome = ExchangeKitSignInOutcome.Added Then
+                DeviceSessions.CloseAll()
+                SyncLock _gate
+                    _asksAgain = Nothing
+                    _replaced = False
+                    _replacedEntryId = ""
+                    _lastConnectionState = ExchangeKitConnectionState.Stopped
+                    _lastRead = DateTime.MinValue
+                End SyncLock
+                RaiseEvent Changed(Nothing, EventArgs.Empty)
+            End If
+            Return New CommanderSignInAttempt With {.Result = result}
+        End Using
+    End Function
+
     ' Signs in with what the person gave (item IC). The device's name: the typed one, else the one this account already
     ' has for this PC, else "<PC> (FileDO)" (item JA).
     Public Shared Async Function SignInAsync(input As ExchangeKitSignInInput, login As String, password As String,
                                       confirmTrust As Func(Of String, String, Boolean),
                                       Optional ct As CancellationToken = Nothing,
                                       Optional deviceName As String = "") As Task(Of ExchangeKitSignInResult)
-        Dim kept = Entry()
-        Dim name = ExchangeDeviceName.ForSignIn(deviceName, If(IsAccount(kept, input.Server, login), kept.DeviceName, ""))
-        Dim result = Await Client().SignInAsync(input, login, password, name, confirmTrust, ct).ConfigureAwait(False)
-        If result.Outcome = ExchangeKitSignInOutcome.Added Then
-            DeviceSessions.CloseAll()
-            SyncLock _gate
-                _asksAgain = Nothing
-                _lastRead = DateTime.MinValue
-            End SyncLock
-            RaiseEvent Changed(Nothing, EventArgs.Empty)
-        End If
-        Return result
+        Using Await ExchangeEnrollLock.AcquireAsync(SecretsDirectory(), ct).ConfigureAwait(False)
+            Dim kept = Entry()
+            Dim name = ExchangeDeviceName.ForSignIn(deviceName, If(IsAccount(kept, input.Server, login), kept.DeviceName, ""))
+            Dim result = Await Client().SignInAsync(input, login, password, name, confirmTrust, ct).ConfigureAwait(False)
+            If result.Outcome = ExchangeKitSignInOutcome.Added Then
+                DeviceSessions.CloseAll()
+                SyncLock _gate
+                    _asksAgain = Nothing
+                    _replaced = False
+                    _replacedEntryId = ""
+                    _lastConnectionState = ExchangeKitConnectionState.Stopped
+                    _lastRead = DateTime.MinValue
+                End SyncLock
+                RaiseEvent Changed(Nothing, EventArgs.Empty)
+            End If
+            Return result
+        End Using
     End Function
 
     ' Signs out: the device leaves the account where the server is reachable; the entry, its token and key go in every case.
@@ -280,6 +399,9 @@ Public NotInheritable Class CommanderExchange
         SyncLock _gate
             _lastRows = New List(Of ExchangeDeviceRow)()
             _unreachable = False
+            _replaced = False
+            _replacedEntryId = ""
+            _lastConnectionState = ExchangeKitConnectionState.Stopped
             _asksAgain = Nothing
             _lastRead = DateTime.MinValue
         End SyncLock
@@ -292,16 +414,55 @@ Public NotInheritable Class CommanderExchange
         Dim answer As New ExchangeDeviceList()
         Dim e = Entry()
         If e Is Nothing Then Return answer
-        Try
-            Dim devices = Await Client().ListDevicesAsync(e.EntryId, ListTimeoutMs, ct).ConfigureAwait(False)
-            answer.Rows = Ordered(devices.Select(AddressOf RowOf))
-        Catch ex As ExchangeKitSignInRequiredException
-            answer.AsksAgain = ex.Reason
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
-                                   TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is TimeoutException OrElse
-                                   TypeOf ex Is Net.Sockets.SocketException OrElse TypeOf ex Is ArgumentException
-            answer.Unreachable = True
-        End Try
+        If ExchangeConnection.OpenWindowCount > 0 Then
+            Await ExchangeConnection.EnsureSyncedAsync(ct).ConfigureAwait(False)
+        End If
+        Dim useDirect = True
+        Dim secretsDir = ""
+        If ExchangeConnection.ShouldRouteViaBroker(secretsDir) Then
+            useDirect = False
+            Dim brokerRes = Await ExchangeSessionBrokerClient.ListDevicesAsync(secretsDir, e.EntryId, ListTimeoutMs, ct).ConfigureAwait(False)
+            Select Case brokerRes.Outcome
+                Case BrokerCallOutcome.Ok
+                    answer.Rows = Ordered(If(brokerRes.Value, New List(Of ExchangeDeviceRow)()))
+                Case BrokerCallOutcome.OwnerUnavailable
+                    If Await ExchangeConnection.TryTakeOverAfterBrokerDropAsync(ct).ConfigureAwait(False) Then
+                        useDirect = True
+                    Else
+                        answer.Unreachable = True
+                        answer.SessionReplaced = True
+                    End If
+                Case BrokerCallOutcome.SessionReplaced
+                    answer.Unreachable = True
+                    answer.SessionReplaced = True
+                Case BrokerCallOutcome.SignInRequired
+                    answer.AsksAgain = If(brokerRes.SignInReason, ExchangeKitSignInRequiredReason.TokenNotAccepted)
+                Case Else
+                    answer.Unreachable = True
+            End Select
+        End If
+        If useDirect Then
+            If IsSessionReplacedFor(e.EntryId) Then
+                answer.Unreachable = True
+                answer.SessionReplaced = True
+            Else
+                Try
+                    Dim devices = Await Client().ListDevicesAsync(e.EntryId, ListTimeoutMs, ct).ConfigureAwait(False)
+                    answer.Rows = Ordered(devices.Select(AddressOf RowOf))
+                Catch ex As ExchangeKitSignInRequiredException
+                    answer.AsksAgain = ex.Reason
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
+                                           TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is TimeoutException OrElse
+                                           TypeOf ex Is Net.Sockets.SocketException OrElse TypeOf ex Is ArgumentException
+                    answer.Unreachable = True
+                    answer.SessionReplaced = IsSessionReplacedFor(e.EntryId)
+                End Try
+            End If
+        End If
+        Dim afterEntry = Entry()
+        If afterEntry Is Nothing OrElse Not String.Equals(afterEntry.EntryId, e.EntryId, StringComparison.Ordinal) Then
+            Return answer
+        End If
         SyncLock _gate
             If Not answer.Unreachable Then _lastRows = answer.Rows
             _unreachable = answer.Unreachable
@@ -318,27 +479,42 @@ Public NotInheritable Class CommanderExchange
         DeviceSessions.CloseAll()
         SyncLock _gate
             _asksAgain = reason
+            _replaced = False
+            _replacedEntryId = ""
         End SyncLock
         RaiseEvent Changed(Nothing, EventArgs.Empty)
     End Sub
 
     ' Starts a read in the background unless one runs or the last is fresh (menus call it as they open).
-    Public Shared Sub RefreshSoon(Optional minimumAge As TimeSpan = Nothing)
+    Public Shared Sub RefreshSoon(Optional minimumAge As TimeSpan = Nothing, Optional force As Boolean = False)
         If minimumAge = TimeSpan.Zero Then minimumAge = TimeSpan.FromSeconds(10)
         SyncLock _gate
-            If _reading OrElse DateTime.UtcNow - _lastRead < minimumAge Then Return
+            If _reading Then
+                If force Then _refreshPending = True
+                Return
+            End If
+            If Not force AndAlso DateTime.UtcNow - _lastRead < minimumAge Then Return
             _reading = True
+            _refreshPending = False
         End SyncLock
         Task.Run(Async Function()
-                     Try
-                         If Entry() IsNot Nothing Then Await ReadDevicesAsync().ConfigureAwait(False)
-                     Catch
-                         ' a background read never ends the program; the menu keeps the last list
-                     Finally
+                     Dim rerun = True
+                     While rerun
+                         Try
+                             If Entry() IsNot Nothing Then Await ReadDevicesAsync().ConfigureAwait(False)
+                         Catch
+                             ' a background read never ends the program; the menu keeps the last list
+                         End Try
                          SyncLock _gate
-                             _reading = False
+                             If _refreshPending Then
+                                 _refreshPending = False
+                                 rerun = True
+                             Else
+                                 _reading = False
+                                 rerun = False
+                             End If
                          End SyncLock
-                     End Try
+                     End While
                  End Function)
     End Sub
 

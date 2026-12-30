@@ -106,6 +106,7 @@ Friend Module SelfTestSearch
             CheckDuplicatesArgsAndJson(placeA, placeB, fTxt, fB)
             CheckUnreadableCancelAndCap(placeA, placeB)
             CheckJumpToFolder(settingsDir, placeA, fTxt, zipOk)
+            CheckEngineNameSearchAndFastWalk(root, placeA, placeB, fTxt, fB, zipOk, zipBad)
         Finally
             Try
                 If File.Exists(fReadOnly) Then File.SetAttributes(fReadOnly, FileAttributes.Normal)
@@ -617,6 +618,177 @@ Friend Module SelfTestSearch
         Finally
             win.Close()
         End Try
+    End Sub
+
+    Private Sub CheckEngineNameSearchAndFastWalk(root As String, placeA As String, placeB As String,
+                                                 fTxt As String, fB As String, zipOk As String, zipBad As String)
+        ' 1. Routing rules and exact `filedo list` CLI arguments.
+        Dim plainQ As New SearchQuery() With {.Places = placeA, .NameMask = "*.txt; *.log", .MaxDepth = 1, .ExcludeMasks = "skipdir; *.tmp", .MinSizeBytes = 10, .MaxSizeBytes = 5000, .NewerThan = New DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), .OlderThan = New DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)}
+        Dim canPlain = SearchEngine.CanUseEngineList(plainQ, {placeA, placeB})
+        Dim canRegex = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .NameMask = "^a", .NameIsRegex = True}, {placeA})
+        Dim canZip = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .SearchZipNames = True}, {placeA})
+        Dim canHidden = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .HiddenMode = AttributeFilterMode.Exclude}, {placeA})
+        Dim canRO = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .ReadOnlyMode = AttributeFilterMode.Require}, {placeA})
+        Dim canSys = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .SystemMode = AttributeFilterMode.Require}, {placeA})
+        Dim canArch = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .ArchiveMode = AttributeFilterMode.Exclude}, {placeA})
+        Dim canPathEx = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .ExcludeMasks = "sub/a.txt"}, {placeA})
+        Dim canBracketEx = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .ExcludeMasks = "a[1].txt"}, {placeA})
+        Dim canGlobMask = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .NameMask = "*.{txt,log}"}, {placeA})
+        Dim canOverlap = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA}, {placeA, IO.Path.Combine(placeA, "sub1")})
+        Dim canCase = SearchEngine.CanUseEngineList(New SearchQuery() With {.Places = placeA, .NameCaseSensitive = True, .NameMask = "ALPHA.TXT"}, {placeA})
+        Dim colQ As New SearchQuery() With {.Places = placeA, .NameMask = "*.txt"}
+        colQ.ColumnConditions.Add(New ColumnValueCondition("filedo.crc32", ColumnValueOperators.EqualsOp, "CBF43926"))
+        Dim canCol = SearchEngine.CanUseEngineList(colQ, {placeA})
+
+        Dim listArgs = SearchEngine.BuildListArguments(plainQ, {placeA, placeB}, "s.stop", 250, forceFullWalk:=True)
+        Dim starArgs = SearchEngine.BuildListArguments(New SearchQuery() With {.Places = placeA, .NameMask = "*.*"}, {placeA}, "", 100)
+        Dim colArgs = SearchEngine.BuildListArguments(colQ, {placeA}, "", 100)
+        Dim caseArgs = SearchEngine.BuildListArguments(New SearchQuery() With {.Places = placeA, .NameCaseSensitive = True, .NameMask = "ALPHA.TXT"}, {placeA}, "", 100)
+        Dim sepIdx = listArgs.IndexOf("--")
+        Check("search:list-cli-args-and-routing",
+              canPlain AndAlso canCase AndAlso canCol AndAlso
+              Not canRegex AndAlso Not canZip AndAlso Not canHidden AndAlso Not canRO AndAlso
+              Not canSys AndAlso Not canArch AndAlso Not canPathEx AndAlso Not canBracketEx AndAlso
+              Not canGlobMask AndAlso Not canOverlap AndAlso
+              listArgs(0) = "--stop-file" AndAlso listArgs(1) = "s.stop" AndAlso listArgs(2) = "list" AndAlso
+              listArgs.Contains("--type") AndAlso listArgs.Contains("file") AndAlso
+              listArgs.Contains("--name") AndAlso listArgs.Contains("*.txt") AndAlso listArgs.Contains("*.log") AndAlso
+              listArgs.Contains("--depth") AndAlso listArgs.Contains("2") AndAlso
+              listArgs.Contains("--min-size") AndAlso listArgs.Contains("10B") AndAlso
+              listArgs.Contains("--max-size") AndAlso listArgs.Contains("5000B") AndAlso
+              listArgs.Contains("--newer") AndAlso listArgs.Contains("--older") AndAlso
+              listArgs.Contains("--exclude-dir") AndAlso listArgs.Contains("--exclude-file") AndAlso
+              listArgs.Contains("skipdir") AndAlso listArgs.Contains("*.tmp") AndAlso
+              listArgs.Contains("--limit") AndAlso listArgs.Contains("250") AndAlso
+              listArgs.Contains("--full-walk") AndAlso
+              listArgs.Contains("--json") AndAlso listArgs.Contains("nohist") AndAlso
+              sepIdx > 0 AndAlso listArgs(sepIdx + 1) = placeA AndAlso listArgs(sepIdx + 2) = placeB AndAlso
+              Not starArgs.Contains("--name") AndAlso
+              Not colArgs.Contains("--limit") AndAlso
+              Not caseArgs.Contains("--limit"),
+              String.Join(" ", listArgs))
+
+        ' 2. JSON parsing for entries, files, multi-root, isDir, counters, truncated, case and column post-filter.
+        Dim escA = placeA.Replace("\", "\\")
+        Dim escB = placeB.Replace("\", "\\")
+        Dim entriesJson = "{""command"":""list"",""exitCode"":12,""numbers"":{""scannedFiles"":10,""scannedFolders"":3,""unreadableEntries"":1},""data"":{""root"":""" & escA & """,""type"":""all"",""truncated"":true,""entries"":[{""path"":""sub1"",""name"":""sub1"",""isDir"":true,""sizeBytes"":0,""modTime"":""2026-06-15T12:00:00+02:00""},{""path"":""alpha.txt"",""sizeBytes"":5,""modTime"":""2026-06-15T12:00:00+02:00""}]}}"
+        Dim sumEntries As New SearchSummary()
+        Dim gotEntries As New List(Of SearchResultItem)()
+        Dim okEntries = SearchEngine.ParseListJsonAndEmit(entriesJson, New SearchQuery() With {.Places = placeA}, New List(Of String)(), sumEntries,
+                                                          Function(it)
+                                                              gotEntries.Add(it)
+                                                              Return True
+                                                          End Function,
+                                                          Nothing, CancellationToken.None, Nothing)
+        Dim multiJson = "{""command"":""list"",""exitCode"":0,""numbers"":{""scannedFiles"":2,""scannedFolders"":0,""unreadableEntries"":0},""data"":{""type"":""file"",""truncated"":false,""files"":[{""root"":""" & escA & """,""path"":""alpha.txt"",""sizeBytes"":5,""modTime"":""2026-06-15T12:00:00+02:00""},{""root"":""" & escB & """,""path"":""second.txt"",""sizeBytes"":6,""modTime"":""2026-06-15T12:00:00+02:00""}]}}"
+        Dim sumCase As New SearchSummary()
+        Dim gotCase As New List(Of SearchResultItem)()
+        Dim okCase = SearchEngine.ParseListJsonAndEmit(multiJson, New SearchQuery() With {.Places = placeA & ";" & placeB, .NameMask = "ALPHA.TXT", .NameCaseSensitive = True}, New List(Of String)(), sumCase,
+                                                       Function(it)
+                                                           gotCase.Add(it)
+                                                           Return True
+                                                       End Function,
+                                                       Nothing, CancellationToken.None, Nothing)
+        Dim crcDir = IO.Path.Combine(root, "list-crc-test")
+        Directory.CreateDirectory(crcDir)
+        Dim crcFile = IO.Path.Combine(crcDir, "vec.txt")
+        File.WriteAllBytes(crcFile, Encoding.ASCII.GetBytes("123456789"))
+        Dim escCrcDir = crcDir.Replace("\", "\\")
+        Dim crcJson = "{""command"":""list"",""exitCode"":0,""numbers"":{""scannedFiles"":1,""scannedFolders"":0,""unreadableEntries"":0},""data"":{""root"":""" & escCrcDir & """,""type"":""file"",""truncated"":false,""files"":[{""path"":""vec.txt"",""sizeBytes"":9,""modTime"":""2026-06-15T12:00:00+02:00""}]}}"
+        Dim crcQ As New SearchQuery() With {.Places = crcDir}
+        crcQ.ColumnConditions.Add(New ColumnValueCondition("filedo.crc32", ColumnValueOperators.EqualsOp, "CBF43926"))
+        Dim gotCrc As New List(Of SearchResultItem)()
+        Dim okCrc = SearchEngine.ParseListJsonAndEmit(crcJson, crcQ, New List(Of String)(), New SearchSummary(),
+                                                      Function(it)
+                                                          gotCrc.Add(it)
+                                                          Return True
+                                                      End Function,
+                                                      Nothing, CancellationToken.None, ColumnProviderRegistry.CreateDefault(Function() Nothing))
+        Check("search:list-json-parse-and-postfilter",
+              okEntries AndAlso gotEntries.Count = 2 AndAlso gotEntries(0).IsDirectory AndAlso
+              String.Equals(gotEntries(1).FullPath, fTxt, StringComparison.OrdinalIgnoreCase) AndAlso
+              sumEntries.ScannedCount = 13 AndAlso sumEntries.UnreadableCount = 1 AndAlso sumEntries.Truncated AndAlso
+              okCase AndAlso gotCase.Count = 0 AndAlso
+              okCrc AndAlso gotCrc.Count = 1 AndAlso gotCrc(0).Name = "vec.txt",
+              $"entries={gotEntries.Count} case={gotCase.Count} crc={gotCrc.Count}")
+
+        ' 3. Fast Win32 walk: hidden folder still descended under HiddenMode=Exclude, junction skipped without looping.
+        Dim walkDir = IO.Path.Combine(root, "fast-walk-test")
+        Dim hidFolder = IO.Path.Combine(walkDir, "hid_dir")
+        Directory.CreateDirectory(hidFolder)
+        Dim hidFile = IO.Path.Combine(walkDir, "hid_file.txt")
+        Dim innerNormal = IO.Path.Combine(hidFolder, "inside_hidden.txt")
+        File.WriteAllText(hidFile, "h")
+        File.WriteAllText(innerNormal, "ok")
+        File.SetAttributes(hidFile, File.GetAttributes(hidFile) Or FileAttributes.Hidden)
+        File.SetAttributes(hidFolder, File.GetAttributes(hidFolder) Or FileAttributes.Hidden)
+        Dim juncPath = IO.Path.Combine(walkDir, "loop_junction")
+        Dim juncCreated = False
+        Try
+            Dim mk = Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J """ & juncPath & """ """ & walkDir & """") With {
+                .UseShellExecute = False,
+                .CreateNoWindow = True,
+                .RedirectStandardOutput = True,
+                .RedirectStandardError = True
+            })
+            If mk IsNot Nothing Then
+                mk.WaitForExit(3000)
+                juncCreated = (mk.ExitCode = 0 AndAlso Directory.Exists(juncPath))
+                mk.Dispose()
+            End If
+        Catch
+        End Try
+        Try
+            Dim exHid = Collect(New SearchQuery() With {.Places = walkDir, .HiddenMode = AttributeFilterMode.Exclude, .NameMask = "*.txt"})
+            Dim exNames = exHid.Items.Select(Function(i) i.Name).OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase).ToList()
+            Dim reqHid = Collect(New SearchQuery() With {.Places = walkDir, .HiddenMode = AttributeFilterMode.Require, .NameMask = "*.txt"})
+            Check("search:fast-walk-junction-and-hidden",
+                  exNames.Contains("inside_hidden.txt") AndAlso Not exNames.Contains("hid_file.txt") AndAlso
+                  reqHid.Items.Count = 1 AndAlso reqHid.Items(0).Name = "hid_file.txt",
+                  $"junc={juncCreated} ex={String.Join("|", exNames)} req={reqHid.Items.Count}")
+        Finally
+            Try
+                If juncCreated AndAlso Directory.Exists(juncPath) Then Directory.Delete(juncPath, recursive:=False)
+                If File.Exists(hidFile) Then File.SetAttributes(hidFile, FileAttributes.Normal)
+                If Directory.Exists(hidFolder) Then File.SetAttributes(hidFolder, FileAttributes.Normal)
+            Catch
+            End Try
+        End Try
+
+        ' 4. Progressive batch emission and fast cooperative Stop (< 300 ms).
+        Dim batchDir = IO.Path.Combine(root, "batch-test")
+        Directory.CreateDirectory(batchDir)
+        For i = 1 To 160
+            File.WriteAllText(IO.Path.Combine(batchDir, "item_" & i.ToString("D3", CultureInfo.InvariantCulture) & ".txt"), "x")
+        Next
+        Dim batchCount = 0
+        Dim finished = False
+        Dim firstBeforeEnd = False
+        Dim totalSeen = 0
+        SearchEngine.Run(New SearchQuery() With {.Places = batchDir, .NameMask = "*.txt"}, Nothing,
+                         Sub(b)
+                             batchCount += 1
+                             If batchCount = 1 Then firstBeforeEnd = Not finished
+                             totalSeen += b.Count
+                         End Sub,
+                         Nothing, CancellationToken.None)
+        finished = True
+
+        Dim stopCts As New CancellationTokenSource()
+        Dim stopSw = Diagnostics.Stopwatch.StartNew()
+        Dim stopItems = 0
+        Dim stopSummary = SearchEngine.Run(New SearchQuery() With {.Places = batchDir, .NameMask = "*.txt"}, Nothing,
+                                           Sub(b)
+                                               stopItems += b.Count
+                                               stopCts.Cancel()
+                                           End Sub,
+                                           Nothing, stopCts.Token)
+        stopSw.Stop()
+        stopCts.Dispose()
+        Check("search:progressive-batches-and-stop",
+              batchCount >= 2 AndAlso firstBeforeEnd AndAlso totalSeen = 160 AndAlso
+              stopSummary.Stopped AndAlso stopItems < 160 AndAlso stopSw.ElapsedMilliseconds <= 300,
+              $"batches={batchCount} firstBeforeEnd={firstBeforeEnd} seen={totalSeen} stopItems={stopItems} stopMs={stopSw.ElapsedMilliseconds}")
     End Sub
 
     ' Pumps the dispatcher until done() holds; the panel read and the search report back through it.

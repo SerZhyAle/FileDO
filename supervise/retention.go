@@ -69,8 +69,9 @@ func PruneExpired(dir string, maxAge time.Duration, now time.Time) error {
 				runFile(dir, id, ".err.log"),
 				runFile(dir, id, ".stop"),
 				runFile(dir, id, ".child.stop"),
+				runFile(dir, id, ".stdin"),
 			}
-			for _, p := range []string{rec.Config.ErrLogPath, rec.Config.StopFilePath} {
+			for _, p := range []string{rec.Config.ErrLogPath, rec.Config.StopFilePath, rec.Config.StdinPath} {
 				if isInsideDir(dir, p) && !samePath(p, recordPath) {
 					targets = append(targets, p)
 				}

@@ -52,7 +52,7 @@ func TestQuestionLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(rows) != 10|| strings.ContainsAny(string(data), `\/`) {
+	if len(rows) != 10 || strings.ContainsAny(string(data), `\/`) {
 		t.Fatalf("%d lines:\n%s", len(rows), data)
 	}
 	var m map[string]any
@@ -60,7 +60,7 @@ func TestQuestionLine(t *testing.T) {
 		m["t"] != "2026-12-23T10:00:00Z" || m["kind"] != "health" || m["outcome"] != "bad-request" || m["program"] != "unknown (0)" {
 		t.Fatalf("%v %s", err, rows[0])
 	}
-	if !strings.Contains(rows[8], `"kind":"unknown"`) || !strings.Contains(rows[9],`"kind":"bad-request"`) {
+	if !strings.Contains(rows[8], `"kind":"unknown"`) || !strings.Contains(rows[9], `"kind":"bad-request"`) {
 		t.Fatalf("%s", data)
 	}
 	var out bytes.Buffer
@@ -68,7 +68,7 @@ func TestQuestionLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var back []questionLine
-	if err := json.Unmarshal(out.Bytes(), &back); err != nil || len(back) != 10{
+	if err := json.Unmarshal(out.Bytes(), &back); err != nil || len(back) != 10 {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -196,7 +197,7 @@ func TestMcpBothFormsAnswerAsTheCommandDoes(t *testing.T) {
 	}
 	old.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	old.result(`{"jsonrpc":"2.0","id":2,"method":"ping"}`)
-	if tools := old.result(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)["tools"].([]interface{}); len(mcpConstantFunctions(tools)) != len(mcpFuncs)+1 {
+	if tools := old.result(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)["tools"].([]interface{}); len(mcpConstantFunctions(tools)) != len(mcpFuncs)+3+len(mcpGroupDefs) {
 		t.Fatal(tools)
 	}
 	check("older form", old.result(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sizes","arguments":{"path":"tree"}}}`))
@@ -223,6 +224,12 @@ func TestMcpBothFormsAnswerAsTheCommandDoes(t *testing.T) {
 	}
 	if !strings.Contains(mcpInstructions, "background_run") || !strings.Contains(mcpInstructions, "background: true") {
 		t.Errorf("the instructions do not describe background execution: %q", mcpInstructions)
+	}
+	if !strings.Contains(mcpInstructions, "session") {
+		t.Errorf("the instructions do not describe managed sessions: %q", mcpInstructions)
+	}
+	if !regexp.MustCompile(`\bagents\b`).MatchString(mcpInstructions) {
+		t.Errorf("the instructions do not name agents: %q", mcpInstructions)
 	}
 	r := cur.result(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sizes","arguments":{"path":"tree"},` + mcpTestMeta + `}}`)
 	if r["resultType"] != "complete" {
@@ -2322,8 +2329,8 @@ func TestMcpHostSubprocess(t *testing.T) {
 	c := startMcp(t, dir)
 	list := c.result(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + mcpTestMeta + `}}`)["tools"].([]interface{})
 	list = mcpConstantFunctions(list)
-	if len(list) != len(mcpFuncs)+1 {
-		t.Fatalf("tools/list count = %d, want %d", len(list), len(mcpFuncs)+1)
+	if want := len(mcpFuncs) + 3 + len(mcpGroupDefs); len(list) != want {
+		t.Fatalf("tools/list count = %d, want %d", len(list), want)
 	}
 	bgSet := map[string]bool{
 		"copy": true, "move": true, "copy_batch": true, "move_batch": true, "delete": true,
@@ -2333,7 +2340,7 @@ func TestMcpHostSubprocess(t *testing.T) {
 		"sizes": true, "list": true, "checksum": true, "compare": true, "find_text": true, "read_text": true, "read_archive": true,
 		"replace_text": true, "write_text": true, "copy": true, "move": true, "copy_batch": true, "move_batch": true, "delete": true, "undo": true,
 		"wait": true, "file_info": true, "processes": true, "past": true, "exists": true,
-		"android_log": true, "android_packages": true, "power": true,
+		"android_log": true, "android_packages": true, "power": true, "background_run": true,
 	}
 	crossHostSet := map[string]bool{
 		"compare": true, "copy": true, "move": true, "copy_batch": true, "move_batch": true,
@@ -3368,4 +3375,356 @@ func TestMcpCrossHostEndToEnd(t *testing.T) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	})
+}
+
+func TestMcpAgentMessageNoteEndToEnd(t *testing.T) {
+	t.Run("no_message_byte_identical", func(t *testing.T) {
+		rawAns := json.RawMessage(`{"schemaVersion":1,"command":"exists","status":"done","verdict":"Done","exitCode":0,"data":{"paths":[]}}`)
+		makeRes := func() map[string]interface{} {
+			return map[string]interface{}{
+				"content":           mcpText(string(rawAns)),
+				"structuredContent": append(json.RawMessage(nil), rawAns...),
+				"isError":           false,
+			}
+		}
+		assertUnchanged := func(label string, res map[string]interface{}) {
+			t.Helper()
+			gotSC, ok := res["structuredContent"].(json.RawMessage)
+			if !ok || !bytes.Equal(gotSC, rawAns) {
+				t.Fatalf("%s: structuredContent changed: got %s want %s", label, gotSC, rawAns)
+			}
+			gotTxt := res["content"].([]map[string]interface{})[0]["text"].(string)
+			if gotTxt != string(rawAns) {
+				t.Fatalf("%s: content text changed: got %s want %s", label, gotTxt, rawAns)
+			}
+			if res["isError"] != false {
+				t.Fatalf("%s: isError changed: %v", label, res["isError"])
+			}
+		}
+
+		// Unconfigured.
+		t.Setenv(statedir.EnvOverride, t.TempDir())
+		s, _ := newTestInProcMcpServer(t, nil)
+		r1 := makeRes()
+		s.attachAgentMessagesNote(&mcpCall{}, "exists", nil, r1, false)
+		assertUnchanged("unconfigured", r1)
+
+		// Empty messages/.
+		stateDir, msgDir, _ := setupAgentsNoteTestEnv(t, nil)
+		_ = os.MkdirAll(filepath.Join(msgDir, "messages"), 0o700)
+		s2, _ := newTestInProcMcpServer(t, nil)
+		r2 := makeRes()
+		s2.attachAgentMessagesNote(&mcpCall{}, "exists", nil, r2, false)
+		assertUnchanged("empty-messages", r2)
+
+		// Missing configured messagesDir.
+		missingPath := filepath.Join(t.TempDir(), "missing-store")
+		rawCfg, _ := json.Marshal(map[string]interface{}{"agents": map[string]interface{}{"messagesDir": missingPath}})
+		cfgFile := filepath.Join(stateDir, cliSettingsFileName)
+		if err := os.WriteFile(cfgFile, rawCfg, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		future := time.Now().Add(2 * time.Second)
+		_ = os.Chtimes(cfgFile, future, future)
+		s3, _ := newTestInProcMcpServer(t, nil)
+		r3 := makeRes()
+		s3.attachAgentMessagesNote(&mcpCall{}, "exists", nil, r3, false)
+		assertUnchanged("missing-messagesDir", r3)
+	})
+
+	t.Run("full_mcp_lifecycle", func(t *testing.T) {
+		stateDir, msgDir, cfg := setupAgentsNoteTestEnv(t, map[string]interface{}{
+			"idEnv": []string{"TEST_MCP_NOTE_AGENT"},
+		})
+		if err := os.MkdirAll(filepath.Join(msgDir, "messages"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TEST_MCP_NOTE_AGENT", "agent-mcp-1")
+
+		sampleFile := filepath.Join(stateDir, "hello.txt")
+		if err := os.WriteFile(sampleFile, []byte("ok"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := startMcp(t, stateDir)
+		callTool := func(id int, name string, args map[string]interface{}, answerOnce bool) map[string]interface{} {
+			t.Helper()
+			meta := map[string]interface{}{
+				mcpMetaVersion:      mcpCurrentVersion,
+				mcpMetaCapabilities: map[string]interface{}{},
+			}
+			if answerOnce {
+				meta[mcpMetaAnswerOnce] = true
+			}
+			req, err := json.Marshal(map[string]interface{}{
+				"jsonrpc": "2.0",
+				"id":      id,
+				"method":  "tools/call",
+				"params": map[string]interface{}{
+					"name":      name,
+					"arguments": args,
+					"_meta":     meta,
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c.result(string(req))
+		}
+		textOf := func(r map[string]interface{}) string {
+			return r["content"].([]interface{})[0].(map[string]interface{})["text"].(string)
+		}
+		noteOf := func(r map[string]interface{}) map[string]interface{} {
+			sc, _ := r["structuredContent"].(map[string]interface{})
+			n, _ := sc["agentMessages"].(map[string]interface{})
+			return n
+		}
+
+		// 1. No waiting message -> no agentMessages key anywhere.
+		r0 := callTool(1, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		if r0["isError"] != false || noteOf(r0) != nil || strings.Contains(textOf(r0), "agentMessages") {
+			t.Fatalf("expected no agentMessages when store empty: %v", r0)
+		}
+
+		// 2. Non-urgent info message -> noted once (no body text), absent on next answer.
+		now := time.Now().UTC()
+		mustSendNoteMsg(t, cfg, agentSendRequest{
+			Kind: agentMsgKindInfo, ToAgent: "agent-mcp-1", MsgID: "msg-e2e-info-1",
+			Sender: agentIdentity{ID: "sender-1", Name: "PeerOne"}, Text: "DO NOT LEAK BODY",
+		}, now)
+		r1 := callTool(2, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		n1 := noteOf(r1)
+		if n1 == nil || n1["waiting"] != float64(1) || n1["topKind"] != "info" || n1["sender"] != "PeerOne" || n1["readWith"] != "agents" {
+			t.Fatalf("unexpected info note: %v", r1)
+		}
+		if strings.Contains(textOf(r1), "DO NOT LEAK BODY") || !strings.Contains(textOf(r1), "agentMessages") {
+			t.Fatalf("content text must carry note without body: %s", textOf(r1))
+		}
+		r2 := callTool(3, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		if noteOf(r2) != nil || strings.Contains(textOf(r2), "agentMessages") {
+			t.Fatalf("info message must not repeat: %v", r2)
+		}
+
+		// 3. agents read skips attaching agentMessages while marking seen attention IDs as noted.
+		mustSendNoteMsg(t, cfg, agentSendRequest{
+			Kind: agentMsgKindAttention, ToAgent: "agent-mcp-1", MsgID: "msg-e2e-attn-1",
+			Sender: agentIdentity{ID: "sender-2", Name: "PeerTwo"}, Text: "check this",
+		}, now.Add(time.Second))
+		rRead := callTool(4, "agents", map[string]interface{}{"action": "read"}, false)
+		if rRead["isError"] != false || noteOf(rRead) != nil || strings.Contains(textOf(rRead), `"agentMessages"`) {
+			t.Fatalf("agents read must skip attaching agentMessages: %v", rRead)
+		}
+		rAfterRead := callTool(5, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		if noteOf(rAfterRead) != nil {
+			t.Fatalf("attention read via agents read must be marked noted: %v", rAfterRead)
+		}
+
+		// 4. Unconfirmed stop repeats across calls, preserves answerOnce, structured error, and plain-text mcpFailedCall.
+		stopMsg := mustSendNoteMsg(t, cfg, agentSendRequest{
+			Kind: agentMsgKindStop, ToAgent: "agent-mcp-1", MsgID: "msg-e2e-stop-1",
+			Sender: agentIdentity{ID: "lead-1", Name: "Lead"}, Text: "STOP SECRET",
+		}, now.Add(2*time.Second))
+
+		rStopOnce := callTool(6, "exists", map[string]interface{}{"paths": []string{sampleFile}}, true)
+		nOnce := noteOf(rStopOnce)
+		if nOnce == nil || nOnce["topKind"] != "stop" || nOnce["waiting"] != float64(1) || textOf(rStopOnce) != mcpAnswerOnceText {
+			t.Fatalf("answerOnce must keep content text and carry structuredContent note: %v", rStopOnce)
+		}
+		// Structured error answer (sizes on missing path) keeps isError/verdict/exitCode while carrying note.
+		rErrStruct := callTool(7, "sizes", map[string]interface{}{"path": filepath.Join(stateDir, "no-such-dir")}, false)
+		scErr := rErrStruct["structuredContent"].(map[string]interface{})
+		if rErrStruct["isError"] != true || scErr["exitCode"] == float64(0) || noteOf(rErrStruct) == nil || noteOf(rErrStruct)["topKind"] != "stop" {
+			t.Fatalf("structured error must preserve isError/exitCode and attach note: %v", rErrStruct)
+		}
+		// Plain-text mcpFailedCall stays untouched without structuredContent.
+		rPlainFail := callTool(8, "agents", map[string]interface{}{"action": "bogus"}, false)
+		if rPlainFail["isError"] != true || rPlainFail["structuredContent"] != nil || strings.Contains(textOf(rPlainFail), "agentMessages") {
+			t.Fatalf("plain mcpFailedCall must stay untouched: %v", rPlainFail)
+		}
+
+		// 5. Confirm clears stop immediately on the confirm answer itself.
+		rConfirm := callTool(9, "agents", map[string]interface{}{"action": "confirm", "msg-id": stopMsg.ID}, false)
+		if rConfirm["isError"] != false || noteOf(rConfirm) != nil {
+			t.Fatalf("agents confirm must clear stop immediately on its own answer: %v", rConfirm)
+		}
+		rAfterConfirm := callTool(10, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		if noteOf(rAfterConfirm) != nil {
+			t.Fatalf("stop must remain cleared after confirm: %v", rAfterConfirm)
+		}
+
+		// 6. Active pause repeats until confirmed.
+		pauseMsg := mustSendNoteMsg(t, cfg, agentSendRequest{
+			Kind: agentMsgKindPause, ToAgent: "agent-mcp-1", MsgID: "msg-e2e-pause-1", TTLMinutes: 30,
+			Sender: agentIdentity{ID: "lead-2", Name: "LeadTwo"}, Text: "PAUSE SECRET",
+		}, now.Add(3*time.Second))
+		rP1 := callTool(11, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		rP2 := callTool(12, "exists", map[string]interface{}{"paths": []string{sampleFile}}, false)
+		if noteOf(rP1) == nil || noteOf(rP1)["topKind"] != "pause" || noteOf(rP2) == nil || noteOf(rP2)["topKind"] != "pause" {
+			t.Fatalf("active pause must repeat: p1=%v p2=%v", rP1, rP2)
+		}
+		rPConfirm := callTool(13, "agents", map[string]interface{}{"action": "confirm", "msg-id": pauseMsg.ID}, false)
+		if noteOf(rPConfirm) != nil || rPConfirm["isError"] != false {
+			t.Fatalf("pause confirm must clear immediately: %v", rPConfirm)
+		}
+	})
+}
+
+func TestMcpFindTextDefaultAnswerCap(t *testing.T) {
+	dir := t.TempDir()
+	// Build a tree matching 5 patterns across 220 .md files with long names so uncapped
+	// non-compact count:true exceeds 200 KB (reproducing FILEDO-2050 section 0).
+	mdDir := filepath.Join(dir, "long_markdown_folder_for_default_answer_cap_verification")
+	if err := os.MkdirAll(mdDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"alphaCap", "betaCap", "gammaCap", "deltaCap", "epsilonCap"}
+	wantRows := make(map[string]int)
+	for i := 0; i < 220; i++ {
+		name := fmt.Sprintf("document_%03d_with_a_very_long_descriptive_slug_name_to_inflate_json.md", i)
+		p := filepath.Join(mdDir, name)
+		var b strings.Builder
+		for pi, pat := range patterns {
+			reps := (i+pi)%2 + 1
+			for r := 0; r < reps; r++ {
+				fmt.Fprintf(&b, "%s entry %03d %d\n", pat, i, r)
+			}
+			wantRows[pat+"\x00"+p] = reps
+		}
+		if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	server := startMcp(t, dir)
+	callFT := func(id int, args map[string]interface{}) map[string]interface{} {
+		params, err := json.Marshal(map[string]interface{}{
+			"name":      "find_text",
+			"arguments": args,
+			"_meta":     map[string]interface{}{mcpMetaVersion: mcpCurrentVersion, mcpMetaCapabilities: map[string]interface{}{}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return server.result(`{"jsonrpc":"2.0","id":` + strconv.Itoa(id) + `,"method":"tools/call","params":` + string(params) + `}`)
+	}
+
+	// 1. Default 5-pattern count:true (non-compact) caps at <= 49152 bytes and pages losslessly.
+	seenRows := make(map[string]int)
+	offset := 0
+	pages := 0
+	id := 1
+	for {
+		args := map[string]interface{}{
+			"paths":   []string{mdDir},
+			"pattern": patterns,
+			"count":   true,
+		}
+		if pages > 0 {
+			args["offset"] = offset
+		}
+		res := callFT(id, args)
+		id++
+		if res["isError"] != false {
+			t.Fatalf("page %d failed: %v", pages, res)
+		}
+		rawBytes, err := json.Marshal(res["structuredContent"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rawBytes) > mcpFindTextDefaultMaxAnswerBytes {
+			t.Fatalf("page %d structuredContent=%d bytes > cap %d", pages, len(rawBytes), mcpFindTextDefaultMaxAnswerBytes)
+		}
+		sc := res["structuredContent"].(map[string]interface{})
+		data := sc["data"].(map[string]interface{})
+		numbers := sc["numbers"].(map[string]interface{})
+		results := data["results"].([]interface{})
+		for _, r := range results {
+			rm := r.(map[string]interface{})
+			pat := rm["pattern"].(string)
+			for _, c := range rm["counts"].([]interface{}) {
+				cm := c.(map[string]interface{})
+				key := pat + "\x00" + cm["path"].(string)
+				if _, dup := seenRows[key]; dup {
+					t.Fatalf("duplicate row on page %d: %q", pages, key)
+				}
+				seenRows[key] = int(cm["count"].(float64))
+			}
+		}
+		pages++
+		trunc, _ := data["truncated"].(bool)
+		if !trunc {
+			if data["nextOffset"] != nil {
+				t.Fatalf("final page must omit nextOffset: %v", data["nextOffset"])
+			}
+			break
+		}
+		if pages == 1 {
+			if data["offset"] != float64(0) {
+				t.Fatalf("page 1 offset=%v, want 0", data["offset"])
+			}
+			if numbers["totalMatches"].(float64) <= numbers["matchCount"].(float64) {
+				t.Fatalf("page 1 totalMatches=%v must exceed matchCount=%v", numbers["totalMatches"], numbers["matchCount"])
+			}
+		}
+		nextF, ok := data["nextOffset"].(float64)
+		if !ok || int(nextF) <= offset {
+			t.Fatalf("page %d invalid nextOffset=%v (offset=%d)", pages, data["nextOffset"], offset)
+		}
+		offset = int(nextF)
+		if pages > 100 {
+			t.Fatalf("default paging did not converge after %d pages", pages)
+		}
+	}
+	if pages < 3 {
+		t.Fatalf("expected >= 3 pages for >200KB uncapped result, got %d", pages)
+	}
+	if len(seenRows) != len(wantRows) {
+		t.Fatalf("paged row count=%d, want %d", len(seenRows), len(wantRows))
+	}
+	for k, w := range wantRows {
+		if seenRows[k] != w {
+			t.Fatalf("row %q count=%d, want %d", k, seenRows[k], w)
+		}
+	}
+
+	// 2. Explicit max-matches: 0 opts out of both default caps.
+	uncapped := callFT(id, map[string]interface{}{
+		"paths":       []string{mdDir},
+		"pattern":     patterns,
+		"count":       true,
+		"max-matches": 0,
+	})
+	id++
+	if uncapped["isError"] != false {
+		t.Fatalf("uncapped call failed: %v", uncapped)
+	}
+	uncappedBytes, _ := json.Marshal(uncapped["structuredContent"])
+	if len(uncappedBytes) <= mcpFindTextDefaultMaxAnswerBytes {
+		t.Fatalf("uncapped result (%d bytes) should exceed default cap (%d)", len(uncappedBytes), mcpFindTextDefaultMaxAnswerBytes)
+	}
+	uncappedData := uncapped["structuredContent"].(map[string]interface{})["data"].(map[string]interface{})
+	if uncappedData["truncated"] != false || uncappedData["nextOffset"] != nil {
+		t.Fatalf("uncapped result must not truncate: truncated=%v nextOffset=%v", uncappedData["truncated"], uncappedData["nextOffset"])
+	}
+
+	// 3. Entry-cap-only path: 260 tiny files with files-only caps page 1 at 250 items and page 2 at 10 items.
+	tinyDir := filepath.Join(dir, "t")
+	if err := os.MkdirAll(tinyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 260; i++ {
+		if err := os.WriteFile(filepath.Join(tinyDir, fmt.Sprintf("%03d.txt", i)), []byte("hit\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p1 := callFT(id, map[string]interface{}{"paths": []string{tinyDir}, "pattern": "hit", "files-only": true})
+	id++
+	p1Data := p1["structuredContent"].(map[string]interface{})["data"].(map[string]interface{})
+	if p1["isError"] != false || len(p1Data["files"].([]interface{})) != 250 || p1Data["truncated"] != true || p1Data["offset"] != float64(0) || p1Data["nextOffset"] != float64(250) {
+		t.Fatalf("entry-cap page 1 unexpected: files=%d truncated=%v offset=%v nextOffset=%v", len(p1Data["files"].([]interface{})), p1Data["truncated"], p1Data["offset"], p1Data["nextOffset"])
+	}
+	p2 := callFT(id, map[string]interface{}{"paths": []string{tinyDir}, "pattern": "hit", "files-only": true, "offset": 250})
+	p2Data := p2["structuredContent"].(map[string]interface{})["data"].(map[string]interface{})
+	if p2["isError"] != false || len(p2Data["files"].([]interface{})) != 10 || p2Data["truncated"] != false || p2Data["nextOffset"] != nil {
+		t.Fatalf("entry-cap page 2 unexpected: files=%d truncated=%v nextOffset=%v", len(p2Data["files"].([]interface{})), p2Data["truncated"], p2Data["nextOffset"])
+	}
 }

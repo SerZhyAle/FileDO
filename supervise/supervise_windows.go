@@ -17,6 +17,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"filedo/sandbox"
 )
 
 // Status is how a supervised run ended.
@@ -35,13 +37,23 @@ const (
 // lack of rights also matches fs.ErrPermission.
 var ErrDidNotStart = errors.New("did not start")
 
+// MaxStdinBytes caps the size of standard input piped via StdinData or StdinPath.
+const MaxStdinBytes int64 = 16 * 1024 * 1024
+
+// ErrStdinTooLarge marks standard input exceeding MaxStdinBytes.
+var ErrStdinTooLarge = errors.New("stdin exceeds maximum size")
+
 // Config describes one supervised run. A zero limit means no limit; a zero size or count means the default.
 type Config struct {
 	Program string
 	Args    []string
 	Dir     string
-	Env     []string // nil: the caller's environment
+	Env     []string `json:"-"` // nil: the caller's environment; never persisted
 	LogPath string   // required; an existing file is replaced
+	// StdinData, when non-empty, is piped to the child's standard input and closed for EOF; never persisted.
+	StdinData []byte `json:"-"`
+	// StdinPath, when set, is streamed to the child's standard input and closed for EOF.
+	StdinPath string `json:",omitempty"`
 	// ErrLogPath, when set, takes stderr, and LogPath then takes stdout alone; an existing file is replaced.
 	ErrLogPath string `json:",omitempty"`
 	// StopFilePath, when set, is written on cancellation before the job is terminated, giving the program up to
@@ -60,6 +72,12 @@ type Config struct {
 	// KeepDescendants leaves what the program started running when the program ends by itself; a limit or a cancel
 	// still ends the whole tree. Output those processes write after Run returns is lost.
 	KeepDescendants bool `json:",omitempty"`
+
+	// Sandbox configures optional Windows process isolation (light, strict, or vm).
+	// Empty or TierNone preserves identical unsandboxed execution.
+	Sandbox sandbox.Config `json:"sandbox,omitempty,omitzero"`
+	// SandboxHint selects which parameter names appear in denial hints (API fields by default).
+	SandboxHint SandboxHintStyle `json:"sandboxHint,omitempty"`
 
 	// NoWindow keeps a console program from opening a window when the caller has no console of its own.
 	NoWindow bool `json:"-"`
@@ -87,6 +105,9 @@ type Result struct {
 	LogTruncated      bool        `json:"logTruncated"`
 	KilledCount       int         `json:"killedCount"`
 	KilledDescendants bool        `json:"killedDescendants"`
+	SandboxTier       string      `json:"sandboxTier,omitempty"`
+	SandboxDenied     bool        `json:"sandboxDenied,omitempty"`
+	SandboxNote       string      `json:"sandboxNote,omitempty"`
 }
 
 const (
@@ -118,24 +139,72 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	normSandbox, sandboxActive, err := prepareSandboxConfig(cfg)
+	if err != nil {
+		applySandboxRefusal(&res, cfg.Sandbox, normSandbox, err)
+		return res, notStarted(err)
+	}
+	if sandboxActive {
+		res.SandboxTier = string(normSandbox.Tier)
+	}
 	if ctx.Err() != nil {
 		res.Status = StatusCancelled
 		return res, nil
 	}
-
-	cmd := programCommand(cfg.Program, cfg.Args, cfg.Dir)
-	if cmd.Err != nil {
-		return res, notStarted(cmd.Err)
+	if sandboxActive && normSandbox.Tier == sandbox.TierVM {
+		return runVMSandbox(ctx, cfg, normSandbox, custom)
 	}
-	cmd.Dir = cfg.Dir
-	cmd.Env = cfg.Env
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
-	cmd.SysProcAttr.CreationFlags = windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT
 
-	if cfg.NoWindow {
-		cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+	var stdinFile *os.File
+	if len(cfg.StdinData) > 0 && cfg.StdinPath != "" {
+		return res, notStarted(errors.New("both StdinData and StdinPath are set"))
+	}
+	if int64(len(cfg.StdinData)) > MaxStdinBytes {
+		return res, notStarted(fmt.Errorf("%w: %d bytes (max %d)", ErrStdinTooLarge, len(cfg.StdinData), MaxStdinBytes))
+	}
+	if cfg.StdinPath != "" {
+		f, serr := openSharedRead(cfg.StdinPath)
+		if serr != nil {
+			return res, notStarted(fmt.Errorf("open stdin: %w", serr))
+		}
+		info, serr := f.Stat()
+		if serr != nil {
+			_ = f.Close()
+			return res, notStarted(fmt.Errorf("stat stdin: %w", serr))
+		}
+		if info.IsDir() {
+			_ = f.Close()
+			return res, notStarted(errors.New("stdin path is a directory"))
+		}
+		if info.Size() > MaxStdinBytes {
+			_ = f.Close()
+			return res, notStarted(fmt.Errorf("%w: %d bytes (max %d)", ErrStdinTooLarge, info.Size(), MaxStdinBytes))
+		}
+		stdinFile = f
+	}
+	stdinHandedOff := false
+	defer func() {
+		if !stdinHandedOff && stdinFile != nil {
+			_ = stdinFile.Close()
+		}
+	}()
+
+	var cmd *exec.Cmd
+	if !sandboxActive {
+		cmd = programCommand(cfg.Program, cfg.Args, cfg.Dir)
+		if cmd.Err != nil {
+			return res, notStarted(cmd.Err)
+		}
+		cmd.Dir = cfg.Dir
+		cmd.Env = cfg.Env
+		if cmd.SysProcAttr == nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+		}
+		cmd.SysProcAttr.CreationFlags = windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT
+
+		if cfg.NoWindow {
+			cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+		}
 	}
 
 	log, err := os.Create(cfg.LogPath)
@@ -151,11 +220,14 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 		defer errLog.Close()
 	}
 
-	job, err := newKillJob()
-	if err != nil {
-		return res, notStarted(err)
+	var job windows.Handle
+	if !sandboxActive {
+		job, err = newKillJob()
+		if err != nil {
+			return res, notStarted(err)
+		}
+		defer windows.CloseHandle(job)
 	}
-	defer windows.CloseHandle(job)
 
 	// left is set when the readers stay with kept processes: Close would wait until the last of them ends.
 	left := false
@@ -164,36 +236,165 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 			f.Close()
 		}
 	}
+	var stdinR, stdinW *os.File
+	if len(cfg.StdinData) > 0 || stdinFile != nil {
+		stdinR, stdinW, err = newOutputPipe(pipeBufferBytes)
+		if err != nil {
+			return res, notStarted(err)
+		}
+		if cmd != nil {
+			cmd.Stdin = stdinR
+		}
+	}
+	defer func() {
+		if !stdinHandedOff && stdinW != nil {
+			_ = stdinW.Close()
+		}
+	}()
+
 	r, w, err := newOutputPipe(pipeBufferBytes)
 	if err != nil {
+		if stdinR != nil {
+			_ = stdinR.Close()
+		}
 		return res, notStarted(err)
 	}
 	defer closeReader(r)
-	cmd.Stdout, cmd.Stderr = w, w
+	if cmd != nil {
+		cmd.Stdout, cmd.Stderr = w, w
+	}
 	readers, writers := []*os.File{r}, []*os.File{w}
+	var ew *os.File
 	if errLog != nil {
-		er, ew, err := newOutputPipe(pipeBufferBytes)
+		var er *os.File
+		er, ew, err = newOutputPipe(pipeBufferBytes)
 		if err != nil {
 			w.Close()
+			if stdinR != nil {
+				_ = stdinR.Close()
+			}
 			return res, notStarted(err)
 		}
 		defer closeReader(er)
-		cmd.Stderr = ew
+		if cmd != nil {
+			cmd.Stderr = ew
+		}
 		readers, writers = append(readers, er), append(writers, ew)
 	}
 
-	err = cmd.Start()
-	for _, f := range writers {
-		f.Close()
+	var (
+		sandboxInfo     *sandbox.LaunchInfo
+		teardownErr     error
+		teardownSandbox = func() {}
+		rootPID         uint32
+		started         time.Time
+	)
+	if sandboxActive {
+		prog, progArgs, startedFile := sandboxLaunchProgram(cfg.Program, cfg.Args, cfg.Dir)
+		launchSandbox := withStrictStartedFileGrant(normSandbox, startedFile)
+		opts := sandbox.LaunchOptions{
+			Program:  prog,
+			Args:     progArgs,
+			Dir:      cfg.Dir,
+			Env:      cfg.Env,
+			Stdout:   windows.Handle(w.Fd()),
+			Stderr:   windows.Handle(w.Fd()),
+			NoWindow: cfg.NoWindow,
+		}
+		if stdinR != nil {
+			opts.Stdin = windows.Handle(stdinR.Fd())
+		}
+		if ew != nil {
+			opts.Stderr = windows.Handle(ew.Fd())
+		}
+		sandboxInfo, err = sandbox.Launch(launchSandbox, opts)
+		for _, f := range writers {
+			f.Close()
+		}
+		if stdinR != nil {
+			_ = stdinR.Close()
+		}
+		if err != nil {
+			applySandboxRefusal(&res, cfg.Sandbox, normSandbox, err)
+			return res, notStarted(err)
+		}
+		teardownSandbox = func() {
+			if sandboxInfo != nil && sandboxInfo.Teardown != nil {
+				if terr := sandboxInfo.Teardown(); terr != nil && teardownErr == nil {
+					teardownErr = terr
+				}
+			}
+		}
+		defer teardownSandbox()
+		job = sandboxInfo.JobHandle
+		rootPID = uint32(sandboxInfo.PID)
+		started = time.Now()
+	} else {
+		err = cmd.Start()
+		for _, f := range writers {
+			f.Close()
+		}
+		if stdinR != nil {
+			_ = stdinR.Close()
+		}
+		if err != nil {
+			return res, notStarted(err)
+		}
+		started = time.Now()
+		rootPID = uint32(cmd.Process.Pid)
+		if err := adopt(job, rootPID); err != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return res, notStarted(err)
+		}
 	}
-	if err != nil {
-		return res, notStarted(err)
-	}
-	started := time.Now()
-	if err := adopt(job, uint32(cmd.Process.Pid)); err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return res, notStarted(err)
+
+	var stdinDone chan struct{}
+	var stdinStop atomic.Bool
+	var stdinMu sync.Mutex
+	stdinClosed := false
+	if stdinW != nil {
+		stdinHandedOff = true
+		stdinDone = make(chan struct{})
+		data := cfg.StdinData
+		f := stdinFile
+		wPipe := stdinW
+		go func() {
+			defer close(stdinDone)
+			if f != nil {
+				defer f.Close()
+				buf := make([]byte, pumpReadBytes)
+				remaining := MaxStdinBytes
+				for remaining > 0 && !stdinStop.Load() {
+					want := len(buf)
+					if int64(want) > remaining {
+						want = int(remaining)
+					}
+					n, rerr := f.Read(buf[:want])
+					if n > 0 {
+						remaining -= int64(n)
+						if err := writeAllStdin(wPipe, buf[:n], &stdinStop); err != nil {
+							break
+						}
+					}
+					if rerr != nil {
+						break
+					}
+				}
+			} else {
+				for len(data) > 0 && !stdinStop.Load() {
+					n := min(len(data), pumpReadBytes)
+					if err := writeAllStdin(wPipe, data[:n], &stdinStop); err != nil {
+						break
+					}
+					data = data[n:]
+				}
+			}
+			stdinMu.Lock()
+			stdinClosed = true
+			_ = wPipe.Close()
+			stdinMu.Unlock()
+		}()
 	}
 
 	sink := newCollector(log, cfg.MaxLogBytes, cfg.TailLines, cfg.MaxErrorLines, custom)
@@ -257,7 +458,16 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 		close(drained)
 	}()
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	sandboxExitCode := -1
+	if sandboxActive {
+		go func() {
+			code, werr := waitSandboxedProcess(sandboxInfo.ProcessHandle)
+			sandboxExitCode = code
+			exited <- werr
+		}()
+	} else {
+		go func() { exited <- cmd.Wait() }()
+	}
 
 	var stopped Status
 	var waitErr error
@@ -296,7 +506,7 @@ watch:
 					}
 				}
 			}
-			res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), true)
+			res.KilledCount, res.KilledDescendants = terminate(job, rootPID, true)
 			waitErr = <-exited
 			break watch
 		}
@@ -311,18 +521,62 @@ watch:
 		case <-time.After(drainGrace):
 		case <-ctx.Done():
 		}
+		if stdinDone != nil {
+			stdinStop.Store(true)
+			if keep {
+				stdinMu.Lock()
+				if !stdinClosed {
+					_ = windows.CancelIoEx(windows.Handle(stdinW.Fd()), nil)
+				}
+				stdinMu.Unlock()
+			} else {
+				select {
+				case <-stdinDone:
+				case <-time.After(drainGrace):
+					stdinMu.Lock()
+					if !stdinClosed {
+						_ = windows.CancelIoEx(windows.Handle(stdinW.Fd()), nil)
+					}
+					stdinMu.Unlock()
+				}
+			}
+			<-stdinDone
+		}
+
 		if keep {
 			keepErr = releaseJob(job)
 		} else {
-			res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), false)
+			res.KilledCount, res.KilledDescendants = terminate(job, rootPID, false)
 		}
 	} else if gracefulExit {
 		select {
 		case <-drained:
 		case <-time.After(drainGrace):
 		}
-		res.KilledCount, res.KilledDescendants = terminate(job, uint32(cmd.Process.Pid), false)
+		res.KilledCount, res.KilledDescendants = terminate(job, rootPID, false)
 	}
+	if stdinDone != nil {
+		stdinStop.Store(true)
+		if keep {
+			stdinMu.Lock()
+			if !stdinClosed {
+				_ = windows.CancelIoEx(windows.Handle(stdinW.Fd()), nil)
+			}
+			stdinMu.Unlock()
+		} else {
+			select {
+			case <-stdinDone:
+			case <-time.After(drainGrace):
+				stdinMu.Lock()
+				if !stdinClosed {
+					_ = windows.CancelIoEx(windows.Handle(stdinW.Fd()), nil)
+				}
+				stdinMu.Unlock()
+			}
+		}
+		<-stdinDone
+	}
+
 	if keep {
 		select {
 		case <-drained:
@@ -353,7 +607,11 @@ watch:
 		e.close(echoFlushGrace)
 	}
 
-	if cmd.ProcessState != nil {
+	if sandboxActive {
+		if waitErr == nil {
+			res.ExitCode = sandboxExitCode
+		}
+	} else if cmd.ProcessState != nil {
 		res.ExitCode = cmd.ProcessState.ExitCode()
 	}
 	switch {
@@ -368,6 +626,10 @@ watch:
 	res.Tail = sink.tailLines()
 	res.Errors = append(res.Errors, sink.errorsHit...)
 	res.ErrorCount = sink.errCount
+	if sandboxActive {
+		annotateSandboxOutcome(&res, normSandbox, cfg.SandboxHint)
+		teardownSandbox()
+	}
 
 	var exitErr *exec.ExitError
 	if waitErr != nil && !errors.As(waitErr, &exitErr) {
@@ -375,6 +637,9 @@ watch:
 	}
 	if keepErr != nil {
 		return res, fmt.Errorf("leave the started processes running: %w", keepErr)
+	}
+	if teardownErr != nil {
+		return res, fmt.Errorf("sandbox teardown: %w", teardownErr)
 	}
 	for _, s := range sinks {
 		if s.logErr != nil && !errors.Is(s.logErr, io.ErrClosedPipe) {
@@ -384,9 +649,26 @@ watch:
 	return res, nil
 }
 
+func writeAllStdin(w *os.File, p []byte, stop *atomic.Bool) error {
+	for len(p) > 0 && !stop.Load() {
+		n, err := w.Write(p)
+		if err != nil {
+			return err
+		}
+		p = p[n:]
+	}
+	return nil
+}
+
 func notStarted(err error) error {
-	if errors.Is(err, fs.ErrPermission) {
+	if errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, ErrStdinTooLarge) ||
+		errors.Is(err, sandbox.ErrTierUnavailable) ||
+		errors.Is(err, sandbox.ErrInvalidConfig) {
 		return fmt.Errorf("%w: %w", ErrDidNotStart, err)
+	}
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return fmt.Errorf("%w: %w: %w", ErrDidNotStart, fs.ErrPermission, err)
 	}
 	return fmt.Errorf("%w: %v", ErrDidNotStart, err)
 }

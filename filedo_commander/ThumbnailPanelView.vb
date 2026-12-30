@@ -114,7 +114,7 @@ Public Module ThumbnailPanelView
         Dim lines As New List(Of String)()
         If item Is Nothing OrElse lineCount <= 0 Then Return lines
         Dim clamped = Math.Min(PanelOptions.MaxThumbnailCaptionLines, lineCount)
-        lines.Add(If(item.IsParent, "..", item.Name))
+        lines.Add(If(item.IsParent, "..", item.DisplayLabel))
         If clamped >= 2 Then
             lines.Add(If(sizeText, ""))
         End If
@@ -145,16 +145,21 @@ Public NotInheritable Class ThumbnailLoader
     Implements IDisposable
 
     Private Const MaxMemoryEntries As Integer = 512
-    Private Const MaxWorkers As Integer = 2
+
+    Public Shared Function DefaultWorkerCount() As Integer
+        Return Math.Max(2, Math.Min(8, Environment.ProcessorCount \ 2))
+    End Function
 
     Private Structure LoadRequest
+        Public ReadOnly RequestId As Long
         Public ReadOnly CacheKey As String
         Public ReadOnly FullPath As String
         Public ReadOnly MaxEdge As Integer
         Public ReadOnly Generation As Integer
         Public ReadOnly Token As CancellationToken
 
-        Public Sub New(cacheKey As String, fullPath As String, maxEdge As Integer, generation As Integer, token As CancellationToken)
+        Public Sub New(requestId As Long, cacheKey As String, fullPath As String, maxEdge As Integer, generation As Integer, token As CancellationToken)
+            Me.RequestId = requestId
             Me.CacheKey = cacheKey
             Me.FullPath = fullPath
             Me.MaxEdge = maxEdge
@@ -163,13 +168,32 @@ Public NotInheritable Class ThumbnailLoader
         End Sub
     End Structure
 
+    Private NotInheritable Class ActiveWork
+        Public ReadOnly RequestId As Long
+        Public ReadOnly CacheKey As String
+        Public ReadOnly Cts As CancellationTokenSource
+        Public Superseded As Boolean
+
+        Public Sub New(requestId As Long, cacheKey As String, cts As CancellationTokenSource)
+            Me.RequestId = requestId
+            Me.CacheKey = cacheKey
+            Me.Cts = cts
+        End Sub
+    End Class
+
     Private _cache As ThumbnailCache
+    Private ReadOnly _maxWorkers As Integer
     Private ReadOnly _gate As New Object()
     Private ReadOnly _memory As New Dictionary(Of String, BitmapSource)(StringComparer.Ordinal)
     Private ReadOnly _memoryOrder As New Queue(Of String)()
     Private ReadOnly _failed As New HashSet(Of String)(StringComparer.Ordinal)
-    Private ReadOnly _inFlight As New HashSet(Of String)(StringComparer.Ordinal)
-    Private ReadOnly _queue As New ConcurrentQueue(Of LoadRequest)()
+    Private ReadOnly _pending As New LinkedList(Of LoadRequest)()
+    Private ReadOnly _pendingMap As New Dictionary(Of String, LinkedListNode(Of LoadRequest))(StringComparer.Ordinal)
+    Private ReadOnly _activeMap As New Dictionary(Of Long, ActiveWork)()
+    Private ReadOnly _activeKeys As New HashSet(Of String)(StringComparer.Ordinal)
+    Private _visibleKeys As HashSet(Of String)
+    Private _hasVisibleWindow As Boolean
+    Private _nextRequestId As Long
 
     Private _cts As New CancellationTokenSource()
     Private _generation As Integer
@@ -179,6 +203,7 @@ Public NotInheritable Class ThumbnailLoader
     Private _completedCount As Integer
     Private _cacheHitCount As Integer
     Private _cancelledCount As Integer
+    Private _droppedCount As Integer
     Private _failedCount As Integer
 
     Public Event ThumbnailReady(fullPath As String, fromCache As Boolean)
@@ -191,6 +216,12 @@ Public NotInheritable Class ThumbnailLoader
     Public ReadOnly Property Cache As ThumbnailCache
         Get
             Return _cache
+        End Get
+    End Property
+
+    Public ReadOnly Property MaxWorkerCount As Integer
+        Get
+            Return _maxWorkers
         End Get
     End Property
 
@@ -212,6 +243,12 @@ Public NotInheritable Class ThumbnailLoader
         End Get
     End Property
 
+    Public ReadOnly Property DroppedCount As Integer
+        Get
+            Return Volatile.Read(_droppedCount)
+        End Get
+    End Property
+
     Public ReadOnly Property FailedCount As Integer
         Get
             Return Volatile.Read(_failedCount)
@@ -221,7 +258,7 @@ Public NotInheritable Class ThumbnailLoader
     Public ReadOnly Property InFlightCount As Integer
         Get
             SyncLock _gate
-                Return _inFlight.Count
+                Return _pendingMap.Count + _activeKeys.Count
             End SyncLock
         End Get
     End Property
@@ -234,9 +271,10 @@ Public NotInheritable Class ThumbnailLoader
         End Get
     End Property
 
-    Public Sub New(cache As ThumbnailCache)
+    Public Sub New(cache As ThumbnailCache, Optional maxWorkers As Integer = 0)
         If cache Is Nothing Then Throw New ArgumentNullException(NameOf(cache))
         _cache = cache
+        _maxWorkers = If(maxWorkers > 0, Math.Max(1, Math.Min(16, maxWorkers)), DefaultWorkerCount())
     End Sub
 
     ' Cancels all pending background work from the previous folder/view and advances the generation.
@@ -247,17 +285,28 @@ Public NotInheritable Class ThumbnailLoader
     ' Cancels all pending background thumbnail decodes without clearing cached images.
     Public Sub CancelPending()
         Dim oldCts As CancellationTokenSource = Nothing
+        Dim toCancel As New List(Of CancellationTokenSource)()
         SyncLock _gate
             If _disposed Then Return
             _generation += 1
             oldCts = _cts
             _cts = New CancellationTokenSource()
-            _inFlight.Clear()
+            _pending.Clear()
+            _pendingMap.Clear()
+            _activeKeys.Clear()
+            _hasVisibleWindow = False
+            _visibleKeys = Nothing
+            For Each work In _activeMap.Values
+                work.Superseded = True
+                toCancel.Add(work.Cts)
+            Next
         End SyncLock
-        ' Drain queued stale items so workers exit immediately.
-        Dim ignored As LoadRequest = Nothing
-        While _queue.TryDequeue(ignored)
-        End While
+        For Each cts In toCancel
+            Try
+                cts.Cancel()
+            Catch
+            End Try
+        Next
         If oldCts IsNot Nothing Then
             Try
                 oldCts.Cancel()
@@ -276,8 +325,76 @@ Public NotInheritable Class ThumbnailLoader
             _memory.Clear()
             _memoryOrder.Clear()
             _failed.Clear()
-            _inFlight.Clear()
         End SyncLock
+    End Sub
+
+    ' Replaces the visible thumbnail viewport: drops queued and cancels active requests no longer
+    ' visible, and places currently visible uncached items at the front of the queue in screen order.
+    Public Sub SetVisible(folder As String, items As IEnumerable(Of PanelItem), maxEdge As Integer)
+        Dim edge = Math.Max(PanelOptions.MinThumbnailTileSize, maxEdge)
+        Dim visibleSet As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim ordered As New List(Of KeyValuePair(Of String, String))()
+        If items IsNot Nothing Then
+            For Each item In items
+                If Not ThumbnailPanelView.IsPictureItem(item) Then Continue For
+                Dim fullPath = ThumbnailPanelView.ResolveItemPath(folder, item)
+                If String.IsNullOrEmpty(fullPath) Then Continue For
+                Dim key = ThumbnailCache.ComputeKey(fullPath, item.Size, item.Modified.ToUniversalTime().Ticks, edge)
+                If visibleSet.Add(key) Then
+                    ordered.Add(New KeyValuePair(Of String, String)(key, fullPath))
+                End If
+            Next
+        End If
+
+        Dim toCancel As New List(Of CancellationTokenSource)()
+        Dim shouldStart = False
+        SyncLock _gate
+            If _disposed Then Return
+            _visibleKeys = visibleSet
+            _hasVisibleWindow = True
+
+            Dim node = _pending.First
+            While node IsNot Nothing
+                Dim nextNode = node.Next
+                If Not visibleSet.Contains(node.Value.CacheKey) Then
+                    _pendingMap.Remove(node.Value.CacheKey)
+                    _pending.Remove(node)
+                    Interlocked.Increment(_droppedCount)
+                    Interlocked.Increment(_cancelledCount)
+                End If
+                node = nextNode
+            End While
+
+            For Each work In _activeMap.Values
+                If Not work.Superseded AndAlso Not visibleSet.Contains(work.CacheKey) Then
+                    work.Superseded = True
+                    _activeKeys.Remove(work.CacheKey)
+                    toCancel.Add(work.Cts)
+                End If
+            Next
+
+            For i = ordered.Count - 1 To 0 Step -1
+                Dim kvp = ordered(i)
+                Dim key = kvp.Key
+                If _memory.ContainsKey(key) OrElse _failed.Contains(key) OrElse _pendingMap.ContainsKey(key) OrElse _activeKeys.Contains(key) Then
+                    Continue For
+                End If
+                _nextRequestId += 1
+                Dim req As New LoadRequest(_nextRequestId, key, kvp.Value, edge, _generation, _cts.Token)
+                _pending.AddFirst(req)
+                _pendingMap(key) = _pending.First
+            Next
+
+            shouldStart = _pending.Count > 0
+        End SyncLock
+
+        For Each cts In toCancel
+            Try
+                cts.Cancel()
+            Catch
+            End Try
+        Next
+        If shouldStart Then EnsureWorkers()
     End Sub
 
     ' Non-blocking lookup: returns the BitmapSource immediately when already decoded in memory,
@@ -292,17 +409,18 @@ Public NotInheritable Class ThumbnailLoader
     End Function
 
     Private Function RequestKeyed(key As String, fullPath As String, maxEdge As Integer) As BitmapSource
-        Dim req As LoadRequest
         SyncLock _gate
             If _disposed Then Return Nothing
             Dim existing As BitmapSource = Nothing
             If _memory.TryGetValue(key, existing) Then Return existing
             If _failed.Contains(key) Then Return Nothing
-            If _inFlight.Contains(key) Then Return Nothing
-            _inFlight.Add(key)
-            req = New LoadRequest(key, fullPath, maxEdge, _generation, _cts.Token)
+            If _pendingMap.ContainsKey(key) OrElse _activeKeys.Contains(key) Then Return Nothing
+            If _hasVisibleWindow AndAlso _visibleKeys IsNot Nothing AndAlso Not _visibleKeys.Contains(key) Then Return Nothing
+            _nextRequestId += 1
+            Dim req As New LoadRequest(_nextRequestId, key, fullPath, maxEdge, _generation, _cts.Token)
+            _pending.AddFirst(req)
+            _pendingMap(key) = _pending.First
         End SyncLock
-        _queue.Enqueue(req)
         EnsureWorkers()
         Return Nothing
     End Function
@@ -310,7 +428,13 @@ Public NotInheritable Class ThumbnailLoader
     Private Sub EnsureWorkers()
         While True
             Dim current = Volatile.Read(_activeWorkers)
-            If current >= MaxWorkers Then Return
+            If current >= _maxWorkers Then Return
+            Dim target As Integer
+            SyncLock _gate
+                If _disposed Then Return
+                target = Math.Min(_maxWorkers, _pending.Count + _activeMap.Count)
+            End SyncLock
+            If current >= target Then Return
             If Interlocked.CompareExchange(_activeWorkers, current + 1, current) = current Then
                 Task.Run(AddressOf WorkerLoop)
             End If
@@ -319,16 +443,42 @@ Public NotInheritable Class ThumbnailLoader
 
     Private Sub WorkerLoop()
         Try
-            Dim req As LoadRequest = Nothing
-            While _queue.TryDequeue(req)
-                If req.Token.IsCancellationRequested OrElse Not IsCurrentGeneration(req.Generation) Then
-                    Interlocked.Increment(_cancelledCount)
-                    Continue While
-                End If
+            While True
+                Dim req As LoadRequest = Nothing
+                Dim work As ActiveWork = Nothing
+                Dim reqCts As CancellationTokenSource = Nothing
+                Dim hasWork = False
+
+                SyncLock _gate
+                    While _pending.Count > 0
+                        Dim first = _pending.First
+                        _pending.RemoveFirst()
+                        _pendingMap.Remove(first.Value.CacheKey)
+                        Dim candidate = first.Value
+                        If _disposed OrElse candidate.Generation <> _generation OrElse candidate.Token.IsCancellationRequested Then
+                            Interlocked.Increment(_cancelledCount)
+                            Continue While
+                        End If
+                        If _hasVisibleWindow AndAlso _visibleKeys IsNot Nothing AndAlso Not _visibleKeys.Contains(candidate.CacheKey) Then
+                            Interlocked.Increment(_droppedCount)
+                            Interlocked.Increment(_cancelledCount)
+                            Continue While
+                        End If
+                        req = candidate
+                        reqCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token)
+                        work = New ActiveWork(req.RequestId, req.CacheKey, reqCts)
+                        _activeMap(req.RequestId) = work
+                        _activeKeys.Add(req.CacheKey)
+                        hasWork = True
+                        Exit While
+                    End While
+                End SyncLock
+
+                If Not hasWork Then Exit While
 
                 Dim result As ThumbnailResult
                 Try
-                    result = _cache.GetThumbnail(req.FullPath, req.MaxEdge, req.Token)
+                    result = _cache.GetThumbnail(req.FullPath, req.MaxEdge, reqCts.Token)
                 Catch ex As Exception
                     result = ThumbnailResult.Fail("loader-exception:" & ex.GetType().Name, req.CacheKey)
                 End Try
@@ -336,23 +486,29 @@ Public NotInheritable Class ThumbnailLoader
                 Dim notify = False
                 Dim fromCache = False
                 SyncLock _gate
+                    _activeMap.Remove(req.RequestId)
+                    If Not work.Superseded Then _activeKeys.Remove(req.CacheKey)
                     Dim isCurrent = Not _disposed AndAlso req.Generation = _generation AndAlso Not req.Token.IsCancellationRequested
-                    If isCurrent Then _inFlight.Remove(req.CacheKey)
                     If result.Status = ThumbnailStatus.Ok AndAlso result.Image IsNot Nothing Then
                         If result.FromCache Then Interlocked.Increment(_cacheHitCount)
                         Interlocked.Increment(_completedCount)
                         If isCurrent Then
                             StoreMemoryLocked(req.CacheKey, result.Image)
-                            notify = True
+                            notify = Not work.Superseded AndAlso (Not _hasVisibleWindow OrElse _visibleKeys Is Nothing OrElse _visibleKeys.Contains(req.CacheKey))
                             fromCache = result.FromCache
                         End If
                     ElseIf result.Status = ThumbnailStatus.Cancelled Then
                         Interlocked.Increment(_cancelledCount)
                     Else
                         Interlocked.Increment(_failedCount)
-                        If isCurrent Then _failed.Add(req.CacheKey)
+                        If isCurrent AndAlso Not work.Superseded Then _failed.Add(req.CacheKey)
                     End If
                 End SyncLock
+
+                Try
+                    reqCts.Dispose()
+                Catch
+                End Try
 
                 If notify Then
                     RaiseEvent ThumbnailReady(req.FullPath, fromCache)
@@ -360,21 +516,13 @@ Public NotInheritable Class ThumbnailLoader
             End While
         Finally
             Interlocked.Decrement(_activeWorkers)
-            If Not _queue.IsEmpty Then
-                Dim stillAlive As Boolean
-                SyncLock _gate
-                    stillAlive = Not _disposed
-                End SyncLock
-                If stillAlive Then EnsureWorkers()
-            End If
+            Dim restart = False
+            SyncLock _gate
+                restart = Not _disposed AndAlso _pending.Count > 0
+            End SyncLock
+            If restart Then EnsureWorkers()
         End Try
     End Sub
-
-    Private Function IsCurrentGeneration(generation As Integer) As Boolean
-        SyncLock _gate
-            Return Not _disposed AndAlso generation = _generation
-        End SyncLock
-    End Function
 
     Private Sub StoreMemoryLocked(key As String, image As BitmapSource)
         If _memory.ContainsKey(key) Then
@@ -391,20 +539,32 @@ Public NotInheritable Class ThumbnailLoader
 
     Public Sub Dispose() Implements IDisposable.Dispose
         Dim oldCts As CancellationTokenSource = Nothing
+        Dim toCancel As New List(Of CancellationTokenSource)()
         SyncLock _gate
             If _disposed Then Return
             _disposed = True
             _generation += 1
             oldCts = _cts
             _cts = Nothing
-            _inFlight.Clear()
+            _pending.Clear()
+            _pendingMap.Clear()
+            _activeKeys.Clear()
+            _hasVisibleWindow = False
+            _visibleKeys = Nothing
+            For Each work In _activeMap.Values
+                work.Superseded = True
+                toCancel.Add(work.Cts)
+            Next
             _memory.Clear()
             _memoryOrder.Clear()
             _failed.Clear()
         End SyncLock
-        Dim ignored As LoadRequest = Nothing
-        While _queue.TryDequeue(ignored)
-        End While
+        For Each cts In toCancel
+            Try
+                cts.Cancel()
+            Catch
+            End Try
+        Next
         If oldCts IsNot Nothing Then
             Try
                 oldCts.Cancel()

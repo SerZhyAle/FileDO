@@ -34,6 +34,7 @@ type CopyProgress struct {
 	jobVerb          string           // the verb the `progress` event names (FILEDO-0412)
 	jobSource        string           // the tree whose totals the walk does not know yet; empty when they are known
 	job              *copyJobProgress // opened on the first step; nil without an events file
+	host             *copyHost
 }
 
 // stepJob hands the counts to the `progress` event. The done counts of this
@@ -247,6 +248,161 @@ const copyExcludeFileFlag = "--exclude-file"
 const copyKeepDirFlag = "--keep-dir"
 const copyKeepTreeFlag = "--keep-tree"
 const copyBaseRootFlag = "--base-root"
+const copyIntoFlag = "--into"
+const copyToFlag = "--to"
+
+type copyTargetMode int
+
+const (
+	copyTargetAuto copyTargetMode = iota
+	copyTargetInto
+	copyTargetExact
+)
+
+func parseCopyTargetFlagValue(key, inlineVal string, hasEq bool) (enabled bool, explicitDst string, err error) {
+	if !hasEq {
+		return true, "", nil
+	}
+	if strings.TrimSpace(inlineVal) == "" {
+		return false, "", exitClassf(10, "%s requires a path when '=' is used", key)
+	}
+	if strings.EqualFold(inlineVal, "true") {
+		return true, "", nil
+	}
+	if strings.EqualFold(inlineVal, "false") {
+		return false, "", nil
+	}
+	return true, inlineVal, nil
+}
+
+func isCopyValueOption(key string) bool {
+	switch key {
+	case copyExcludeDirFlag, "-exclude-dir",
+		copyExcludeFileFlag, "-exclude-file",
+		copyKeepDirFlag, "-keep-dir",
+		copyBaseRootFlag, "-base-root",
+		"--on-conflict", "-on-conflict",
+		itemsFromFlag, "-items-from",
+		mapFromFlag, mapPairsFromFlag,
+		"--plan-out", "-plan-out":
+		return true
+	}
+	return false
+}
+
+// extractCopyTargetMode strips --into / --to from copy arguments while keeping
+// value-taking options and everything after -- untouched. When an inline
+// destination (--into=<path> / --to=<path>) is given, it is inserted at the
+// end of the leading positional paths.
+func extractCopyTargetMode(verb string, rest []string) (filtered []string, mode copyTargetMode, explicitDst string, err error) {
+	_ = verb
+	filtered = make([]string, 0, len(rest)+1)
+	endOpts := false
+	for i := 0; i < len(rest); i++ {
+		arg := rest[i]
+		if !endOpts && arg == "--" {
+			endOpts = true
+			filtered = append(filtered, arg)
+			continue
+		}
+		if !endOpts {
+			key, inlineVal, hasEq := splitFlagToken(arg)
+			if isCopyValueOption(key) {
+				filtered = append(filtered, arg)
+				if !hasEq && i+1 < len(rest) {
+					i++
+					filtered = append(filtered, rest[i])
+				}
+				continue
+			}
+			switch key {
+			case copyIntoFlag, "-into":
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return nil, copyTargetAuto, "", perr
+				}
+				if on {
+					if mode == copyTargetExact {
+						return nil, copyTargetAuto, "", exitClassf(10, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return nil, copyTargetAuto, "", exitClassf(10, "%s may specify a destination path only once", key)
+						}
+						explicitDst = val
+					}
+					mode = copyTargetInto
+				}
+				continue
+			case copyToFlag, "-to":
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return nil, copyTargetAuto, "", perr
+				}
+				if on {
+					if mode == copyTargetInto {
+						return nil, copyTargetAuto, "", exitClassf(10, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return nil, copyTargetAuto, "", exitClassf(10, "%s may specify a destination path only once", key)
+						}
+						explicitDst = val
+					}
+					mode = copyTargetExact
+				}
+				continue
+			}
+		}
+		filtered = append(filtered, arg)
+	}
+	if explicitDst != "" {
+		pos, extras := splitCopyPositionals(filtered)
+		out := make([]string, 0, len(filtered)+1)
+		out = append(out, pos...)
+		out = append(out, explicitDst)
+		out = append(out, extras...)
+		filtered = out
+	}
+	return filtered, mode, explicitDst, nil
+}
+
+func validateCopyExactTarget(verb string, sources []string, listUsed bool, dst string) error {
+	if listUsed || len(sources) != 1 {
+		return exitClassf(10, "%s --to takes a single source; use --into for a destination folder", verb)
+	}
+	if fsx.HasMask(sources[0]) {
+		return exitClassf(10, "%s --to does not take wildcard patterns; use --into for a destination folder", verb)
+	}
+	if strings.HasSuffix(dst, `\`) || strings.HasSuffix(dst, "/") {
+		return exitClassf(10, "%s --to takes an exact target path, not a folder; use --into for a destination folder", verb)
+	}
+	if mcpIsDevice(strings.ReplaceAll(dst, "/", `\`)) {
+		return exitClassf(10, "%s --to takes an exact target path, not a drive; use --into for a destination folder", verb)
+	}
+	if info, err := os.Stat(dst); err == nil && info.IsDir() {
+		return exitClassf(10, "%s --to: %s is an existing folder; use --into to put the source into it", verb, dst)
+	}
+	return nil
+}
+
+func resolveCopyIntoSingleTarget(verb, src, dst string) (string, error) {
+	if info, err := os.Stat(dst); err == nil && !info.IsDir() {
+		return "", exitClassf(10, "%s --into: %s is a file; give a folder for --into or use --to for an exact file path", verb, dst)
+	}
+	if si, err := os.Stat(src); err == nil && si.IsDir() {
+		cleanSrc := filepath.Clean(src)
+		base := filepath.Base(cleanSrc)
+		if base == "" || base == "." || base == string(filepath.Separator) || filepath.VolumeName(cleanSrc)+string(filepath.Separator) == cleanSrc {
+			return "", exitClassf(10, "%s --into: a drive root cannot be copied as a folder into another; copy it without --into", verb)
+		}
+		return filepath.Join(dst, base), nil
+	}
+	if !strings.HasSuffix(dst, `\`) && !strings.HasSuffix(dst, "/") {
+		return dst + `\`, nil
+	}
+	return dst, nil
+}
 
 // copyPrecount is --precount for the copy command being run. It is assigned,
 // not accumulated, at every copy dispatch, so one line of a .lst batch file
@@ -309,6 +465,7 @@ func parseCopyFlags(verb string, rest []string) error {
 	copyBaseRoot = ""
 
 	var filter *copyExcludeFilter
+	var targetMode copyTargetMode
 	ensureFilter := func() *copyExcludeFilter {
 		if filter == nil {
 			filter = newCopyExcludeFilter()
@@ -429,9 +586,31 @@ func parseCopyFlags(verb string, rest []string) error {
 			if aerr := ensureFilter().addKeepDir(copyKeepDirFlag, v); aerr != nil {
 				return aerr
 			}
+		case copyIntoFlag, "-into":
+			on, _, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+			if perr != nil {
+				return perr
+			}
+			if on {
+				if targetMode == copyTargetExact {
+					return exitClassf(10, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+				}
+				targetMode = copyTargetInto
+			}
+		case copyToFlag, "-to":
+			on, _, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+			if perr != nil {
+				return perr
+			}
+			if on {
+				if targetMode == copyTargetInto {
+					return exitClassf(10, "--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+				}
+				targetMode = copyTargetExact
+			}
 		case "nohist", "no_history":
 		default:
-			return exitClassf(10, "unknown option %q for %s (supported: --precount, --resume, --reset, --keep-empty-dirs, --no-keep-empty-dirs, --keep-folder-dates, --keep-tree [--base-root <dir>], --exclude-dir <name>, --exclude-file <glob>, --keep-dir <glob>, --on-conflict <%s>, --replace, --rename, --permanent, --dry-run, --plan-out <path>, --json)", arg, verb, conflictPoliciesHelp)
+			return exitClassf(10, "unknown option %q for %s (supported: --into, --to, --precount, --resume, --reset, --keep-empty-dirs, --no-keep-empty-dirs, --keep-folder-dates, --keep-tree [--base-root <dir>], --exclude-dir <name>, --exclude-file <glob>, --keep-dir <glob>, --on-conflict <%s>, --replace, --rename, --permanent, --dry-run, --plan-out <path>, --json)", arg, verb, conflictPoliciesHelp)
 		}
 	}
 	if filter != nil && !filter.empty() {
@@ -482,21 +661,24 @@ type plainCopyRun struct {
 	handler     *InterruptHandler
 	damaged     *DamagedDiskHandler
 	undo        *copyUndoRecorder
+	host        *copyHost
 }
 
 func newPlainCopyRun(verb string, damaged *DamagedDiskHandler) *plainCopyRun {
-	if copyResume {
+	return newPlainCopyRunWithHost(verb, damaged, nil)
+}
+
+func newPlainCopyRunWithHost(verb string, damaged *DamagedDiskHandler, host *copyHost) *plainCopyRun {
+	if host.copyFlags().Resume {
 		sweepExpiredCopyResumeStates()
 	}
 	r := &plainCopyRun{
-		progress: &CopyProgress{StartTime: time.Now(), jobVerb: verb},
-		stats:    newCopyRunStats(verb),
-		ctx:      context.Background(),
+		progress: &CopyProgress{StartTime: time.Now(), jobVerb: verb, host: host},
+		stats:    newCopyRunStatsWithHost(verb, host),
+		ctx:      host.context(),
+		handler:  host.interruptHandler(),
 		damaged:  damaged,
-	}
-	if globalInterruptHandler != nil {
-		r.handler = globalInterruptHandler
-		r.ctx = globalInterruptHandler.Context()
+		host:     host,
 	}
 	return r
 }
@@ -509,9 +691,13 @@ func newPlainCopyRun(verb string, damaged *DamagedDiskHandler) *plainCopyRun {
 // NVMe drive (FILEDO-0924). Atomic runs, move and the other copy verbs keep
 // the flushed partial-file path.
 func plainCopySkipsFlush(verb string) bool {
+	return plainCopySkipsFlushForHost(verb, nil)
+}
+
+func plainCopySkipsFlushForHost(verb string, host *copyHost) bool {
 	switch verb {
 	case "copy", "fastcopy", "maxcopy":
-		return !isAtomicMode()
+		return !host.isAtomic()
 	}
 	return false
 }
@@ -519,7 +705,7 @@ func plainCopySkipsFlush(verb string) bool {
 // clones says this file may be cloned. The volumes are asked once per run, at
 // the first file large enough to gain from it.
 func (r *plainCopyRun) clones(path, target string, size int64) bool {
-	if size <= cloneCopyMinSize || !plainCopySkipsFlush(r.stats.verb) {
+	if size <= cloneCopyMinSize || !plainCopySkipsFlushForHost(r.stats.verb, r.host) {
 		return false
 	}
 	if !r.cloneAsked {
@@ -529,7 +715,7 @@ func (r *plainCopyRun) clones(path, target string, size int64) bool {
 		if r.targetRoot != "" {
 			target = r.targetRoot
 		}
-		r.cloneAsked, r.cloneVolume = true, sameCloneVolume(path, target)
+		r.cloneAsked, r.cloneVolume = true, sameCloneVolumeWithKnobs(path, target, r.host.benchKnobs() != nil)
 	}
 	return r.cloneVolume
 }
@@ -567,9 +753,10 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		return
 	}
 
+	flags := r.host.copyFlags()
 	v, verr := skipDecision(info, target)
 	if !r.stats.admit(v, path, target, verr) {
-		if copyResume && v == skipAlreadyCopied {
+		if flags.Resume && v == skipAlreadyCopied {
 			cleanupCompletedCopyResume(path, target)
 		}
 		currentFile := atomic.AddInt64(&progress.ProcessedFiles, 1)
@@ -581,13 +768,13 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		}
 		r.listUncopied(path, info.Size(), state)
 		if v == skipAlreadyCopied {
-			fmt.Printf("Skipped: %s [%s, ETA: %s] - already at the target (same size and time)\n",
+			r.host.printf("Skipped: %s [%s, ETA: %s] - already at the target (same size and time)\n",
 				path, progress.countsText(currentFile, currentSize), progress.etaText(currentSize))
 		}
 		return
 	}
 
-	if copySkipEmptyDirs {
+	if flags.SkipEmptyDirs {
 		if err := r.undo.mkdirLike(filepath.Dir(target), filepath.Dir(path), r.sourceRoot); err != nil {
 			atomic.AddInt64(&progress.ProcessedFiles, 1)
 			r.stats.recordFailure(target, folderMakeError(filepath.Dir(target), err))
@@ -612,8 +799,9 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 	if r.damaged != nil {
 		err = r.damaged.CopyFileWithDamageHandlingHash(r.ctx, path, target, info, v == copyReplaceEmpty, onBytes, wantHash, onHash, r.handler)
 	} else {
+		verified := r.host.isVerified()
 		err = copyOneFile(r.ctx, path, info, target, fileCopyOptions{
-			BufferSize: scaledBufferSize(1<<20, 16<<20, 256<<10),
+			BufferSize: r.host.scaledBufferSize(1<<20, 16<<20, 256<<10),
 			// A no-progress watchdog, never a limit on the total time: a
 			// 200 MB file to a 10 MB/s stick takes twenty seconds and is
 			// fine; a read that returns nothing for ten is not (COPY-11).
@@ -621,14 +809,16 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 			Replace:        v == copyReplaceEmpty,
 			OnBytes:        onBytes,
 			Handler:        r.handler,
-			Resume:         copyResume,
-			Reset:          copyReset,
+			Resume:         flags.Resume,
+			Reset:          flags.Reset,
 			OnResumed:      func(int64) { r.stats.recordResumed() },
-			Verify:         isVerifiedMode(),
+			Verify:         verified,
 			WantHash:       wantHash,
 			OnHash:         onHash,
-			UseOSCopySmall: plainCopySkipsFlush(r.stats.verb),
+			UseOSCopySmall: plainCopySkipsFlushForHost(r.stats.verb, r.host),
 			CloneCopy:      r.clones(path, target, info.Size()),
+			Host:           r.host,
+			BeforeCommit:   r.host.beforeCommitHook(),
 		})
 	}
 	switch {
@@ -644,7 +834,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		atomic.AddInt64(&progress.ProcessedFiles, 1)
 		atomic.AddInt64(&progress.CopiedSize, info.Size())
 		r.stats.recordCopied(info.Size())
-		if isVerifiedMode() {
+		if r.host.isVerified() {
 			r.stats.recordVerified()
 			if r.singleFile && copiedHash != "" {
 				r.lastHash = copiedHash
@@ -652,7 +842,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 			}
 		}
 		r.undo.recordCreatedFileWithHash(path, target, copiedSize, info.ModTime(), copiedHash)
-		showProgress(progress)
+		r.host.emitProgress(progress)
 	case isStopError(err):
 		// A stop is not this file's failure.
 	default:
@@ -675,29 +865,34 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 // The walk obeys a stop: it ends at the next entry, and no target is created
 // after it (COPY-04).
 func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) error {
-	if isAtomicMode() {
+	return copyTreeWithHost(verb, sourcePath, targetPath, damaged, cliCopyHost())
+}
+
+func copyTreeWithHost(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler, host *copyHost) error {
+	if host.isAtomic() {
 		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
 			recordAtomicPreflightFailure(sourcePath, perr)
 			return perr
 		}
 	}
-	run := newPlainCopyRun(verb, damaged)
+	flags := host.copyFlags()
+	run := newPlainCopyRunWithHost(verb, damaged, host)
 	run.sourceRoot = sourcePath
 	run.targetRoot = targetPath
-	run.undo = newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
+	run.undo = newCopyUndoRecorderWithHost(verb, sourcePath, targetPath, flags.AllowPermanent, host)
 	progress := run.progress
 
-	if copyPrecount {
-		notef("Counting files first (--precount)..\n")
-		if err := countTree(sourcePath, progress); err != nil {
+	if flags.Precount {
+		host.notef("Counting files first (--precount)..\n")
+		if err := countTreeWithHost(sourcePath, progress, host); err != nil {
 			return fmt.Errorf("error scanning directory: %w", err)
 		}
 		progress.TotalsKnown = true
-		notef("Found %d files, total size: %.2f MB\n",
+		host.notef("Found %d files, total size: %.2f MB\n",
 			progress.GetTotalFiles(), float64(progress.GetTotalSize())/(1024*1024))
 	} else {
 		progress.jobSource = sourcePath
-		notef("Copying while the tree is walked - totals grow as files are found (--precount counts them first).\n")
+		host.notef("Copying while the tree is walked - totals grow as files are found (--precount counts them first).\n")
 	}
 
 	var collisions caseCollisionIndex
@@ -707,7 +902,7 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 		}
 		if err != nil {
 			run.stats.recordFailure(path, fmt.Errorf("cannot read: %w", err))
-			if isAtomicMode() {
+			if host.isAtomic() {
 				return filepath.SkipAll
 			}
 			return nil
@@ -718,7 +913,7 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 			timeoutInfo, statErr := statWithTimeout(path, FileOperationTimeout)
 			if statErr != nil {
 				run.stats.recordFailure(path, statErr)
-				if isAtomicMode() {
+				if host.isAtomic() {
 					return filepath.SkipAll
 				}
 				return nil
@@ -753,10 +948,10 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 		targetFilePath := fsx.Under(targetPath, relPath)
 
 		if info.IsDir() {
-			if !copySkipEmptyDirs {
+			if !flags.SkipEmptyDirs {
 				if err := run.undo.mkdirFor(targetFilePath, path, sourcePath, info); err != nil {
 					run.stats.recordFailure(targetFilePath, folderMakeError(targetFilePath, err))
-					if isAtomicMode() {
+					if host.isAtomic() {
 						return filepath.SkipAll
 					}
 					return filepath.SkipDir
@@ -772,7 +967,7 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 		}
 		progress.SetCurrentFile(path)
 		run.copyOne(path, targetFilePath, info)
-		if isAtomicMode() && run.stats.failed.Load() > 0 {
+		if host.isAtomic() && run.stats.failed.Load() > 0 {
 			return filepath.SkipAll
 		}
 		return nil
@@ -782,15 +977,15 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	}
 
 	copied := run.stats.copied.Load()
-	if (copied > 0 || run.undo.createdDirCount() > 0) && (!isAtomicMode() || (run.stats.failed.Load() == 0 && !runStopRequested())) {
+	if (copied > 0 || run.undo.createdDirCount() > 0) && (!host.isAtomic() || (run.stats.failed.Load() == 0 && !host.stopRequested())) {
 		artDst := targetPath
 		if abs, aerr := fsx.Abs(targetPath); aerr == nil {
 			artDst = abs
 		}
-		runArtifact("destination", artDst)
+		host.recordArtifact("destination", artDst)
 	}
 	undoStatus := "completed"
-	if runStopRequested() {
+	if host.stopRequested() {
 		undoStatus = "stopped"
 	} else if run.stats.failed.Load() > 0 {
 		if copied > 0 {
@@ -802,7 +997,7 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	progress.stepJob(true)
 	finishErr := run.stats.finish()
 	run.undo.finish(undoStatus, copied)
-	fmt.Printf("\nCopy finished: %d files, %.2f MB in %v\n",
+	host.printf("\nCopy finished: %d files, %.2f MB in %v\n",
 		progress.GetProcessedFiles(), float64(progress.GetCopiedSize())/(1024*1024),
 		time.Since(progress.StartTime).Round(time.Millisecond))
 	return finishErr
@@ -812,11 +1007,16 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 // the totals: a path it cannot read is reported once, by the copying walk
 // that follows, not twice.
 func countTree(sourcePath string, progress *CopyProgress) error {
+	return countTreeWithHost(sourcePath, progress, cliCopyHost())
+}
+
+func countTreeWithHost(sourcePath string, progress *CopyProgress, host *copyHost) error {
+	excludes := host.copyFlags().Excludes
 	return copyTreeWalk(sourcePath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
-		if runStopRequested() {
+		if host.stopRequested() {
 			return filepath.SkipAll
 		}
 		if info == nil {
@@ -828,12 +1028,12 @@ func countTree(sourcePath string, progress *CopyProgress) error {
 		}
 		rel, _ := fsx.Rel(sourcePath, path)
 		if info.IsDir() {
-			if copyExcludes.matchesDir(info.Name(), rel) {
+			if excludes.matchesDir(info.Name(), rel) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if copyExcludes.matchesFile(info.Name(), rel) {
+		if excludes.matchesFile(info.Name(), rel) {
 			return nil
 		}
 		progress.AddTotalFiles(1)
@@ -850,7 +1050,11 @@ func copyDirectory(sourcePath, targetPath string) error {
 // copyFile copies a single file. A target that is a folder (existing, or
 // spelled with a trailing separator) receives the file under its own name.
 func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) error {
-	if isAtomicMode() {
+	return copyFileWithHost(verb, sourcePath, targetPath, damaged, cliCopyHost())
+}
+
+func copyFileWithHost(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler, host *copyHost) error {
+	if host.isAtomic() {
 		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
 			recordAtomicPreflightFailure(sourcePath, perr)
 			return perr
@@ -864,13 +1068,14 @@ func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 		return err
 	}
 
-	run := newPlainCopyRun(verb, damaged)
+	flags := host.copyFlags()
+	run := newPlainCopyRunWithHost(verb, damaged, host)
 	run.singleFile = true
-	run.undo = newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
+	run.undo = newCopyUndoRecorderWithHost(verb, sourcePath, targetPath, flags.AllowPermanent, host)
 	if _, excluded := run.stats.excludes.matchFile(sourcePath, sourceInfo.Name(), sourceInfo.Name()); excluded {
 		finishErr := run.stats.finish()
 		run.undo.finish("completed", 0)
-		progressf("\n")
+		host.progressf("\n")
 		return finishErr
 	}
 	run.progress.TotalsKnown = true // one file: the totals are its own size
@@ -883,18 +1088,18 @@ func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	}
 	run.copyOne(sourcePath, targetPath, sourceInfo)
 	copied := run.stats.copied.Load()
-	if (copied > 0 || run.undo.createdDirCount() > 0) && (!isAtomicMode() || (run.stats.failed.Load() == 0 && !runStopRequested())) {
+	if (copied > 0 || run.undo.createdDirCount() > 0) && (!host.isAtomic() || (run.stats.failed.Load() == 0 && !host.stopRequested())) {
 		artDst := targetPath
 		if abs, aerr := fsx.Abs(targetPath); aerr == nil {
 			artDst = abs
 		}
-		runArtifact("destination", artDst)
-		if copied == 1 && isVerifiedMode() && sharedCopyUndo == nil && run.lastHash != "" {
-			recordProducedCopyHash(run.lastHash, run.lastSize)
+		host.recordArtifact("destination", artDst)
+		if copied == 1 && host.isVerified() && !host.hasSharedUndo() && run.lastHash != "" {
+			host.recordProducedHash(run.lastHash, run.lastSize)
 		}
 	}
 	undoStatus := "completed"
-	if runStopRequested() {
+	if host.stopRequested() {
 		undoStatus = "stopped"
 	} else if run.stats.failed.Load() > 0 {
 		if copied > 0 {
@@ -906,7 +1111,7 @@ func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	run.progress.stepJob(true)
 	finishErr := run.stats.finish()
 	run.undo.finish(undoStatus, copied)
-	progressf("\n")
+	host.progressf("\n")
 	return finishErr
 }
 

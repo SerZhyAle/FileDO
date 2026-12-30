@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Threading
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Automation
 
@@ -28,6 +29,12 @@ Partial Public NotInheritable Class CommanderWindow
     Private _shownSamePcNotice As SamePcJoinNotice
     Private _noticeRemoveBusy As Boolean
     Private _deviceChangeSource As Interop.HwndSource
+    Private _circleHealthEntryId As String = ""
+    Private _circleIsBehind As Boolean
+    Private _circleShowRelinkNote As Boolean
+
+    Friend Property CircleHealthForTest As ExchangeCircleHealthInfo
+    Friend Property ExchangeStateForTest As ExchangeState?
 
     Private Sub AttachExchange()
         ' FILEDO-0457: the button leaves the drive bar when the owner turned it off.
@@ -35,8 +42,32 @@ Partial Public NotInheritable Class CommanderWindow
         RightHost.ExtraDriveButton = Function() If(DriveBarShows(PanelOptions.DriveBarDevicesSetting), DevicesButton(RightHost), Nothing)
         AttachLinkedDevices()
         AddHandler CommanderExchange.Changed, AddressOf OnExchangeChanged
+        AddHandler CommanderExchange.ConnectionOnline, AddressOf OnConnectionOnline
         AddHandler CommanderExchange.FilesArriving, AddressOf OnFilesArriving
         AddHandler ExchangeConnection.OwnershipChanged, AddressOf OnConnectionOwnershipChanged
+        ExchangeConnection.RegisterRestartParticipant(
+            Me,
+            Async Function(ct As Threading.CancellationToken) As Task
+                Try
+                    If Not _exchangeClosed Then
+                        Await Dispatcher.InvokeAsync(Function() StopTakingCommandsAsync()).Task.Unwrap().ConfigureAwait(False)
+                    End If
+                Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                End Try
+                If _sasApprover IsNot Nothing Then Await _sasApprover.SuspendAsync(ct).ConfigureAwait(False)
+                Await ExchangeOffered.SuspendForSessionRestartAsync(ct).ConfigureAwait(False)
+                Await ExchangePublish.SuspendForSessionRestartAsync(ct).ConfigureAwait(False)
+            End Function,
+            Sub()
+                If _exchangeClosed Then Return
+                Dispatcher.BeginInvoke(Sub()
+                                           If _exchangeClosed Then Return
+                                           RestartTakingCommands()
+                                           SyncSasApprover()
+                                           If Not CommanderSettings.HeadlessForTest Then ExchangeOffered.SyncSoon()
+                                           RestorePublishing()
+                                       End Sub)
+            End Sub)
         AddHandler ExchangeCircle.CircleStateChanged, AddressOf OnCircleStateChanged
         AddHandler ExchangeCircle.AccessModeChanged, AddressOf OnCircleAccessModeChanged
         AddHandler LinkedDevices.SnapshotRead, AddressOf OnLinkedDevicesSnapshotRead
@@ -81,8 +112,10 @@ Partial Public NotInheritable Class CommanderWindow
                                RemoveHandler ExchangePublish.RolesChanged, AddressOf OnPublishRolesChanged
                                RemoveHandler ExchangeOffered.RolesChanged, AddressOf OnPublishRolesChanged
                                RemoveHandler CommanderExchange.Changed, AddressOf OnExchangeChanged
+                               RemoveHandler CommanderExchange.ConnectionOnline, AddressOf OnConnectionOnline
                                RemoveHandler CommanderExchange.FilesArriving, AddressOf OnFilesArriving
                                RemoveHandler ExchangeConnection.OwnershipChanged, AddressOf OnConnectionOwnershipChanged
+                               ExchangeConnection.UnregisterRestartParticipant(Me)
                                RemoveHandler ExchangeCircle.CircleStateChanged, AddressOf OnCircleStateChanged
                                RemoveHandler ExchangeCircle.AccessModeChanged, AddressOf OnCircleAccessModeChanged
                                RemoveHandler LinkedDevices.SnapshotRead, AddressOf OnLinkedDevicesSnapshotRead
@@ -141,6 +174,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dispatcher.BeginInvoke(Sub()
                                    If _exchangeClosed Then Return
                                    ApplyNoticeDecision(_joinNoticeMonitor.NotifyAccountChanged(CurrentExchangeEntryId(), status IsNot Nothing AndAlso status.IsActive))
+                                   If status Is Nothing OrElse Not status.IsActive Then ClearCircleHealthCache()
                                    If status Is Nothing OrElse Not status.IsActive OrElse Not ExchangeCommands.IsPersonalNow() Then
                                        CloseOfferedFoldersIfOwned()
                                    End If
@@ -226,11 +260,44 @@ Partial Public NotInheritable Class CommanderWindow
                                End Sub)
     End Sub
 
+    Private Sub ClearReplacedNoteIfShown()
+        Dim replacedText = ExchangeTexts.T("exch.session.replaced", LanguageCode)
+        For Each host In {LeftHost, RightHost}
+            If host IsNot Nothing AndAlso host.InfoStrip.Visibility = Visibility.Visible AndAlso
+               String.Equals(host.InfoText.Text, replacedText, StringComparison.Ordinal) Then
+                host.HideInfo()
+            End If
+        Next
+    End Sub
+
+    Private Sub RecoverAfterConnectionReady()
+        If _exchangeClosed OrElse CommanderExchange.State() <> ExchangeState.SignedIn Then Return
+        ClearReplacedNoteIfShown()
+        CommanderExchange.RefreshSoon(force:=True)
+        LinkedDevices.RefreshSoon(True)
+        RefreshDeviceFoldersSoon(force:=True)
+        For Each host In {LeftHost, RightHost}
+            If host Is Nothing Then Continue For
+            Dim target = If(String.IsNullOrEmpty(host.View.PendingPath), host.View.Folder, host.View.PendingPath)
+            If (DevicePlace.IsDevicePath(target) OrElse DevicePlace.IsListPath(target)) AndAlso
+               (host.View.MessageState = "unreadable" OrElse host.View.MessageState = "noanswer") Then
+                Dim pending = host.View.ShowFolder(target, host.View.List.CursorItem?.Name, keepMarks:=True)
+            End If
+        Next
+    End Sub
+
+    Private Sub OnConnectionOnline(sender As Object, e As EventArgs)
+        Dispatcher.BeginInvoke(Sub()
+                                   If _exchangeClosed Then Return
+                                   RecoverAfterConnectionReady()
+                               End Sub)
+    End Sub
+
     Private Sub OnConnectionOwnershipChanged(sender As Object, isOwner As Boolean)
         Dispatcher.BeginInvoke(Sub()
                                    If _exchangeClosed Then Return
                                    If isOwner Then
-                                       CommanderExchange.RefreshSoon()
+                                       RecoverAfterConnectionReady()
                                        ReceiveFromDevices()
                                        RestartTakingCommands()
                                    Else
@@ -297,9 +364,16 @@ Partial Public NotInheritable Class CommanderWindow
                                    If note <> "" AndAlso note <> _exchangeNote Then ShowNote(ActiveHost, note)
                                    _exchangeNote = note
                                    Dim replaced = CommanderExchange.SessionReplaced
-                                   If replaced AndAlso Not _replacedShown Then ShowNote(ActiveHost, ExchangeTexts.T("exch.session.replaced", LanguageCode))
+                                   If replaced AndAlso Not _replacedShown Then
+                                       ShowNote(ActiveHost, ExchangeTexts.T("exch.session.replaced", LanguageCode))
+                                   ElseIf Not replaced AndAlso _replacedShown Then
+                                       ClearReplacedNoteIfShown()
+                                   End If
                                    _replacedShown = replaced
                                    If CommanderExchange.State() <> ExchangeState.SignedIn Then
+                                       ClearReplacedNoteIfShown()
+                                       ClearCircleHealthCache()
+                                       LinkedDevices.Take("", Nothing)
                                        ApplyNoticeDecision(_joinNoticeMonitor.NotifyAccountChanged("", False))
                                        CloseOfferedFoldersIfOwned()
                                        StopAccessModeWatcher()
@@ -316,6 +390,7 @@ Partial Public NotInheritable Class CommanderWindow
     ' ---- linked devices as places (FILEDO-1652) ----------------------------------------------------
 
     Private Sub AttachLinkedDevices()
+        _joinNoticeMonitor.UseMemory(New CircleKnownMembers(IO.Path.Combine(_store.Folder, "circle-known-" & _store.PcName & ".json")))
         LeftHost.LinkedDeviceButtons = Function() LinkedDeviceButtons(LeftHost)
         RightHost.LinkedDeviceButtons = Function() LinkedDeviceButtons(RightHost)
         ' A device that joins or leaves rebuilds the bars at once.
@@ -346,6 +421,16 @@ Partial Public NotInheritable Class CommanderWindow
         Return If(LinkedDevices.CaptionOf(d.DeviceId), d.Name) & "  -  " & ExchangeTexts.T(If(d.IsOnline, "exch.online", "exch.offline"), LanguageCode)
     End Function
 
+    Friend Shared Function LinkedButtonName(device As ExchangeCircleDeviceInfo, caption As String, lang As String) As String
+        Dim product = If(device?.Product, "")
+        Dim isMobileOrWatch = product.IndexOf("android", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                              product.IndexOf("phone", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                              product.IndexOf("mobile", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                              product.IndexOf("wear", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                              product.IndexOf("watch", StringComparison.OrdinalIgnoreCase) >= 0
+        Return String.Format(ExchangeTexts.T(If(isMobileOrWatch, "exch.driveBar.device", "exch.driveBar.computer"), lang), caption)
+    End Function
+
     Private Function LinkedDeviceButtons(host As PanelHost) As IEnumerable(Of Button)
         Dim shown = ShownLinkedDevices()
         Dim captions = LinkedDevices.Captions(shown)
@@ -354,12 +439,16 @@ Partial Public NotInheritable Class CommanderWindow
                 ' A border, not a bare text, so the bar never takes a device's name for a drive letter.
                 Dim text As New TextBlock() With {.Text = captions(d.DeviceId), .VerticalAlignment = VerticalAlignment.Center}
                 If Not d.IsOnline Then text.Foreground = Role("TextMuted")
-                Dim b As New Button() With {
+                Dim line = LinkedLine(d)
+                Dim b As New PanelDriveButton(selectable:=True) With {
+                    .LinkedDeviceId = d.DeviceId,
                     .Content = New Border() With {.Child = text}, .Tag = d.DeviceId, .Padding = New Thickness(4, 0, 4, 0), .Focusable = False,
-                    .Background = Role("Control"), .Foreground = Role("TextPrimary"), .BorderBrush = Role("Border"), .ToolTip = LinkedLine(d)}
-                AutomationProperties.SetName(b, LinkedLine(d))
+                    .Background = Role("Control"), .Foreground = Role("TextPrimary"), .BorderBrush = Role("Border"), .ToolTip = line}
+                AutomationProperties.SetName(b, LinkedButtonName(d, captions(d.DeviceId), LanguageCode))
+                AutomationProperties.SetHelpText(b, line)
+                AutomationProperties.SetItemStatus(b, ExchangeTexts.T(If(d.IsOnline, "exch.online", "exch.offline"), LanguageCode))
                 AddHandler b.Click, Sub() OpenLinkedDevice(host, d.DeviceId)
-                Return b
+                Return DirectCast(b, Button)
             End Function).ToList()
     End Function
 
@@ -373,24 +462,74 @@ Partial Public NotInheritable Class CommanderWindow
             End Function).ToList()
     End Function
 
+    Friend Property ReadLinkedFoldersForTest As Func(Of String, CancellationToken, Task(Of List(Of DeviceFolder)))
+
     Friend Async Sub OpenLinkedDevice(host As PanelHost, deviceId As String)
+        Await OpenLinkedDeviceAsync(host, deviceId)
+    End Sub
+
+    Friend Async Function OpenLinkedDeviceAsync(host As PanelHost, deviceId As String) As Task
+        If host Is Nothing OrElse String.IsNullOrEmpty(deviceId) Then Return
+        If host.View.IsConnectingDevice(deviceId) Then
+            SetActive(host Is RightHost)
+            FocusPanel(host)
+            Return
+        End If
         Dim d = LinkedDevices.Find(deviceId)
         If d Is Nothing Then Return
         If Not d.IsOnline Then
+            host.View.CancelConnecting()
             ' the panel stays where it was
-            ShowNote(host, New DeviceFailure(DeviceFailureKind.Offline) With {.Device = d.Name}.Words(LanguageCode))
+            ShowNote(host, New DeviceFailure(DeviceFailureKind.Offline) With {.Device = If(LinkedDevices.CaptionOf(deviceId), d.Name)}.Words(LanguageCode))
+            FocusPanel(host)
             Return
         End If
         SetActive(host Is RightHost)
-        Dim target = Await Task.Run(Function() LinkedDevices.TargetOf(deviceId))
-        If _exchangeClosed Then Return
-        host.NavigateTo(target)
+        host.HideInfo()
+        Dim caption = If(LinkedDevices.CaptionOf(deviceId), d.Name)
+        Dim token = host.View.BeginDeviceConnect(deviceId, caption)
         FocusPanel(host)
-    End Sub
+        Dim watch = Stopwatch.StartNew()
+        Dim readErr As DeviceFailure = Nothing
+        Try
+            Dim testReader = ReadLinkedFoldersForTest
+            If testReader IsNot Nothing Then
+                Dim testFolders = Await testReader(deviceId, token)
+                If testFolders IsNot Nothing Then DeviceSessions.SetFoldersForTest(testFolders)
+            Else
+                Await Task.Run(Function() DeviceSessions.ReadFoldersAsync(token), token)
+            End If
+        Catch ex As OperationCanceledException When token.IsCancellationRequested
+            Return
+        Catch ex As DeviceFailure
+            readErr = ex
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            readErr = New DeviceFailure(DeviceFailureKind.Failed, ex.Message, ex)
+        End Try
+        If _exchangeClosed OrElse token.IsCancellationRequested OrElse Not host.View.IsConnectingToken(token) Then Return
+        If readErr IsNot Nothing Then
+            If readErr.Device.Length = 0 Then readErr.Device = caption
+            host.View.FailDeviceConnect(DevicePlace.ListPath(deviceId), caption, readErr.Words(LanguageCode))
+            FocusPanel(host)
+            Return
+        End If
+        Dim offered = DeviceSessions.FoldersOf(deviceId)
+        If offered.Count = 1 AndAlso offered(0).CanOpen Then
+            Await host.NavigateToConnectingAsync(DevicePlace.PathOf(offered(0).ResourceId), deviceId, caption)
+        Else
+            Dim listTarget = DevicePlace.ListPath(deviceId)
+            If host.View.IsDefaultReader Then
+                host.NavigateToPreloaded(listTarget, DevicePlace.BuildListResult(listTarget, watch.Elapsed))
+            Else
+                Await host.NavigateToConnectingAsync(listTarget, deviceId, caption)
+            End If
+        End If
+        FocusPanel(host)
+    End Function
 
     ' The drive bar's "Devices" button: a click or a right-click opens the devices section.
     Private Function DevicesButton(host As PanelHost) As UIElement
-        Dim b As New Button() With {
+        Dim b As New PanelDriveButton(selectable:=False) With {
             .Content = ExchangeTexts.T("exch.button", LanguageCode), .Padding = New Thickness(6, 0, 6, 0), .Margin = New Thickness(6, 0, 0, 0),
             .Focusable = False, .Background = Role("Control"), .Foreground = Role("TextPrimary"), .BorderBrush = Role("Border"),
             .ToolTip = ExchangeTexts.T("exch.devices", LanguageCode)}
@@ -440,7 +579,7 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Sub PopulateExchangeSubmenu(target As ItemCollection, host As PanelHost, Optional maxItems As Integer? = Nothing)
         Dim submenuBudget = MenuItemBudget()
         Dim rootLimit = Math.Max(1, If(maxItems.HasValue, maxItems.Value, submenuBudget))
-        Dim state = CurrentState()
+        Dim state = EffectiveExchangeState()
         Dim statusNotices As New List(Of Control)()
         Dim accountActions As New List(Of MenuItem)()
         If state = ExchangeState.SignedOut Then
@@ -456,12 +595,16 @@ Partial Public NotInheritable Class CommanderWindow
             RefreshDeviceFoldersSoon()
             Dim rows = CommanderExchange.Devices()
             If CommanderExchange.SessionReplaced Then statusNotices.Add(ReplacedNotice())
-            If CommanderExchange.LastUnreachable Then
+            If Not CommanderExchange.SessionReplaced AndAlso CommanderExchange.LastUnreachable Then
                 statusNotices.Add(New MenuItem() With {.Header = ExchangeTexts.T("exch.unreachable", LanguageCode), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
             ElseIf rows.Count = 0 AndAlso CommanderDriveExchange.Devices.Count = 0 Then
                 statusNotices.Add(New MenuItem() With {.Header = ExchangeTexts.T("exch.loading", LanguageCode), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
             End If
-            accountActions.Add(LinkDeviceMenuItem(True))
+            Dim behind = CurrentCircleBehind()
+            Dim showRelink = CurrentCircleShowRelinkNote()
+            If showRelink Then statusNotices.Add(RelinkNotice())
+            If behind OrElse showRelink Then accountActions.Add(RelinkDeviceMenuItem())
+            If Not behind Then accountActions.Add(LinkDeviceMenuItem(True))
         End If
         Dim deviceItems = AccountDevices(state).Select(Function(d) DeviceItem(d, host)).ToList()
         Dim shareItems = If(state = ExchangeState.SignedIn, ShareMenuItems().OfType(Of MenuItem)().ToList(), New List(Of MenuItem)())
@@ -498,7 +641,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim grouped As New List(Of MenuItem)()
         Dim devIcon = MenuIconFactory(MenuGlyphs.ForRole("exch.devices"))
         If deviceItems.Count > 0 Then
-            Dim devTitle = ExchangeTexts.T("exch.devices", LanguageCode)
+            Dim devTitle = ExchangeTexts.T("exch.connectedDevices", LanguageCode)
             grouped.Add(MenuGrouping.MakeGroup(devTitle, MenuGrouping.PartitionItems(deviceItems, LanguageCode, devTitle, submenuBudget, devIcon).Cast(Of Control)(), iconFactory:=devIcon))
         End If
         If shareItems.Count > 0 Then
@@ -527,7 +670,7 @@ Partial Public NotInheritable Class CommanderWindow
                 target.Add(g)
             Next
         Else
-            Dim devGroupTitle = ExchangeTexts.T("exch.devices", LanguageCode)
+            Dim devGroupTitle = ExchangeTexts.T("exch.button", LanguageCode)
             target.Add(MenuGrouping.MakeGroup(devGroupTitle, MenuGrouping.PartitionItems(grouped, LanguageCode, devGroupTitle, submenuBudget, devIcon).Cast(Of Control)(), iconFactory:=devIcon))
         End If
     End Sub
@@ -575,17 +718,10 @@ Partial Public NotInheritable Class CommanderWindow
         ShowNote(ActiveHost, ExchangeTexts.T("drive.signedOut", LanguageCode))
     End Sub
 
-    ' The heading, the server's sign-in or sign-out, and between them one entry per device of either channel.
+    ' The server's sign-in or sign-out, and between them one entry per device of either channel.
     Private Function DeviceMenuItems(host As PanelHost) As List(Of Control)
         Dim items As New List(Of Control)()
-        items.Add(New MenuItem() With {.Header = ExchangeTexts.T("exch.devices", LanguageCode), .IsEnabled = False, .FontWeight = FontWeights.SemiBold})
-        Dim state As ExchangeState
-        Try
-            state = CommanderExchange.State()
-        Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
-                                   TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
-            state = ExchangeState.SignedOut
-        End Try
+        Dim state = EffectiveExchangeState()
         If state = ExchangeState.SignedOut Then
             items.Add(LinkDeviceMenuItem(False))
             items.Add(MenuEntry(ExchangeTexts.T("exch.signIn", LanguageCode), Sub() SignInToDevices(""), MenuGlyphs.ForRole("exch.signIn")))
@@ -599,17 +735,23 @@ Partial Public NotInheritable Class CommanderWindow
             RefreshDeviceFoldersSoon()
             Dim rows = CommanderExchange.Devices()
             If CommanderExchange.SessionReplaced Then items.Add(ReplacedNotice())
-            If CommanderExchange.LastUnreachable Then
+            If Not CommanderExchange.SessionReplaced AndAlso CommanderExchange.LastUnreachable Then
                 items.Add(New MenuItem() With {.Header = ExchangeTexts.T("exch.unreachable", LanguageCode), .IsEnabled = False})
             ElseIf rows.Count = 0 AndAlso CommanderDriveExchange.Devices.Count = 0 Then
                 items.Add(New MenuItem() With {.Header = ExchangeTexts.T("exch.loading", LanguageCode), .IsEnabled = False})
             End If
+            If CurrentCircleShowRelinkNote() Then items.Add(RelinkNotice())
         End If
         ' FILEDO-0572: the server's devices and the Google Drive ones, joined by device id.
         For Each d In AccountDevices(state)
             items.Add(DeviceItem(d, host))
         Next
-        If state = ExchangeState.SignedIn Then items.Add(LinkDeviceMenuItem(True))
+        If state = ExchangeState.SignedIn Then
+            Dim behind = CurrentCircleBehind()
+            Dim showRelink = CurrentCircleShowRelinkNote()
+            If behind OrElse showRelink Then items.Add(RelinkDeviceMenuItem())
+            If Not behind Then items.Add(LinkDeviceMenuItem(True))
+        End If
         If state = ExchangeState.SignedIn Then items.AddRange(ShareMenuItems())
         items.Add(MyDevicesMenuItem())
         items.Add(ExternalControlMenuItem())
@@ -919,22 +1061,73 @@ Partial Public NotInheritable Class CommanderWindow
             End Sub)
     End Sub
 
+    Private Function EffectiveExchangeState() As ExchangeState
+        If ExchangeStateForTest.HasValue Then Return ExchangeStateForTest.Value
+        Return CurrentState()
+    End Function
+
+    Private Function CurrentCircleBehind() As Boolean
+        If CircleHealthForTest IsNot Nothing Then Return CircleHealthForTest.IsBehind
+        If _circleHealthEntryId.Length > 0 AndAlso String.Equals(_circleHealthEntryId, CurrentExchangeEntryId(), StringComparison.Ordinal) Then
+            Return _circleIsBehind
+        End If
+        Return LinkedDevices.IsBehind()
+    End Function
+
+    Private Function CurrentCircleShowRelinkNote() As Boolean
+        If CircleHealthForTest IsNot Nothing Then Return CircleHealthForTest.ShowRelinkNote
+        If _circleHealthEntryId.Length > 0 AndAlso String.Equals(_circleHealthEntryId, CurrentExchangeEntryId(), StringComparison.Ordinal) Then
+            Return _circleShowRelinkNote
+        End If
+        Return LinkedDevices.ShowRelinkNote()
+    End Function
+
+    Private Sub ClearCircleHealthCache()
+        _circleHealthEntryId = ""
+        _circleIsBehind = False
+        _circleShowRelinkNote = False
+    End Sub
+
+    Private Function RelinkNotice() As MenuItem
+        Dim text = PersonalTexts.T("my-devices-relink-note", LanguageCode)
+        Dim notice As New MenuItem() With {
+            .Header = New TextBlock() With {.Text = text, .TextWrapping = TextWrapping.Wrap, .MaxWidth = 360},
+            .IsEnabled = False, .Tag = MenuGrouping.HeadingTag}
+        AutomationProperties.SetAutomationId(notice, "my-devices-relink-note")
+        AutomationProperties.SetName(notice, text)
+        Return notice
+    End Function
+
+    Private Function RelinkDeviceMenuItem() As MenuItem
+        Dim caption = PersonalTexts.T("my-devices-relink", LanguageCode)
+        Dim mi = MenuEntry(caption, Sub() OpenLinkScreen(forceJoinOnly:=True), MenuGlyphs.ForRole("exch.signIn"))
+        AutomationProperties.SetAutomationId(mi, "my-devices-relink")
+        AutomationProperties.SetName(mi, caption)
+        Return mi
+    End Function
+
     Private Function LinkDeviceMenuItem(signedIn As Boolean) As MenuItem
         Dim key = If(signedIn, "my-devices-add", "link-screen")
         Dim glyph = If(signedIn, "action.add", MenuGlyphs.ForRole("exch.signIn"))
-        Dim mi = MenuEntry(PersonalTexts.T(key, LanguageCode), Sub() LinkDevices(), glyph)
+        Dim mi = MenuEntry(PersonalTexts.T(key, LanguageCode), Sub() OpenLinkScreen(forceJoinOnly:=False), glyph)
         AutomationProperties.SetAutomationId(mi, key)
         Return mi
     End Function
 
-    Friend Async Sub LinkDevices()
-        Dim w = ExchangeLinkWindow.ShowLink(Me, LanguageCode, AddressOf Role)
+    Friend Sub OpenLinkScreen(Optional forceJoinOnly As Boolean = False)
+        LinkDevices(forceJoinOnly)
+    End Sub
+
+    Friend Async Sub LinkDevices(Optional forceJoinOnly As Boolean = False)
+        Dim w = ExchangeLinkWindow.ShowLink(Me, LanguageCode, AddressOf Role, forceJoinOnly)
         If w Is Nothing OrElse Not w.JoinSucceeded Then Return
         ExchangeLocalHandover.NotifyExplicitLinkSucceeded()
         If w.DidEnrollNewAccount Then
             Await AfterSignedInAsync(w.JoinedNote)
+            LinkedDevices.RefreshSoon(True)
         Else
             CommanderExchange.RefreshSoon()
+            LinkedDevices.RefreshSoon(True)
             SyncSasApprover()
             If Not String.IsNullOrEmpty(w.JoinedNote) Then ShowNote(ActiveHost, w.JoinedNote)
         End If
@@ -1126,7 +1319,7 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Sub OpenLinkedDeviceFiles(device As ExchangeCircleDeviceInfo, targetPath As String)
         If device Is Nothing OrElse String.IsNullOrEmpty(targetPath) Then Return
         If Not device.IsOnline Then
-            ShowNote(ActiveHost, New DeviceFailure(DeviceFailureKind.Offline) With {.Device = device.Name}.Words(LanguageCode))
+            ShowNote(ActiveHost, New DeviceFailure(DeviceFailureKind.Offline) With {.Device = If(LinkedDevices.CaptionOf(device.DeviceId), device.Name)}.Words(LanguageCode))
             Return
         End If
         ActiveHost.NavigateTo(targetPath)
@@ -1192,6 +1385,19 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Friend Sub ObserveJoinNotice(read As MyDevicesReadResult, currentEntryId As String)
+        If read IsNot Nothing AndAlso Not read.StaleEntry AndAlso read.Snapshot IsNot Nothing AndAlso Not read.Snapshot.Unreachable Then
+            Dim resEntry = If(read.EntryId, "").Trim()
+            Dim curEntry = If(currentEntryId, "").Trim()
+            If String.Equals(resEntry, curEntry, StringComparison.Ordinal) Then
+                If read.Snapshot.IsPersonal AndAlso curEntry.Length > 0 Then
+                    _circleHealthEntryId = curEntry
+                    _circleIsBehind = read.Snapshot.IsBehind
+                    _circleShowRelinkNote = read.Snapshot.ShowRelinkNote
+                Else
+                    ClearCircleHealthCache()
+                End If
+            End If
+        End If
         ApplyNoticeDecision(_joinNoticeMonitor.Observe(read, currentEntryId, LanguageCode))
     End Sub
 
@@ -1219,12 +1425,11 @@ Partial Public NotInheritable Class CommanderWindow
         _shownSamePcNotice = Nothing
         _shownNotice = decision
         _circleNoticeText.Text = decision.Notice.Message
-        Dim idKey = If(decision.Notice.IsCoalesced, "notice-devices-added", "notice-device-added")
-        AutomationProperties.SetAutomationId(_circleNoticeText, idKey)
+        AutomationProperties.SetAutomationId(_circleNoticeText, decision.Notice.WordId)
         AutomationProperties.SetName(_circleNoticeText, decision.Notice.Message)
-        _circleNoticeRemove.Content = decision.Notice.RemoveActionText
-        AutomationProperties.SetAutomationId(_circleNoticeRemove, "notice-device-added-remove")
-        AutomationProperties.SetName(_circleNoticeRemove, decision.Notice.RemoveActionText)
+        _circleNoticeRemove.Content = decision.Notice.ActionText
+        AutomationProperties.SetAutomationId(_circleNoticeRemove, decision.Notice.ActionWordId)
+        AutomationProperties.SetName(_circleNoticeRemove, decision.Notice.ActionText)
         _circleNoticeBar.Visibility = Visibility.Visible
     End Sub
 
@@ -1319,6 +1524,7 @@ Partial Public NotInheritable Class CommanderWindow
             Dim reply = Await ops.RemoveCircleMemberAsync(d.EntryId, d.CircleId, dev.DeviceId, ExchangeCircleFacade.DefaultTimeoutMs, Threading.CancellationToken.None)
             If reply IsNot Nothing AndAlso reply.Succeeded Then
                 DismissCircleNotice()
+                ShowNote(ActiveHost, MyDevicesModel.RemovedDoneText(MyDevicesModel.DisplayName(dev), LanguageCode))
                 If ownsOps Then LinkedDevices.RefreshSoon(True)
                 Return True
             End If

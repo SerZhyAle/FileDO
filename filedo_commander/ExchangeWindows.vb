@@ -28,6 +28,7 @@ Public NotInheritable Class ExchangeSignInWindow
 
     ' Set when the sign-in worked.
     Public Property Result As ExchangeKitSignInResult
+    Public Property Attempt As CommanderSignInAttempt
 
     Public Sub New(lang As String, role As Func(Of String, Brush), Optional reason As String = "")
         FlatButtons.Dress(Me)
@@ -144,10 +145,10 @@ Public NotInheritable Class ExchangeSignInWindow
                 Function() ConfirmPrompt.Ask(owner, ExchangeTexts.T("exch.trust.title", _lang),
                                              String.Format(ExchangeTexts.T("exch.trust.ask", _lang), server, code),
                                              ExchangeTexts.T("exch.trust.yes", _lang), _lang, _role))
-        Dim answer As ExchangeKitSignInResult
+        Dim attempt As CommanderSignInAttempt
         Try
-            answer = Await CommanderExchange.SignInAsync(_input, _login.Text.Trim(), _password.Password, ask,
-                                                         deviceName:=If(_deviceTyped, _device.Text, ""))
+            attempt = Await CommanderExchange.SignInOrReuseAsync(_input, _login.Text.Trim(), _password.Password, ask,
+                                                                 deviceName:=If(_deviceTyped, _device.Text, ""))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
                                    TypeOf ex Is UnauthorizedAccessException
             _note.Text = String.Format(ExchangeTexts.T("exch.out.failed", _lang), ex.GetType().Name)
@@ -155,20 +156,21 @@ Public NotInheritable Class ExchangeSignInWindow
             Return
         End Try
         _go.IsEnabled = True
-        If answer.Outcome = ExchangeKitSignInOutcome.Added Then
+        If attempt.Succeeded Then
             _password.Clear()
-            Result = answer
+            Me.Attempt = attempt
+            Result = attempt.Result
             DialogResult = True
             Return
         End If
-        _note.Text = CommanderExchange.OutcomeText(answer, _lang)
+        _note.Text = CommanderExchange.OutcomeText(attempt.Result, _lang)
     End Sub
 
-    ' The result when the person signed in, else Nothing.
-    Public Shared Function Ask(owner As Window, lang As String, role As Func(Of String, Brush), Optional reason As String = "") As ExchangeKitSignInResult
+    ' The attempt when the person signed in (or reused a concurrent enrollment), else Nothing.
+    Public Shared Function Ask(owner As Window, lang As String, role As Func(Of String, Brush), Optional reason As String = "") As CommanderSignInAttempt
         Dim w As New ExchangeSignInWindow(lang, role, reason) With {.Owner = owner}
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
-        Return If(w.ShowDialog() = True, w.Result, Nothing)
+        Return If(w.ShowDialog() = True, w.Attempt, Nothing)
     End Function
 End Class
 

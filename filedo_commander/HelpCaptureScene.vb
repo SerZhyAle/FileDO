@@ -927,7 +927,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
     ' desktop. The language mark is the page's language, never this computer's keyboard layout.
     Private Async Function DrawFirstStart(window As CommanderWindow) As Task
         window.CornerLanguage = Function() Globalization.CultureInfo.GetCultureInfo(_lang)
-        Dim screen As New FirstStartScreen(window, Nothing)
+        Dim screen As New FirstStartScreen(window, Nothing, firstStart:=False)
         Dim w = screen.Window
         w.Owner = window
         w.WindowStartupLocation = WindowStartupLocation.Manual

@@ -224,12 +224,14 @@ try {
     Remove-Item Env:VERSION -ErrorAction SilentlyContinue
 
     try {
+        # FILEDO-1987: PublishReadyToRun cuts Commander start time and first-5s UI stalls.
         $pubOut = & $dotnet.Source publish $projPath `
             -c Release -r win-x64 --self-contained true `
             --configfile $nugetCfg `
             -p:PublishSingleFile=true `
             -p:EnableCompressionInSingleFile=false `
             -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:PublishReadyToRun=true `
             '-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr' `
             -p:DebugType=None -p:DebugSymbols=false `
             "-p:BuildStamp=$Version" "-p:AssemblyVersion=$peVersion" `

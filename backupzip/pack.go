@@ -3,7 +3,6 @@ package backupzip
 import (
 	"archive/zip"
 	"bytes"
-	"compress/flate"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -16,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/klauspost/compress/flate"
 
 	"filedo/callstat"
 	"filedo/fsx"
@@ -201,7 +202,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 	var priorZR *zip.ReadCloser
 	var priorEntries map[string]*zip.File
 	if o.PriorZipPath != "" && o.ReuseEntry != nil {
-		if zr, zerr := zip.OpenReader(o.PriorZipPath); zerr == nil {
+		if zr, zerr := OpenReader(o.PriorZipPath); zerr == nil {
 			priorZR = zr
 			priorEntries = make(map[string]*zip.File, len(zr.File))
 			for _, f := range zr.File {
@@ -242,10 +243,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 		zipSink = &countHashWriter{w: pf.File, h: h, n: &writtenBytes}
 	}
 	zw = zip.NewWriter(zipSink)
-	level := o.Level
-	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
-		return flate.NewWriter(out, level)
-	})
+	registerDeflate(zw, o.Level)
 	comment := CommentPrefix + o.Name
 	if rootPrefix != "" {
 		comment += "\n" + CommentIncludeRootLine
@@ -606,7 +604,7 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 			var compBuf bytes.Buffer
 			var fw *flate.Writer
 			if o.Level > 0 {
-				fw, _ = flate.NewWriter(&compBuf, o.Level)
+				fw, _ = newDeflateWriter(&compBuf, o.Level)
 			}
 			for j := range workCh {
 				if aborted.Load() || (o.Stop != nil && o.Stop()) {

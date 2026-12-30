@@ -12,25 +12,25 @@ RollbackPin: 0.19.2 (SHA-256: 3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997
 
 SZA.EXCHANGEKIT VENDORED PACKAGE PROVENANCE (FILEDO-0451, used by filedo_commander only)
 PackageId: Sza.ExchangeKit
-Version: 26.1228.1112
+Version: 26.1229.2000
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.26.1228.1112.nupkg
-RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (fms-lite:FMSWIN-1357 layered package, 101 ExportedType forwarders, worker fms_companion:S0008 WORKER-IPC 0.21), packed 2026-12-28
-Dependencies: Sza.ExchangeKit.Core [26.1227.1815] (vendored below), ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
-Taken: 2026-12-28 (FILEDO-1755)
-SHA-256: 77275e6e60c24dc752796f65f412cd231667584ec07069b21b4b367c7ef0add8
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.26.1229.2000.nupkg
+RepositoryCommit: fms-lite:FMSWIN-1544 / DEVICE-EXCHANGE 1.57 section 79 items JW to JZ, REMOTE-CONTROL 0.41 (layered package, declares DEVICE-EXCHANGE 1.58), packed 2026-12-29
+Dependencies: Sza.ExchangeKit.Core [26.1229.2000] (vendored below), ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
+Taken: 2026-12-29 (FILEDO-2047)
+SHA-256: 68fa2dbafb272439c36195accb0a6896e490ca8507acdb9c522776cfadd2013a
 
 SZA.EXCHANGEKIT.CORE VENDORED PACKAGE PROVENANCE (FILEDO-1755, used by filedo_commander only)
 PackageId: Sza.ExchangeKit.Core
-Version: 26.1227.1815
+Version: 26.1229.2000
 TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0)
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.Core.26.1227.1815.nupkg
-RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (fms-lite:FMSWIN-1357 WinForms-free, QR-decoder-free, worker-free core), packed 2026-12-28
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.Core.26.1229.2000.nupkg
+RepositoryCommit: fms-lite:FMSWIN-1544 / DEVICE-EXCHANGE 1.57 section 79 items JW to JZ (WinForms-free, QR-decoder-free, worker-free core), packed 2026-12-29
 Dependencies: Sza.AtomicFile 26.1227.1405 (vendored below), System.Security.Cryptography.ProtectedData 10.0.0 (nuget.org; net48 adds BouncyCastle.Cryptography 2.7.0, System.Text.Json 10.0.0)
-Taken: 2026-12-28 (FILEDO-1755)
-SHA-256: 1d57d9eca300a4a7bdb53028f1e6fa15d0736b126a90756d83585a3cae1d1331
+Taken: 2026-12-29 (FILEDO-2047)
+SHA-256: 9c60c91d428f70c558ff81fc44ae174e9fad06a1edfdae514185ba94c251957c
 
 SZA.ACTIVATIONKIT VENDORED PACKAGE PROVENANCE (FILEDO-1754, used by filedo_wpf and filedo_commander)
 PackageId: Sza.ActivationKit

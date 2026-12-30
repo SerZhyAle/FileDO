@@ -27,6 +27,7 @@ Friend Module SelfTestJobsSettings
         Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", state)
         Dim store As New SettingsStore(Path.Combine(root, "settings"), "SELFTEST-PC")
         Dim w As New CommanderWindow(store)
+        w.Runs = New RunStore(Path.Combine(root, "store"))
         Try
             Dim sink As New RecordingSink() With {.Folder = root}
             w.JobSink = sink

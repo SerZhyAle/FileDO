@@ -41,8 +41,18 @@ Partial Public Class CommanderWindow
         For Each host In {LeftHost, RightHost}
             host?.View.Thumbnails?.UseCache(_thumbnailCache)
         Next
-        Return Task.Run(Sub() former.ClearCache())
+        Return Task.Run(Sub()
+                            former.ClearCache()
+                            former.Dispose()
+                        End Sub)
     End Function
+
+    Private Sub CleanupThumbnailsOnClose()
+        LeftHost?.View.Thumbnails?.Dispose()
+        RightHost?.View.Thumbnails?.Dispose()
+        _thumbnailCache?.Dispose()
+        _thumbnailCache = Nothing
+    End Sub
 
     ' FILEDO-0711: working list store rooted at Commander's settings folder (<settings>\working-lists\).
     Friend ReadOnly Property WorkingLists As WorkingListStore
@@ -309,7 +319,7 @@ Partial Public Class CommanderWindow
                            End Sub
         AddHandler host.View.List.FolderSizeRequested,
             Sub(s, item)
-                If _panelOptions.SpaceCountsFolder Then host.ShowSizeOf(New List(Of String) From {item.Name})
+                If _panelOptions.SpaceCountsFolder Then host.ShowSizeOf(New List(Of PanelItem) From {item})
             End Sub
     End Sub
 

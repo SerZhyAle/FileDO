@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,6 +74,7 @@ func TestSessionWriteParity(t *testing.T) {
 		{"new.txt", []string{"wtext", "new.txt", "--text=", "nohist"}},
 		{"old.txt", []string{"write-text", "old.txt", "--text", "new", "--replace"}},
 		{"old.txt", []string{"write-text", "old.txt", "--text", "more\r\n", "--append"}},
+		{"old.txt", []string{"write-text", "old.txt", "--text", "more\n", "--append", "--line-endings", "auto"}},
 		{"new.txt", []string{"write-text", "new.txt", "--text", "first", "--append"}},
 		{"new.txt", []string{"write-text", "new.txt", "--text", "п <&>", "--encoding", "utf-16le", "--bom"}},
 		{"wide.txt", []string{"write-text", "wide.txt", "--text", "b", "--append", "--encoding", "utf-16le", "--bom"}},
@@ -143,6 +146,7 @@ func TestSessionWriteLeavesToChild(t *testing.T) {
 		{"write-text", "new.txt", "--text", strings.Repeat("x", int(sessionMaxFile)+1)},
 		{"write-text", "new.txt", "--stdin"},
 		{"write-text", "old.txt", "--text", "x", "--at", "0", "--replace"},
+		{"write-text", "old.txt", "--text", "x", "--replace", "--expect-version", "missing"},
 		{"write-text", "old.txt:note", "--text", "x"},
 		{"write-text", "--writes-from", "list.json"},
 		{"write-text", "wide.txt", "--text", "x", "--append"},
@@ -337,4 +341,105 @@ func TestSessionWriteReconcilesActiveUndo(t *testing.T) {
 			sessionWriteNoPartial(t, workDir)
 		})
 	}
+}
+
+func TestSessionWriteEditTurnTimeoutAndCancel(t *testing.T) {
+	root := sessionWriteFixture(t)
+	target := filepath.Join(root, "old.txt")
+
+	rel, err := acquireEditTurns(context.Background(), []string{target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+
+	prevWait := editTurnWaitOverride
+	t.Cleanup(func() { editTurnWaitOverride = prevWait })
+
+	editTurnWaitOverride = 120 * time.Millisecond
+	ans, handled := tryInProcess(context.Background(), []string{"write-text", "old.txt", "--text", "new", "--replace"}, root)
+	if !handled {
+		t.Fatalf("timeout should be answered in-process without child fallback")
+	}
+	if ans.ExitCode != 12 || ans.Status != "refused" || ans.Reason != reasonFileInUse {
+		t.Fatalf("expected exit 12 refused %s, got code=%d status=%q reason=%q msg=%q", reasonFileInUse, ans.ExitCode, ans.Status, ans.Reason, ans.Message)
+	}
+	if !strings.Contains(ans.Message, "still being edited by another FileDO command") {
+		t.Fatalf("unexpected timeout message: %q", ans.Message)
+	}
+	if got := string(sessionWriteBytes(target)); got != sessionWriteOld {
+		t.Fatalf("target changed on timeout: got %q, want %q", got, sessionWriteOld)
+	}
+
+	editTurnWaitOverride = 5 * time.Second
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancel()
+	ans, handled = tryInProcess(ctx, []string{"write-text", "old.txt", "--text", "new", "--replace"}, root)
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Fatalf("deadline wait took too long: %s", elapsed)
+	}
+	if !handled || ans.Reason != reasonTimeout {
+		t.Fatalf("deadline: handled=%v %+v", handled, ans)
+	}
+
+	start = time.Now()
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		cancel2()
+	}()
+	ans, handled = tryInProcess(ctx2, []string{"write-text", "old.txt", "--text", "new", "--replace"}, root)
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Fatalf("cancel wait took too long: %s", elapsed)
+	}
+	if !handled || ans.ExitCode != 16 || ans.Verdict != string(VerdictStopped) {
+		t.Fatalf("cancel: handled=%v %+v", handled, ans)
+	}
+}
+
+func TestSessionWriteConcurrentWithReplaceText(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	t.Setenv(envNoRecycleName, "1")
+	root := sessionWriteFixture(t)
+	target := filepath.Join(root, "shared.txt")
+	if err := os.WriteFile(target, []byte("alpha = 1\r\nbeta = 2\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan string, 6)
+	for i := range 4 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			ans, handled := tryInProcess(context.Background(), []string{"write-text", "shared.txt", "--text", fmt.Sprintf("appended_%02d\r\n", idx), "--append"}, root)
+			if !handled || ans.ExitCode != 0 {
+				errs <- fmt.Sprintf("write-text %d: handled=%v exit=%d msg=%s", idx, handled, ans.ExitCode, ans.Message)
+			}
+		}(i)
+	}
+	for _, pair := range [][2]string{{"alpha = 1", "alpha = 9"}, {"beta = 2", "beta = 8"}} {
+		wg.Add(1)
+		go func(oldStr, newStr string) {
+			defer wg.Done()
+			ans, handled := tryInProcess(context.Background(), []string{"replace-text", target, "--old", oldStr, "--new", newStr, "--no-undo"}, "")
+			if !handled || ans.ExitCode != 0 {
+				errs <- fmt.Sprintf("replace-text %q: handled=%v exit=%d msg=%s", oldStr, handled, ans.ExitCode, ans.Message)
+			}
+		}(pair[0], pair[1])
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Fatalf("concurrent session write+replace failed: %s", msg)
+	}
+
+	content := string(sessionWriteBytes(target))
+	for _, want := range []string{"alpha = 9", "beta = 8", "appended_00", "appended_01", "appended_02", "appended_03"} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("missing %q in:\n%s", want, content)
+		}
+	}
+	sessionWriteNoPartial(t, root)
 }

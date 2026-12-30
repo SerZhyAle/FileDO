@@ -17,6 +17,7 @@ import (
 
 	"filedo/coordlock"
 	"filedo/fsx"
+	"filedo/sandbox"
 	"filedo/supervise"
 )
 
@@ -25,6 +26,8 @@ import (
 //	filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>]
 //	           [--tail <N>] [--max-errors <N>] [--error-pattern <regex>]... [--cwd <dir>]
 //	           [--keep-descendants] [--echo] [--detach|-d|--detached] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]]
+//	           [--sandbox <none|light|strict|vm> [--sandbox-ro <path>].. [--sandbox-rw <path>].. [--sandbox-net]
+//	           [--sandbox-max-memory <size>] [--sandbox-max-processes <N>] [--sandbox-cpu <1-100>]]
 //	           [--json] [nohist] -- <program> [args...]
 //	filedo run status <id> | wait <id> [--timeout <dur>] | cancel|stop <id> | list [--running] [--limit <N>]
 //
@@ -80,7 +83,7 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 		key, val, inline := splitFlagToken(a)
 		key = strings.ToLower(key)
 		switch key {
-		case "--detach", "-d", "--detached", "--running", "--keep-descendants", "--echo":
+		case "--detach", "-d", "--detached", "--running", "--keep-descendants", "--echo", "--sandbox-net":
 			if inline {
 				return o, exitClassf(10, "%s does not take a value", key)
 			}
@@ -91,12 +94,15 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 				o.cfg.KeepDescendants = true
 			case "--echo":
 				o.echo = true
+			case "--sandbox-net":
+				o.cfg.Sandbox.AllowNetwork = true
 			default:
 				key, o.detach = "--detach", true
 			}
 			given[key] = true
 			continue
 		case "--timeout", "--silence-timeout", "--log", "--err-log", "--max-log-bytes", "--tail", "--max-errors", "--error-pattern", "--cwd", "--limit", "--lock", "--lock-wait", "--lock-reason":
+		case "--sandbox", "--sandbox-ro", "--sandbox-rw", "--sandbox-max-memory", "--sandbox-max-processes", "--sandbox-cpu":
 		default:
 			return o, exitClassf(10, "unknown option %q for run (the program's own options go after --)", a)
 		}
@@ -152,6 +158,9 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 		if err != nil {
 			return o, exitClassf(10, "invalid %s value: %v", key, err)
 		}
+		if err := setRunSandboxFlag(&o.cfg.Sandbox, key, val); err != nil {
+			return o, err
+		}
 	}
 	rest := args[i:]
 
@@ -174,6 +183,9 @@ func parseRunArgs(args []string) (runVerbOptions, error) {
 		}
 		if sameLogFile(o.cfg.LogPath, o.cfg.ErrLogPath) {
 			return o, exitClassf(10, "--log and --err-log name the same file")
+		}
+		if err := checkRunSandbox(&o, given); err != nil {
+			return o, err
 		}
 		o.cfg.Program, o.cfg.Args = rest[0], rest[1:]
 		return o, nil
@@ -249,6 +261,9 @@ func handleRunCommand(args []string, hl *HistoryLogger) error {
 	ctx := inspectContext()
 	switch opts.action {
 	case "start":
+		if err := runSandboxRefusal(opts.cfg.Sandbox); err != nil {
+			return err
+		}
 		if opts.detach {
 			return startDetachedRun(opts.cfg)
 		}
@@ -297,6 +312,9 @@ func handleRunCommand(args []string, hl *HistoryLogger) error {
 	}
 	switch rec.Status {
 	case supervise.StatusDidNotStart:
+		if recorded := errors.New(rec.Error); sandboxTierUnavailable(rec.Status, recorded) {
+			return sandboxUnavailableError(recorded)
+		}
 		return exitClassf(11, "run %d did not start: %s", rec.ID, rec.Error)
 	case supervise.StatusCancelled:
 		recordContainerStop()
@@ -368,6 +386,8 @@ func runForeground(ctx context.Context, cfg supervise.Config, echo bool) error {
 		printRunResult(res, echo)
 	}
 	switch {
+	case sandboxTierUnavailable(res.Status, err):
+		return sandboxUnavailableError(err)
 	case errors.Is(err, fs.ErrPermission):
 		return exitClassf(12, "%v", err)
 	case errors.Is(err, supervise.ErrDidNotStart):
@@ -437,6 +457,13 @@ func checkRunProgram(cfg supervise.Config) error {
 	if strings.ContainsAny(program, `\/`) && !filepath.IsAbs(program) && cfg.Dir != "" {
 		program = filepath.Join(cfg.Dir, program)
 	}
+	if cfg.Sandbox.Tier == sandbox.TierVM && strings.EqualFold(filepath.Ext(program), ".ps1") {
+		info, err := os.Stat(program)
+		if err != nil || !info.Mode().IsRegular() {
+			return exitClassf(11, "did not start: %q is not a script file", program)
+		}
+		return nil
+	}
 	if _, err := exec.LookPath(program); err != nil {
 		return exitClassf(11, "did not start: %v", err)
 	}
@@ -449,6 +476,8 @@ func startDetachedRun(cfg supervise.Config) error {
 	}
 	rec, err := supervise.StartDetached(cfg)
 	switch {
+	case sandboxTierUnavailable(supervise.StatusDidNotStart, err):
+		return recordSandboxRefusal(cfg.Sandbox.Tier, err)
 	case errors.Is(err, fs.ErrPermission):
 		return exitClassf(12, "%v", err)
 	case errors.Is(err, supervise.ErrDidNotStart):
@@ -503,6 +532,7 @@ func runResultData(res supervise.Result) map[string]interface{} {
 	if res.ErrLogPath != "" {
 		data["errLogPath"] = res.ErrLogPath
 	}
+	addSandboxData(data, res)
 	return data
 }
 
@@ -512,6 +542,9 @@ func runRecordData(rec supervise.Record) map[string]interface{} {
 		data = runResultData(*rec.Result)
 	} else if rec.Config.ErrLogPath != "" {
 		data["errLogPath"] = rec.Config.ErrLogPath
+	}
+	if rec.Result == nil && rec.Config.Sandbox.Tier.Active() {
+		data["sandboxTier"] = string(rec.Config.Sandbox.Tier)
 	}
 	data["id"] = rec.ID
 	data["program"] = rec.Config.Program
@@ -543,6 +576,12 @@ func printRunResult(res supervise.Result, echoed bool) {
 		time.Duration(res.DurationMs)*time.Millisecond, time.Duration(res.CPUMs)*time.Millisecond, formatBytes(res.PeakMemoryBytes))
 	if res.KilledDescendants {
 		fmt.Printf("Stopped %d process(es) left in the tree\n", res.KilledCount)
+	}
+	if res.SandboxTier != "" {
+		fmt.Printf("Sandbox: %s\n", res.SandboxTier)
+	}
+	if res.SandboxNote != "" {
+		fmt.Println(res.SandboxNote)
 	}
 	if res.ErrorCount > 0 {
 		fmt.Printf("Error lines: %d\n", res.ErrorCount)

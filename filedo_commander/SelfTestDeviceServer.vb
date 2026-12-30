@@ -143,7 +143,7 @@ Friend Module SelfTestDeviceServer
                 End Using
                 DeviceSessions.Drop(directId)
 
-                Fault(http, control, directId, "dropAfterBytes", JsonValue.Create(8192), 1)
+                Fault(http, control, directId, "dropAfterBytes", JsonValue.Create(8192), DeviceTransfer.MaxTransferAttempts)
                 Dim dropped As New DeviceTransfer()
                 Dim dropFolder = Path.Combine(scratch, "drop")
                 Dim copied = dropped.CopyOut(directId, "", {"first.txt", "large.bin", "sub"}, dropFolder, False, CancellationToken.None)
@@ -152,7 +152,7 @@ Friend Module SelfTestDeviceServer
                       dropped.Copied.Contains("first.txt") AndAlso dropped.Unfinished.SequenceEqual({"large.bin", "sub"}) AndAlso
                       TextIs(Path.Combine(dropFolder, "first.txt"), "alpha") AndAlso Not File.Exists(Path.Combine(dropFolder, "large.bin")) AndAlso
                       Not Directory.EnumerateFiles(dropFolder, "*" & DeviceTransfer.PartSuffix).Any() AndAlso
-                      summary IsNot Nothing AndAlso summary.Contains("first.txt") AndAlso summary.Contains("large.bin") AndAlso
+                      summary IsNot Nothing AndAlso Not summary.Contains("first.txt") AndAlso summary.Contains("large.bin") AndAlso summary.Contains("1 of ") AndAlso
                       File.Exists(Path.Combine(direct("scratch").GetValue(Of String)(), "large.bin")))
                 Check("reconnect", HasFile(Read(directId), "first.txt"))
 

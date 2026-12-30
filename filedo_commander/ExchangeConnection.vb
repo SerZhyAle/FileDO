@@ -27,6 +27,10 @@ Public NotInheritable Class ExchangeConnectionOwner
     Private ReadOnly _acquireHoldAsync As Func(Of String, CancellationToken, Task(Of IAsyncDisposable))
     Private ReadOnly _onSignInRequired As Action(Of ExchangeKitSignInRequiredReason)
     Private ReadOnly _standbyIntervalMs As Integer
+    Private ReadOnly _brokerFactory As Func(Of String, IDisposable)
+    Private ReadOnly _isSessionReplacedProvider As Func(Of String, Boolean)
+    Private ReadOnly _beforeRestartAsync As Func(Of CancellationToken, Task)
+    Private ReadOnly _afterRestart As Action
 
     Private ReadOnly _gate As New SemaphoreSlim(1, 1)
     Private ReadOnly _windowGate As New Object()
@@ -36,10 +40,14 @@ Public NotInheritable Class ExchangeConnectionOwner
 
     Private _lockStream As FileStream
     Private _lockDir As String = ""
+    Private _broker As IDisposable
+    Private _brokerDir As String = ""
     Private _hold As IAsyncDisposable
     Private _heldEntryId As String = ""
     Private _holdGeneration As Long
     Private _isOwner As Integer
+    Private _isStandby As Integer
+    Private _hasSynced As Integer
     Private _disposed As Boolean
 
     Public Event OwnershipChanged As EventHandler(Of Boolean)
@@ -50,17 +58,37 @@ Public NotInheritable Class ExchangeConnectionOwner
                    Optional entryIdProvider As Func(Of String) = Nothing,
                    Optional acquireHoldAsync As Func(Of String, CancellationToken, Task(Of IAsyncDisposable)) = Nothing,
                    Optional onSignInRequired As Action(Of ExchangeKitSignInRequiredReason) = Nothing,
-                   Optional standbyIntervalMs As Integer = DefaultStandbyIntervalMs)
+                   Optional standbyIntervalMs As Integer = DefaultStandbyIntervalMs,
+                   Optional brokerFactory As Func(Of String, IDisposable) = Nothing,
+                   Optional isSessionReplacedProvider As Func(Of String, Boolean) = Nothing,
+                   Optional beforeRestartAsync As Func(Of CancellationToken, Task) = Nothing,
+                   Optional afterRestart As Action = Nothing)
         _secretsDirectoryProvider = If(secretsDirectoryProvider, AddressOf CommanderExchange.SecretsDirectory)
         _entryIdProvider = If(entryIdProvider, AddressOf DefaultEntryId)
         _acquireHoldAsync = If(acquireHoldAsync, AddressOf DefaultAcquireHoldAsync)
         _onSignInRequired = If(onSignInRequired, AddressOf CommanderExchange.NoteAsksAgain)
         _standbyIntervalMs = Math.Max(10, standbyIntervalMs)
+        _brokerFactory = brokerFactory
+        _isSessionReplacedProvider = isSessionReplacedProvider
+        _beforeRestartAsync = beforeRestartAsync
+        _afterRestart = afterRestart
     End Sub
 
     Public ReadOnly Property IsOwner As Boolean
         Get
             Return Volatile.Read(_isOwner) <> 0
+        End Get
+    End Property
+
+    Public ReadOnly Property IsStandby As Boolean
+        Get
+            Return Volatile.Read(_isStandby) <> 0
+        End Get
+    End Property
+
+    Public ReadOnly Property HasSynced As Boolean
+        Get
+            Return Volatile.Read(_hasSynced) <> 0
         End Get
     End Property
 
@@ -162,6 +190,74 @@ Public NotInheritable Class ExchangeConnectionOwner
         Return SyncAsync(True, ct)
     End Function
 
+    Public Function EnsureSyncedAsync(Optional ct As CancellationToken = Nothing) As Task
+        If HasOpenWindows() AndAlso Not IsDisposed() AndAlso Volatile.Read(_hasSynced) = 0 Then
+            Return SyncAsync(False, ct)
+        End If
+        Return Task.CompletedTask
+    End Function
+
+    Public Function ShouldRouteViaBroker(ByRef secretsDir As String) As Boolean
+        secretsDir = ""
+        If Not HasOpenWindows() OrElse IsDisposed() OrElse IsOwner OrElse Not IsStandby Then Return False
+        Try
+            secretsDir = If(_secretsDirectoryProvider.Invoke(), "")
+        Catch ex As Exception When ExchangeClipboard.IsTransient(ex) OrElse TypeOf ex Is Security.SecurityException
+            secretsDir = ""
+        End Try
+        Return secretsDir.Length > 0
+    End Function
+
+    Public Async Function RecoverForRetryAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        If Not HasOpenWindows() OrElse IsDisposed() Then Return False
+        Dim entryId = ""
+        Try
+            entryId = If(_entryIdProvider.Invoke(), "")
+        Catch ex As Exception When ExchangeClipboard.IsTransient(ex) OrElse TypeOf ex Is Security.SecurityException
+            entryId = ""
+        End Try
+        If String.IsNullOrEmpty(entryId) Then
+            Await SyncAsync(False, ct).ConfigureAwait(False)
+            Return False
+        End If
+        If Not IsOwner Then
+            For attempt = 1 To 3
+                Await SyncAsync(False, ct).ConfigureAwait(False)
+                If IsOwner OrElse Not HasOpenWindows() OrElse IsDisposed() Then Return IsOwner
+                If attempt < 3 Then Await Task.Delay(100, ct).ConfigureAwait(False)
+            Next
+            Return IsOwner
+        End If
+        Dim holdReleased = TypeOf _hold Is ExchangeKitConnectionHold AndAlso Not DirectCast(_hold, ExchangeKitConnectionHold).IsHeld
+        Dim replaced = False
+        Try
+            replaced = (_isSessionReplacedProvider IsNot Nothing AndAlso _isSessionReplacedProvider.Invoke(entryId))
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            replaced = False
+        End Try
+        If replaced OrElse holdReleased Then
+            Await SyncAsync(True, ct).ConfigureAwait(False)
+            Return IsOwner
+        End If
+        Return False
+    End Function
+
+    Public Async Function TryTakeOverAfterBrokerDropAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        For attempt = 1 To 5
+            If Not HasOpenWindows() OrElse IsDisposed() OrElse ct.IsCancellationRequested Then Return False
+            Await SyncAsync(False, ct).ConfigureAwait(False)
+            If IsOwner Then Return True
+            If attempt < 5 Then
+                Try
+                    Await Task.Delay(120, ct).ConfigureAwait(False)
+                Catch ex As OperationCanceledException
+                    Return IsOwner
+                End Try
+            End If
+        Next
+        Return IsOwner
+    End Function
+
     Public Async Function StopAsync(Optional timeoutMs As Integer = 2500) As Task
         SyncLock _windowGate
             _disposed = True
@@ -210,7 +306,14 @@ Public NotInheritable Class ExchangeConnectionOwner
         End Try
         If notifyState.HasValue Then RaiseOwnershipChanged(notifyState.Value)
         If notifyHold IsNot Nothing Then RaiseHoldChanged(notifyHold)
-        If notifyRestarted Then RaiseConnectionRestarted()
+        If notifyRestarted Then
+            Try
+                _afterRestart?.Invoke()
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                ' observer failure never breaks connection ownership transitions
+            End Try
+            RaiseConnectionRestarted()
+        End If
     End Function
 
     Private Async Function SyncLockedAsync(forceRestart As Boolean, ct As CancellationToken) As Task(Of Boolean)
@@ -228,7 +331,9 @@ Public NotInheritable Class ExchangeConnectionOwner
 
         If Not HasOpenWindows() OrElse IsDisposed() OrElse String.IsNullOrEmpty(entryId) OrElse String.IsNullOrEmpty(secretsDir) Then
             StopStandbyTimer()
+            Volatile.Write(_isStandby, 0)
             Await ReleaseAllLockedAsync(CancellationToken.None).ConfigureAwait(False)
+            Volatile.Write(_hasSynced, 1)
             Return False
         End If
 
@@ -238,20 +343,36 @@ Public NotInheritable Class ExchangeConnectionOwner
         Dim restarted = False
         If forceRestart OrElse entryChanged OrElse dirChanged OrElse holdReleased Then
             restarted = forceRestart AndAlso _hold IsNot Nothing
+            If dirChanged Then StopBrokerLocked()
+            If forceRestart AndAlso _beforeRestartAsync IsNot Nothing Then
+                Try
+                    Using suspendCts As New CancellationTokenSource(2500)
+                        Await _beforeRestartAsync.Invoke(suspendCts.Token).ConfigureAwait(False)
+                    End Using
+                Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                    ' suspension proceeds best-effort before releasing the hold
+                End Try
+            End If
             Await ReleaseHoldLockedAsync(CancellationToken.None).ConfigureAwait(False)
             If dirChanged Then ReleaseLockLocked()
         End If
 
         If _hold IsNot Nothing AndAlso _lockStream IsNot Nothing Then
             StopStandbyTimer()
+            Volatile.Write(_isStandby, 0)
             Volatile.Write(_isOwner, 1)
+            EnsureBrokerLocked(secretsDir, dirChanged)
+            Volatile.Write(_hasSynced, 1)
             Return restarted
         End If
 
         If _lockStream Is Nothing Then
             If Not TryAcquireLockLocked(secretsDir) Then
+                StopBrokerLocked()
                 Volatile.Write(_isOwner, 0)
+                Volatile.Write(_isStandby, 1)
                 StartStandbyTimer()
+                Volatile.Write(_hasSynced, 1)
                 Return False
             End If
         End If
@@ -260,23 +381,32 @@ Public NotInheritable Class ExchangeConnectionOwner
         Try
             acquired = Await _acquireHoldAsync.Invoke(entryId, ct).ConfigureAwait(False)
         Catch ex As ExchangeKitSignInRequiredException
+            StopBrokerLocked()
             ReleaseLockLocked()
             StopStandbyTimer()
+            Volatile.Write(_isStandby, 0)
             Volatile.Write(_isOwner, 0)
+            Volatile.Write(_hasSynced, 1)
             _onSignInRequired?.Invoke(ex.Reason)
             Return False
         Catch ex As Exception When ExchangeClipboard.IsTransient(ex) OrElse TypeOf ex Is Security.SecurityException
+            StopBrokerLocked()
             ReleaseLockLocked()
             Volatile.Write(_isOwner, 0)
+            Volatile.Write(_isStandby, 0)
             If HasOpenWindows() AndAlso Not IsDisposed() Then StartStandbyTimer()
+            Volatile.Write(_hasSynced, 1)
             Return False
         End Try
 
         If acquired Is Nothing OrElse Not HasOpenWindows() OrElse IsDisposed() Then
             If acquired IsNot Nothing Then Await SafeDisposeHoldAsync(acquired, CancellationToken.None).ConfigureAwait(False)
+            StopBrokerLocked()
             ReleaseLockLocked()
             StopStandbyTimer()
+            Volatile.Write(_isStandby, 0)
             Volatile.Write(_isOwner, 0)
+            Volatile.Write(_hasSynced, 1)
             Return False
         End If
 
@@ -284,9 +414,40 @@ Public NotInheritable Class ExchangeConnectionOwner
         Volatile.Write(_heldEntryId, entryId)
         Interlocked.Increment(_holdGeneration)
         StopStandbyTimer()
+        Volatile.Write(_isStandby, 0)
         Volatile.Write(_isOwner, 1)
+        EnsureBrokerLocked(secretsDir, dirChanged)
+        Volatile.Write(_hasSynced, 1)
         Return restarted
     End Function
+
+    Private Sub EnsureBrokerLocked(secretsDir As String, dirChanged As Boolean)
+        If _brokerFactory Is Nothing OrElse String.IsNullOrEmpty(secretsDir) Then Return
+        If _broker IsNot Nothing AndAlso Not dirChanged AndAlso String.Equals(_brokerDir, secretsDir, StringComparison.OrdinalIgnoreCase) Then Return
+        StopBrokerLocked()
+        Try
+            Dim created = _brokerFactory.Invoke(secretsDir)
+            If created IsNot Nothing Then
+                _broker = created
+                _brokerDir = secretsDir
+            End If
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            _broker = Nothing
+            _brokerDir = ""
+        End Try
+    End Sub
+
+    Private Sub StopBrokerLocked()
+        Dim broker = _broker
+        _broker = Nothing
+        _brokerDir = ""
+        If broker IsNot Nothing Then
+            Try
+                broker.Dispose()
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            End Try
+        End If
+    End Sub
 
     Private Function TryAcquireLockLocked(secretsDir As String) As Boolean
         Try
@@ -303,8 +464,10 @@ Public NotInheritable Class ExchangeConnectionOwner
 
     Private Async Function ReleaseAllLockedAsync(ct As CancellationToken) As Task(Of Boolean)
         Dim hadOwner = IsOwner
+        StopBrokerLocked()
         Await ReleaseHoldLockedAsync(ct).ConfigureAwait(False)
         ReleaseLockLocked()
+        Volatile.Write(_isStandby, 0)
         Volatile.Write(_isOwner, 0)
         Return hadOwner
     End Function
@@ -368,15 +531,74 @@ End Class
 
 Public Module ExchangeConnection
 
+    Private NotInheritable Class RestartParticipant
+        Public Key As Object
+        Public BeforeRestart As Func(Of CancellationToken, Task)
+        Public AfterRestart As Action
+    End Class
+
     Private ReadOnly _ownerGate As New Object()
+    Private ReadOnly _participantsGate As New Object()
+    Private ReadOnly _participants As New List(Of RestartParticipant)()
     Private _owner As ExchangeConnectionOwner = CreateOwner()
 
     Public Event OwnershipChanged As EventHandler(Of Boolean)
     Public Event ConnectionRestarted As EventHandler
     Public Event HoldChanged As EventHandler(Of ExchangeConnectionHoldState)
 
+    Public Sub RegisterRestartParticipant(key As Object, beforeRestart As Func(Of CancellationToken, Task), afterRestart As Action)
+        If key Is Nothing Then Return
+        SyncLock _participantsGate
+            _participants.RemoveAll(Function(p) Object.ReferenceEquals(p.Key, key))
+            _participants.Add(New RestartParticipant With {.Key = key, .BeforeRestart = beforeRestart, .AfterRestart = afterRestart})
+        End SyncLock
+    End Sub
+
+    Public Sub UnregisterRestartParticipant(key As Object)
+        If key Is Nothing Then Return
+        SyncLock _participantsGate
+            _participants.RemoveAll(Function(p) Object.ReferenceEquals(p.Key, key))
+        End SyncLock
+    End Sub
+
+    Private Async Function RunBeforeRestartAsync(ct As CancellationToken) As Task
+        Dim list As List(Of RestartParticipant)
+        SyncLock _participantsGate
+            list = _participants.ToList()
+        End SyncLock
+        For Each p In list
+            If p.BeforeRestart Is Nothing Then Continue For
+            Try
+                Using stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                    stepCts.CancelAfter(2500)
+                    Await p.BeforeRestart.Invoke(stepCts.Token).ConfigureAwait(False)
+                End Using
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            End Try
+        Next
+        CommanderExchange.ClearSessionReplacedForRestart()
+    End Function
+
+    Private Sub RunAfterRestart()
+        Dim list As List(Of RestartParticipant)
+        SyncLock _participantsGate
+            list = _participants.ToList()
+        End SyncLock
+        For Each p In list
+            If p.AfterRestart Is Nothing Then Continue For
+            Try
+                p.AfterRestart.Invoke()
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            End Try
+        Next
+    End Sub
+
     Private Function CreateOwner() As ExchangeConnectionOwner
-        Dim owner As New ExchangeConnectionOwner()
+        Dim owner As New ExchangeConnectionOwner(
+            brokerFactory:=Function(dir As String) If(CommanderSettings.HeadlessForTest, Nothing, New ExchangeSessionBrokerServer(dir, New DefaultExchangeSessionBrokerBackend())),
+            isSessionReplacedProvider:=AddressOf CommanderExchange.IsSessionReplacedFor,
+            beforeRestartAsync:=AddressOf RunBeforeRestartAsync,
+            afterRestart:=AddressOf RunAfterRestart)
         AddHandler owner.OwnershipChanged, AddressOf OnOwnerOwnershipChanged
         AddHandler owner.ConnectionRestarted, AddressOf OnOwnerConnectionRestarted
         AddHandler owner.HoldChanged, AddressOf OnOwnerHoldChanged
@@ -407,6 +629,12 @@ Public Module ExchangeConnection
         End Get
     End Property
 
+    Public ReadOnly Property IsStandby As Boolean
+        Get
+            Return CurrentOwner().IsStandby
+        End Get
+    End Property
+
     Public ReadOnly Property HeldEntryId As String
         Get
             Return CurrentOwner().HeldEntryId
@@ -424,6 +652,35 @@ Public Module ExchangeConnection
             Return CurrentOwner().OpenWindowCount
         End Get
     End Property
+
+    Public Function EnsureSyncedAsync(Optional ct As CancellationToken = Nothing) As Task
+        Return CurrentOwner().EnsureSyncedAsync(ct)
+    End Function
+
+    Public Function ShouldRouteViaBroker(ByRef secretsDir As String) As Boolean
+        Return CurrentOwner().ShouldRouteViaBroker(secretsDir)
+    End Function
+
+    Public Function RecoverForRetryAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Return CurrentOwner().RecoverForRetryAsync(ct)
+    End Function
+
+    Public Function TryTakeOverAfterBrokerDropAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Return CurrentOwner().TryTakeOverAfterBrokerDropAsync(ct)
+    End Function
+
+    Public Async Function PrepareDeviceRetryAsync(path As String, ct As CancellationToken) As Task
+        If CommanderExchange.State() <> ExchangeState.SignedIn Then Return
+        Dim recovered = Await RecoverForRetryAsync(ct).ConfigureAwait(False)
+        If recovered Then
+            Dim resId As String = Nothing
+            Dim inner As String = Nothing
+            If DevicePlace.Split(path, resId, inner) Then DeviceSessions.Drop(resId)
+            LinkedDevices.RefreshSoon(True)
+            CommanderExchange.RefreshSoon(force:=True)
+            CommanderWindow.RefreshDeviceFoldersSoon(force:=True)
+        End If
+    End Function
 
     Public Function AttachWindowAsync(windowKey As Object, Optional ct As CancellationToken = Nothing) As Task
         Return CurrentOwner().AttachWindowAsync(windowKey, ct)
@@ -486,6 +743,9 @@ Public Module ExchangeConnection
 
     ' Replaces the process-wide owner between self-test scratch runs.
     Friend Sub ResetForTest()
+        SyncLock _participantsGate
+            _participants.Clear()
+        End SyncLock
         Dim oldOwner As ExchangeConnectionOwner
         SyncLock _ownerGate
             oldOwner = _owner

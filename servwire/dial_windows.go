@@ -105,7 +105,7 @@ const (
 )
 
 var (
-	sidBytesSystem = []byte{1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0}                  // S-1-5-18
+	sidBytesSystem = []byte{1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0}                // S-1-5-18
 	sidBytesAdmins = []byte{1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 2, 0, 0} // S-1-5-32-544
 )
 

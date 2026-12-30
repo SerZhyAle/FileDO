@@ -44,7 +44,23 @@ import (
 // Raised to 25863 for the path glob text of list and find_text name (FILEDO-1892, 2026-12-29; measured exact).
 // Raised to 25877 for the first-page hint of find_text offset (FILEDO-1888, 2026-12-29; measured exact).
 // Raised to 27101 for power (FILEDO-1906, 2026-12-29; measured exact).
-const mcpListBytesLimit = 27101
+// Raised to 28463 for session (FILEDO-1939, 2026-12-29; measured exact).
+// Raised to 30572 for agents (FILEDO-1933, 2026-12-29; measured exact).
+// Raised to 31101 for devices (FILEDO-1947, 2026-12-29; measured exact).
+// Raised to 31307 for session resources, slots, and waitSeconds (FILEDO-1943, 2026-12-29; measured exact).
+// Raised to 31426 for write_text expect-version (FILEDO-1950, 2026-12-29; measured exact).
+// Raised to 31788 for wait message, kind, agent-id, project, and ticket (FILEDO-1955, 2026-12-29; measured exact).
+// Raised to 32275 for agents ask/answer/exchanges (exchange, max-rounds, status) and session agent-id/project/ticket (FILEDO-1960, 2026-12-29; measured exact).
+// Raised to 32573 for background_run stream, offset, and maxBytes cursor streaming (FILEDO-1967, 2026-12-29; measured exact).
+// Raised to 33285 for devices claim, release, renew, and sweep (FILEDO-1964, 2026-12-29; measured exact).
+// Raised to 33343 for background_run host routing (FILEDO-1969, 2026-12-29; measured exact).
+// Raised to 37196 for the eight grouped functions, 64 actions (FILEDO-1924, 2026-12-29; measured exact).
+// Raised to 37223 for find_text max-matches and offset paging hints (FILEDO-2050, 2026-12-29; measured exact).
+// Raised to 37321 for copy and copy_batch descriptions that say overwritten versions are lost (FILEDO-2055, 2026-12-29; measured exact).
+// Raised to 37958 for desktop grouped function with 15 shell actions (FILEDO-2027, 2026-12-29; measured exact).
+// Raised to 38405 for line-endings of replace_text and write_text and how \n matches in pairs (FILEDO-2056, 2026-12-29; measured exact).
+// Raised to 38515 for find_text max-file-bytes (FILEDO-2057, 2026-12-29; measured exact).
+const mcpListBytesLimit = 38515
 
 func mcpTestTools(t *testing.T) map[string]mcpTool {
 	t.Helper()
@@ -117,7 +133,7 @@ func TestMcpListIsTheTwelveOfTheCatalog(t *testing.T) {
 		names = append(names, tool.name)
 		props := tool.inputSchema["properties"].(map[string]interface{})
 		if tool.name == mcpBackgroundRunToolName {
-			for _, req := range []string{"id", "wait", "result", "cancel"} {
+			for _, req := range []string{"id", "wait", "result", "cancel", "stream", "offset", "maxBytes", "host"} {
 				if _, ok := props[req]; !ok {
 					t.Errorf("%s: missing expected property %q", tool.name, req)
 				}
@@ -125,8 +141,98 @@ func TestMcpListIsTheTwelveOfTheCatalog(t *testing.T) {
 			if _, ok := props["background"]; ok {
 				t.Errorf("%s must not expose background", tool.name)
 			}
-			if _, ok := props["host"]; ok {
-				t.Errorf("%s must not expose host", tool.name)
+			continue
+		}
+		if tool.name == mcpSessionToolName {
+			for _, req := range []string{"action", "id", "profile", "cwd", "prompt", "title", "model", "env", "slots", "waitSeconds", "all", "offset", "max-bytes", "follow", "text", "sender", "agent-id", "project", "ticket", "grace"} {
+				if _, ok := props[req]; !ok {
+					t.Errorf("%s: missing expected property %q", tool.name, req)
+				}
+			}
+			actionEnum, _ := props["action"].(map[string]interface{})["enum"].([]string)
+			if !slices.Contains(actionEnum, "resources") {
+				t.Errorf("%s: action enum %v missing %q", tool.name, actionEnum, "resources")
+			}
+			for _, banned := range []string{"background", "host", "command", "program", "args", "enabled"} {
+				if _, ok := props[banned]; ok {
+					t.Errorf("%s must not expose %q", tool.name, banned)
+				}
+			}
+			continue
+		}
+		if tool.name == "devices" {
+			if tool.readOnly {
+				t.Errorf("%s must have readOnly=false after adding lease actions", tool.name)
+			}
+			for _, sub := range []string{"devices", "devices.claim", "devices.release", "devices.renew", "devices.sweep"} {
+				c, ok := commands[sub]
+				if !ok || !c.Capabilities.SupportsJSON {
+					t.Errorf("%s: command %q is missing from the database or has no --json", tool.name, sub)
+				}
+			}
+			allowed := map[string]bool{"action": true, "targets": true}
+			for _, sub := range []string{"devices", "devices.claim", "devices.release", "devices.renew", "devices.sweep"} {
+				if c, ok := commands[sub]; ok {
+					for _, p := range c.Parameters {
+						allowed[p.ID] = true
+					}
+				}
+			}
+			for property := range props {
+				if !allowed[property] {
+					t.Errorf("%s: unexpected property %q", tool.name, property)
+				}
+			}
+			if req, _ := tool.inputSchema["required"].([]string); slices.Contains(req, "action") {
+				t.Errorf("%s: action must be optional (default list), got required=%v", tool.name, req)
+			}
+			for _, banned := range []string{"background", "host", "permanent", "no-undo", "del", "events", "stop-file", "logon-task", "owner-pid", "transcript"} {
+				if _, ok := props[banned]; ok {
+					t.Errorf("%s must not expose %q", tool.name, banned)
+				}
+			}
+			continue
+		}
+		if tool.name == mcpAgentsToolName {
+			for _, sub := range []string{"agents.list", "agents.send", "agents.read", "agents.confirm", "agents.ask", "agents.answer", "agents.exchanges"} {
+				c, ok := commands[sub]
+				if !ok || !c.Capabilities.SupportsJSON {
+					t.Errorf("%s: command %q is missing from the database or has no --json", tool.name, sub)
+				}
+			}
+			allowed := map[string]bool{"action": true, "paths": true}
+			for _, sub := range []string{"agents.list", "agents.send", "agents.read", "agents.confirm", "agents.ask", "agents.answer", "agents.exchanges"} {
+				if c, ok := commands[sub]; ok {
+					for _, p := range c.Parameters {
+						allowed[p.ID] = true
+					}
+				}
+			}
+			for property := range props {
+				if !allowed[property] {
+					t.Errorf("%s: unexpected property %q", tool.name, property)
+				}
+			}
+			for _, banned := range []string{"background", "host", "permanent", "no-undo", "del", "events", "stop-file", "logon-task"} {
+				if _, ok := props[banned]; ok {
+					t.Errorf("%s must not expose %q", tool.name, banned)
+				}
+			}
+			continue
+		}
+		if tool.group != nil {
+			if keys := slices.Sorted(maps.Keys(props)); !slices.Equal(keys, []string{"action", "args"}) {
+				t.Errorf("%s: properties %v, want action and args", tool.name, keys)
+			}
+			for _, v := range tool.group.actions {
+				if c, ok := commands[v.command]; !ok || !c.Capabilities.SupportsJSON {
+					t.Errorf("%s: command %q is missing from the database or has no --json", tool.name, v.command)
+				}
+				for _, p := range v.params {
+					if slices.Contains([]string{"permanent", "no-undo", "del", "wipe", "sec", "reveal", "events", "stop-file", "logon-task", "from-host", "to-host", "stdin", "run-level"}, p.name) {
+						t.Errorf("%s %s offers %q", tool.name, v.name, p.name)
+					}
+				}
 			}
 			continue
 		}
@@ -156,7 +262,7 @@ func TestMcpListIsTheTwelveOfTheCatalog(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive", "replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo", "wait", "file_info", "processes", "past", "exists", "android_log", "android_packages", "power", "background_run"}
+	want := []string{"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive", "replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo", "wait", "file_info", "processes", "past", "exists", "android_log", "android_packages", "power", "devices", "background_run", "session", "agents", "os_query", "network", "process_control", "data", "file_tools", "archive", "task", "vm", "desktop"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("functions %v, want %v", names, want)
 	}
@@ -184,12 +290,30 @@ func mcpTargetSets(tool mcpTool) [][]mcpTarget {
 	return [][]mcpTarget{tool.targets}
 }
 
+// A function that fixes --permanent deletes for good, so its description may name the Recycle Bin only to say that
+// data does not go there (FILEDO-2055).
+func TestMcpPermanentFunctionsNeverSendDataToRecycleBin(t *testing.T) {
+	negations := []string{"no Recycle Bin", "without the Recycle Bin", "without using the Recycle Bin", "does not use the Recycle Bin"}
+	for name, tool := range mcpTestTools(t) {
+		if !slices.Contains(tool.fixed, "--permanent") {
+			continue
+		}
+		text := tool.description
+		for _, phrase := range negations {
+			text = strings.ReplaceAll(text, phrase, "")
+		}
+		if strings.Contains(text, "Recycle Bin") {
+			t.Errorf("%s fixes --permanent but its description names the Recycle Bin as a destination: %q", name, tool.description)
+		}
+	}
+}
+
 func TestMcpValuesNeverBecomeOptions(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)
 	banned := []string{"--permanent", "/permanent", "--no-undo", "nohist", "yes", "--yes", "wipe", "/pause", "--json"}
 	for name, tool := range mcpTestTools(t) {
-		if name == mcpBackgroundRunToolName {
+		if name == mcpBackgroundRunToolName || name == mcpSessionToolName {
 			continue
 		}
 		for _, word := range []string{"permanent", "no-undo", "del", "wipe"} {
@@ -221,8 +345,14 @@ func TestMcpValuesNeverBecomeOptions(t *testing.T) {
 				if tool.name == "processes" {
 					arguments["name"] = value
 				}
+				if tool.name == "devices" {
+					arguments["name"] = value
+				}
 				if tool.name == "past" {
 					arguments["topic"], arguments["text"] = "processes", value
+				}
+				if tool.name == mcpAgentsToolName {
+					arguments["action"], arguments["kind"], arguments["to-agent"], arguments["text"], arguments["paths"] = "send", "info", value, value, []string{value}
 				}
 				line, err := mcpTestLine(t, name, arguments)
 				if err != nil {
@@ -257,7 +387,7 @@ func TestMcpValuesNeverBecomeOptions(t *testing.T) {
 	for _, p := range []string{`\\.\PhysicalDrive0`, `//./PhysicalDrive0`, `\\?\PhysicalDrive0`, `\\.\C:`, `\\?\C:`,
 		`\\?\GLOBALROOT\Device\Harddisk0\Partition1`, `\\?\Volume{0}`, "NUL"} {
 		for name, tool := range mcpTestTools(t) {
-			if name == mcpBackgroundRunToolName {
+			if name == mcpBackgroundRunToolName || name == mcpSessionToolName {
 				continue
 			}
 			for _, targets := range mcpTargetSets(tool) {
@@ -494,15 +624,15 @@ func TestMcpTextFunctionsBuildTheirLine(t *testing.T) {
 		t.Errorf("read_text: %q %v, want %q", line, err, want)
 	}
 	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a", "b"}, "pattern": []string{"--x", "nohist"}, "context": 2})
-	if want := []string{"find-text", a, b, "--pattern=--x", "--pattern=nohist", "--context=2", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+	if want := []string{"find-text", a, b, "--pattern=--x", "--pattern=nohist", "--context=2", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
 		t.Errorf("find_text: %q %v, want %q", line, err, want)
 	}
 	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "file_type": []string{"go", "py"}, "gitignore": true})
-	if want := []string{"find-text", a, "--pattern=needle", "--type=go", "--type=py", "--gitignore", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+	if want := []string{"find-text", a, "--pattern=needle", "--type=go", "--type=py", "--gitignore", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
 		t.Errorf("find_text type/gitignore: %q %v, want %q", line, err, want)
 	}
 	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "type": "ts", "gitignore": false})
-	if want := []string{"find-text", a, "--pattern=needle", "--type=ts", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+	if want := []string{"find-text", a, "--pattern=needle", "--type=ts", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
 		t.Errorf("find_text type scalar/gitignore false: %q %v, want %q", line, err, want)
 	}
 	if _, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "type": "go", "file_type": "py"}); err == nil || !strings.Contains(err.Error(), "conflicting") {
@@ -523,7 +653,7 @@ func TestMcpTextFunctionsBuildTheirLine(t *testing.T) {
 		}
 	}
 	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "glob": []string{"*.go", "**/x.md"}})
-	if want := []string{"find-text", a, "--pattern=needle", "--name=*.go", "--name=**/x.md", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+	if want := []string{"find-text", a, "--pattern=needle", "--name=*.go", "--name=**/x.md", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
 		t.Errorf("find_text glob: %q %v, want %q", line, err, want)
 	}
 	if _, err := mcpTestLine(t, "list", map[string]interface{}{"path": "a", "name": "*.go", "glob": "*.md"}); err == nil || !strings.Contains(err.Error(), "conflicting") {
@@ -1024,7 +1154,7 @@ func TestMcpAnswersAreTheCommandsOwn(t *testing.T) {
 		case map[string]interface{}:
 			for k, e := range x {
 				if strings.HasSuffix(k, "Ms") || strings.HasSuffix(k, "At") || strings.HasSuffix(k, "Seconds") ||
-					strings.HasSuffix(k, "PerSec") || k == "runId" {
+					strings.HasSuffix(k, "PerSec") || k == "runId" || k == "otherSessionHint" || k == "otherSessions" {
 					delete(x, k)
 					continue
 				}
@@ -1376,17 +1506,40 @@ func TestMcpHostParamSchemaAndValidation(t *testing.T) {
 		"sizes", "list", "checksum", "compare", "find_text", "read_text", "read_archive",
 		"replace_text", "write_text", "copy", "move", "copy_batch", "move_batch", "delete", "undo",
 		"wait", "file_info", "processes", "past", "exists", "android_log", "android_packages", "power",
+		"background_run",
 	}
-	if len(tools) != len(hostTools)+1 {
-		t.Fatalf("got %d tools, want %d", len(tools), len(hostTools)+1)
+	// devices, agents, session and the grouped functions take no host.
+	if want := len(hostTools) + 3 + len(mcpGroupDefs); len(tools) != want {
+		t.Fatalf("got %d tools, want %d", len(tools), want)
 	}
-	bgTool, ok := tools[mcpBackgroundRunToolName]
+	for _, d := range mcpGroupDefs {
+		if _, has := tools[d.name].inputSchema["properties"].(map[string]interface{})["host"]; has {
+			t.Errorf("%s must not expose host", d.name)
+		}
+	}
+	devTool, ok := tools["devices"]
 	if !ok {
-		t.Fatalf("missing tool %s", mcpBackgroundRunToolName)
+		t.Fatalf("missing tool devices")
 	}
-	bgProps := bgTool.inputSchema["properties"].(map[string]interface{})
-	if _, has := bgProps["host"]; has {
-		t.Errorf("%s must not expose host", mcpBackgroundRunToolName)
+	devProps := devTool.inputSchema["properties"].(map[string]interface{})
+	if _, has := devProps["host"]; has {
+		t.Errorf("devices must not expose host")
+	}
+	agentsTool, ok := tools[mcpAgentsToolName]
+	if !ok {
+		t.Fatalf("missing tool %s", mcpAgentsToolName)
+	}
+	agentsProps := agentsTool.inputSchema["properties"].(map[string]interface{})
+	if _, has := agentsProps["host"]; has {
+		t.Errorf("%s must not expose host", mcpAgentsToolName)
+	}
+	sessTool, ok := tools[mcpSessionToolName]
+	if !ok {
+		t.Fatalf("missing tool %s", mcpSessionToolName)
+	}
+	sessProps := sessTool.inputSchema["properties"].(map[string]interface{})
+	if _, has := sessProps["host"]; has {
+		t.Errorf("%s must not expose host", mcpSessionToolName)
 	}
 	for _, name := range hostTools {
 		tool, ok := tools[name]
@@ -1544,9 +1697,36 @@ func TestMcpHostParamSchemaAndValidation(t *testing.T) {
 		{"timeout": json.RawMessage(`"5s"`), "poll": json.RawMessage(`"0s"`)},
 		{"timeout": json.RawMessage(`"5s"`), "absent": json.RawMessage(`"yes"`)},
 		{"timeout": json.RawMessage(`"5s"`), "exists": json.RawMessage(`"yes"`)},
+		{"timeout": json.RawMessage(`"5s"`), "message": json.RawMessage(`true`)},
+		{"timeout": json.RawMessage(`"5s"`), "message": json.RawMessage(`"yes"`)},
+		{"timeout": json.RawMessage(`"5s"`), "kind": json.RawMessage(`["stop"]`)},
+		{"timeout": json.RawMessage(`"5s"`), "agent-id": json.RawMessage(`"a"`)},
+		{"timeout": json.RawMessage(`"5s"`), "project": json.RawMessage(`"p"`)},
+		{"timeout": json.RawMessage(`"5s"`), "ticket": json.RawMessage(`"T-1"`)},
 	} {
-		if _, _, _, _, err := mcpParseRemoteWaitArgs(bad); err == nil {
-			t.Errorf("bad wait args %v returned nil error", bad)
+		if probe, _, _, _, err := mcpParseRemoteWaitArgs(bad); err == nil || probe {
+			t.Errorf("bad wait args %v: probe=%v err=%v, want false, non-nil", bad, probe, err)
+		}
+	}
+	if probe, _, _, _, err := mcpParseRemoteWaitArgs(map[string]json.RawMessage{
+		"timeout": json.RawMessage(`"5s"`), "message": json.RawMessage(`false`),
+	}); err != nil || !probe {
+		t.Errorf("wait message=false: probe=%v err=%v, want true, nil", probe, err)
+	}
+	for _, androidBad := range []map[string]interface{}{
+		{"timeout": "5s", "message": true},
+		{"timeout": "5s", "kind": []string{"stop"}},
+		{"timeout": "5s", "agent-id": "a"},
+		{"timeout": "5s", "project": "p"},
+		{"timeout": "5s", "ticket": "T-1"},
+	} {
+		raw, _ := json.Marshal(androidBad)
+		a, err := tools["wait"].arguments(raw)
+		if err != nil {
+			t.Fatalf("android wait %v: arguments() error: %v", androidBad, err)
+		}
+		if err := tools["wait"].validateRemoteArgsFor(a, true); err == nil {
+			t.Errorf("android wait %v: validateRemoteArgsFor(true) returned nil, want error", androidBad)
 		}
 	}
 
@@ -1557,7 +1737,9 @@ func TestMcpHostParamSchemaAndValidation(t *testing.T) {
 	}{
 		{"replace_text", map[string]interface{}{"paths": []string{`D:\remote\a.txt`, `relative\*.txt`}, "pairs": []map[string]interface{}{{"old": "a", "new": "b", "expect": "all"}}}},
 		{"write_text", map[string]interface{}{"path": `D:\remote\note.txt`, "text": "hello", "mode": "replace", "create-parents": true, "if-changed": true}},
-		{"write_text", map[string]interface{}{"writes": []map[string]interface{}{{"path": `D:\remote\dir\`, "kind": "dir"}, {"path": `\\srv\share\f.txt`, "text": "ok"}}}},
+		{"write_text", map[string]interface{}{"path": `D:\remote\note.txt`, "text": "hello", "mode": "replace", "expect-version": "missing"}},
+		{"write_text", map[string]interface{}{"writes": []map[string]interface{}{{"path": `D:\remote\dir\`, "kind": "dir"}, {"path": `\\srv\share\f.txt`, "text": "ok", "expect-version": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}},
+		{"write_text", map[string]interface{}{"writes": []map[string]interface{}{{"path": `D:\remote\f.txt`, "text": "ok", "expectVersion": "missing"}}}},
 		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`, `D:\b.txt`}, "destination": `D:\out`}},
 		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}, "to": `D:\out\b.txt`}},
 		{"move", map[string]interface{}{"sources": []string{`relative\a.txt`}, "to": `relative\b.txt`, "yes": true}},
@@ -1597,6 +1779,10 @@ func TestMcpHostParamSchemaAndValidation(t *testing.T) {
 		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\a.txt`, "extra": "x"}}}, true},
 		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\dir\`, "kind": "file"}}}, false},
 		{"write_text", map[string]interface{}{"path": `D:\a.txt`, "create-parents": "yes"}, false},
+		{"write_text", map[string]interface{}{"path": `D:\a.txt`, "text": "x", "expect-version": 123}, false},
+		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\b.txt`, "text": "x"}}, "expect-version": "missing"}, false},
+		{"write_text", map[string]interface{}{"writes": []map[string]string{{"path": `D:\dir\`, "kind": "dir", "expect-version": "missing"}}}, false},
+		{"write_text", map[string]interface{}{"writes": []map[string]interface{}{{"path": `D:\a.txt`, "text": "x", "expect-version": 123}}}, false},
 		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`}}, false},
 		{"copy", map[string]interface{}{"sources": []string{`D:\a.txt`, `D:\b.txt`}, "to": `D:\c.txt`}, false},
 		{"copy", map[string]interface{}{"sources": []string{`D:\*.txt`}, "to": `D:\c.txt`}, false},
@@ -1768,8 +1954,8 @@ func TestMcpGenericCaseStyleNormalization(t *testing.T) {
 			`{"items":[{"src":"a.txt","dst":"b.txt"}],"createParents":true,"verifySha256":true,"dryRun":true,"fromHost":"W25","toHost":"HW11"}`,
 			[]string{"items", "create-parents", "verify-sha256", "dry-run", "from-host", "to-host"}},
 		{"write_text camelCase", "write_text",
-			`{"path":"a.txt","text":"hi","createParents":true,"ifChanged":true}`,
-			[]string{"path", "text", "create-parents", "if-changed"}},
+			`{"path":"a.txt","text":"hi","createParents":true,"ifChanged":true,"expectVersion":"missing"}`,
+			[]string{"path", "text", "create-parents", "if-changed", "expect-version"}},
 		{"read_text semantic aliases in camelCase", "read_text",
 			`{"file":"a.txt","maxFileBytes":1024,"allowMissing":true,"includeStat":true,"keepEol":true}`,
 			[]string{"files", "max-bytes", "if-exists", "include-stat", "keep-eol"}},
@@ -1794,6 +1980,18 @@ func TestMcpGenericCaseStyleNormalization(t *testing.T) {
 		{"background_run PascalCase", "background_run",
 			`{"ID":1,"Wait":"5s","Result":true}`,
 			[]string{"id", "wait", "result"}},
+		{"agents camelCase and path alias", "agents",
+			`{"action":"send","toAgent":"a1","ttlMinutes":5,"agentId":"s1","senderTicket":"T-1","path":"x.go"}`,
+			[]string{"action", "to-agent", "ttl-minutes", "agent-id", "sender-ticket", "paths"}},
+		{"agents ask maxRounds camelCase", "agents",
+			`{"action":"ask","toAgent":"a1","ticket":"T-1","text":"q","maxRounds":2}`,
+			[]string{"action", "to-agent", "ticket", "text", "max-rounds"}},
+		{"session slot alias and wait_seconds", "session",
+			`{"action":"start","profile":"p","slot":"gpu","wait_seconds":5}`,
+			[]string{"action", "profile", "slots", "waitSeconds"}},
+		{"session identity camelCase", "session",
+			`{"action":"start","profile":"p","agentId":"a1","project":"pr","ticket":"T-1"}`,
+			[]string{"action", "profile", "agent-id", "project", "ticket"}},
 	}
 	for _, tc := range cases {
 		got, err := tools[tc.tool].arguments(json.RawMessage(tc.raw))
@@ -1828,6 +2026,14 @@ func TestMcpGenericCaseStyleNormalization(t *testing.T) {
 	if err := json.Unmarshal(rtArgs["files"], &rtFiles); err != nil || len(rtFiles) != 1 || rtFiles[0]["path"] != "a.txt" || rtFiles[0]["lines"] != "1-3" {
 		t.Errorf("read_text nested normalized files = %s (err=%v)", rtArgs["files"], err)
 	}
+	wtNestArgs, err := tools["write_text"].arguments(json.RawMessage(`{"writes":[{"path":"a.txt","text":"hi","expectVersion":"missing"}]}`))
+	if err != nil {
+		t.Fatalf("write_text nested expectVersion: %v", err)
+	}
+	var wtNestRows []map[string]string
+	if err := json.Unmarshal(wtNestArgs["writes"], &wtNestRows); err != nil || len(wtNestRows) != 1 || wtNestRows[0]["expect-version"] != "missing" {
+		t.Errorf("write_text nested normalized writes = %s (err=%v)", wtNestArgs["writes"], err)
+	}
 
 	// 4. Duplicate parameter under different case styles is refused with a conflict error.
 	conflicts := []struct {
@@ -1841,6 +2047,8 @@ func TestMcpGenericCaseStyleNormalization(t *testing.T) {
 		{"read_text", `{"files":["a.txt"],"allowMissing":true,"if-exists":false}`},
 		{"read_text", `{"files":["a.txt"],"fromDir":"d"}`},
 		{"copy", `{"Source":"a.txt","source":"b.txt","destination":"d"}`},
+		{"write_text", `{"path":"a.txt","text":"hi","expect-version":"missing","expectVersion":"missing"}`},
+		{"write_text", `{"writes":[{"path":"a.txt","text":"hi","expect-version":"missing","expectVersion":"missing"}]}`},
 	}
 	for _, tc := range conflicts {
 		if got, err := tools[tc.tool].arguments(json.RawMessage(tc.raw)); err == nil || !strings.Contains(err.Error(), "conflicting") {
@@ -1869,5 +2077,203 @@ func TestMcpGenericCaseStyleNormalization(t *testing.T) {
 	}
 	if _, ok := ftProps["max-matches"]; !ok {
 		t.Errorf("find_text schema missing canonical max-matches")
+	}
+}
+
+func TestMcpWaitMessageArgsAndClientEnv(t *testing.T) {
+	line, err := mcpTestLine(t, "wait", map[string]interface{}{
+		"message":  true,
+		"kind":     []string{"stop", "attention"},
+		"agent-id": "a1",
+		"project":  "proj",
+		"ticket":   "T-1",
+		"timeout":  "5s",
+		"poll":     "100ms",
+	})
+	if err != nil {
+		t.Fatalf("wait message commandLine error: %v", err)
+	}
+	want := []string{"wait", "--message", "--kind=stop", "--kind=attention", "--agent-id=a1", "--project=proj", "--ticket=T-1", "--timeout=5s", "--poll=100ms", "nohist"}
+	if !reflect.DeepEqual(line, want) {
+		t.Fatalf("wait message line = %v, want %v", line, want)
+	}
+
+	lineSingle, err := mcpTestLine(t, "wait", map[string]interface{}{
+		"message": true,
+		"kind":    "pause",
+		"timeout": "5s",
+	})
+	if err != nil {
+		t.Fatalf("wait single kind commandLine error: %v", err)
+	}
+	wantSingle := []string{"wait", "--message", "--kind=pause", "--timeout=5s", "nohist"}
+	if !reflect.DeepEqual(lineSingle, wantSingle) {
+		t.Fatalf("wait single kind line = %v, want %v", lineSingle, wantSingle)
+	}
+
+	ci := &agentMCPClientInfo{Name: "test-client", Version: "1.2.3"}
+	wantClientEnv := []string{
+		agentMCPClientNameEnv + "=test-client",
+		agentMCPClientVersionEnv + "=1.2.3",
+	}
+	wantBothEnv := []string{
+		fileActivitySessionHintEnv + "=sess-1",
+		agentMCPClientNameEnv + "=test-client",
+		agentMCPClientVersionEnv + "=1.2.3",
+	}
+	for _, tc := range []struct {
+		name      string
+		sessionID string
+		ci        *agentMCPClientInfo
+		want      []string
+	}{
+		{"session and clientInfo", "sess-1", ci, wantBothEnv},
+		{"session only", "sess-1", nil, []string{fileActivitySessionHintEnv + "=sess-1"}},
+		{"clientInfo only", "", ci, wantClientEnv},
+		{"empty", "", nil, nil},
+	} {
+		if got := mcpChildExtraEnv(tc.sessionID, tc.ci); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: mcpChildExtraEnv = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestMcpDevicesCommandLineAndValidation(t *testing.T) {
+	// Default (omitted action) and explicit list stay read-only with nohist.
+	line, err := mcpTestLine(t, "devices", map[string]interface{}{})
+	if want := []string{"devices", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("default list: line=%v err=%v, want %v", line, err, want)
+	}
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"fresh": true, "kind": "android", "name": "dev1", "timeout": "500ms",
+	})
+	if want := []string{"devices", "--fresh", "--kind=android", "--name=dev1", "--timeout=500ms", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("default filtered list: line=%v err=%v, want %v", line, err, want)
+	}
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "list", "fresh": true,
+	})
+	if want := []string{"devices", "--fresh", "nohist"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("explicit list: line=%v err=%v, want %v", line, err, want)
+	}
+
+	// Claim emits -- before targets, supports singular target alias, and omits nohist.
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action":  "claim",
+		"targets": []string{"node:box-a", "node:box-b"},
+		"any":     true,
+		"reason":  "e2e run",
+		"holder":  "sub-1",
+		"session": "sess-1",
+		"project": "proj-x",
+	})
+	wantClaim := []string{"devices", "claim", "--any", "--reason=e2e run", "--holder=sub-1", "--session=sess-1", "--project=proj-x", "--", "node:box-a", "node:box-b"}
+	if err != nil || !reflect.DeepEqual(line, wantClaim) {
+		t.Fatalf("claim: line=%v err=%v, want %v", line, err, wantClaim)
+	}
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "claim", "target": "node:box-a", "holder": "", "reason": "",
+	})
+	wantAlias := []string{"devices", "claim", "--reason=", "--holder=", "--", "node:box-a"}
+	if err != nil || !reflect.DeepEqual(line, wantAlias) {
+		t.Fatalf("claim alias/empty holder: line=%v err=%v, want %v", line, err, wantAlias)
+	}
+
+	// Flag-like target stays safely after --.
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "claim", "targets": []string{"--permanent", "nohist"},
+	})
+	wantFlagTarget := []string{"devices", "claim", "--", "--permanent", "nohist"}
+	if err != nil || !reflect.DeepEqual(line, wantFlagTarget) {
+		t.Fatalf("claim flag-like target: line=%v err=%v, want %v", line, err, wantFlagTarget)
+	}
+
+	// Release supports targets, all, holder, session, owner-session (and camelCase ownerSession).
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "release", "targets": []string{"node:box-a"}, "holder": "sub-1", "session": "sess-1",
+	})
+	wantRelease := []string{"devices", "release", "--holder=sub-1", "--session=sess-1", "--", "node:box-a"}
+	if err != nil || !reflect.DeepEqual(line, wantRelease) {
+		t.Fatalf("release targets: line=%v err=%v, want %v", line, err, wantRelease)
+	}
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "release", "all": true, "ownerSession": "sess-done",
+	})
+	wantReleaseOwner := []string{"devices", "release", "--all", "--owner-session=sess-done"}
+	if err != nil || !reflect.DeepEqual(line, wantReleaseOwner) {
+		t.Fatalf("release ownerSession: line=%v err=%v, want %v", line, err, wantReleaseOwner)
+	}
+
+	// Renew and sweep.
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{
+		"action": "renew", "targets": []string{"node:box-a"}, "all": false, "holder": "h1", "session": "s1",
+	})
+	wantRenew := []string{"devices", "renew", "--holder=h1", "--session=s1", "--", "node:box-a"}
+	if err != nil || !reflect.DeepEqual(line, wantRenew) {
+		t.Fatalf("renew: line=%v err=%v, want %v", line, err, wantRenew)
+	}
+	line, err = mcpTestLine(t, "devices", map[string]interface{}{"action": "sweep"})
+	if want := []string{"devices", "sweep"}; err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("sweep: line=%v err=%v, want %v", line, err, want)
+	}
+
+	// Reject invalid actions, cross-action parameters, empty targets, and control characters.
+	invalid := []struct {
+		name string
+		args map[string]interface{}
+	}{
+		{"bad action", map[string]interface{}{"action": "drop"}},
+		{"fresh on claim", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "fresh": true}},
+		{"targets on list", map[string]interface{}{"action": "list", "targets": []string{"a"}}},
+		{"any on release", map[string]interface{}{"action": "release", "any": true}},
+		{"owner-session on claim", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "owner-session": "s"}},
+		{"targets on sweep", map[string]interface{}{"action": "sweep", "targets": []string{"a"}}},
+		{"missing targets on claim", map[string]interface{}{"action": "claim"}},
+		{"empty targets on claim", map[string]interface{}{"action": "claim", "targets": []string{}}},
+		{"blank target on claim", map[string]interface{}{"action": "claim", "targets": []string{"   "}}},
+		{"nul in target", map[string]interface{}{"action": "claim", "targets": []string{"a\x00b"}}},
+		{"nul in reason", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "reason": "bad\x00x"}},
+		{"blank session", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "session": "  "}},
+		{"owner-pid rejected", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "owner-pid": 123}},
+		{"transcript rejected", map[string]interface{}{"action": "claim", "targets": []string{"a"}, "transcript": "x"}},
+	}
+	for _, tc := range invalid {
+		if got, err := mcpTestLine(t, "devices", tc.args); err == nil {
+			t.Errorf("%s: expected error, got line %v", tc.name, got)
+		}
+	}
+}
+
+func TestMcpFindTextDefaultCapArgs(t *testing.T) {
+	wd := t.TempDir()
+	t.Chdir(wd)
+	a := filepath.Join(wd, "a")
+
+	// Omitted max-matches injects both default entry and byte caps.
+	line, err := mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle"})
+	want := []string{"find-text", a, "--pattern=needle", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}
+	if err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("omitted max-matches: line=%q err=%v, want %q", line, err, want)
+	}
+
+	// Explicit max-matches: 0 opts out of both default caps.
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "max-matches": 0})
+	want = []string{"find-text", a, "--pattern=needle", "--max-matches=0", "nohist"}
+	if err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("max-matches 0: line=%q err=%v, want %q", line, err, want)
+	}
+
+	// Explicit max-matches > 0 overrides entry cap while keeping byte cap.
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "max-matches": 40})
+	want = []string{"find-text", a, "--pattern=needle", "--max-matches=40", "--max-answer-bytes=49152", "nohist"}
+	if err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("max-matches 40: line=%q err=%v, want %q", line, err, want)
+	}
+
+	// Omitted max-matches with offset injects both defaults alongside offset.
+	line, err = mcpTestLine(t, "find_text", map[string]interface{}{"paths": []string{"a"}, "pattern": "needle", "offset": 10})
+	want = []string{"find-text", a, "--pattern=needle", "--offset=10", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}
+	if err != nil || !reflect.DeepEqual(line, want) {
+		t.Fatalf("offset without max-matches: line=%q err=%v, want %q", line, err, want)
 	}
 }

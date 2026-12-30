@@ -14,9 +14,12 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
+
+	"filedo/gateway"
 
 	"golang.org/x/sys/windows"
 )
@@ -183,6 +186,22 @@ type remoteHostProbe struct {
 	Tools   []string
 }
 
+// remoteMCPPoolStats holds diagnostics and counters for the shared SSH pool.
+type remoteMCPPoolStats struct {
+	KnownHosts     int    `json:"knownHosts"`
+	ActiveSessions int    `json:"activeSessions"`
+	BusySessions   int    `json:"busySessions"`
+	IdleSessions   int    `json:"idleSessions"`
+	InFlightCalls  int    `json:"inFlightCalls"`
+	Dials          uint64 `json:"dials"`
+	Reuses         uint64 `json:"reuses"`
+	TotalCalls     uint64 `json:"totalCalls"`
+	Reconnects     uint64 `json:"reconnects"`
+	IdleTimeouts   uint64 `json:"idleTimeouts"`
+	IdleTrims      uint64 `json:"idleTrims"`
+	Closed         bool   `json:"closed"`
+}
+
 type remoteMCPPool struct {
 	lookup         func(name string) (remoteHost, error)
 	launch         func(ctx context.Context, host remoteHost) (*remoteMCPProcess, error)
@@ -195,6 +214,13 @@ type remoteMCPPool struct {
 	closed   bool
 	sessions map[string]*remoteHostEntry
 	job      *remoteJobObject
+
+	dials        atomic.Uint64
+	reuses       atomic.Uint64
+	totalCalls   atomic.Uint64
+	reconnects   atomic.Uint64
+	idleTimeouts atomic.Uint64
+	idleTrims    atomic.Uint64
 }
 
 type remoteHostEntry struct {
@@ -205,6 +231,7 @@ type remoteHostEntry struct {
 	closed    bool
 	sess      *remoteMCPSession
 	inFlight  int
+	lastUsed  time.Time
 	idleTimer *time.Timer
 	idleGen   uint64
 }
@@ -635,11 +662,150 @@ func (e *remoteHostEntry) dropSession(sess *remoteMCPSession) bool {
 	return true
 }
 
+// Stats returns a point-in-time snapshot of shared SSH pool occupancy and counters.
+func (p *remoteMCPPool) Stats() remoteMCPPoolStats {
+	p.mu.Lock()
+	closed := p.closed
+	entries := make([]*remoteHostEntry, 0, len(p.sessions))
+	for _, e := range p.sessions {
+		entries = append(entries, e)
+	}
+	p.mu.Unlock()
+
+	stats := remoteMCPPoolStats{
+		KnownHosts:   len(entries),
+		Dials:        p.dials.Load(),
+		Reuses:       p.reuses.Load(),
+		TotalCalls:   p.totalCalls.Load(),
+		Reconnects:   p.reconnects.Load(),
+		IdleTimeouts: p.idleTimeouts.Load(),
+		IdleTrims:    p.idleTrims.Load(),
+		Closed:       closed,
+	}
+	for _, e := range entries {
+		e.mu.Lock()
+		if !e.closed && e.sess != nil {
+			stats.ActiveSessions++
+			if e.inFlight > 0 {
+				stats.BusySessions++
+			} else {
+				stats.IdleSessions++
+			}
+			stats.InFlightCalls += e.inFlight
+		}
+		e.mu.Unlock()
+	}
+	return stats
+}
+
+// TrimIdle closes all currently idle host sessions while leaving busy sessions
+// untouched, returning the number of sessions closed.
+func (p *remoteMCPPool) TrimIdle() int {
+	p.mu.Lock()
+	entries := make([]*remoteHostEntry, 0, len(p.sessions))
+	for _, e := range p.sessions {
+		entries = append(entries, e)
+	}
+	p.mu.Unlock()
+
+	var toClose []*remoteMCPSession
+	for _, e := range entries {
+		e.mu.Lock()
+		if !e.closed && e.inFlight == 0 && e.sess != nil {
+			e.stopIdleTimerLocked()
+			toClose = append(toClose, e.sess)
+			e.sess = nil
+		}
+		e.mu.Unlock()
+	}
+	return p.closeDetachedSessions(toClose)
+}
+
+// TrimIdleOldest closes up to maxToClose idle sessions ordered oldest-lastUsed
+// first, leaving busy sessions untouched.
+func (p *remoteMCPPool) TrimIdleOldest(maxToClose int) int {
+	if maxToClose <= 0 {
+		return 0
+	}
+	p.mu.Lock()
+	entries := make([]*remoteHostEntry, 0, len(p.sessions))
+	for _, e := range p.sessions {
+		entries = append(entries, e)
+	}
+	p.mu.Unlock()
+
+	type idleCandidate struct {
+		entry    *remoteHostEntry
+		lastUsed time.Time
+	}
+	var candidates []idleCandidate
+	for _, e := range entries {
+		e.mu.Lock()
+		if !e.closed && e.inFlight == 0 && e.sess != nil {
+			candidates = append(candidates, idleCandidate{entry: e, lastUsed: e.lastUsed})
+		}
+		e.mu.Unlock()
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i].lastUsed.Before(candidates[j].lastUsed)
+	})
+
+	var toClose []*remoteMCPSession
+	for _, c := range candidates {
+		if len(toClose) >= maxToClose {
+			break
+		}
+		c.entry.mu.Lock()
+		if !c.entry.closed && c.entry.inFlight == 0 && c.entry.sess != nil {
+			c.entry.stopIdleTimerLocked()
+			toClose = append(toClose, c.entry.sess)
+			c.entry.sess = nil
+		}
+		c.entry.mu.Unlock()
+	}
+	return p.closeDetachedSessions(toClose)
+}
+
+func (p *remoteMCPPool) closeDetachedSessions(sessions []*remoteMCPSession) int {
+	if len(sessions) == 0 {
+		return 0
+	}
+	var wg sync.WaitGroup
+	for _, sess := range sessions {
+		wg.Add(1)
+		go func(s *remoteMCPSession) {
+			defer wg.Done()
+			s.close(p.closeGrace)
+		}(sess)
+	}
+	wg.Wait()
+	p.idleTrims.Add(uint64(len(sessions)))
+	return len(sessions)
+}
+
+// TrimForPressure trims idle SSH sessions according to the gateway memory
+// pressure level without disrupting in-flight calls.
+func (p *remoteMCPPool) TrimForPressure(level gateway.PressureLevel) (int, error) {
+	switch level {
+	case gateway.PressureElevated:
+		idle := p.Stats().IdleSessions
+		if idle <= 0 {
+			return 0, nil
+		}
+		return p.TrimIdleOldest((idle + 1) / 2), nil
+	case gateway.PressureHigh:
+		return p.TrimIdle(), nil
+	default:
+		return 0, nil
+	}
+}
+
 func (p *remoteMCPPool) releaseSession(e *remoteHostEntry, sess *remoteMCPSession) {
 	e.mu.Lock()
 	if e.inFlight > 0 {
 		e.inFlight--
 	}
+	e.lastUsed = time.Now()
 	armIdle := !e.closed && e.sess == sess && e.inFlight == 0 && sess.isAlive() && p.idleTimeout > 0
 	if armIdle {
 		e.stopIdleTimerLocked()
@@ -653,6 +819,7 @@ func (p *remoteMCPPool) releaseSession(e *remoteHostEntry, sess *remoteMCPSessio
 			e.sess = nil
 			e.idleTimer = nil
 			e.mu.Unlock()
+			p.idleTimeouts.Add(1)
 			sess.close(p.closeGrace)
 		})
 	}
@@ -674,8 +841,10 @@ func (p *remoteMCPPool) acquireSession(ctx context.Context, e *remoteHostEntry) 
 	if e.sess != nil && e.sess.isAlive() {
 		sess := e.sess
 		e.inFlight++
+		e.lastUsed = time.Now()
 		e.stopIdleTimerLocked()
 		e.mu.Unlock()
+		p.reuses.Add(1)
 		return sess, true, nil
 	}
 	stale := e.sess
@@ -703,8 +872,10 @@ func (p *remoteMCPPool) acquireSession(ctx context.Context, e *remoteHostEntry) 
 	if e.sess != nil && e.sess.isAlive() {
 		sess := e.sess
 		e.inFlight++
+		e.lastUsed = time.Now()
 		e.stopIdleTimerLocked()
 		e.mu.Unlock()
+		p.reuses.Add(1)
 		return sess, true, nil
 	}
 	if e.sess != nil {
@@ -737,8 +908,10 @@ func (p *remoteMCPPool) acquireSession(ctx context.Context, e *remoteHostEntry) 
 	}
 	e.sess = sess
 	e.inFlight++
+	e.lastUsed = time.Now()
 	e.stopIdleTimerLocked()
 	e.mu.Unlock()
+	p.dials.Add(1)
 	return sess, false, nil
 }
 
@@ -806,6 +979,7 @@ func (p *remoteMCPPool) dial(ctx context.Context, host remoteHost) (*remoteMCPSe
 // live ping when reusing an existing session, and reconnecting once if a stale
 // session drops).
 func (p *remoteMCPPool) probe(ctx context.Context, hostName string) (remoteHostProbe, error) {
+	p.totalCalls.Add(1)
 	host, err := p.lookupHost(hostName)
 	if err != nil {
 		return remoteHostProbe{}, err
@@ -815,6 +989,9 @@ func (p *remoteMCPPool) probe(ctx context.Context, hostName string) (remoteHostP
 		return remoteHostProbe{}, err
 	}
 	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			p.reconnects.Add(1)
+		}
 		sess, reused, err := p.acquireSession(ctx, entry)
 		if err != nil {
 			return remoteHostProbe{}, err
@@ -856,6 +1033,14 @@ func (p *remoteMCPPool) probe(ctx context.Context, hostName string) (remoteHostP
 	}
 }
 
+// isRemoteGatedCallableTool names owner-gated MCP tools omitted from tools/list
+// while disabled on the remote host, yet always recognized in tools/call so the
+// remote returns its own structured switch-off refusal (exit 12) instead of
+// failing locally as an unsupported tool.
+func isRemoteGatedCallableTool(name string) bool {
+	return name == mcpProgramToolName || name == mcpProgramChainToolName || name == mcpScriptToolName
+}
+
 // callTool invokes toolName on hostName with arguments. When retryOnDrop is
 // true (read-only calls), an unexpected transport drop closes the dead session,
 // reconnects once, and retries once. Write callers must pass retryOnDrop=false.
@@ -865,6 +1050,7 @@ func (p *remoteMCPPool) callTool(
 	arguments map[string]json.RawMessage,
 	retryOnDrop bool,
 ) (remoteMCPResult, error) {
+	p.totalCalls.Add(1)
 	host, err := p.lookupHost(hostName)
 	if err != nil {
 		return remoteMCPResult{}, err
@@ -880,11 +1066,14 @@ func (p *remoteMCPPool) callTool(
 	}
 	var lastDrop error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if attempt > 0 {
+			p.reconnects.Add(1)
+		}
 		sess, _, err := p.acquireSession(ctx, entry)
 		if err != nil {
 			return remoteMCPResult{}, err
 		}
-		if !sess.hasTool(toolName) {
+		if !sess.hasTool(toolName) && !isRemoteGatedCallableTool(toolName) {
 			ver := sess.version
 			p.releaseSession(entry, sess)
 			return remoteMCPResult{}, newRemoteNoToolError(host, ver, toolName)

@@ -4,6 +4,7 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.IO
+Imports System.Linq
 
 ' One row of a Commander panel (FILEDO-0400): a file, a folder, or the ".." row that leads up.
 ' Plain data with no WPF types, so the folder reader builds it off the screen thread.
@@ -22,11 +23,31 @@ Public NotInheritable Class PanelItem
     ' FILEDO-0711: optional absolute path and missing marker for working list virtual items.
     Public Property FullPath As String
     Public Property IsMissing As Boolean
+    ' FILEDO-1901: optional display label, sort grouping, drive icon kind, and stable resource id for remote drives.
+    Public Property DisplayName As String
+    Public Property SortGroup As Integer
+    Public Property SortKey As String
+    Public Property RemoteDriveType As DriveType?
+    Public Property RemoteResourceId As String
 
-    ' Unique row identity within a panel (FullPath for working list rows, Name for normal folders).
+    Public ReadOnly Property IsRemoteDrive As Boolean
+        Get
+            Return RemoteDriveType.HasValue
+        End Get
+    End Property
+
+    Public ReadOnly Property DisplayLabel As String
+        Get
+            Return If(Not String.IsNullOrEmpty(DisplayName), DisplayName, Name)
+        End Get
+    End Property
+
+    ' Unique row identity within a panel (FullPath for working list rows, RemoteResourceId for remote drives, Name for normal folders).
     Public ReadOnly Property IdentityKey As String
         Get
-            Return If(Not String.IsNullOrEmpty(FullPath), FullPath, Name)
+            If Not String.IsNullOrEmpty(FullPath) Then Return FullPath
+            If Not String.IsNullOrEmpty(RemoteResourceId) Then Return RemoteResourceId
+            Return Name
         End Get
     End Property
 
@@ -70,7 +91,7 @@ Public NotInheritable Class PanelItem
     ' The name without its extension, as the Name column shows it beside a separate Ext column.
     Public ReadOnly Property BaseName As String
         Get
-            If IsFolder OrElse Ext.Length = 0 Then Return Name
+            If IsFolder OrElse Ext.Length = 0 Then Return DisplayLabel
             Return Name.Substring(0, Name.Length - Ext.Length - 1)
         End Get
     End Property
@@ -101,6 +122,8 @@ End Enum
 Public NotInheritable Class PanelSort
     Implements IComparer(Of PanelItem)
 
+    Public Const ParallelSortThreshold As Integer = 4096
+
     Public ReadOnly Property Column As PanelColumn
     Public ReadOnly Property Descending As Boolean
 
@@ -109,11 +132,30 @@ Public NotInheritable Class PanelSort
         Me.Descending = descending
     End Sub
 
+    Public Function SameOrder(other As PanelSort) As Boolean
+        Return other IsNot Nothing AndAlso Column = other.Column AndAlso Descending = other.Descending
+    End Function
+
+    Public Shared Function SortList(items As List(Of PanelItem), comparer As IComparer(Of PanelItem)) As List(Of PanelItem)
+        If items Is Nothing Then Return New List(Of PanelItem)()
+        If items.Count < 2 OrElse comparer Is Nothing Then Return items
+        If items.Count >= ParallelSortThreshold Then
+            Return items.AsParallel().OrderBy(Function(x) x, comparer).ToList()
+        End If
+        items.Sort(comparer)
+        Return items
+    End Function
+
     Public Function Compare(a As PanelItem, b As PanelItem) As Integer Implements IComparer(Of PanelItem).Compare
         If ReferenceEquals(a, b) Then Return 0
         If a.IsParent Then Return -1
         If b.IsParent Then Return 1
         If a.IsFolder <> b.IsFolder Then Return If(a.IsFolder, -1, 1)
+        If a.SortGroup <> b.SortGroup Then Return a.SortGroup.CompareTo(b.SortGroup)
+        If Not String.IsNullOrEmpty(a.SortKey) OrElse Not String.IsNullOrEmpty(b.SortKey) Then
+            Dim keyCmp = StringComparer.OrdinalIgnoreCase.Compare(If(a.SortKey, ""), If(b.SortKey, ""))
+            If keyCmp <> 0 Then Return If(Descending AndAlso Column = PanelColumn.Name, -keyCmp, keyCmp)
+        End If
         Dim result = 0
         Select Case Column
             Case PanelColumn.Ext
@@ -123,7 +165,9 @@ Public NotInheritable Class PanelSort
             Case PanelColumn.Modified
                 result = a.Modified.CompareTo(b.Modified)
         End Select
-        If result = 0 Then result = StrCmpLogicalW(a.Name, b.Name)
+        If result = 0 Then result = StrCmpLogicalW(a.DisplayLabel, b.DisplayLabel)
+        If result = 0 Then result = String.CompareOrdinal(a.DisplayLabel, b.DisplayLabel)
+        If result = 0 Then result = String.CompareOrdinal(If(a.RemoteResourceId, ""), If(b.RemoteResourceId, ""))
         If result = 0 Then result = String.CompareOrdinal(a.Name, b.Name)
         Dim folderByName = a.IsFolder AndAlso (Column = PanelColumn.Ext OrElse Column = PanelColumn.Size)
         Return If(Descending AndAlso Not folderByName, -result, result)

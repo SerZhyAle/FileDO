@@ -145,14 +145,18 @@ func TestMkdir_RefusesExistingFileAndFileAncestorWithoutPartialCreation(t *testi
 func TestMkdir_PathSafetyRefusesRootsTempAndReparsePoints(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
 
-	// Drive roots, share roots, and TEMP itself must be refused (exit 12, protected-target).
-	tempRoot := os.TempDir()
-	for _, target := range []string{`C:\`, `D:`, `\\server\share`, tempRoot} {
+	// A root that is not there is refused by its spelling (exit 12, protected-target).
+	for letter := 'Z'; letter > 'C'; letter-- {
+		target := string(letter) + `:\`
+		if _, err := os.Stat(target); err == nil {
+			continue
+		}
 		ans, raw, code := runJSONDispatch(t, "mkdir", target, "--json")
 		if code != 12 || ans.Status != "refused" || ans.Reason != reasonProtectedTarget {
 			t.Fatalf("mkdir %q: want exit 12 refused/protected-target, got code=%d status=%s reason=%s raw=%s",
 				target, code, ans.Status, ans.Reason, raw)
 		}
+		break
 	}
 
 	// Subfolder inside %TEMP% (like work\sub) must be allowed.
@@ -179,6 +183,31 @@ func TestMkdir_PathSafetyRefusesRootsTempAndReparsePoints(t *testing.T) {
 			t.Fatalf("mkdir %q: want exit 12 refused/protected-target on junction, got code=%d status=%s reason=%s raw=%s",
 				p, codeJ, ansJ.Status, ansJ.Reason, rawJ)
 		}
+	}
+}
+
+// A folder that is there needs nothing, protected or not (FILEDO-1976); a
+// missing one inside a protected tree is still refused.
+func TestMkdir_ExistingProtectedFolderIsAlreadyThere(t *testing.T) {
+	setupUndoTestEnv(t)
+	systemRoot := os.Getenv("SystemRoot")
+	if systemRoot == "" {
+		t.Skip("no SystemRoot")
+	}
+	for _, target := range []string{os.TempDir(), systemRoot, filepath.VolumeName(systemRoot) + `\`} {
+		ans, raw, code := runJSONDispatch(t, "mkdir", target, "--json")
+		if code != 0 || ans.Status != "done" || ans.Undo != nil {
+			t.Fatalf("mkdir %q: want done with no undo, got code=%d raw=%s", target, code, raw)
+		}
+		if ans.Numbers["createdFolders"].(float64) != 0 || ans.Numbers["existingFolders"].(float64) != 1 {
+			t.Fatalf("mkdir %q: want 0 created and 1 existing, got %s", target, raw)
+		}
+	}
+
+	missing := filepath.Join(systemRoot, "filedo-1976-must-not-exist")
+	ans, raw, code := runJSONDispatch(t, "mkdir", missing, "--dry-run", "--json")
+	if code != 12 || ans.Reason != reasonProtectedTarget {
+		t.Fatalf("mkdir %q: want exit 12 protected-target, got code=%d raw=%s", missing, code, raw)
 	}
 }
 

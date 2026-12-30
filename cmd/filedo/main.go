@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -627,8 +628,18 @@ func historyFilePath() (string, error) {
 }
 
 // saveToHistory commits undoable runs before the GUI reads history.json.
-// Other runs share the cost of rewriting history when the journal is due.
+// When the resident gateway history writer is active, writes are serialized
+// through it; standalone one-shot CLI runs continue writing directly.
 func saveToHistory(entry HistoryEntry) error {
+	if w := activeGatewayHistoryWriter(); w != nil {
+		if err := w.Submit(entry); !errors.Is(err, errGatewayHistoryClosed) {
+			return err
+		}
+	}
+	return saveToHistoryDirect(entry)
+}
+
+func saveToHistoryDirect(entry HistoryEntry) error {
 	historyFile, err := historyFilePath()
 	if err != nil {
 		return err
@@ -714,10 +725,16 @@ var list_of_flags_for_watch = []string{"watch"}
 var list_of_flags_for_tail = []string{"tail"}
 var list_of_flags_for_process = []string{"process", "proc"}
 var list_of_flags_for_android = []string{"android"}
+var list_of_flags_for_agents = []string{"agents"}
+var list_of_flags_for_session = []string{"session"}
+var list_of_flags_for_devices = []string{"devices"}
+var list_of_flags_for_gateway = []string{"gateway"}
+var list_of_flags_for_priv = []string{"priv"}
+var list_of_flags_for_shell = []string{"shell"}
 var list_fo_flags_for_help = []string{"?", "/?", "-?", "--help", "help", "h", "/help"}
 var list_fo_flags_for_short_help = []string{"?", "/?", "-?", "--help"}
 var list_fo_flags_for_full_help = []string{"help", "h", "/help"}
-var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_write_text...), list_of_flags_for_find_text...), list_of_flags_for_data...), list_of_flags_for_wait...), list_of_flags_for_probe...), list_of_flags_for_ping...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...), list_of_flags_for_attrib...), list_of_flags_for_touch...), list_of_flags_for_assistant...), list_of_flags_for_holders...), list_of_flags_for_process...), list_of_flags_for_android...), list_of_flags_for_link...), list_of_flags_for_unblock...), list_of_flags_for_run...), list_of_flags_for_prune...), list_of_flags_for_fetch...), list_of_flags_for_lock...), list_of_flags_for_split...), list_of_flags_for_combine...), list_of_flags_for_eject...), list_of_flags_for_power...)
+var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_write_text...), list_of_flags_for_find_text...), list_of_flags_for_data...), list_of_flags_for_wait...), list_of_flags_for_probe...), list_of_flags_for_ping...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...), list_of_flags_for_attrib...), list_of_flags_for_touch...), list_of_flags_for_assistant...), list_of_flags_for_holders...), list_of_flags_for_process...), list_of_flags_for_android...), list_of_flags_for_link...), list_of_flags_for_unblock...), list_of_flags_for_run...), list_of_flags_for_prune...), list_of_flags_for_fetch...), list_of_flags_for_lock...), list_of_flags_for_split...), list_of_flags_for_combine...), list_of_flags_for_eject...), list_of_flags_for_power...), list_of_flags_for_agents...), list_of_flags_for_session...), list_of_flags_for_devices...), list_of_flags_for_gateway...), list_of_flags_for_priv...), list_of_flags_for_shell...)
 
 func contains(slice []string, item string) bool {
 	for _, s := range slice {
@@ -971,6 +988,14 @@ func main() {
 	// The supervisor of a detached run (run_supervisor_windows.go) is internal too.
 	if isRunInternal(os.Args) {
 		os.Exit(runInternalMain(os.Args[3:]))
+	}
+	// The per-user resident agent session host (session_host_windows.go) is internal too.
+	if isSessionHostInternal(os.Args) {
+		os.Exit(sessionHostInternalMain(os.Args[3:]))
+	}
+	// And so is the resident MCP gateway host (gateway_host_windows.go).
+	if isGatewayHostInternal(os.Args) {
+		os.Exit(gatewayHostInternalMain(os.Args[3:]))
 	}
 	// The framed binary SSH transfer helper (remote_xfer_proto_windows.go) owns
 	// binary stdin and stdout: no banner, no history, no events.

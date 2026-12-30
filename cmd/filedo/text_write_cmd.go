@@ -19,6 +19,7 @@ import (
 
 	"filedo/callstat"
 	"filedo/fsx"
+	"filedo/servwire"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/term"
@@ -28,7 +29,7 @@ import (
 //
 //	filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append]
 //	                  [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64]
-//	                  [--fill <size> | --set-length <size>]
+//	                  [--fill <size> | --set-length <size>] [--line-endings <auto|crlf|lf>]
 //	                  [--max-bytes <size>] [--retry-locked <duration>] [--json] [nohist]
 //
 // The batch form, --writes-from <manifest>, is in text_write_batch.go.
@@ -58,14 +59,17 @@ type writeTextOpts struct {
 	bom       bool
 	base64    bool
 
+	lineEndings string // --line-endings; "": as given
+
 	hasFill      bool
 	fill         int64 // --fill: the size the input is repeated to
 	hasSetLength bool
 	setLength    int64 // --set-length: the length of the file
 
-	createParents bool // make the missing folders of the target
-	ifChanged     bool // leave a file that already has these bytes alone
-	noFlush       bool // skip per-file FlushFileBuffers and write-through rename
+	createParents bool   // make the missing folders of the target
+	ifChanged     bool   // leave a file that already has these bytes alone
+	noFlush       bool   // skip per-file FlushFileBuffers and write-through rename
+	expectVersion string // expected version token ("sha256:<hex>" or "missing")
 
 	writesFrom string // the manifest of the batch form; "-": stdin
 }
@@ -130,6 +134,21 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 					return nil, exitClassf(10, "--if-changed does not take a value")
 				}
 				o.ifChanged = true
+				continue
+
+			case "--expect-version", "-expect-version":
+				if o.expectVersion != "" {
+					return nil, exitClassf(10, "write-text: %s cannot be specified more than once", key)
+				}
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				normVer, err := parseExpectVersion(v)
+				if err != nil {
+					return nil, err
+				}
+				o.expectVersion = normVer
 				continue
 
 			case "--no-flush", "-no-flush":
@@ -214,6 +233,16 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 				}
 				continue
 
+			case "--line-endings", "-line-endings":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.lineEndings, err = parseLineEndings(v); err != nil {
+					return nil, err
+				}
+				continue
+
 			case "--replace", "-replace":
 				if hasEq {
 					return nil, exitClassf(10, "--replace does not take a value")
@@ -248,8 +277,8 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 		return nil, err
 	}
 	if o.writesFrom != "" {
-		if len(targets) > 0 || o.hasText || o.fromStdin || o.appendTo || o.hasAt || o.truncate || o.base64 {
-			return nil, exitClassf(10, "write-text: --writes-from takes its files from the manifest and cannot be combined with <file>, --text, --stdin, --append, --at, --truncate or --base64")
+		if len(targets) > 0 || o.hasText || o.fromStdin || o.appendTo || o.hasAt || o.truncate || o.base64 || o.expectVersion != "" {
+			return nil, exitClassf(10, "write-text: --writes-from takes its files from the manifest and cannot be combined with <file>, --text, --stdin, --append, --at, --truncate, --base64 or --expect-version")
 		}
 		if err := o.checkForms(); err != nil {
 			return nil, err
@@ -815,6 +844,7 @@ func handleWriteTextCommand(args []string, hl *HistoryLogger) error {
 // writeTextReport is `numbers` and `data` of the answer of one written file.
 func writeTextReport(o *writeTextOpts, abs string, input, payload []byte, existed bool, size int64, sourceName string) (numbers, data map[string]interface{}) {
 	sum := sha256.Sum256(payload)
+	hexSum := hex.EncodeToString(sum[:])
 	numbers = map[string]interface{}{"bytesWritten": int64(len(payload))}
 	data = map[string]interface{}{
 		"path":         abs,
@@ -824,7 +854,16 @@ func writeTextReport(o *writeTextOpts, abs string, input, payload []byte, existe
 		"replaced":     existed && !o.appendTo && !o.hasAt,
 		"appended":     o.appendTo && existed,
 		"sizeBytes":    size,
-		"sha256":       hex.EncodeToString(sum[:]),
+		"sha256":       hexSum,
+	}
+	if _, stream, _ := splitStream(abs); stream == "" {
+		if o.hasAt || (o.appendTo && existed) {
+			if v, err := fileVersionFromFile(abs); err == nil {
+				data["version"] = v
+			}
+		} else {
+			data["version"] = fileVersionFromSHA256Hex(hexSum)
+		}
 	}
 	if o.base64 {
 		data["encoding"] = "bytes"
@@ -862,6 +901,9 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	if o.ifChanged && stream != "" {
 		return exitClassf(10, "write-text: --if-changed compares a whole file and cannot be used on a stream")
 	}
+	if o.expectVersion != "" && stream != "" {
+		return exitClassf(10, "write-text: --expect-version compares a whole file and cannot be used on a stream")
+	}
 	var missing []string
 	var existed bool
 	if o.createParents && stream == "" {
@@ -871,8 +913,8 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 		}
 	}
 	if len(missing) == 0 {
-		// --if-changed may meet an identical file without --replace.
-		if existed, err = validateWriteTextTarget(o.target, file, o.replace || inPlace || o.ifChanged); err != nil {
+		// --if-changed and --expect-version may inspect an existing file without --replace.
+		if existed, err = validateWriteTextTarget(o.target, file, o.replace || inPlace || o.ifChanged || o.expectVersion != ""); err != nil {
 			return withCreateParentsHint(err)
 		}
 	}
@@ -883,6 +925,9 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	sourceName := "none"
 	if o.hasText || o.fromStdin {
 		if input, sourceName, err = readWriteTextPayload(o, maxBytes); err != nil {
+			return err
+		}
+		if input, err = o.fitLineEndings(abs, input); err != nil {
 			return err
 		}
 		if payload, err = o.bytesToWrite(input); err != nil {
@@ -898,6 +943,35 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	}
 	if inspectStopped() {
 		return errRunStopped
+	}
+	releaseTurn, lerr := acquireEditTurns(inspectContext(), []string{file})
+	if lerr != nil {
+		return lerr
+	}
+	defer releaseTurn()
+	if len(missing) == 0 && stream == "" {
+		if _, serr := os.Lstat(file); serr == nil {
+			existed = true
+		} else if errors.Is(serr, os.ErrNotExist) {
+			existed = false
+		}
+	}
+	if o.expectVersion != "" {
+		if mismatch, verr := checkExpectedFileVersion(file, o.expectVersion); verr != nil {
+			if mismatch != nil {
+				verr = mismatch.enrichActivity(verr)
+				mismatch.recordRunData()
+			}
+			return verr
+		}
+	}
+	if existed && !o.replace && !inPlace && !o.ifChanged {
+		return &jsonRefusalError{
+			code:        10,
+			reason:      reasonConflict,
+			allowOption: "--replace",
+			err:         fmt.Errorf("write-text refused %q: file already exists (pass --replace to overwrite)", abs),
+		}
 	}
 	unchanged := false
 	if o.ifChanged && existed {
@@ -921,6 +995,7 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	}
 	if unchanged {
 		sum := sha256.Sum256(payload)
+		hexSum := hex.EncodeToString(sum[:])
 		runUndo(false, "none", 0)
 		runNumber("bytesWritten", 0)
 		runNumber("skippedFiles", 1)
@@ -928,7 +1003,10 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 		runData("status", writeSkippedUnchanged)
 		runData("bytesWritten", int64(0))
 		runData("sizeBytes", int64(len(payload)))
-		runData("sha256", hex.EncodeToString(sum[:]))
+		runData("sha256", hexSum)
+		ver := fileVersionFromSHA256Hex(hexSum)
+		runData("version", ver)
+		recordFileActivityTouch(servwire.FileActivityActionWrite, abs, ver)
 		fmt.Printf("Unchanged: %s (%d bytes)\n", abs, len(payload))
 		return nil
 	}
@@ -959,6 +1037,10 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	}
 	for key, value := range data {
 		runData(key, value)
+	}
+	if stream == "" {
+		ver, _ := data["version"].(string)
+		recordFileActivityTouch(servwire.FileActivityActionWrite, abs, ver)
 	}
 	if o.base64 {
 		fmt.Printf("Wrote %d bytes to %s, now %d bytes\n", len(payload), abs, size)

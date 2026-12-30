@@ -48,6 +48,7 @@ Public NotInheritable Class ShellIcons
     Public Function IconFor(folder As String, item As PanelItem, Optional large As Boolean = False) As ImageSource
         If Mode = IconMode.None OrElse item Is Nothing Then Return Nothing
         If item.IsParent Then Return KindIcon("", True, large)
+        If item.IsRemoteDrive Then Return DriveIcon(item.RemoteDriveType.Value, large)
         If Mode = IconMode.Own AndAlso CarriesOwnIcon(item) AndAlso Not String.IsNullOrEmpty(folder) Then
             Dim isNetwork = folder.StartsWith("\\", StringComparison.Ordinal) OrElse
                             IsNetworkDrive(folder)
@@ -89,6 +90,43 @@ Public NotInheritable Class ShellIcons
         icon = Load(If(isFolder, "folder", "file." & ext), If(isFolder, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL), True, large)
         _byKind(key) = icon
         Return icon
+    End Function
+
+    ' Windows stock drive icon for a remote drive type (zero disk I/O, cached beside KindIcon).
+    Public Function DriveIcon(kind As DriveType, Optional large As Boolean = False) As ImageSource
+        Dim key = If(large, LargeMark, "") & "<drive:" & CInt(kind).ToString(Globalization.CultureInfo.InvariantCulture) & ">"
+        Dim icon As ImageSource = Nothing
+        If _byKind.TryGetValue(key, icon) Then Return icon
+        Dim siid As UInteger
+        Select Case kind
+            Case DriveType.Removable : siid = SIID_DRIVEREMOVE
+            Case DriveType.Fixed : siid = SIID_DRIVEFIXED
+            Case DriveType.Network : siid = SIID_DRIVENET
+            Case DriveType.CDRom : siid = SIID_DRIVECD
+            Case DriveType.Ram : siid = SIID_DRIVERAM
+            Case Else : siid = SIID_DRIVEUNKNOWN
+        End Select
+        icon = LoadStockIcon(siid, large)
+        If icon Is Nothing AndAlso siid = SIID_DRIVEUNKNOWN Then icon = LoadStockIcon(SIID_DRIVEFIXED, large)
+        If icon Is Nothing Then icon = KindIcon("", True, large)
+        _byKind(key) = icon
+        Return icon
+    End Function
+
+    Private Shared Function LoadStockIcon(siid As UInteger, large As Boolean) As ImageSource
+        Dim info As New SHSTOCKICONINFO()
+        info.cbSize = CUInt(Marshal.SizeOf(info))
+        If large Then
+            If SHGetStockIconInfo(siid, SHGSI_SYSICONINDEX, info) = 0 Then
+                Dim fromList = FromHandle(ExtraLargeIcon(info.iSysImageIndex))
+                If fromList IsNot Nothing Then Return fromList
+            End If
+        End If
+        Dim flags = SHGSI_ICON Or If(large, SHGSI_LARGEICON, SHGSI_SMALLICON)
+        info = New SHSTOCKICONINFO()
+        info.cbSize = CUInt(Marshal.SizeOf(info))
+        If SHGetStockIconInfo(siid, flags, info) <> 0 Then Return Nothing
+        Return FromHandle(info.hIcon)
     End Function
 
     ' Starts a cache key that holds a large icon; '|' cannot be part of a path or an extension.
@@ -186,6 +224,16 @@ Public NotInheritable Class ShellIcons
     Private Const SHGFI_SMALLICON As UInteger = &H1UI
     Private Const SHGFI_LARGEICON As UInteger = &H0UI
     Private Const SHGFI_SYSICONINDEX As UInteger = &H4000UI
+    Private Const SHGSI_ICON As UInteger = &H100UI
+    Private Const SHGSI_LARGEICON As UInteger = &H0UI
+    Private Const SHGSI_SMALLICON As UInteger = &H1UI
+    Private Const SHGSI_SYSICONINDEX As UInteger = &H4000UI
+    Private Const SIID_DRIVEREMOVE As UInteger = 7UI
+    Private Const SIID_DRIVEFIXED As UInteger = 8UI
+    Private Const SIID_DRIVENET As UInteger = 9UI
+    Private Const SIID_DRIVECD As UInteger = 11UI
+    Private Const SIID_DRIVERAM As UInteger = 12UI
+    Private Const SIID_DRIVEUNKNOWN As UInteger = 58UI
     Private Const SHIL_EXTRALARGE As Integer = 2
     Private Const ILD_TRANSPARENT As UInteger = &H1UI
     Private Const SHGFI_USEFILEATTRIBUTES As UInteger = &H10UI
@@ -202,6 +250,20 @@ Public NotInheritable Class ShellIcons
         <MarshalAs(UnmanagedType.ByValTStr, SizeConst:=80)>
         Public szTypeName As String
     End Structure
+
+    <StructLayout(LayoutKind.Sequential, CharSet:=CharSet.Unicode)>
+    Private Structure SHSTOCKICONINFO
+        Public cbSize As UInteger
+        Public hIcon As IntPtr
+        Public iSysImageIndex As Integer
+        Public iIcon As Integer
+        <MarshalAs(UnmanagedType.ByValTStr, SizeConst:=260)>
+        Public szPath As String
+    End Structure
+
+    <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
+    Private Shared Function SHGetStockIconInfo(siid As UInteger, uFlags As UInteger, ByRef psii As SHSTOCKICONINFO) As Integer
+    End Function
 
     <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
     Private Shared Function SHGetFileInfoW(pszPath As String, dwFileAttributes As UInteger, ByRef psfi As SHFILEINFOW,

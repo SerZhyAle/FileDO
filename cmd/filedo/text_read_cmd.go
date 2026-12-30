@@ -17,6 +17,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/text/encoding/charmap"
+
+	"filedo/servwire"
 )
 
 // Read-only encoding-safe text file reader (FILEDO-0364):
@@ -940,6 +942,7 @@ type readTextFile struct {
 	lineCount   int
 	lines       []string
 	decoded     string
+	version     string
 	window      *readTextWindow // nil: the whole file was read
 	modTime     time.Time
 }
@@ -980,7 +983,7 @@ func readTextMissingData(o *readTextOpts, target string) map[string]interface{} 
 	if !jsonOutputMode {
 		fmt.Printf("Missing: %s\n", target)
 	}
-	d := map[string]interface{}{"path": target, "exists": false, "status": "missing"}
+	d := map[string]interface{}{"path": target, "exists": false, "status": "missing", "version": versionTokenMissing}
 	if o.hasLines {
 		d["requestedFrom"], d["requestedTo"] = o.lineFrom, o.lineTo
 	}
@@ -1111,7 +1114,7 @@ func loadReadTextWhole(o *readTextOpts, norm string, info os.FileInfo, wholeFile
 		}
 	}
 
-	f := &readTextFile{path: norm, size: info.Size(), modTime: info.ModTime()}
+	f := &readTextFile{path: norm, size: info.Size(), modTime: info.ModTime(), version: fileVersionFromBytes(raw)}
 	if err := f.decode(raw, o.encoding); err != nil {
 		return nil, err
 	}
@@ -1173,7 +1176,7 @@ func selectReadTextPart(f *readTextFile, o *readTextOpts, left int64) (readTextP
 	return p, nil
 }
 
-func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
+func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart, activityHint string) {
 	if jsonOutputMode {
 		return
 	}
@@ -1181,6 +1184,9 @@ func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
 	if w := f.window; w != nil {
 		fmt.Printf("  Bytes: %d-%d of %d\n", w.Offset, w.Next, f.size)
 		if o.base64 {
+			if activityHint != "" {
+				fmt.Printf("  Other session: %s\n", activityHint)
+			}
 			fmt.Println("---")
 			fmt.Println(w.Base64)
 			return
@@ -1197,6 +1203,9 @@ func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
 	}
 	if f.broken.Total() > 0 {
 		fmt.Printf("  Broken characters: %s\n", f.broken.Describe())
+	}
+	if activityHint != "" {
+		fmt.Printf("  Other session: %s\n", activityHint)
 	}
 	fmt.Println("---")
 	text := longText()
@@ -1223,10 +1232,14 @@ func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 		return d
 	}
 	if w := f.window; w != nil && w.isBase64 {
-		return extras(map[string]interface{}{
+		d := map[string]interface{}{
 			"path": f.path, "sizeBytes": f.size, "base64": w.Base64,
 			"offset": w.Offset, "nextOffset": w.Next, "endOfFile": w.Next >= f.size,
-		})
+		}
+		if f.version != "" {
+			d["version"] = f.version
+		}
+		return extras(d)
 	}
 	d := map[string]interface{}{
 		"path":             f.path,
@@ -1245,6 +1258,9 @@ func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 		"hasBroken":        f.broken.Total() > 0,
 		"text":             p.text,
 		"lines":            p.lines,
+	}
+	if f.version != "" {
+		d["version"] = f.version
 	}
 	if f.broken.Total() > 0 {
 		d["broken"] = f.broken
@@ -1291,7 +1307,19 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	f, err := loadReadTextFile(one, one.target, !one.sliced())
 	if err != nil {
 		if one.ifExists && readTextMissing(err) {
-			for key, value := range readTextMissingData(one, one.target) {
+			d := readTextMissingData(one, one.target)
+			missingPath, _ := d["path"].(string)
+			peers := recordFileActivityReadAndQuery(missingPath, versionTokenMissing)
+			if len(peers) > 0 {
+				d["otherSessions"] = peers
+				if hint := formatOtherSessionHint(peers, versionTokenMissing); hint != "" {
+					d["otherSessionHint"] = hint
+					if !jsonOutputMode {
+						fmt.Printf("  Other session: %s\n", hint)
+					}
+				}
+			}
+			for key, value := range d {
 				runData(key, value)
 			}
 			return nil
@@ -1319,11 +1347,20 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 		runNumber("linesTruncated", p.cut)
 	}
 
-	for key, value := range readTextPartData(f, p) {
+	d := readTextPartData(f, p)
+	var activityHint string
+	if peers := recordFileActivityReadAndQuery(f.path, f.version); len(peers) > 0 {
+		d["otherSessions"] = peers
+		activityHint = formatOtherSessionHint(peers, f.version)
+		if activityHint != "" {
+			d["otherSessionHint"] = activityHint
+		}
+	}
+	for key, value := range d {
 		runData(key, value)
 	}
 
-	printReadTextPart(f, one, p)
+	printReadTextPart(f, one, p, activityHint)
 	return nil
 }
 
@@ -1377,6 +1414,30 @@ func runReadTextPartsHook(o *readTextOpts, onPart func(targetIdx int, path strin
 		}
 	}
 
+	var activityEvents []servwire.FileActivityEvent
+	var activityQueries []string
+	activitySeen := make(map[string]int)
+	noteActivity := func(path, version string) {
+		norm, ok := fileActivityLocalPath(path)
+		if !ok {
+			return
+		}
+		key := strings.ToLower(norm)
+		if idx, seen := activitySeen[key]; seen {
+			if activityEvents[idx].Version == "" && version != "" {
+				activityEvents[idx].Version = version
+			}
+			return
+		}
+		activitySeen[key] = len(activityEvents)
+		activityEvents = append(activityEvents, servwire.FileActivityEvent{
+			Path:    norm,
+			Action:  servwire.FileActivityActionRead,
+			Version: version,
+		})
+		activityQueries = append(activityQueries, norm)
+	}
+
 	ahead := newReadTextAhead(o)
 	defer ahead.stop()
 	for i, target := range o.targets {
@@ -1394,7 +1455,11 @@ func runReadTextPartsHook(o *readTextOpts, onPart func(targetIdx int, path strin
 		for _, part := range wanted {
 			if loadErr != nil && o.ifExists && readTextMissing(loadErr) {
 				missing++
-				parts = append(parts, readTextMissingData(part, target.path))
+				md := readTextMissingData(part, target.path)
+				if mp, ok := md["path"].(string); ok {
+					noteActivity(mp, versionTokenMissing)
+				}
+				parts = append(parts, md)
 				continue
 			}
 			if loadErr != nil {
@@ -1417,14 +1482,41 @@ func runReadTextPartsHook(o *readTextOpts, onPart func(targetIdx int, path strin
 			left -= int64(p.size)
 			outputBytes += p.size
 			read++
+			noteActivity(f.path, f.version)
 			parts = append(parts, readTextPartData(f, p))
-			printReadTextPart(f, part, p)
+			printReadTextPart(f, part, p, "")
 			if onPart != nil {
 				onPart(i, f.path, nil)
 			}
 		}
 		if overCap {
 			skipped++
+		}
+	}
+	if byPath := reportAndQueryFileActivity(activityEvents, activityQueries); len(byPath) > 0 {
+		printedHint := make(map[string]bool)
+		for _, entry := range parts {
+			if _, hasErr := entry["error"]; hasErr {
+				continue
+			}
+			path, _ := entry["path"].(string)
+			peers := lookupFileActivityPeers(byPath, path)
+			if len(peers) == 0 {
+				continue
+			}
+			entry["otherSessions"] = peers
+			ver, _ := entry["version"].(string)
+			hint := formatOtherSessionHint(peers, ver)
+			if hint != "" {
+				entry["otherSessionHint"] = hint
+				if !jsonOutputMode {
+					key := strings.ToLower(path)
+					if !printedHint[key] {
+						printedHint[key] = true
+						fmt.Printf("Other session (%s): %s\n", path, hint)
+					}
+				}
+			}
 		}
 	}
 	record()

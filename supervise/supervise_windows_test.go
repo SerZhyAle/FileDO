@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +94,55 @@ func TestMain(m *testing.M) {
 		time.Sleep(100 * time.Millisecond)
 		fmt.Println("part-2")
 		os.Exit(3)
+	case "stdin-echo":
+		data, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if _, err := os.Stdout.Write(data); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	case "stdin-ignore":
+		time.Sleep(80 * time.Millisecond)
+		fmt.Println("ignored")
+	case "env-dump":
+		for _, k := range os.Args[1:] {
+			if v, ok := os.LookupEnv(k); ok {
+				fmt.Printf("%s=%s\n", k, v)
+			} else {
+				fmt.Printf("%s=<UNSET>\n", k)
+			}
+		}
+	case "stream-burst":
+		// Args: <part1Out> <part2Out> <signalFile> <part1Err> <part2Err>
+		if len(os.Args) < 6 {
+			fmt.Fprintln(os.Stderr, "stream-burst requires 5 path args")
+			os.Exit(2)
+		}
+		p1Out, _ := os.ReadFile(os.Args[1])
+		p2Out, _ := os.ReadFile(os.Args[2])
+		sig := os.Args[3]
+		p1Err, _ := os.ReadFile(os.Args[4])
+		p2Err, _ := os.ReadFile(os.Args[5])
+		_, _ = os.Stdout.Write(p1Out)
+		_, _ = os.Stderr.Write(p1Err)
+		_ = os.Stdout.Sync()
+		_ = os.Stderr.Sync()
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(sig); err == nil {
+				break
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		_, _ = os.Stdout.Write(p2Out)
+		_, _ = os.Stderr.Write(p2Err)
+	default:
+		if !runSandboxTestHelper(os.Getenv(helperEnv)) {
+			os.Exit(2)
+		}
 	}
 	os.Exit(0)
 }
@@ -640,5 +690,152 @@ func TestRunEchoKeepDescendantsSealsOnLeak(t *testing.T) {
 	}
 	if !strings.Contains(outBuf.String(), fmt.Sprintf("grandchild %d", pid)) {
 		t.Fatalf("echo = %q, missing grandchild %d", outBuf.String(), pid)
+	}
+}
+
+func TestRunStdinDataAndEOF(t *testing.T) {
+	t.Run("small", func(t *testing.T) {
+		want := []byte("hello\nworld\nпривет € 😀\n")
+		cfg := helper(t, "stdin-echo")
+		cfg.StdinData = want
+		res, err := Run(context.Background(), cfg)
+		if err != nil || res.Status != StatusPassed || res.ExitCode != 0 {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		got, err := os.ReadFile(cfg.LogPath)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("stdin roundtrip mismatch: got %d bytes, want %d bytes, err = %v", len(got), len(want), err)
+		}
+	})
+
+	t.Run("large-over-pipe-buffer", func(t *testing.T) {
+		// >512 KiB exceeds the 256 KiB pipe buffer, proving async feeding + clean EOF.
+		want := bytes.Repeat([]byte("0123456789abcdef\n"), 40000) // ~680 KiB
+		cfg := helper(t, "stdin-echo")
+		cfg.StdinData = want
+		res, err := Run(context.Background(), cfg)
+		if err != nil || res.Status != StatusPassed || res.ExitCode != 0 {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		got, err := os.ReadFile(cfg.LogPath)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("large stdin mismatch: got %d bytes, want %d bytes, err = %v", len(got), len(want), err)
+		}
+	})
+
+	t.Run("omitted-from-json", func(t *testing.T) {
+		cfg := Config{
+			Program:   "cmd.exe",
+			LogPath:   "out.log",
+			Env:       []string{"SECRET_KEY=super-secret-value"},
+			StdinData: []byte("sensitive-stdin-payload"),
+		}
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(raw)
+		for _, forbidden := range []string{"super-secret-value", "sensitive-stdin-payload", `"Env"`, `"StdinData"`} {
+			if strings.Contains(s, forbidden) {
+				t.Fatalf("Config JSON leaked %s: %s", forbidden, s)
+			}
+		}
+	})
+}
+
+func TestRunStdinPathAndEOF(t *testing.T) {
+	tmp := t.TempDir()
+
+	t.Run("file-backed", func(t *testing.T) {
+		want := bytes.Repeat([]byte("line from file\n"), 5000)
+		inPath := filepath.Join(tmp, "in.txt")
+		if err := os.WriteFile(inPath, want, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := helper(t, "stdin-echo")
+		cfg.StdinPath = inPath
+		res, err := Run(context.Background(), cfg)
+		if err != nil || res.Status != StatusPassed || res.ExitCode != 0 {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		got, err := os.ReadFile(cfg.LogPath)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("file stdin mismatch: got %d bytes, want %d bytes, err = %v", len(got), len(want), err)
+		}
+	})
+
+	t.Run("empty-file", func(t *testing.T) {
+		inPath := filepath.Join(tmp, "empty.txt")
+		if err := os.WriteFile(inPath, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := helper(t, "stdin-echo")
+		cfg.StdinPath = inPath
+		res, err := Run(context.Background(), cfg)
+		if err != nil || res.Status != StatusPassed || res.ExitCode != 0 {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		got, err := os.ReadFile(cfg.LogPath)
+		if err != nil || len(got) != 0 {
+			t.Fatalf("expected empty output, got %q err=%v", got, err)
+		}
+	})
+
+	t.Run("validation-errors", func(t *testing.T) {
+		cfgBoth := helper(t, "stdin-echo")
+		cfgBoth.StdinData = []byte("x")
+		cfgBoth.StdinPath = filepath.Join(tmp, "x.txt")
+		if res, err := Run(context.Background(), cfgBoth); !errors.Is(err, ErrDidNotStart) || res.Status != StatusDidNotStart {
+			t.Fatalf("both set: res=%+v err=%v", res, err)
+		}
+
+		cfgMissing := helper(t, "stdin-echo")
+		cfgMissing.StdinPath = filepath.Join(tmp, "does-not-exist.txt")
+		if res, err := Run(context.Background(), cfgMissing); !errors.Is(err, ErrDidNotStart) || res.Status != StatusDidNotStart {
+			t.Fatalf("missing: res=%+v err=%v", res, err)
+		}
+
+		cfgDir := helper(t, "stdin-echo")
+		cfgDir.StdinPath = tmp
+		if res, err := Run(context.Background(), cfgDir); !errors.Is(err, ErrDidNotStart) || res.Status != StatusDidNotStart {
+			t.Fatalf("dir: res=%+v err=%v", res, err)
+		}
+
+		cfgTooBigData := helper(t, "stdin-echo")
+		cfgTooBigData.StdinData = make([]byte, MaxStdinBytes+1)
+		if res, err := Run(context.Background(), cfgTooBigData); !errors.Is(err, ErrStdinTooLarge) || res.Status != StatusDidNotStart {
+			t.Fatalf("too big data: res=%+v err=%v", res, err)
+		}
+
+		bigPath := filepath.Join(tmp, "sparse.bin")
+		f, err := os.Create(bigPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(MaxStdinBytes + 1); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+		cfgTooBigPath := helper(t, "stdin-echo")
+		cfgTooBigPath.StdinPath = bigPath
+		if res, err := Run(context.Background(), cfgTooBigPath); !errors.Is(err, ErrStdinTooLarge) || res.Status != StatusDidNotStart {
+			t.Fatalf("too big path: res=%+v err=%v", res, err)
+		}
+	})
+}
+
+func TestRunStdinLargeIgnoredDoesNotStall(t *testing.T) {
+	cfg := helper(t, "stdin-ignore")
+	cfg.StdinData = bytes.Repeat([]byte("X"), 600*1024)
+	cfg.Timeout = 3 * time.Second
+	start := time.Now()
+	res, err := Run(context.Background(), cfg)
+	elapsed := time.Since(start)
+	if err != nil || res.Status != StatusPassed || res.ExitCode != 0 {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("ignored large stdin stalled for %v", elapsed)
 	}
 }

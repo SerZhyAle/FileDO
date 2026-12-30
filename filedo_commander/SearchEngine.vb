@@ -175,7 +175,7 @@ Public NotInheritable Class SearchSummary
     End Function
 End Class
 
-Public NotInheritable Class SearchEngine
+Public NotInheritable Partial Class SearchEngine
 
     Private Const BatchSize As Integer = 64
     Private Const BatchIntervalMs As Integer = 100
@@ -1098,7 +1098,7 @@ Public NotInheritable Class SearchEngine
                 RunManagedWalk(query, nameRegex, excludePatterns, maxResults, zipOnly:=True, summary, emitItem, reportProgress, token, effectiveColReg)
             End If
         Else
-            RunManagedWalk(query, nameRegex, excludePatterns, maxResults, zipOnly:=False, summary, emitItem, reportProgress, token, effectiveColReg)
+            RunNameSearch(resolvedCli, query, nameRegex, excludePatterns, maxResults, summary, emitItem, reportProgress, token, effectiveColReg)
         End If
 
         flushBatch(True)
@@ -1118,15 +1118,14 @@ Public NotInheritable Class SearchEngine
                                       token As CancellationToken,
                                       columnRegistry As ColumnProviderRegistry)
         Dim places = query.GetPlaceList()
-        Dim stack As New Stack(Of (Dir As String, Root As String, Depth As Integer))()
-        Dim visitedDirs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim dirPlaces As New List(Of String)()
+        Dim seenDirs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
-        For i = places.Count - 1 To 0 Step -1
-            Dim raw = places(i)
+        For Each raw In places
             Try
                 Dim full = IO.Path.GetFullPath(raw)
                 If Directory.Exists(full) Then
-                    stack.Push((full, full, 0))
+                    If seenDirs.Add(full) Then dirPlaces.Add(full)
                 ElseIf File.Exists(full) Then
                     If Not zipOnly Then
                         ProcessSingleFile(full, full, query, nameRegex, excludePatterns, summary, emitItem, token, columnRegistry)
@@ -1141,109 +1140,7 @@ Public NotInheritable Class SearchEngine
             End Try
         Next
 
-        While stack.Count > 0
-            If token.IsCancellationRequested Then
-                summary.Stopped = True
-                Exit While
-            End If
-            If summary.MatchedCount >= maxResults Then
-                summary.Truncated = True
-                Exit While
-            End If
-
-            Dim cur = stack.Pop()
-            If Not visitedDirs.Add(cur.Dir) Then Continue While
-
-            Dim entries As IEnumerable(Of String)
-            Try
-                entries = Directory.EnumerateFileSystemEntries(cur.Dir)
-            Catch
-                summary.UnreadableCount += 1
-                reportProgress(False)
-                Continue While
-            End Try
-
-            Try
-                For Each entryPath In entries
-                    If token.IsCancellationRequested Then
-                        summary.Stopped = True
-                        Exit For
-                    End If
-                    If summary.MatchedCount >= maxResults Then
-                        summary.Truncated = True
-                        Exit For
-                    End If
-
-                    Dim entryName = SafeFileName(entryPath)
-                    Dim relPath = SafeRelativePath(cur.Root, entryPath)
-                    Dim info As EntryStat
-                    Try
-                        info = StatEntry(entryPath)
-                    Catch
-                        summary.UnreadableCount += 1
-                        Continue For
-                    End Try
-
-                    summary.ScannedCount += 1
-                    If info.IsDirectory Then
-                        If MatchesExclusions(entryName, relPath, excludePatterns) Then Continue For
-                        ' Skip reparse points (symlinks/junctions) to avoid infinite directory loops.
-                        If (info.Attributes And FileAttributes.ReparsePoint) <> 0 Then Continue For
-                        If Not zipOnly AndAlso MatchesName(entryName, query, nameRegex) AndAlso MatchesMetadata(0, info.Modified, info.Attributes, query) Then
-                            Dim dirItem As New SearchResultItem() With {
-                                .Kind = SearchResultKind.File,
-                                .FullPath = entryPath,
-                                .Folder = cur.Dir,
-                                .Name = entryName,
-                                .SizeBytes = 0,
-                                .Modified = info.Modified,
-                                .Attributes = info.Attributes
-                            }
-                            Dim colSummary = ""
-                            If MatchesColumnConditions(dirItem, query, columnRegistry, token, colSummary) Then
-                                If String.IsNullOrEmpty(dirItem.MatchSnippet) Then dirItem.MatchSnippet = colSummary
-                                If Not emitItem(dirItem) Then Exit For
-                            ElseIf token.IsCancellationRequested Then
-                                summary.Stopped = True
-                                Exit For
-                            End If
-                        End If
-                        If Not query.MaxDepth.HasValue OrElse cur.Depth < query.MaxDepth.Value Then
-                            stack.Push((entryPath, cur.Root, cur.Depth + 1))
-                        End If
-                    Else
-                        If MatchesExclusions(entryName, relPath, excludePatterns) Then Continue For
-                        If Not zipOnly Then
-                            If MatchesName(entryName, query, nameRegex) AndAlso MatchesMetadata(info.Size, info.Modified, info.Attributes, query) Then
-                                Dim fileItem As New SearchResultItem() With {
-                                    .Kind = SearchResultKind.File,
-                                    .FullPath = entryPath,
-                                    .Folder = cur.Dir,
-                                    .Name = entryName,
-                                    .SizeBytes = info.Size,
-                                    .Modified = info.Modified,
-                                    .Attributes = info.Attributes
-                                }
-                                Dim colSummary = ""
-                                If MatchesColumnConditions(fileItem, query, columnRegistry, token, colSummary) Then
-                                    If String.IsNullOrEmpty(fileItem.MatchSnippet) Then fileItem.MatchSnippet = colSummary
-                                    If Not emitItem(fileItem) Then Exit For
-                                ElseIf token.IsCancellationRequested Then
-                                    summary.Stopped = True
-                                    Exit For
-                                End If
-                            End If
-                        End If
-                        If query.SearchZipNames AndAlso String.Equals(IO.Path.GetExtension(entryName), ".zip", StringComparison.OrdinalIgnoreCase) Then
-                            ScanZipFile(entryPath, query, nameRegex, excludePatterns, maxResults, summary, emitItem, token)
-                        End If
-                    End If
-                    If (summary.ScannedCount And 255) = 0 Then reportProgress(False)
-                Next
-            Catch
-                summary.UnreadableCount += 1
-            End Try
-        End While
+        RunManagedWalkDirs(dirPlaces, query, nameRegex, excludePatterns, maxResults, zipOnly, summary, emitItem, reportProgress, token, columnRegistry)
     End Sub
 
     Private Shared Sub ProcessSingleFile(fullPath As String,

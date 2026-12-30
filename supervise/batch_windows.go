@@ -34,13 +34,26 @@ func programCommand(program string, args []string, dir string) *exec.Cmd {
 
 // isBatchFile resolves the program as the start would, so a name without its extension counts too.
 func isBatchFile(program, dir string) bool {
+	_, ok := resolveBatchFile(program, dir)
+	return ok
+}
+
+// resolveBatchFile resolves a .bat or .cmd program path to an absolute path as the start would.
+func resolveBatchFile(program, dir string) (string, bool) {
 	if dir != "" && strings.ContainsAny(program, `\/`) && !filepath.IsAbs(program) {
 		program = filepath.Join(dir, program)
 	}
 	found, err := exec.LookPath(program)
 	if err != nil {
-		return false
+		return "", false
 	}
 	ext := filepath.Ext(found)
-	return strings.EqualFold(ext, ".bat") || strings.EqualFold(ext, ".cmd")
+	if !strings.EqualFold(ext, ".bat") && !strings.EqualFold(ext, ".cmd") {
+		return "", false
+	}
+	abs, err := filepath.Abs(found)
+	if err != nil {
+		return found, true
+	}
+	return abs, true
 }

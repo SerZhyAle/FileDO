@@ -327,10 +327,12 @@ try {
         [Environment]::SetEnvironmentVariable('CommanderDriveClientId', $null, 'Process')
         [Environment]::SetEnvironmentVariable('CommanderDriveClientSecret', $null, 'Process')
     }
+    # FILEDO-1987: PublishReadyToRun cuts Commander start time and first-5s UI stalls.
     $cmdOut = & dotnet publish (Join-Path $root "filedo_commander\FileDOCommander.vbproj") `
         -c Release -r win-x64 --self-contained true `
         --configfile (Join-Path $root "filedo_commander\nuget.config") `
         -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:PublishReadyToRun=true `
         "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
         -p:DebugType=None -p:DebugSymbols=false `
         "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `

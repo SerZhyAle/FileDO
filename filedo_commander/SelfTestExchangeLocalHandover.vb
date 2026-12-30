@@ -107,6 +107,12 @@ Friend Module SelfTestExchangeLocalHandover
             Return Status
         End Function
 
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements ILocalHandoverCoordinatorPorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
+        End Function
+
         Public Async Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer,
                                                    ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements ILocalHandoverCoordinatorPorts.JoinCircleLocalAsync
             Interlocked.Increment(JoinCalls)
@@ -184,6 +190,7 @@ Friend Module SelfTestExchangeLocalHandover
         Public StartCalls As Integer
         Public JoinCalls As Integer
         Public UndoCalls As Integer
+        Public ThrowOnStart As Exception
         Public ReadOnly Servers As New List(Of FakeHandoverServer)()
 
         Public Event CircleStateChanged As EventHandler(Of ExchangeCircleStatusInfo) Implements IExchangeCirclePorts.CircleStateChanged
@@ -202,6 +209,12 @@ Friend Module SelfTestExchangeLocalHandover
 
         Public Function GetCircleStatus(entryId As String) As ExchangeCircleStatusInfo Implements IExchangeCirclePorts.GetCircleStatus
             Return Status
+        End Function
+
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
         End Function
 
         Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
@@ -260,6 +273,7 @@ Friend Module SelfTestExchangeLocalHandover
         Public Function StartLocalHandoverServerAsync(entryId As String, timeoutMs As Integer,
                                                       ct As CancellationToken) As Task(Of IExchangeLocalHandoverServer) Implements IExchangeCirclePorts.StartLocalHandoverServerAsync
             Interlocked.Increment(StartCalls)
+            If ThrowOnStart IsNot Nothing Then Throw ThrowOnStart
             Dim s As New FakeHandoverServer(entryId, 1)
             SyncLock Servers
                 Servers.Add(s)
@@ -274,10 +288,617 @@ Friend Module SelfTestExchangeLocalHandover
     Friend Sub Run(root As String)
         CheckNoSiblingSilentAndLaterTick(root)
         CheckEnrollReuseAndAccountMismatch(root)
+        CheckSingleEnrollmentAcrossCallers(root)
         CheckUndoPersistsStaleGuardAndGrants(root)
         CheckServerLifecycleAndHoldReplacement(root)
         CheckWindowNoticeRoutingAndSecrets(root)
         CheckTextsFiveLanguages()
+        CheckBehindStopsServerAndEpochRestarts(root)
+    End Sub
+
+    Private NotInheritable Class SharedEnrollState
+        Public ReadOnly Gate As New Object()
+        Public EntryId As String = ""
+        Public DeviceId As String = ""
+        Public Server As String = ""
+        Public Login As String = ""
+        Public DeviceName As String = ""
+        Public Owner As Boolean
+        Public HoldGen As Long
+        Public Status As ExchangeCircleStatusInfo = ExchangeCircleStatusInfo.Inactive()
+
+        Public EnrollCalls As Integer
+        Public JoinLocalCalls As Integer
+        Public JoinLinkCalls As Integer
+        Public RefreshCalls As Integer
+
+        Public LocalEnrollStarted As TaskCompletionSource(Of Boolean)
+        Public LocalEnrollRelease As TaskCompletionSource(Of Boolean)
+        Public LinkEnrollStarted As TaskCompletionSource(Of Boolean)
+        Public LinkEnrollRelease As TaskCompletionSource(Of Boolean)
+        Public FailNextEnroll As Boolean
+    End Class
+
+    Private NotInheritable Class SharedEnrollCirclePorts
+        Implements IExchangeCirclePorts
+        Implements IExchangeCircleEntryDetails
+
+        Private ReadOnly _state As SharedEnrollState
+
+        Public Sub New(state As SharedEnrollState)
+            _state = state
+        End Sub
+
+        Public Event CircleStateChanged As EventHandler(Of ExchangeCircleStatusInfo) Implements IExchangeCirclePorts.CircleStateChanged
+
+        Public Function CurrentEntryId() As String Implements IExchangeCirclePorts.CurrentEntryId
+            SyncLock _state.Gate
+                Return _state.EntryId
+            End SyncLock
+        End Function
+
+        Public Function CurrentDeviceId() As String Implements IExchangeCircleEntryDetails.CurrentDeviceId
+            SyncLock _state.Gate
+                Return _state.DeviceId
+            End SyncLock
+        End Function
+
+        Public Function CurrentEntryServer() As String Implements IExchangeCircleEntryDetails.CurrentEntryServer
+            SyncLock _state.Gate
+                Return _state.Server
+            End SyncLock
+        End Function
+
+        Public Function IsConnectionOwner() As Boolean Implements IExchangeCirclePorts.IsConnectionOwner
+            SyncLock _state.Gate
+                Return _state.Owner
+            End SyncLock
+        End Function
+
+        Public Function HeldEntryId() As String Implements IExchangeCirclePorts.HeldEntryId
+            SyncLock _state.Gate
+                Return _state.EntryId
+            End SyncLock
+        End Function
+
+        Public Function GetCircleStatus(entryId As String) As ExchangeCircleStatusInfo Implements IExchangeCirclePorts.GetCircleStatus
+            SyncLock _state.Gate
+                If String.IsNullOrEmpty(entryId) OrElse Not String.Equals(_state.EntryId, entryId, StringComparison.Ordinal) Then
+                    Return ExchangeCircleStatusInfo.Inactive(entryId)
+                End If
+                Return _state.Status
+            End SyncLock
+        End Function
+
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
+        End Function
+
+        Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
+            Return ExchangeKitAccessMode.Strict
+        End Function
+
+        Public Function SetAccessMode(entryId As String, mode As ExchangeKitAccessMode) As Boolean Implements IExchangeCirclePorts.SetAccessMode
+            Return False
+        End Function
+
+        Public Function ListMyDevicesAsync(entryId As String, timeoutMs As Integer, ct As CancellationToken) As Task(Of IReadOnlyList(Of ExchangeCircleDeviceInfo)) Implements IExchangeCirclePorts.ListMyDevicesAsync
+            Return Task.FromResult(Of IReadOnlyList(Of ExchangeCircleDeviceInfo))(Array.Empty(Of ExchangeCircleDeviceInfo)())
+        End Function
+
+        Public Function EnsureCircleAsync(entryId As String, timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleStatusInfo) Implements IExchangeCirclePorts.EnsureCircleAsync
+            Return Task.FromResult(ExchangeCircleStatusInfo.Inactive(entryId))
+        End Function
+
+        Public Function CreateCircleLinkAsync(entryId As String, timeoutMs As Integer, ct As CancellationToken) As Task(Of IExchangeCircleLinkInvite) Implements IExchangeCirclePorts.CreateCircleLinkAsync
+            Return Task.FromResult(Of IExchangeCircleLinkInvite)(Nothing)
+        End Function
+
+        Public Async Function JoinCircleByLinkAsync(input As ExchangeKitCircleLinkInput, deviceName As String, timeoutMs As Integer,
+                                                    confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleByLinkAsync
+            Interlocked.Increment(_state.JoinLinkCalls)
+            Interlocked.Increment(_state.EnrollCalls)
+            If _state.LinkEnrollStarted IsNot Nothing Then _state.LinkEnrollStarted.TrySetResult(True)
+            If _state.LinkEnrollRelease IsNot Nothing Then Await _state.LinkEnrollRelease.Task.ConfigureAwait(False)
+            SyncLock _state.Gate
+                If _state.FailNextEnroll Then
+                    _state.FailNextEnroll = False
+                    Return ExchangeCircleJoinReply.Failed(ExchangeKitCircleOutcome.Offline, "offline")
+                End If
+                _state.EntryId = "entry-link"
+                _state.DeviceId = "dev-link"
+                _state.Server = If(input?.Endpoint, "server-a.invalid:443")
+                _state.Login = "owner@example"
+                _state.DeviceName = deviceName
+                _state.Owner = True
+                _state.HoldGen += 1
+                _state.Status = New ExchangeCircleStatusInfo With {.EntryId = "entry-link", .IsActive = True, .CircleId = "circle-link", .Epoch = 2UI}
+                Return New ExchangeCircleJoinReply With {.Outcome = ExchangeKitCircleOutcome.Ok, .EntryId = "entry-link", .DeviceId = "dev-link", .CircleId = "circle-link", .Epoch = 2UI}
+            End SyncLock
+        End Function
+
+        Public Function StartCircleSasApproverAsync(entryId As String,
+                                                    onPrompt As Func(Of ExchangeCircleSasPromptInfo, CancellationToken, Task(Of Boolean)),
+                                                    timeoutMs As Integer, ct As CancellationToken) As Task(Of IExchangeCircleSasApprover) Implements IExchangeCirclePorts.StartCircleSasApproverAsync
+            Return Task.FromResult(Of IExchangeCircleSasApprover)(Nothing)
+        End Function
+
+        Public Function StartCircleSasJoinAsync(entryId As String, approverDeviceId As String, timeoutMs As Integer,
+                                                ct As CancellationToken) As Task(Of IExchangeCircleSasJoin) Implements IExchangeCirclePorts.StartCircleSasJoinAsync
+            Return Task.FromResult(Of IExchangeCircleSasJoin)(Nothing)
+        End Function
+
+        Public Function RemoveCircleMemberAsync(entryId As String, targetDeviceId As String, timeoutMs As Integer,
+                                                ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IExchangeCirclePorts.RemoveCircleMemberAsync
+            Return Task.FromResult(ExchangeCircleRotationReply.Failed(ExchangeKitCircleOutcome.Refused))
+        End Function
+
+        Public Function UndoLocalCircleJoinAsync(entryId As String, timeoutMs As Integer,
+                                                 ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IExchangeCirclePorts.UndoLocalCircleJoinAsync
+            Return Task.FromResult(ExchangeCircleRotationReply.Failed(ExchangeKitCircleOutcome.Refused))
+        End Function
+
+        Public Async Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer,
+                                                   ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCirclePorts.JoinCircleLocalAsync
+            Interlocked.Increment(_state.JoinLocalCalls)
+            If String.IsNullOrEmpty(existingEntryId) Then
+                Interlocked.Increment(_state.EnrollCalls)
+            End If
+            If _state.LocalEnrollStarted IsNot Nothing Then _state.LocalEnrollStarted.TrySetResult(True)
+            If _state.LocalEnrollRelease IsNot Nothing Then Await _state.LocalEnrollRelease.Task.ConfigureAwait(False)
+            SyncLock _state.Gate
+                If _state.FailNextEnroll Then
+                    _state.FailNextEnroll = False
+                    Return ExchangeCircleJoinReply.Failed(ExchangeKitCircleOutcome.Offline, "offline")
+                End If
+                _state.EntryId = "entry-1"
+                _state.DeviceId = "dev-1"
+                _state.Server = "server-a.invalid:443"
+                _state.Login = "owner@example"
+                _state.DeviceName = deviceName
+                _state.Owner = True
+                _state.HoldGen += 1
+                _state.Status = New ExchangeCircleStatusInfo With {.EntryId = "entry-1", .IsActive = True, .CircleId = "circle-1", .Epoch = 1UI}
+                Return New ExchangeCircleJoinReply With {.Outcome = ExchangeKitCircleOutcome.Ok, .EntryId = "entry-1", .DeviceId = "dev-1", .CircleId = "circle-1", .Epoch = 1UI}
+            End SyncLock
+        End Function
+
+        Public Function StartLocalHandoverServerAsync(entryId As String, timeoutMs As Integer,
+                                                      ct As CancellationToken) As Task(Of IExchangeLocalHandoverServer) Implements IExchangeCirclePorts.StartLocalHandoverServerAsync
+            Return Task.FromResult(Of IExchangeLocalHandoverServer)(New FakeHandoverServer(entryId, _state.HoldGen))
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+        End Sub
+    End Class
+
+    Private NotInheritable Class SharedEnrollHandoverPorts
+        Implements ILocalHandoverCoordinatorPorts
+
+        Private ReadOnly _state As SharedEnrollState
+        Private ReadOnly _facade As ExchangeCircleFacade
+        Public JoinEntered As TaskCompletionSource(Of Boolean)
+
+        Public Sub New(state As SharedEnrollState, facade As ExchangeCircleFacade)
+            _state = state
+            _facade = facade
+        End Sub
+
+        Public Function CurrentAccount() As LocalHandoverAccountInfo Implements ILocalHandoverCoordinatorPorts.CurrentAccount
+            SyncLock _state.Gate
+                If String.IsNullOrEmpty(_state.EntryId) Then Return LocalHandoverAccountInfo.SignedOut()
+                Return New LocalHandoverAccountInfo With {
+                    .HasEntry = True, .SignedIn = True, .EntryId = _state.EntryId,
+                    .Server = _state.Server, .Login = _state.Login, .DeviceName = _state.DeviceName
+                }
+            End SyncLock
+        End Function
+
+        Public Function IsConnectionOwner() As Boolean Implements ILocalHandoverCoordinatorPorts.IsConnectionOwner
+            SyncLock _state.Gate
+                Return _state.Owner
+            End SyncLock
+        End Function
+
+        Public Function HeldEntryId() As String Implements ILocalHandoverCoordinatorPorts.HeldEntryId
+            SyncLock _state.Gate
+                Return _state.EntryId
+            End SyncLock
+        End Function
+
+        Public Function HoldGeneration() As Long Implements ILocalHandoverCoordinatorPorts.HoldGeneration
+            SyncLock _state.Gate
+                Return _state.HoldGen
+            End SyncLock
+        End Function
+
+        Public Function GetCircleStatus() As ExchangeCircleStatusInfo Implements ILocalHandoverCoordinatorPorts.GetCircleStatus
+            Return _facade.GetCircleStatus()
+        End Function
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements ILocalHandoverCoordinatorPorts.GetCircleHealthAsync
+            Return _facade.GetCircleHealthAsync(timeoutMs, ct)
+        End Function
+
+        Public Function JoinCircleLocalAsync(deviceName As String, existingEntryId As String, timeoutMs As Integer,
+                                             ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements ILocalHandoverCoordinatorPorts.JoinCircleLocalAsync
+            If JoinEntered IsNot Nothing Then JoinEntered.TrySetResult(True)
+            Return _facade.JoinCircleLocalAsync(deviceName, existingEntryId, timeoutMs, ct)
+        End Function
+
+        Public Function StartLocalHandoverServerAsync(timeoutMs As Integer,
+                                                      ct As CancellationToken) As Task(Of ExchangeLocalHandoverServerResult) Implements ILocalHandoverCoordinatorPorts.StartLocalHandoverServerAsync
+            Return _facade.StartLocalHandoverServerAsync(timeoutMs, ct)
+        End Function
+
+        Public Function UndoLocalCircleJoinForEntryAsync(expectedEntryId As String, expectedCircleId As String, timeoutMs As Integer,
+                                                         ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements ILocalHandoverCoordinatorPorts.UndoLocalCircleJoinForEntryAsync
+            Return _facade.UndoLocalCircleJoinForEntryAsync(expectedEntryId, expectedCircleId, timeoutMs, ct)
+        End Function
+
+        Public Function RefreshAfterEnrollAsync(ct As CancellationToken) As Task Implements ILocalHandoverCoordinatorPorts.RefreshAfterEnrollAsync
+            Interlocked.Increment(_state.RefreshCalls)
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+        End Sub
+    End Class
+
+    Private NotInheritable Class SharedEnrollCliCirclePorts
+        Implements IExchangeCliCirclePorts
+
+        Private ReadOnly _state As SharedEnrollState
+        Private ReadOnly _facade As ExchangeCircleFacade
+        Public JoinEntered As TaskCompletionSource(Of Boolean)
+
+        Public Sub New(state As SharedEnrollState, facade As ExchangeCircleFacade)
+            _state = state
+            _facade = facade
+        End Sub
+
+        Public ReadOnly Property IsSignedIn As Boolean Implements IExchangeCliCirclePorts.IsSignedIn
+            Get
+                SyncLock _state.Gate
+                    Return Not String.IsNullOrEmpty(_state.EntryId)
+                End SyncLock
+            End Get
+        End Property
+
+        Public ReadOnly Property IsPersonal As Boolean Implements IExchangeCliCirclePorts.IsPersonal
+            Get
+                Return _facade.IsPersonal
+            End Get
+        End Property
+
+        Public CircleHealth As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCliCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(CircleHealth)
+        End Function
+
+        Public Function StoredDeviceName() As String Implements IExchangeCliCirclePorts.StoredDeviceName
+            SyncLock _state.Gate
+                Return _state.DeviceName
+            End SyncLock
+        End Function
+
+        Public Function TakeConnectionAsync(ct As CancellationToken) As Task(Of Boolean) Implements IExchangeCliCirclePorts.TakeConnectionAsync
+            SyncLock _state.Gate
+                Return Task.FromResult(_state.Owner)
+            End SyncLock
+        End Function
+
+        Public Function ReleaseConnectionAsync() As Task Implements IExchangeCliCirclePorts.ReleaseConnectionAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult) Implements IExchangeCliCirclePorts.ListMyDevicesAsync
+            Return _facade.ListMyDevicesAsync(timeoutMs, ct)
+        End Function
+
+        Public Function EnsureCircleAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleEnsureResult) Implements IExchangeCliCirclePorts.EnsureCircleAsync
+            Return _facade.EnsureCircleAsync(timeoutMs, ct)
+        End Function
+
+        Public Function CreateCircleLinkAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleLinkInviteResult) Implements IExchangeCliCirclePorts.CreateCircleLinkAsync
+            Return _facade.CreateCircleLinkAsync(timeoutMs, ct)
+        End Function
+
+        Public Function JoinCircleByLinkAsync(input As ExchangeKitCircleLinkInput, deviceName As String, timeoutMs As Integer,
+                                              confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeCircleJoinReply) Implements IExchangeCliCirclePorts.JoinCircleByLinkAsync
+            If JoinEntered IsNot Nothing Then JoinEntered.TrySetResult(True)
+            Return _facade.JoinCircleByLinkAsync(input, deviceName, timeoutMs, confirmTrust, ct)
+        End Function
+
+        Public Function RemoveCircleMemberAsync(deviceId As String, timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IExchangeCliCirclePorts.RemoveCircleMemberAsync
+            Return _facade.RemoveCircleMemberAsync(deviceId, timeoutMs, ct)
+        End Function
+
+        Public Function GetAccessMode() As ExchangeKitAccessMode Implements IExchangeCliCirclePorts.GetAccessMode
+            Return ExchangeKitAccessMode.Strict
+        End Function
+
+        Public Function SetAccessMode(mode As ExchangeKitAccessMode) As Boolean Implements IExchangeCliCirclePorts.SetAccessMode
+            Return False
+        End Function
+
+        Public Sub AppendModeLog(mode As ExchangeKitAccessMode, hasYes As Boolean, callerPid As Integer) Implements IExchangeCliCirclePorts.AppendModeLog
+        End Sub
+
+        Public Function CallerPid() As Integer Implements IExchangeCliCirclePorts.CallerPid
+            Return Environment.ProcessId
+        End Function
+    End Class
+
+    Private NotInheritable Class SharedEnrollCliPorts
+        Implements IExchangeCliPorts
+        Implements IExchangeCliEnrollLockProvider
+
+        Private ReadOnly _lock As IExchangeEnrollLock
+        Private ReadOnly _gate As New Object()
+        Public Entry As ExchangeCliEntryInfo
+        Public SignInCalls As Integer
+        Public FirstStarted As TaskCompletionSource(Of Boolean)
+        Public FirstRelease As TaskCompletionSource(Of Boolean)
+
+        Public Sub New(enrollLock As IExchangeEnrollLock)
+            _lock = enrollLock
+        End Sub
+
+        Public Function EnrollLock() As IExchangeEnrollLock Implements IExchangeCliEnrollLockProvider.EnrollLock
+            Return _lock
+        End Function
+
+        Public Function GetEntry() As ExchangeCliEntryInfo Implements IExchangeCliPorts.GetEntry
+            SyncLock _gate
+                Return Entry
+            End SyncLock
+        End Function
+
+        Public Function TakesCommands() As Boolean Implements IExchangeCliPorts.TakesCommands
+            Return False
+        End Function
+
+        Public Async Function SignInAsync(input As ExchangeKitSignInInput, login As String, password As String, deviceName As String,
+                                          confirmTrust As Func(Of String, String, Boolean),
+                                          ct As CancellationToken) As Task(Of ExchangeCliSignInReply) Implements IExchangeCliPorts.SignInAsync
+            Dim n = Interlocked.Increment(SignInCalls)
+            If n = 1 AndAlso FirstStarted IsNot Nothing Then FirstStarted.TrySetResult(True)
+            If n = 1 AndAlso FirstRelease IsNot Nothing Then Await FirstRelease.Task.ConfigureAwait(False)
+            SyncLock _gate
+                Entry = New ExchangeCliEntryInfo With {
+                    .EntryId = "cli-entry-1", .Server = input.Server, .Login = login,
+                    .DeviceName = deviceName, .NeedsSignIn = False
+                }
+            End SyncLock
+            Return New ExchangeCliSignInReply With {.Outcome = ExchangeKitSignInOutcome.Added}
+        End Function
+
+        Public Function SignInWithPairingCodeAsync(input As ExchangeKitSignInInput, login As String, pairingCode As String, deviceName As String,
+                                                   confirmTrust As Func(Of String, String, Boolean),
+                                                   ct As CancellationToken) As Task(Of ExchangeCliSignInReply) Implements IExchangeCliPorts.SignInWithPairingCodeAsync
+            Return SignInAsync(input, login, pairingCode, deviceName, confirmTrust, ct)
+        End Function
+
+        Public Function RegisterAsync(input As ExchangeKitSignInInput, login As String, password As String, deviceName As String,
+                                      sharedInvitationWord As String, confirmTrust As Func(Of String, String, Boolean),
+                                      ct As CancellationToken) As Task(Of ExchangeCliSignInReply) Implements IExchangeCliPorts.RegisterAsync
+            Return SignInAsync(input, login, password, deviceName, confirmTrust, ct)
+        End Function
+
+        Public Function SignOutAsync(ct As CancellationToken) As Task(Of Boolean) Implements IExchangeCliPorts.SignOutAsync
+            SyncLock _gate
+                Entry = Nothing
+            End SyncLock
+            Return Task.FromResult(True)
+        End Function
+    End Class
+
+    Private Function MakeSampleLinkText(server As String) As String
+        Dim b64 = Function(n As Integer) Convert.ToBase64String(New Byte(n - 1) {}).TrimEnd("="c).Replace("+"c, "-"c).Replace("/"c, "_"c)
+        Dim fp = "SHA256:" & Convert.ToBase64String(New Byte(31) {}).TrimEnd("="c)
+        Return "FMSLINK1:x=" & Uri.EscapeDataString(server) & "&fp=" & Uri.EscapeDataString(fp) & "&u=lab&c=ABCDEFGH&lid=" & b64(16) &
+               "&ls=" & b64(32) & "&inv=" & b64(16) & "&ik=" & b64(32) &
+               "&exp=" & (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 600).ToString(Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    Friend Sub CheckSingleEnrollmentAcrossCallers(root As String)
+        Dim baseDir = Path.Combine(root, "enroll-3callers-test")
+        Directory.CreateDirectory(baseDir)
+        Dim secretsDir = Path.Combine(baseDir, "secrets-never-created")
+        Dim linkFileA = Path.Combine(baseDir, "join-a.fmslink")
+        Dim linkFileB = Path.Combine(baseDir, "join-b.fmslink")
+        Dim secretFile = Path.Combine(baseDir, "secret.txt")
+        File.WriteAllText(linkFileA, MakeSampleLinkText("server-a.invalid:443"), New UTF8Encoding(False))
+        File.WriteAllText(linkFileB, MakeSampleLinkText("server-b.invalid:443"), New UTF8Encoding(False))
+        File.WriteAllText(secretFile, "test-secret-value", New UTF8Encoding(False))
+        Dim lock1 As New SecretsDirectoryExchangeEnrollLock(Function() secretsDir)
+        Dim lock2 As New SecretsDirectoryExchangeEnrollLock(Function() secretsDir)
+        Dim lock3 As New SecretsDirectoryExchangeEnrollLock(Function() secretsDir)
+
+        ' Scenario 1: Background handover enrolls first; Window link + CLI link wait and reuse.
+        Dim s1 As New SharedEnrollState() With {
+            .LocalEnrollStarted = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .LocalEnrollRelease = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        Dim ok1 = False
+        Using f1 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s1), lock1),
+              f2 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s1), lock2),
+              f3 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s1), lock3),
+              coord As New ExchangeLocalHandoverCoordinator(New SharedEnrollHandoverPorts(s1, f1),
+                                                            New FileLocalHandoverUndoStore(Function() secretsDir),
+                                                            enableTimer:=False)
+            Dim notices1 As New List(Of SamePcNoticeChangeEventArgs)()
+            AddHandler coord.SamePcNoticeChanged, Sub(sender, e)
+                                                      SyncLock notices1
+                                                          notices1.Add(e)
+                                                      End SyncLock
+                                                  End Sub
+            Dim linkInput = ExchangeKitCircleLinkInput.FromText(File.ReadAllText(linkFileA))
+            Dim cliOut As New StringWriter()
+            Dim cliErr As New StringWriter()
+            Dim cliPorts As New SharedEnrollCliCirclePorts(s1, f3) With {
+                .JoinEntered = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+            }
+            Dim tBg = Task.Run(Function() coord.TryDiscoverOnceAsync())
+            s1.LocalEnrollStarted.Task.Wait(2000)
+            Dim tWin = Task.Run(Function() f2.JoinCircleByLinkAsync(linkInput, "PC (FileDO)"))
+            Dim tCli = Task.Run(Function() ExchangeCli.Run({"exchange", "link", "--from", linkFileA, "--json"}, Nothing, cliOut, cliErr, cliPorts))
+            cliPorts.JoinEntered.Task.Wait(2000)
+            Thread.Sleep(40)
+            Dim waitedProperly = s1.EnrollCalls = 1 AndAlso Not tWin.IsCompleted AndAlso Not tCli.IsCompleted
+            s1.LocalEnrollRelease.TrySetResult(True)
+            Task.WaitAll({tBg, tWin, tCli}, 4000)
+            Dim winReply = tWin.Result
+            Dim cliExit = tCli.Result
+            Dim cliJson = cliOut.ToString()
+            Dim cliJoined = False
+            Try
+                Using doc = System.Text.Json.JsonDocument.Parse(cliJson)
+                    Dim dataEl As System.Text.Json.JsonElement
+                    Dim outEl As System.Text.Json.JsonElement
+                    If doc.RootElement.TryGetProperty("data", dataEl) AndAlso dataEl.TryGetProperty("outcome", outEl) Then
+                        cliJoined = String.Equals(outEl.GetString(), "joined", StringComparison.Ordinal)
+                    End If
+                End Using
+            Catch
+                cliJoined = False
+            End Try
+            ok1 = waitedProperly AndAlso
+                  s1.EnrollCalls = 1 AndAlso s1.JoinLocalCalls = 1 AndAlso s1.JoinLinkCalls = 0 AndAlso
+                  tBg.Result AndAlso notices1.Count = 1 AndAlso
+                  winReply.Succeeded AndAlso winReply.ReusedExisting AndAlso
+                  winReply.EntryId = "entry-1" AndAlso winReply.DeviceId = "dev-1" AndAlso
+                  winReply.CircleId = "circle-1" AndAlso winReply.Epoch = 1UI AndAlso
+                  cliExit = 0 AndAlso cliJoined AndAlso File.Exists(linkFileA) AndAlso
+                  Not Directory.Exists(secretsDir)
+            linkInput?.Dispose()
+            coord.StopAsync(500).GetAwaiter().GetResult()
+        End Using
+
+        ' Scenario 2a: Reverse order - Window link enrolls first; Background handover + CLI wait and reuse.
+        Dim s2 As New SharedEnrollState() With {
+            .LinkEnrollStarted = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .LinkEnrollRelease = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        Dim ok2a = False
+        Using f1 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s2), lock1),
+              f2 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s2), lock2),
+              f3 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s2), lock3)
+            Dim bgPorts As New SharedEnrollHandoverPorts(s2, f1) With {
+                .JoinEntered = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+            }
+            Using coord As New ExchangeLocalHandoverCoordinator(bgPorts,
+                                                                New FileLocalHandoverUndoStore(Function() secretsDir),
+                                                                enableTimer:=False)
+                Dim linkInput = ExchangeKitCircleLinkInput.FromText(File.ReadAllText(linkFileA))
+                Dim cliOut As New StringWriter()
+                Dim cliErr As New StringWriter()
+                Dim cliPorts As New SharedEnrollCliCirclePorts(s2, f3) With {
+                    .JoinEntered = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+                }
+                Dim tWin = Task.Run(Function() f2.JoinCircleByLinkAsync(linkInput, "PC (FileDO)"))
+                s2.LinkEnrollStarted.Task.Wait(2000)
+                Dim tBg = Task.Run(Function() coord.TryDiscoverOnceAsync())
+                Dim tCli = Task.Run(Function() ExchangeCli.Run({"exchange", "link", "--from", linkFileA, "--json"}, Nothing, cliOut, cliErr, cliPorts))
+                bgPorts.JoinEntered.Task.Wait(2000)
+                cliPorts.JoinEntered.Task.Wait(2000)
+                Thread.Sleep(40)
+                s2.LinkEnrollRelease.TrySetResult(True)
+                Task.WaitAll({tWin, tBg, tCli}, 4000)
+                ok2a = s2.EnrollCalls = 1 AndAlso s2.JoinLinkCalls = 1 AndAlso s2.JoinLocalCalls = 0 AndAlso
+                       tWin.Result.Succeeded AndAlso Not tWin.Result.ReusedExisting AndAlso
+                       tBg.Result AndAlso s2.RefreshCalls = 1 AndAlso coord.PendingNotice Is Nothing AndAlso
+                       tCli.Result = 0 AndAlso File.Exists(linkFileA)
+                linkInput?.Dispose()
+                coord.StopAsync(500).GetAwaiter().GetResult()
+            End Using
+        End Using
+
+        ' Scenario 2b: Concurrent CLI exchange sign-in callers share the enrollment lock.
+        Dim cliSignInPorts As New SharedEnrollCliPorts(lock1) With {
+            .FirstStarted = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .FirstRelease = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        Dim outA As New StringWriter()
+        Dim errA As New StringWriter()
+        Dim outB As New StringWriter()
+        Dim errB As New StringWriter()
+        Dim tSignInA = Task.Run(Function() ExchangeCli.Run({"exchange", "sign-in", "--server", "server-a.invalid:443", "--login", "owner@example", "--secret-file", secretFile, "--json"}, cliSignInPorts, outA, errA))
+        cliSignInPorts.FirstStarted.Task.Wait(2000)
+        Dim tSignInB = Task.Run(Function() ExchangeCli.Run({"exchange", "sign-in", "--server", "server-a.invalid:443", "--login", "owner@example", "--secret-file", secretFile, "--json"}, cliSignInPorts, outB, errB))
+        Thread.Sleep(40)
+        Dim signInWaited = cliSignInPorts.SignInCalls = 1 AndAlso Not tSignInB.IsCompleted
+        cliSignInPorts.FirstRelease.TrySetResult(True)
+        Task.WaitAll({tSignInA, tSignInB}, 4000)
+        Dim secondOutcomeAlready = False
+        Try
+            Using doc = System.Text.Json.JsonDocument.Parse(outB.ToString())
+                Dim dataEl As System.Text.Json.JsonElement
+                Dim outEl As System.Text.Json.JsonElement
+                If doc.RootElement.TryGetProperty("data", dataEl) AndAlso dataEl.TryGetProperty("outcome", outEl) Then
+                    secondOutcomeAlready = String.Equals(outEl.GetString(), "already", StringComparison.Ordinal)
+                End If
+            End Using
+        Catch
+            secondOutcomeAlready = False
+        End Try
+        Dim ok2b = signInWaited AndAlso cliSignInPorts.SignInCalls = 1 AndAlso tSignInA.Result = 0 AndAlso tSignInB.Result = 0 AndAlso secondOutcomeAlready
+
+        ' Scenario 3: Failure recovery, different-server mismatch refusal, and waiter cancellation.
+        Dim s3a As New SharedEnrollState() With {.FailNextEnroll = True}
+        Dim ok3a = False
+        Using f1 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s3a), lock1),
+              f2 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s3a), lock2)
+            Dim rFail = f1.JoinCircleLocalAsync("PC", "").GetAwaiter().GetResult()
+            Dim rNext = f2.JoinCircleLocalAsync("PC", "").GetAwaiter().GetResult()
+            ok3a = Not rFail.Succeeded AndAlso rNext.Succeeded AndAlso s3a.EnrollCalls = 2
+        End Using
+
+        Dim s3b As New SharedEnrollState() With {
+            .LocalEnrollStarted = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously),
+            .LocalEnrollRelease = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        }
+        Dim ok3b = False
+        Using f1 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s3b), lock1),
+              f2 As New ExchangeCircleFacade(New SharedEnrollCirclePorts(s3b), lock2)
+            Dim linkB = ExchangeKitCircleLinkInput.FromText(File.ReadAllText(linkFileB))
+            Dim tFirst = Task.Run(Function() f1.JoinCircleLocalAsync("PC", ""))
+            s3b.LocalEnrollStarted.Task.Wait(2000)
+            Dim tOther = Task.Run(Function() f2.JoinCircleByLinkAsync(linkB, "PC"))
+            Thread.Sleep(40)
+            s3b.LocalEnrollRelease.TrySetResult(True)
+            Task.WaitAll({tFirst, tOther}, 4000)
+            ok3b = s3b.EnrollCalls = 1 AndAlso tFirst.Result.Succeeded AndAlso
+                   Not tOther.Result.Succeeded AndAlso tOther.Result.Outcome = ExchangeKitCircleOutcome.Cancelled AndAlso
+                   tOther.Result.RefusalReason = "entry-changed"
+            linkB?.Dispose()
+        End Using
+
+        Dim ok3c = False
+        Dim held = lock1.AcquireAsync().GetAwaiter().GetResult()
+        Using cts As New CancellationTokenSource()
+            Dim waiter = Task.Run(Function() lock2.AcquireAsync(cts.Token))
+            Thread.Sleep(40)
+            cts.Cancel()
+            Dim cancelled = False
+            Try
+                waiter.GetAwaiter().GetResult()
+            Catch ex As OperationCanceledException
+                cancelled = True
+            End Try
+            held.Dispose()
+            Dim afterLease = lock3.AcquireAsync().GetAwaiter().GetResult()
+            afterLease.Dispose()
+            ok3c = cancelled
+        End Using
+
+        Check("local-handover:single-enroll-three-callers",
+              ok1 AndAlso ok2a AndAlso ok2b AndAlso ok3a AndAlso ok3b AndAlso ok3c,
+              $"s1={ok1} s2a={ok2a} s2b={ok2b} s3a={ok3a} s3b={ok3b} s3c={ok3c} e1={s1.EnrollCalls} e2={s2.EnrollCalls} cliCalls={cliSignInPorts.SignInCalls}")
     End Sub
 
     Private Sub CheckNoSiblingSilentAndLaterTick(root As String)
@@ -732,6 +1353,54 @@ Friend Module SelfTestExchangeLocalHandover
             End If
         Next
         Check("local-handover:texts-five-languages", bad.Count = 0, String.Join(", ", bad))
+    End Sub
+
+    Private Sub CheckBehindStopsServerAndEpochRestarts(root As String)
+        Dim healthyHealth As New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False, .MayGiveSecret = True, .LocalEpoch = 1UI}
+        Dim behindHealth As New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = True, .ShowRelinkNote = True, .MayGiveSecret = False, .LocalEpoch = 1UI, .HighestPeerEpoch = 2UI}
+        Dim ports As New FakeHandoverPorts() With {
+            .Owner = True, .HeldId = "e1", .HoldGen = 1,
+            .Account = New LocalHandoverAccountInfo With {.HasEntry = True, .SignedIn = True, .EntryId = "e1", .Server = "s", .Login = "l"},
+            .Status = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 1UI},
+            .Health = healthyHealth
+        }
+        Dim coordOk = False
+        Using coord As New ExchangeLocalHandoverCoordinator(ports, New FileLocalHandoverUndoStore(Function() Path.Combine(root, "lh-behind")), enableTimer:=False)
+            coord.SyncServerAsync().GetAwaiter().GetResult()
+            Dim startedOk = ports.ServerStartCalls = 1 AndAlso coord.IsServing
+
+            ports.Health = behindHealth
+            coord.SyncServerAsync().GetAwaiter().GetResult()
+            Dim stoppedOk = ports.Servers(0).Disposed = 1 AndAlso Not coord.IsServing AndAlso ports.ServerStartCalls = 1
+            coord.SyncServerAsync().GetAwaiter().GetResult()
+            Dim suppressedOk = Not coord.IsServing AndAlso ports.ServerStartCalls = 1
+
+            ports.Health = New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False, .MayGiveSecret = True, .LocalEpoch = 2UI}
+            ports.Status = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 2UI}
+            coord.SyncServerAsync().GetAwaiter().GetResult()
+            Dim restartedOk = ports.ServerStartCalls = 2 AndAlso coord.IsServing
+
+            ports.Status = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 3UI}
+            coord.SyncServerAsync().GetAwaiter().GetResult()
+            Dim replacedOk = ports.Servers(1).Disposed = 1 AndAlso ports.ServerStartCalls = 3 AndAlso coord.IsServing
+
+            coord.StopAsync(500).GetAwaiter().GetResult()
+            coordOk = startedOk AndAlso stoppedOk AndAlso suppressedOk AndAlso restartedOk AndAlso replacedOk
+        End Using
+
+        Dim facadePorts As New FakeFacadePorts() With {
+            .EntryId = "e1", .Owner = True, .HeldId = "e1",
+            .Status = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 1UI},
+            .ThrowOnStart = New InvalidOperationException("circle is behind")
+        }
+        Dim facadeOk = False
+        Using facade As New ExchangeCircleFacade(facadePorts)
+            Dim res = facade.StartLocalHandoverServerAsync().GetAwaiter().GetResult()
+            facadeOk = res.Outcome = ExchangeKitCircleOutcome.Refused AndAlso res.RefusalReason = "behind"
+        End Using
+
+        Check("local-handover:behind-stops-server-and-epoch-restarts-r52", coordOk AndAlso facadeOk,
+              $"coord={coordOk} facade={facadeOk} starts={ports.ServerStartCalls}")
     End Sub
 
 End Module

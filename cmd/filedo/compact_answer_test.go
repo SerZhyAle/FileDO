@@ -60,16 +60,16 @@ func TestCompactAnswerReadText(t *testing.T) {
 		}
 	}
 	short, shortBody := compactData(t, "read-text", a, "--compact")
-	if got := dataKeys(short); got != "path,text" || len(shortBody) >= len(fullBody)/2 {
+	if got := dataKeys(short); got != "path,text,version" || len(shortBody) >= len(fullBody)/2 {
 		t.Errorf("whole file: keys %q, %d of %d bytes", got, len(shortBody), len(fullBody))
 	}
 	part, _ := compactData(t, "read-text", a, "--lines", "2-3", "--compact", "--only", "lines")
-	if got := dataKeys(part); got != "endLine,lines,path,startLine,totalLines,truncated" {
+	if got := dataKeys(part); got != "endLine,lines,path,startLine,totalLines,truncated,version" {
 		t.Errorf("slice: %q", got)
 	}
 	many, _ := compactData(t, "read-text", a, b, "--compact")
 	for _, p := range many["parts"].([]interface{}) {
-		if got := dataKeys(p); got != "path,text" {
+		if got := dataKeys(p); got != "path,text,version" {
 			t.Errorf("part: %q", got)
 		}
 	}
@@ -86,7 +86,7 @@ func TestCompactAnswerSessionReadText(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d map[string]interface{}
-	if err := json.Unmarshal(body, &d); err != nil || dataKeys(d) != "path,text" {
+	if err := json.Unmarshal(body, &d); err != nil || dataKeys(d) != "path,text,version" {
 		t.Errorf("session: %s, %v", body, err)
 	}
 }

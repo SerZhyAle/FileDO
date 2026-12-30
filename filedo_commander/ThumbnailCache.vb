@@ -57,10 +57,12 @@ End Class
 ' and closed before WPF decoding begins so NAS/share files are never held locked against FileDO jobs
 ' or FMS_Win. Cache files and index.json are written atomically via SettingsStore.WriteAtomic.
 Public NotInheritable Class ThumbnailCache
+    Implements IDisposable
 
     Public Const DefaultMaxCacheBytes As Long = 256L * 1024L * 1024L
     Public Const DefaultMaxDecodeFileBytes As Long = 64L * 1024L * 1024L
     Public Const DefaultMaxNegativeEntries As Integer = 2048
+    Public Const DefaultIndexSaveDelayMs As Integer = 3000
     Public Const IndexFileName As String = "index.json"
     Private Const CacheExtension As String = ".png"
     Private Const TempMarker As String = ".writing-"
@@ -74,11 +76,37 @@ Public NotInheritable Class ThumbnailCache
     Private ReadOnly _negativeKeys As New HashSet(Of String)(StringComparer.Ordinal)
     Private ReadOnly _negativeOrder As New Queue(Of String)()
     Private _indexLoaded As Boolean
+    Private _sessionReconciled As Boolean
+    Private _indexDirty As Boolean
+    Private _disposed As Boolean
+    Private _saveTimer As Timer
+    Private _indexSaveDelayMs As Integer = DefaultIndexSaveDelayMs
+    Private _indexWriteCount As Integer
+    Private _totalBytes As Long
     Private _lastAccessTicks As Long
     Private _maxCacheBytes As Long
     Private _maxDecodeFileBytes As Long
 
     Public ReadOnly Property CacheFolder As String
+
+    Friend Property IndexSaveDelayMs As Integer
+        Get
+            SyncLock _gate
+                Return _indexSaveDelayMs
+            End SyncLock
+        End Get
+        Set(value As Integer)
+            SyncLock _gate
+                _indexSaveDelayMs = Math.Max(0, value)
+            End SyncLock
+        End Set
+    End Property
+
+    Public ReadOnly Property IndexWriteCount As Integer
+        Get
+            Return Volatile.Read(_indexWriteCount)
+        End Get
+    End Property
 
     Public Property MaxCacheBytes As Long
         Get
@@ -177,9 +205,7 @@ Public NotInheritable Class ThumbnailCache
     Public Function GetCacheSizeBytes() As Long
         SyncLock _gate
             EnsureIndexLoadedLocked()
-            Dim dirty = PruneMissingEntriesLocked()
-            If dirty Then SaveIndexLocked()
-            Return TotalBytesLocked()
+            Return _totalBytes
         End SyncLock
     End Function
 
@@ -188,9 +214,8 @@ Public NotInheritable Class ThumbnailCache
     Public Function EvictIfNeeded() As Long
         SyncLock _gate
             EnsureIndexLoadedLocked()
-            Dim dirty = PruneMissingEntriesLocked()
             Dim freed = EvictLocked(0L)
-            If dirty OrElse freed > 0L Then SaveIndexLocked()
+            If freed > 0L Then MarkIndexDirtyLocked()
             Return freed
         End SyncLock
     End Function
@@ -200,11 +225,15 @@ Public NotInheritable Class ThumbnailCache
     Public Function ClearCache() As Long
         Dim freed As Long = 0
         SyncLock _gate
+            CancelSaveTimerLocked()
             _index.Clear()
             _negativeKeys.Clear()
             _negativeOrder.Clear()
+            _totalBytes = 0
+            _indexDirty = False
             _lastAccessTicks = 0
             _indexLoaded = True
+            _sessionReconciled = True
             If Directory.Exists(CacheFolder) Then
                 Dim files As String()
                 Try
@@ -279,7 +308,7 @@ Public NotInheritable Class ThumbnailCache
                     Dim entry As CacheEntry = Nothing
                     If _index.TryGetValue(key, entry) Then
                         entry.LastAccessUtcTicks = NextAccessTicksLocked()
-                        SaveIndexLocked()
+                        MarkIndexDirtyLocked()
                     End If
                 End SyncLock
                 Return cachedRes
@@ -287,9 +316,12 @@ Public NotInheritable Class ThumbnailCache
             ' Missing or corrupted cached thumbnail: drop it and regenerate from source.
             SyncLock _gate
                 EnsureIndexLoadedLocked()
-                If _index.Remove(key) Then
+                Dim prev As CacheEntry = Nothing
+                If _index.TryGetValue(key, prev) Then
+                    _index.Remove(key)
+                    _totalBytes = Math.Max(0L, _totalBytes - Math.Max(0L, prev.SizeBytes))
                     DeleteQuietly(cachedPath)
-                    SaveIndexLocked()
+                    MarkIndexDirtyLocked()
                 End If
             End SyncLock
         End If
@@ -318,8 +350,12 @@ Public NotInheritable Class ThumbnailCache
                 Dim cap = _maxCacheBytes
                 If pngBytes.Length <= cap Then
                     Try
-                        PruneMissingEntriesLocked()
-                        EvictLocked(pngBytes.LongLength)
+                        Dim prev As CacheEntry = Nothing
+                        Dim prevBytes As Long = 0L
+                        If _index.TryGetValue(key, prev) Then
+                            prevBytes = Math.Max(0L, prev.SizeBytes)
+                        End If
+                        EvictLocked(Math.Max(0L, pngBytes.LongLength - prevBytes))
                         SettingsStore.WriteAtomic(targetPath, pngBytes)
                         Dim newEntry As New CacheEntry With {
                             .Key = key,
@@ -327,14 +363,19 @@ Public NotInheritable Class ThumbnailCache
                             .SizeBytes = pngBytes.LongLength,
                             .LastAccessUtcTicks = NextAccessTicksLocked()
                         }
+                        prev = Nothing
+                        If _index.TryGetValue(key, prev) Then
+                            _totalBytes = Math.Max(0L, _totalBytes - Math.Max(0L, prev.SizeBytes))
+                        End If
                         _index(key) = newEntry
-                        SaveIndexLocked()
+                        _totalBytes += newEntry.SizeBytes
+                        MarkIndexDirtyLocked()
                     Catch ex As Exception
                         ' Cache persistence failure must not break returning the decoded thumbnail.
                         CommanderAppData.LogSaveFailure("ThumbnailCache", targetPath, ex)
                     End Try
                 Else
-                    If EvictLocked(0L) > 0L Then SaveIndexLocked()
+                    If EvictLocked(0L) > 0L Then MarkIndexDirtyLocked()
                 End If
             End SyncLock
         End If
@@ -540,31 +581,186 @@ Public NotInheritable Class ThumbnailCache
         End Try
     End Function
 
+    Private Shared Function IsCacheImageFileName(name As String) As Boolean
+        Return name.Length = KeyLength + CacheExtension.Length AndAlso
+               name.EndsWith(CacheExtension, StringComparison.OrdinalIgnoreCase) AndAlso
+               name.Take(KeyLength).All(AddressOf Char.IsAsciiHexDigit)
+    End Function
+
     Private Sub EnsureIndexLoadedLocked()
         If _indexLoaded Then Return
         _indexLoaded = True
         _index.Clear()
+        _totalBytes = 0
+        _indexDirty = False
         _lastAccessTicks = 0
         Dim indexPath = Path.Combine(CacheFolder, IndexFileName)
-        If Not File.Exists(indexPath) Then Return
+        If File.Exists(indexPath) Then
+            Try
+                Dim json = File.ReadAllText(indexPath, Encoding.UTF8)
+                Dim doc = JsonSerializer.Deserialize(Of IndexDocument)(json)
+                If doc IsNot Nothing AndAlso doc.Entries IsNot Nothing Then
+                    For Each entry In doc.Entries
+                        If entry Is Nothing OrElse String.IsNullOrWhiteSpace(entry.Key) OrElse String.IsNullOrWhiteSpace(entry.FileName) Then Continue For
+                        If entry.SizeBytes < 0 Then Continue For
+                        If entry.FileName.Contains(Path.DirectorySeparatorChar) OrElse entry.FileName.Contains(Path.AltDirectorySeparatorChar) Then Continue For
+                        Dim prev As CacheEntry = Nothing
+                        If _index.TryGetValue(entry.Key, prev) Then
+                            _totalBytes = Math.Max(0L, _totalBytes - Math.Max(0L, prev.SizeBytes))
+                        End If
+                        _index(entry.Key) = entry
+                        _totalBytes += entry.SizeBytes
+                        If entry.LastAccessUtcTicks > _lastAccessTicks Then
+                            _lastAccessTicks = entry.LastAccessUtcTicks
+                        End If
+                    Next
+                End If
+            Catch
+                ' Corrupted index recovers cleanly as empty.
+                _index.Clear()
+                _totalBytes = 0
+                _lastAccessTicks = 0
+            End Try
+        End If
+        If Not _sessionReconciled Then
+            ReconcileDiskOnceLocked()
+        End If
+    End Sub
+
+    Private Sub ReconcileDiskOnceLocked()
+        _sessionReconciled = True
+        Dim reconciledDirty = False
+        If Not Directory.Exists(CacheFolder) Then
+            If _index.Count > 0 Then
+                _index.Clear()
+                _totalBytes = 0
+                MarkIndexDirtyLocked()
+            End If
+            Return
+        End If
+
+        Dim diskKeys As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim enumeratedOk = False
         Try
-            Dim json = File.ReadAllText(indexPath, Encoding.UTF8)
-            Dim doc = JsonSerializer.Deserialize(Of IndexDocument)(json)
-            If doc Is Nothing OrElse doc.Entries Is Nothing Then Return
-            For Each entry In doc.Entries
-                If entry Is Nothing OrElse String.IsNullOrWhiteSpace(entry.Key) OrElse String.IsNullOrWhiteSpace(entry.FileName) Then Continue For
-                If entry.SizeBytes < 0 Then Continue For
-                If entry.FileName.Contains(Path.DirectorySeparatorChar) OrElse entry.FileName.Contains(Path.AltDirectorySeparatorChar) Then Continue For
-                _index(entry.Key) = entry
-                If entry.LastAccessUtcTicks > _lastAccessTicks Then
-                    _lastAccessTicks = entry.LastAccessUtcTicks
+            Dim dirInfo As New DirectoryInfo(CacheFolder)
+            For Each fi In dirInfo.EnumerateFiles()
+                Dim name = fi.Name
+                If Not IsOwnFileName(name) Then Continue For
+                If String.Equals(name, IndexFileName, StringComparison.OrdinalIgnoreCase) Then Continue For
+                If IsCacheImageFileName(name) Then
+                    Dim key = name.Substring(0, KeyLength).ToLowerInvariant()
+                    Dim len As Long = 0
+                    Dim mtimeTicks As Long = 0
+                    Try
+                        len = fi.Length
+                        mtimeTicks = fi.LastWriteTimeUtc.Ticks
+                    Catch
+                        Continue For
+                    End Try
+                    If len <= 0L OrElse len > DefaultMaxDecodeFileBytes Then
+                        DeleteQuietly(fi.FullName)
+                    Else
+                        diskKeys.Add(key)
+                        If Not _index.ContainsKey(key) Then
+                            _index(key) = New CacheEntry With {
+                                .Key = key,
+                                .FileName = name,
+                                .SizeBytes = len,
+                                .LastAccessUtcTicks = mtimeTicks
+                            }
+                            _totalBytes += len
+                            If mtimeTicks > _lastAccessTicks Then _lastAccessTicks = mtimeTicks
+                            reconciledDirty = True
+                        End If
+                    End If
+                Else
+                    DeleteQuietly(fi.FullName)
                 End If
             Next
+            enumeratedOk = True
         Catch
-            ' Corrupted index recovers cleanly as empty.
-            _index.Clear()
-            _lastAccessTicks = 0
+            ' Leave existing index intact on transient directory enumeration failures.
         End Try
+
+        If Not enumeratedOk Then Return
+
+        Dim toRemove As List(Of String) = Nothing
+        For Each kvp In _index
+            If Not diskKeys.Contains(kvp.Key) Then
+                If toRemove Is Nothing Then toRemove = New List(Of String)()
+                toRemove.Add(kvp.Key)
+            End If
+        Next
+        If toRemove IsNot Nothing Then
+            For Each k In toRemove
+                Dim removed = _index(k)
+                _index.Remove(k)
+                _totalBytes = Math.Max(0L, _totalBytes - Math.Max(0L, removed.SizeBytes))
+            Next
+            reconciledDirty = True
+        End If
+
+        _totalBytes = Math.Max(0L, _totalBytes)
+        If _totalBytes > _maxCacheBytes Then
+            If EvictLocked(0L) > 0L Then reconciledDirty = True
+        End If
+        If reconciledDirty Then MarkIndexDirtyLocked()
+    End Sub
+
+    Private Sub MarkIndexDirtyLocked()
+        _indexDirty = True
+        If _disposed Then Return
+        Try
+            If _saveTimer Is Nothing Then
+                _saveTimer = New Timer(AddressOf OnSaveTimer, Nothing, _indexSaveDelayMs, Timeout.Infinite)
+            Else
+                _saveTimer.Change(_indexSaveDelayMs, Timeout.Infinite)
+            End If
+        Catch ex As ObjectDisposedException
+        End Try
+    End Sub
+
+    Private Sub CancelSaveTimerLocked()
+        If _saveTimer Is Nothing Then Return
+        Try
+            _saveTimer.Change(Timeout.Infinite, Timeout.Infinite)
+        Catch ex As ObjectDisposedException
+        End Try
+    End Sub
+
+    Private Sub OnSaveTimer(state As Object)
+        FlushIndex()
+    End Sub
+
+    Public Sub FlushIndex()
+        SyncLock _gate
+            CancelSaveTimerLocked()
+            If Not _indexDirty Then Return
+            If Not Directory.Exists(CacheFolder) Then
+                _indexDirty = False
+                Return
+            End If
+            SaveIndexLocked()
+            _indexDirty = False
+        End SyncLock
+    End Sub
+
+    Public Sub Dispose() Implements IDisposable.Dispose
+        SyncLock _gate
+            If _disposed Then Return
+            _disposed = True
+            If _saveTimer IsNot Nothing Then
+                Try
+                    _saveTimer.Dispose()
+                Catch
+                End Try
+                _saveTimer = Nothing
+            End If
+            If _indexDirty AndAlso Directory.Exists(CacheFolder) Then
+                SaveIndexLocked()
+            End If
+            _indexDirty = False
+        End SyncLock
     End Sub
 
     Private Sub SaveIndexLocked()
@@ -575,49 +771,26 @@ Public NotInheritable Class ThumbnailCache
             }
             Dim bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(doc))
             SettingsStore.WriteAtomic(Path.Combine(CacheFolder, IndexFileName), bytes)
+            Interlocked.Increment(_indexWriteCount)
         Catch ex As Exception
             CommanderAppData.LogSaveFailure("ThumbnailCache.Index", Path.Combine(CacheFolder, IndexFileName), ex)
         End Try
     End Sub
 
-    Private Function PruneMissingEntriesLocked() As Boolean
-        Dim toRemove As List(Of String) = Nothing
-        For Each kvp In _index
-            Dim pathOnDisk = Path.Combine(CacheFolder, kvp.Value.FileName)
-            If Not File.Exists(pathOnDisk) Then
-                If toRemove Is Nothing Then toRemove = New List(Of String)()
-                toRemove.Add(kvp.Key)
-            End If
-        Next
-        If toRemove Is Nothing Then Return False
-        For Each k In toRemove
-            _index.Remove(k)
-        Next
-        Return True
-    End Function
-
-    Private Function TotalBytesLocked() As Long
-        Dim total As Long = 0
-        For Each entry In _index.Values
-            total += Math.Max(0L, entry.SizeBytes)
-        Next
-        Return total
-    End Function
-
     Private Function EvictLocked(bytesToMakeRoomFor As Long) As Long
         Dim target = Math.Max(0L, _maxCacheBytes - Math.Max(0L, bytesToMakeRoomFor))
-        Dim total = TotalBytesLocked()
-        If total <= target Then Return 0L
+        If _totalBytes <= target Then Return 0L
 
         Dim freed As Long = 0
         Dim ordered = _index.Values.OrderBy(Function(e) e.LastAccessUtcTicks).ThenBy(Function(e) e.Key, StringComparer.Ordinal).ToList()
         For Each entry In ordered
-            If total <= target Then Exit For
+            If _totalBytes <= target Then Exit For
             _index.Remove(entry.Key)
             Dim pathOnDisk = Path.Combine(CacheFolder, entry.FileName)
             DeleteQuietly(pathOnDisk)
-            total -= entry.SizeBytes
-            freed += entry.SizeBytes
+            Dim sz = Math.Max(0L, entry.SizeBytes)
+            _totalBytes = Math.Max(0L, _totalBytes - sz)
+            freed += sz
         Next
         Return freed
     End Function

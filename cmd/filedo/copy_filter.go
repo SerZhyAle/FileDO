@@ -390,15 +390,21 @@ type copyExcludeTracker struct {
 	counts        []atomic.Int64
 	excludedDirs  atomic.Int64
 	excludedFiles atomic.Int64
+	host          *copyHost
 }
 
 func newCopyExcludeTracker(filter *copyExcludeFilter) *copyExcludeTracker {
+	return newCopyExcludeTrackerWithHost(filter, nil)
+}
+
+func newCopyExcludeTrackerWithHost(filter *copyExcludeFilter, host *copyHost) *copyExcludeTracker {
 	if filter == nil || len(filter.rules) == 0 {
-		return &copyExcludeTracker{}
+		return &copyExcludeTracker{host: host}
 	}
 	return &copyExcludeTracker{
 		filter: filter,
 		counts: make([]atomic.Int64, len(filter.rules)),
+		host:   host,
 	}
 }
 
@@ -419,7 +425,7 @@ func (t *copyExcludeTracker) matchDir(fullPath, baseName, relPath string) (strin
 	t.counts[idx].Add(1)
 	t.excludedDirs.Add(1)
 	rule := t.filter.rules[idx].raw
-	runItem("excluded", fullPath, "excluded by --exclude-dir "+rule)
+	t.host.recordItem("excluded", fullPath, "excluded by --exclude-dir "+rule)
 	return rule, true
 }
 
@@ -436,7 +442,7 @@ func (t *copyExcludeTracker) matchFile(fullPath, baseName, relPath string) (stri
 	t.counts[idx].Add(1)
 	t.excludedFiles.Add(1)
 	rule := t.filter.rules[idx].raw
-	runItem("excluded", fullPath, "excluded by --exclude-file "+rule)
+	t.host.recordItem("excluded", fullPath, "excluded by --exclude-file "+rule)
 	return rule, true
 }
 
@@ -477,15 +483,22 @@ func (t *copyExcludeTracker) breakdown() []copyExcludeRuleCount {
 // active run outcome when exclude rules were configured. Runs without exclude
 // flags remain untouched.
 func (t *copyExcludeTracker) recordOutcome() {
+	t.recordOutcomeTo(nil)
+}
+
+func (t *copyExcludeTracker) recordOutcomeTo(h *copyHost) {
 	if !t.active() {
 		return
 	}
+	if h == nil {
+		h = t.host
+	}
 	d := t.dirs()
 	f := t.files()
-	runNumber("excludedEntries", d+f)
-	runNumber("excludedDirs", d)
-	runNumber("excludedFiles", f)
-	runData("excludedByRule", t.breakdown())
+	h.recordNumber("excludedEntries", d+f)
+	h.recordNumber("excludedDirs", d)
+	h.recordNumber("excludedFiles", f)
+	h.recordData("excludedByRule", t.breakdown())
 }
 
 // summaryText returns a compact human-readable fragment for the copy summary

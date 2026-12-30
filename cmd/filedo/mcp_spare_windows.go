@@ -6,9 +6,11 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 
@@ -41,6 +43,16 @@ type mcpSpare struct {
 	out *bytes.Buffer
 }
 
+type mcpSparePayload struct {
+	Args []string `json:"args"`
+	Env  []string `json:"env,omitempty"`
+	// ReplaceEnv makes Env the whole environment, not overrides of the spare's
+	// own, and Dir is the working folder: a worker of the resident gateway is
+	// given the calling agent's environment and folder (FILEDO-1993).
+	ReplaceEnv bool   `json:"replaceEnv,omitempty"`
+	Dir        string `json:"dir,omitempty"`
+}
+
 func startMcpSpare(exe string) (*mcpSpare, error) {
 	p := &mcpSpare{cmd: exec.Command(exe, mcpSpareWord), out: &bytes.Buffer{}}
 	p.cmd.Stdout = p.out
@@ -57,7 +69,26 @@ func startMcpSpare(exe string) (*mcpSpare, error) {
 
 // give hands the command line over. After an error the spare did not take it.
 func (p *mcpSpare) give(args []string) error {
-	line, err := json.Marshal(args)
+	return p.giveWithEnv(args, nil)
+}
+
+// giveWithEnv hands the command line and optional per-call environment overrides
+// to the spare. Legacy callers without env overrides keep the array wire form.
+func (p *mcpSpare) giveWithEnv(args, extraEnv []string) error {
+	if len(extraEnv) == 0 {
+		return p.send(args)
+	}
+	return p.send(mcpSparePayload{Args: args, Env: extraEnv})
+}
+
+// giveIn hands the command line over with the whole environment and the folder
+// of the caller.
+func (p *mcpSpare) giveIn(args, env []string, dir string) error {
+	return p.send(mcpSparePayload{Args: args, Env: env, ReplaceEnv: true, Dir: dir})
+}
+
+func (p *mcpSpare) send(v interface{}) error {
+	line, err := json.Marshal(v)
 	if err == nil {
 		_, err = p.in.Write(append(line, '\n'))
 	}
@@ -81,15 +112,53 @@ func (p *mcpSpare) release() {
 func (s *mcpServer) startSpares() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.want = mcpSpares
+	s.want = s.spareGoal()
 	s.fillSpares()
 	s.restSpares()
+}
+
+// setNoSpares gives the spares up while the resident gateway runs the workers,
+// and takes them back when the server works alone again.
+func (s *mcpServer) setNoSpares(off bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.noSpares == off {
+		return
+	}
+	s.noSpares = off
+	if s.stopping {
+		return
+	}
+	if off {
+		s.stopIdleTimer()
+		for len(s.spares) > 0 {
+			select {
+			case p := <-s.spares:
+				p.release()
+			default:
+			}
+		}
+		return
+	}
+	s.want = s.spareGoal()
+	s.fillSpares()
+	if s.busy == 0 {
+		s.restSpares()
+	}
+}
+
+// spareGoal is how many spares a busy pool aims to hold.
+func (s *mcpServer) spareGoal() int {
+	if s.spareTarget > 0 {
+		return s.spareTarget
+	}
+	return mcpSpares
 }
 
 // fillSpares starts what the pool is short of. The caller holds s.mu.
 func (s *mcpServer) fillSpares() {
 	// Never more than the channel holds (none for a server value without a pool), so a send cannot block.
-	for !s.stopping && len(s.spares)+s.warming < min(s.want, cap(s.spares)) {
+	for !s.stopping && !s.noSpares && len(s.spares)+s.warming < min(s.want, cap(s.spares)) {
 		s.warming++
 		go s.prepareSpare()
 	}
@@ -105,7 +174,7 @@ func (s *mcpServer) prepareSpare() {
 		return // the next call starts its own child
 	}
 	// Every send is under s.mu and below the capacity, so this cannot block.
-	if !s.stopping && len(s.spares) < min(s.want, cap(s.spares)) {
+	if !s.stopping && !s.noSpares && len(s.spares) < min(s.want, cap(s.spares)) {
 		s.spares <- p
 		return
 	}
@@ -118,7 +187,7 @@ func (s *mcpServer) childStarted() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy++
-	s.want = mcpSpares
+	s.want = s.spareGoal()
 	s.stopIdleTimer()
 }
 
@@ -187,6 +256,12 @@ func (s *mcpServer) trimSpares() {
 
 // childFor returns a started child that has the command line.
 func (s *mcpServer) childFor(args []string) (*exec.Cmd, *bytes.Buffer, error) {
+	return s.childForWithEnv(args, nil)
+}
+
+// childForWithEnv returns a started child (preferring a pre-started spare) with
+// the command line and optional per-call environment overrides applied.
+func (s *mcpServer) childForWithEnv(args, extraEnv []string) (*exec.Cmd, *bytes.Buffer, error) {
 	var p *mcpSpare
 	select {
 	case p = <-s.spares:
@@ -196,24 +271,84 @@ func (s *mcpServer) childFor(args []string) (*exec.Cmd, *bytes.Buffer, error) {
 	s.mu.Lock()
 	s.fillSpares()
 	s.mu.Unlock()
-	if p != nil && p.give(args) == nil {
+	if p != nil && p.giveWithEnv(args, extraEnv) == nil {
 		return p.cmd, p.out, nil
+	}
+	// A relay keeps no spare, and starts the command the way a spare would run it.
+	if p == nil && s.relay != nil {
+		if fresh, err := startMcpSpare(s.exe); err == nil && fresh.giveWithEnv(args, extraEnv) == nil {
+			return fresh.cmd, fresh.out, nil
+		}
 	}
 	cmd, out := exec.Command(s.exe, args...), &bytes.Buffer{}
 	cmd.Stdout = out
 	cmd.WaitDelay = 2 * time.Second
+	if len(extraEnv) > 0 {
+		cmd.Env = mergeChildEnv(os.Environ(), extraEnv)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: childCreationFlags(0)}
 	return cmd, out, cmd.Start()
+}
+
+// decodeMcpSpareLine decodes either the legacy JSON args array or a
+// {args, env} payload sent by giveWithEnv.
+func decodeMcpSpareLine(line []byte) ([]string, []string, bool) {
+	p, ok := decodeMcpSparePayload(line)
+	return p.Args, p.Env, ok
+}
+
+func decodeMcpSparePayload(line []byte) (mcpSparePayload, bool) {
+	var payload mcpSparePayload
+	trimmed := bytes.TrimSpace(line)
+	if len(trimmed) == 0 {
+		return payload, false
+	}
+	if trimmed[0] == '{' {
+		if json.Unmarshal(trimmed, &payload) != nil || len(payload.Args) == 0 {
+			return mcpSparePayload{}, false
+		}
+		return payload, true
+	}
+	if json.Unmarshal(trimmed, &payload.Args) != nil {
+		return mcpSparePayload{}, false
+	}
+	return payload, true
+}
+
+// applyMcpSparePayload puts the environment and folder of the payload in place.
+// A folder that cannot be entered must stop the command: run in another one, a
+// relative path would name another file.
+func applyMcpSparePayload(p mcpSparePayload) error {
+	if p.ReplaceEnv {
+		os.Clearenv()
+	}
+	for _, kv := range p.Env {
+		if k, v, hasEq := strings.Cut(kv, "="); hasEq && k != "" {
+			_ = os.Setenv(k, v)
+		}
+	}
+	if p.Dir != "" {
+		return os.Chdir(p.Dir)
+	}
+	return nil
 }
 
 // becomeMcpCall waits for the command line of this process and puts it in
 // place. false: the server ended without one.
 func becomeMcpCall() bool {
 	line, err := bufio.NewReader(os.Stdin).ReadBytes('\n')
-	var args []string
-	if err != nil || json.Unmarshal(line, &args) != nil {
+	if err != nil {
 		return false
 	}
+	payload, ok := decodeMcpSparePayload(line)
+	if !ok {
+		return false
+	}
+	if err := applyMcpSparePayload(payload); err != nil {
+		fmt.Fprintf(os.Stderr, "filedo: cannot enter the working folder of the call: %v\n", err)
+		os.Exit(2)
+	}
+	args := payload.Args
 	callstat.Called = time.Now()
 	// From here on stdin is the null device, as for every child of the server, so no question can hang.
 	if null, err := os.Open(os.DevNull); err == nil {

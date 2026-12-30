@@ -21,6 +21,7 @@ import (
 
 	"filedo/cmdmask"
 	"filedo/fsx"
+	"filedo/sandbox"
 	"filedo/supervise"
 )
 
@@ -67,6 +68,10 @@ type mcpScriptAction struct {
 	args      []string // Args: words before those of the caller
 	takesArgs bool     // AllowArgs: whether the caller may add any
 	timeout   time.Duration
+
+	// The owner's sandbox of the script; sandboxErr is a sandbox that cannot be used, which refuses the call.
+	sandbox    sandbox.Config
+	sandboxErr error
 }
 
 // mcpScriptList reads the switch and the approved actions. A missing key is a switch that is off. An incomplete entry
@@ -116,6 +121,7 @@ func mcpScriptEntry(list registry.Key, name string) (mcpScriptAction, bool) {
 	if v, _, err := k.GetIntegerValue("TimeoutSeconds"); err == nil && v > 0 {
 		a.timeout = time.Duration(min(v, uint64(mcpScriptMaxTimeout/time.Second))) * time.Second
 	}
+	a.sandbox, a.sandboxErr = mcpScriptSandbox(k)
 	return a, true
 }
 
@@ -177,6 +183,16 @@ func mcpScriptPlan(action string, args []string) (supervise.Config, error) {
 		return none, mcpScriptRefusal(12, reasonNotListed, "%q is not an action the owner approved; approved: %s",
 			action, strings.Join(slices.Sorted(maps.Keys(actions)), ", "))
 	}
+	if a.sandboxErr != nil {
+		return none, mcpScriptRefusal(12, reasonSandboxUnavailable,
+			"could not run in this sandbox: the sandbox values of %s cannot be used: %w", action, a.sandboxErr)
+	}
+	if a.sandbox.Tier == sandbox.TierVM {
+		if err := sandbox.CheckVMAvailable(); err != nil {
+			return none, mcpScriptRefusal(12, reasonSandboxUnavailable,
+				"could not run in this sandbox: %w", err)
+		}
+	}
 	if len(args) > 0 && !a.takesArgs {
 		return none, mcpScriptRefusal(10, reasonBadArgument, "%s takes no arguments", action)
 	}
@@ -201,17 +217,35 @@ func mcpScriptPlan(action string, args []string) (supervise.Config, error) {
 	if inside, err := fsx.Within(script, a.project); err != nil || !inside {
 		return none, mcpScriptRefusal(12, reasonOutsideDir, "the script of %s leads out of its project folder: %s", action, script)
 	}
-	shell, err := exec.LookPath("pwsh.exe")
-	if err != nil {
-		return none, exitClassf(11, "PowerShell 7 (pwsh.exe) was not found: %v", err)
+	var cfg supervise.Config
+	if a.sandbox.Tier == sandbox.TierVM {
+		// StageVMRun wraps .ps1 with guest inbox powershell.exe instead of copying host pwsh.exe without its DLLs.
+		cfg = supervise.Config{
+			Program:  script,
+			Args:     slices.Concat(a.args, args),
+			Dir:      a.project,
+			Timeout:  a.timeout,
+			Sandbox:  mcpScriptSandboxFor(a.sandbox, script),
+			NoWindow: true,
+		}
+	} else {
+		shell, err := exec.LookPath("pwsh.exe")
+		if err != nil {
+			return none, exitClassf(11, "PowerShell 7 (pwsh.exe) was not found: %v", err)
+		}
+		cfg = supervise.Config{
+			Program:  shell,
+			Args:     slices.Concat([]string{"-NoProfile", "-NonInteractive", "-File", script}, a.args, args),
+			Dir:      a.project,
+			Timeout:  a.timeout,
+			Sandbox:  mcpScriptSandboxFor(a.sandbox, script),
+			NoWindow: true,
+		}
 	}
-	return supervise.Config{
-		Program:  shell,
-		Args:     slices.Concat([]string{"-NoProfile", "-NonInteractive", "-File", script}, a.args, args),
-		Dir:      a.project,
-		Timeout:  a.timeout,
-		NoWindow: true,
-	}, nil
+	if a.sandbox.Tier.Active() {
+		cfg.SandboxHint = supervise.SandboxHintMCPScript
+	}
+	return cfg, nil
 }
 
 func mcpScriptCheckArg(arg string) error {
@@ -268,7 +302,14 @@ func (s *mcpServer) callRunScript(c *mcpCall, arguments map[string]json.RawMessa
 				return cfg, nil, nil
 			})
 		results := map[string]interface{}{"background": true, "run": rec.ID}
+		if cfg.Sandbox.Tier.Active() {
+			results["sandboxTier"] = string(cfg.Sandbox.Tier)
+		}
 		if err != nil {
+			if sandboxTierUnavailable(supervise.StatusDidNotStart, err) {
+				mcpScriptHistory(action, args, results, 12, err.Error(), started)
+				return mcpBgRefusalResult(mcpScriptCommand, "", sandboxUnavailableError(err)), nil
+			}
 			mcpScriptHistory(action, args, results, 11, err.Error(), started)
 			return mcpFailedCall(fmt.Sprintf("cannot start background run: %v", err)), nil
 		}
@@ -282,8 +323,9 @@ func (s *mcpServer) callRunScript(c *mcpCall, arguments map[string]json.RawMessa
 	cfg.ErrLogPath = strings.TrimSuffix(cfg.LogPath, ".log") + ".err.log"
 	res, runErr := supervise.Run(ctx, cfg)
 	ans := mcpScriptAnswer(res, runErr, started)
-	mcpScriptHistory(action, args, map[string]interface{}{"exitCode": res.ExitCode, "status": string(res.Status)},
-		ans.ExitCode, ans.Message, started)
+	results := map[string]interface{}{"exitCode": res.ExitCode, "status": string(res.Status)}
+	addSandboxData(results, res)
+	mcpScriptHistory(action, args, results, ans.ExitCode, ans.Message, started)
 	if c.isCancelled() {
 		return nil, nil
 	}
@@ -316,12 +358,17 @@ func mcpScriptAnswer(res supervise.Result, runErr error, started time.Time) mach
 	default:
 		ans.Message = "the script was stopped"
 	}
+	if sandboxTierUnavailable(res.Status, runErr) {
+		ans.Status, ans.ExitCode, ans.Reason = "refused", 12, reasonSandboxUnavailable
+		ans.Message = "could not run in this sandbox"
+	}
 	if runErr != nil {
 		ans.Message = strings.TrimPrefix(ans.Message+"; "+runErr.Error(), "; ")
 	}
 	out, cutOut := mcpScriptOutput(res.LogPath)
 	errOut, cutErr := mcpScriptOutput(res.ErrLogPath)
 	ans.Data = map[string]interface{}{"output": out, "logPath": res.LogPath}
+	addSandboxData(ans.Data, res)
 	if res.Status == supervise.StatusPassed || res.Status == supervise.StatusFailed {
 		ans.Data["exitCode"] = res.ExitCode // a stopped script has no code of its own
 	}

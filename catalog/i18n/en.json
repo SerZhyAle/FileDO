@@ -385,6 +385,16 @@
           "label": "Base root folder (--base-root)",
           "tooltip": "Folder that kept relative paths are measured from (with --keep-tree).",
           "help": "Folder from which --keep-tree measures the kept paths (default: the common parent folder)."
+        },
+        "into": {
+          "label": "Copy into folder (--into)",
+          "tooltip": "Treat the destination as a folder and place each source inside it under its own name.",
+          "help": "Treat the destination as a folder (created if missing) and put each source inside it under its own name; works locally and with --host, --from-host and --to-host (default: off)."
+        },
+        "to": {
+          "label": "Exact target path (--to)",
+          "tooltip": "Treat the destination as the exact target path for one source, never nesting inside a folder.",
+          "help": "Copy one concrete source directly to the exact destination path, refusing folders, drives, wildcards or multiple sources; works locally and with --host, --from-host and --to-host (default: off)."
         }
       }
     },
@@ -2296,7 +2306,7 @@
         "regex": {
           "label": "Use .NET regex pattern (--regex)",
           "tooltip": "Treat old text or anchor as a .NET regular expression (--regex).",
-          "help": "Reads the old text or the anchor as a .NET regular expression."
+          "help": "Reads the old text or the anchor as a .NET regular expression. Every line ending is matched as \\n, so \\r never matches; new text is written with the line ending found there. To change the line endings use --line-endings."
         },
         "insert-after": {
           "label": "Insert after line or anchor (--insert-after)",
@@ -2347,6 +2357,11 @@
           "label": "Keep line breaks as given (--literal-newlines)",
           "tooltip": "Write the line breaks of the new text exactly as given (--literal-newlines).",
           "help": "Nothing is converted or added. Not for a regex replacement, --delete-lines or --plan."
+        },
+        "line-endings": {
+          "label": "Make line endings the same (--line-endings)",
+          "tooltip": "Give every line ending of the file one form (--line-endings) (values: `auto, crlf, lf`).",
+          "help": "Repairs a file with mixed line endings: crlf, lf, or auto for the form the file uses most. Works alone, without other edits, or after them. Without the option the line endings outside the edits stay as they are."
         },
         "summary": {
           "label": "Counts only (--summary)",
@@ -2605,6 +2620,16 @@
           "tooltip": "Leave a file with the same bytes alone (--if-changed).",
           "help": "A file that already holds exactly these bytes is not written and keeps its time. A file with other content still needs --replace."
         },
+        "line-endings": {
+          "label": "Line endings of the text (--line-endings)",
+          "tooltip": "Line endings to write the text with (--line-endings) (values: `auto, crlf, lf`).",
+          "help": "Converts the line endings of the text before it is written: crlf, lf, or auto for the form the existing file uses most. Use auto with --append, so that a file with CRLF does not become mixed. Without the option, or with auto for a new file, the text is written as given."
+        },
+        "expect-version": {
+          "label": "Expected version (--expect-version)",
+          "tooltip": "Write only if the file on disk still matches this version token (--expect-version <token>).",
+          "help": "Accepts sha256:<64-hex> or missing (as returned by read-text). Checked on disk inside the per-file edit turn before writing; a mismatch refuses with exit 12 source-changed and leaves the file untouched."
+        },
         "no-flush": {
           "label": "Skip per-file flush (--no-flush)",
           "tooltip": "Leave write-back to Windows instead of flushing each file (--no-flush).",
@@ -2814,7 +2839,7 @@
     "wait": {
       "short": "Waits until a file, folder, log line, process or device meets a condition within a timeout.",
       "summary": "Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only).",
-      "whatItDoes": "Waits until a file, folder, log line or running process meets a condition - --exists, --absent, --stable, --unlocked, --contains or --pid - within a mandatory --timeout. With --device it waits until a matching device is connected, and with --device and --absent until it is gone. With --for alone it is a plain delay.",
+      "whatItDoes": "Waits until a file, folder, log line or running process meets a condition - --exists, --absent, --stable, --unlocked, --contains or --pid - within a mandatory --timeout. With --device it waits until a matching device is connected, and with --device and --absent until it is gone. With --message it waits read-only for a new agent coordination message. With --for alone it is a plain delay.",
       "whenToUse": "Use it in scripts and automation instead of fixed sleeps: it notices local changes through Windows directory notifications, names locking programs when --unlocked waits, and reports the last observed state on timeout.",
       "whatItChanges": "It only reads and observes. Nothing is created or changed.",
       "params": {
@@ -2942,13 +2967,38 @@
           "label": "Request timeout (--request-timeout)",
           "tooltip": "Per-attempt HTTP request timeout (--request-timeout, min 1ms).",
           "help": "Limits each HTTP request made while --url waits; default is 5s."
+        },
+        "message": {
+          "label": "Wait for agent message (--message)",
+          "tooltip": "Wait read-only for a new matching agent coordination message.",
+          "help": "Snapshots already-present unconfirmed messages at start and returns when a new active message addressed to the caller arrives, without writing delivery receipts."
+        },
+        "kind": {
+          "label": "Message kind filter (--kind)",
+          "tooltip": "Filter by stop, pause, attention, or info (repeatable or comma-separated).",
+          "help": "With --message, wakes only on messages whose kind matches one of the listed values."
+        },
+        "agent-id": {
+          "label": "Caller agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id for --message.",
+          "help": "Used with --message to match direct agent messages and confirmed ack lookups."
+        },
+        "project": {
+          "label": "Caller project (--project)",
+          "tooltip": "Override the caller project key for --message.",
+          "help": "Used with --message to match project-scoped messages case-insensitively."
+        },
+        "ticket": {
+          "label": "Caller ticket (--ticket)",
+          "tooltip": "Override the caller active ticket id for --message.",
+          "help": "Used with --message to match ticket-scoped messages case-insensitively."
         }
       }
     },
     "run": {
       "short": "Runs a long command under supervision with a log, time limits and a background mode.",
       "summary": "Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number.",
-      "whatItDoes": "Starts the program given after --, writes its combined output to a log file and answers with the status, exit code, times, peak memory, last lines and error lines. A time or silence limit stops the program and everything it started. With --echo it streams output live to the console while writing the log (to stderr under --json) and omits Last lines from the end summary. With --detach it answers at once with a run number for status, wait, cancel and list. With --lock it holds a coordination lock file while the program runs, so two such runs never overlap.",
+      "whatItDoes": "Starts the program given after --, writes its combined output to a log file and answers with the status, exit code, times, peak memory, last lines and error lines. A time or silence limit stops the program and everything it started. With --echo it streams output live to the console while writing the log (to stderr under --json) and omits Last lines from the end summary. With --detach it answers at once with a run number for status, wait, cancel and list. With --lock it holds a coordination lock file while the program runs, so two such runs never overlap. With --sandbox it runs the program isolated (light, strict or vm) and names the tier and what it blocked; a sandbox that cannot be used refuses the run and starts nothing.",
       "whenToUse": "Use it for builds, tests and other long commands whose result and log must not be lost.",
       "whatItChanges": "FileDO writes only its log and run records (kept 14 days). The program you start changes whatever it changes.",
       "params": {
@@ -3026,6 +3076,41 @@
           "label": "Lock reason (--lock-reason)",
           "tooltip": "Text kept in the lock.",
           "help": "Text kept in the lock."
+        },
+        "sandbox": {
+          "label": "Sandbox (--sandbox)",
+          "tooltip": "Run the program isolated: none, light, strict or vm.",
+          "help": "light: no administrator rights, changes only the --sandbox-rw folders, resource limits. strict: a Windows container that reads and changes only the folders you grant, with the network off. vm: a disposable Windows Sandbox VM with network off by default; mounts --sandbox-ro read-only, stages --sandbox-rw and copies outputs back on normal exit, and discards the VM afterwards. A sandbox that cannot be used refuses the run (exit 12); the program never runs unprotected."
+        },
+        "sandbox-ro": {
+          "label": "Read-only folder (--sandbox-ro)",
+          "tooltip": "A folder or file the sandboxed program may read; repeat for more.",
+          "help": "Needs --sandbox light, strict or vm. It matters for strict and vm (mounted read-only in vm); the light tier reads what your account reads. A relative path starts at the current folder."
+        },
+        "sandbox-rw": {
+          "label": "Writable folder (--sandbox-rw)",
+          "tooltip": "A folder or file the sandboxed program may change; repeat for more.",
+          "help": "Needs --sandbox light, strict or vm. For light and strict, the permission is added for this run and removed when it ends; for vm, the folder is staged into the sandbox and outputs are copied back on normal exit."
+        },
+        "sandbox-net": {
+          "label": "Network in the sandbox (--sandbox-net)",
+          "tooltip": "Let a strict or vm run reach the network; off by default.",
+          "help": "Needs --sandbox strict or vm. Connections to programs on this same computer remain blocked or isolated inside the sandbox. The light tier does not restrict the network."
+        },
+        "sandbox-max-memory": {
+          "label": "Sandbox memory limit (--sandbox-max-memory)",
+          "tooltip": "Most memory the sandboxed programs may use together, such as 512MB.",
+          "help": "Needs --sandbox light, strict or vm (minimum 2048MB for vm)."
+        },
+        "sandbox-max-processes": {
+          "label": "Sandbox process limit (--sandbox-max-processes)",
+          "tooltip": "Most processes that may run at once in the sandbox.",
+          "help": "Needs --sandbox light or strict. Not supported with --sandbox vm."
+        },
+        "sandbox-cpu": {
+          "label": "Sandbox processor limit (--sandbox-cpu)",
+          "tooltip": "Share of the processor the sandbox may use, 1 to 100 percent.",
+          "help": "Needs --sandbox light or strict. Not supported with --sandbox vm."
         },
         "running": {
           "label": "Running only (--running)",
@@ -4793,7 +4878,7 @@
     "power": {
       "short": "Shuts down, restarts, puts to sleep or wakes a computer.",
       "summary": "Shut down, restart, put to sleep, hibernate or wake a computer, or switch its screen off.",
-      "whatItDoes": "`power shutdown` and `power restart` hand the work to Windows, which shows the waiting time on the screen (15 seconds unless --delay says otherwise). `power sleep` and `power hibernate` answer after the computer wakes, with the time it slept. `power screen-off` and `power screen-on` switch the screen. `power wake` sends a Wake-on-LAN packet to another computer. `power cancel` stops a shutdown, restart or sleep that still waits. `power status` says what this computer can do.",
+      "whatItDoes": "`power shutdown` and `power restart` show a warning on the screen, wait (15 seconds unless --delay says otherwise) and then hand the work to Windows. `power sleep` and `power hibernate` answer after the computer wakes, with the time it slept. `power screen-off` and `power screen-on` switch the screen. `power wake` sends a Wake-on-LAN packet to another computer. `power cancel` stops a shutdown, restart or sleep that still waits. `power status` says what this computer can do.",
       "whenToUse": "Use it to finish a long job with a shutdown, to restart a test computer from a script, or to wake a computer in your network. With --host it works on another computer.",
       "whatItChanges": "It changes the state of the computer, not your files. Without --force a program with unsaved work can stop a shutdown; with --force unsaved work is lost. Another program may use it only while the Settings switch that lets other programs ask FileDO to work is on.",
       "params": {
@@ -4825,7 +4910,7 @@
         "force": {
           "label": "Close by force (--force)",
           "tooltip": "Close programs by force at a shutdown or restart; unsaved work is lost.",
-          "help": "Also signs out other users. Without it a program with unsaved work can stop the shutdown. It does not replace --yes."
+          "help": "Also signs out other users. Without it a program with unsaved work can stop the shutdown, and a command from another computer is refused while somebody is signed in. It does not replace --yes."
         },
         "no-wait": {
           "label": "Do not wait (--no-wait)",
@@ -5765,6 +5850,1289 @@
           "help": "Runs adb install -r only. Reports signature mismatch or version downgrade without uninstalling or clearing data. Conflicts with list filters."
         }
       }
+    },
+    "agents.list": {
+      "short": "Lists active and silent agents across configured project activity folders.",
+      "summary": "List agents across all configured projects.",
+      "whatItDoes": "Reads schema-1 activity records from configured activity roots or registry entries and reports each agent with state, age, program, project, ticket, and latest activity. Reports explicit not-configured or unknown status when settings are missing or a root cannot be read.",
+      "whenToUse": "Use it to see which agents are currently working across projects before sending a message or starting conflicting work.",
+      "whatItChanges": "It only reads. It changes nothing.",
+      "params": {
+        "project": {
+          "label": "Project filter (--project)",
+          "tooltip": "Show only agents in this project key.",
+          "help": "Case-insensitive project filter matching the configured root or registry key."
+        },
+        "state": {
+          "label": "State filter (--state)",
+          "tooltip": "Show only alive or silent agents.",
+          "help": "Accepted values are alive and silent."
+        }
+      }
+    },
+    "agents.send": {
+      "short": "Sends a redacted coordination message to one agent, project, or ticket.",
+      "summary": "Send a targeted agent coordination message.",
+      "whatItDoes": "Writes one validated schema-1 message marked authority=agent (never owner) to the configured messages folder. Demands an explicit target (no broadcast), requires bounded expiry for pause, and redacts secrets before writing.",
+      "whenToUse": "Use it to notify another agent, project, or ticket to stop, pause temporarily, pay attention, or read information.",
+      "whatItChanges": "Creates one message JSON file inside the configured messages directory and runs best-effort retention cleanup strictly inside messages and acks.",
+      "params": {
+        "kind": {
+          "label": "Kind (--kind)",
+          "tooltip": "Message kind: stop, pause, attention, or info.",
+          "help": "Required. Pause messages must include a bounded expiry of at most 24 hours."
+        },
+        "to-agent": {
+          "label": "Target agent (--to-agent)",
+          "tooltip": "Deliver to one exact agent id.",
+          "help": "Exclusive with --to-project and --to-ticket. Broadcast targets are refused."
+        },
+        "to-project": {
+          "label": "Target project (--to-project)",
+          "tooltip": "Deliver to agents of one project key.",
+          "help": "Exclusive with --to-agent and --to-ticket. Matched case-insensitively."
+        },
+        "to-ticket": {
+          "label": "Target ticket (--to-ticket)",
+          "tooltip": "Deliver to agents working on one ticket id.",
+          "help": "Exclusive with --to-agent and --to-project. Matched case-insensitively."
+        },
+        "text": {
+          "label": "Message text (--text)",
+          "tooltip": "Short coordination message body.",
+          "help": "Required. Secrets are redacted before writing to disk or echoing output."
+        },
+        "ticket": {
+          "label": "Related ticket (--ticket)",
+          "tooltip": "Optional ticket id referenced by the message.",
+          "help": "Helps receivers understand which ticket the signal concerns."
+        },
+        "path": {
+          "label": "Related path (--path)",
+          "tooltip": "Optional file or folder path (repeatable).",
+          "help": "May be repeated to list paths relevant to the message."
+        },
+        "ttl-minutes": {
+          "label": "TTL in minutes (--ttl-minutes)",
+          "tooltip": "Relative expiry duration in positive minutes.",
+          "help": "Conflicts with --expires-at. Required for pause (at most 1440 minutes) when --expires-at is omitted."
+        },
+        "expires-at": {
+          "label": "Expiry timestamp (--expires-at)",
+          "tooltip": "Explicit UTC RFC3339 expiry timestamp.",
+          "help": "Conflicts with --ttl-minutes. Must be strictly after the send time and at most 24 hours ahead for pause."
+        },
+        "msg-id": {
+          "label": "Message id (--msg-id)",
+          "tooltip": "Optional explicit safe message id.",
+          "help": "Letters, digits, and hyphens only. Rejected if that id already exists."
+        },
+        "agent-id": {
+          "label": "Sender agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id.",
+          "help": "Optional explicit sender id when calling on behalf of a known session."
+        },
+        "agent-name": {
+          "label": "Sender name (--agent-name)",
+          "tooltip": "Override the sender display name.",
+          "help": "Optional display name shown beside the sender id."
+        },
+        "program": {
+          "label": "Sender program (--program)",
+          "tooltip": "Override the sender program label.",
+          "help": "Optional runtime or host label stored in sender metadata."
+        },
+        "project": {
+          "label": "Sender project (--project)",
+          "tooltip": "Override the sender project key.",
+          "help": "Optional project key stored in sender metadata."
+        },
+        "sender-ticket": {
+          "label": "Sender ticket (--sender-ticket)",
+          "tooltip": "Override the sender active ticket id.",
+          "help": "Optional ticket id stored in sender metadata without colliding with --ticket."
+        }
+      }
+    },
+    "agents.read": {
+      "short": "Reads coordination messages for the calling agent and records delivery receipts.",
+      "summary": "Read targeted agent coordination messages.",
+      "whatItDoes": "Prefilters messages addressed to the calling agent, its project, or its ticket (other messages only when explicitly requested). Excludes confirmed messages unless requested, writes idempotent delivery receipts on inbox reads, and reports deliveredTo and confirmedBy lists.",
+      "whenToUse": "Use it to check incoming stop, pause, attention, or info messages, or with --sent-by-me to inspect delivery and confirmation receipts.",
+      "whatItChanges": "Writes delivery ack files under the configured acks directory for addressed inbox reads unless --no-delivery-ack or --sent-by-me is set.",
+      "params": {
+        "agent-id": {
+          "label": "Caller agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id.",
+          "help": "Used to match direct messages and record receipts."
+        },
+        "agent-name": {
+          "label": "Caller name (--agent-name)",
+          "tooltip": "Override the caller display name.",
+          "help": "Stored on delivery receipts created during this read."
+        },
+        "program": {
+          "label": "Caller program (--program)",
+          "tooltip": "Override the caller program label.",
+          "help": "Optional runtime label for the resolved caller identity."
+        },
+        "project": {
+          "label": "Caller project (--project)",
+          "tooltip": "Override the caller project key.",
+          "help": "Used to match project-scoped messages case-insensitively."
+        },
+        "ticket": {
+          "label": "Caller ticket (--ticket)",
+          "tooltip": "Override the caller active ticket id.",
+          "help": "Used to match ticket-scoped messages case-insensitively."
+        },
+        "kind": {
+          "label": "Kind filter (--kind)",
+          "tooltip": "Filter by stop, pause, attention, or info.",
+          "help": "Repeatable or comma-separated list of message kinds."
+        },
+        "target-type": {
+          "label": "Target type (--target-type)",
+          "tooltip": "Filter by agent, project, or ticket scope.",
+          "help": "Accepted values are agent, project, and ticket."
+        },
+        "target-value": {
+          "label": "Target value (--target-value)",
+          "tooltip": "Filter by exact or case-insensitive target key.",
+          "help": "Requires --target-type."
+        },
+        "include-confirmed": {
+          "label": "Include confirmed (--include-confirmed)",
+          "tooltip": "Keep messages already confirmed by this caller.",
+          "help": "By default, messages confirmed by the caller are hidden."
+        },
+        "include-others": {
+          "label": "Include others (--include-others)",
+          "tooltip": "Return messages not addressed to the caller.",
+          "help": "Disabled by default to keep inbox reads quiet."
+        },
+        "include-expired": {
+          "label": "Include expired (--include-expired)",
+          "tooltip": "Include messages whose expiry time has passed.",
+          "help": "By default, expired messages are omitted."
+        },
+        "sent-by-me": {
+          "label": "Sent by me (--sent-by-me)",
+          "tooltip": "List messages sent by the calling agent.",
+          "help": "Shows deliveredTo and confirmedBy without writing new delivery receipts."
+        },
+        "no-delivery-ack": {
+          "label": "Skip delivery ack (--no-delivery-ack)",
+          "tooltip": "Read without writing delivery receipt files.",
+          "help": "Useful for passive inspection of an inbox."
+        }
+      }
+    },
+    "agents.confirm": {
+      "short": "Confirms receipt of a coordination message for the calling agent.",
+      "summary": "Confirm a coordination message.",
+      "whatItDoes": "Writes an idempotent, atomic confirmation receipt keyed by message id and receiver agent id so confirmed messages are hidden on subsequent reads and senders can see the confirmation.",
+      "whenToUse": "Use it after reading and handling a direct, project, or ticket message.",
+      "whatItChanges": "Creates one confirmation ack JSON file under the configured acks directory if not already present.",
+      "params": {
+        "msg-id": {
+          "label": "Message id (--msg-id)",
+          "tooltip": "Identifier of the message to confirm.",
+          "help": "May also be passed as a single positional argument, not both."
+        },
+        "note": {
+          "label": "Note (--note)",
+          "tooltip": "Optional short confirmation note.",
+          "help": "Secrets are redacted before writing."
+        },
+        "agent-id": {
+          "label": "Receiver agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id.",
+          "help": "Identifies which receiver confirmed the message."
+        },
+        "agent-name": {
+          "label": "Receiver name (--agent-name)",
+          "tooltip": "Override the receiver display name.",
+          "help": "Stored in the confirmation receipt."
+        },
+        "program": {
+          "label": "Receiver program (--program)",
+          "tooltip": "Override the receiver program label.",
+          "help": "Optional runtime label for the resolved caller identity."
+        },
+        "project": {
+          "label": "Receiver project (--project)",
+          "tooltip": "Override the receiver project key.",
+          "help": "Optional project key for the resolved caller identity."
+        },
+        "ticket": {
+          "label": "Receiver ticket (--ticket)",
+          "tooltip": "Override the receiver active ticket id.",
+          "help": "Optional ticket id for the resolved caller identity."
+        }
+      }
+    },
+    "agents.ask": {
+      "short": "Starts or continues a bounded ticket-scoped Q&A exchange with another agent.",
+      "summary": "Ask a question in a bounded agent Q&A exchange.",
+      "whatItDoes": "Creates or appends a question turn under exchanges inside the configured messages folder, redacts secrets, enforces ticket scope and round limits, and dispatches the question through the message store with best-effort live host push.",
+      "whenToUse": "Use it to ask another agent a focused question tied to one ticket without unbounded back-and-forth.",
+      "whatItChanges": "Writes or updates one exchange JSON file under exchanges and writes one attention message under messages (plus optional live host delivery).",
+      "params": {
+        "to-agent": {
+          "label": "Responder agent (--to-agent)",
+          "tooltip": "Target agent id for a new Q&A exchange.",
+          "help": "Required when starting a new exchange without --exchange. Broadcast targets are refused."
+        },
+        "exchange": {
+          "label": "Exchange id (--exchange)",
+          "tooltip": "Existing open Q&A exchange id to continue.",
+          "help": "Optional. When omitted, a new exchange id is created."
+        },
+        "ticket": {
+          "label": "Ticket id (--ticket)",
+          "tooltip": "Ticket identifier scoping this exchange.",
+          "help": "Required. Must match the exchange ticket when continuing an existing exchange."
+        },
+        "text": {
+          "label": "Question text (--text)",
+          "tooltip": "Question body sent to the responder.",
+          "help": "Required. Secrets are redacted before writing to disk or echoing output."
+        },
+        "max-rounds": {
+          "label": "Max rounds (--max-rounds)",
+          "tooltip": "Optional cap on question/answer rounds.",
+          "help": "Positive integer not exceeding the configured qaMaxRounds limit."
+        },
+        "agent-id": {
+          "label": "Sender agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id.",
+          "help": "Optional explicit initiator id when calling on behalf of a known session."
+        },
+        "agent-name": {
+          "label": "Sender name (--agent-name)",
+          "tooltip": "Override the sender display name.",
+          "help": "Optional display name stored on the question turn."
+        },
+        "program": {
+          "label": "Sender program (--program)",
+          "tooltip": "Override the sender program label.",
+          "help": "Optional runtime or host label stored in sender metadata."
+        },
+        "project": {
+          "label": "Sender project (--project)",
+          "tooltip": "Override the sender project key.",
+          "help": "Optional project key stored in sender metadata."
+        },
+        "sender-ticket": {
+          "label": "Sender ticket (--sender-ticket)",
+          "tooltip": "Override the sender active ticket id.",
+          "help": "Optional ticket id stored in sender metadata without colliding with --ticket."
+        }
+      }
+    },
+    "agents.answer": {
+      "short": "Replies to an open Q&A exchange and closes it at the round limit.",
+      "summary": "Answer a question in an open agent Q&A exchange.",
+      "whatItDoes": "Appends a redacted answer turn for the exchange responder, increments roundsUsed, closes the exchange with round-limit once roundsUsed reaches maxRounds, and dispatches the answer back to the initiator with best-effort live host push.",
+      "whenToUse": "Use it as the assigned responder to answer an open question turn in a ticket-scoped exchange.",
+      "whatItChanges": "Updates the exchange JSON file under exchanges and writes one attention message under messages (plus optional live host delivery).",
+      "params": {
+        "exchange": {
+          "label": "Exchange id (--exchange)",
+          "tooltip": "Identifier of the open exchange to answer.",
+          "help": "Required. Must name an open exchange awaiting an answer from this caller."
+        },
+        "text": {
+          "label": "Answer text (--text)",
+          "tooltip": "Answer body sent back to the initiator.",
+          "help": "Required. Secrets are redacted before writing to disk or echoing output."
+        },
+        "agent-id": {
+          "label": "Responder agent id (--agent-id)",
+          "tooltip": "Override the resolved calling agent id.",
+          "help": "Must match the responderId recorded on the exchange."
+        },
+        "agent-name": {
+          "label": "Responder name (--agent-name)",
+          "tooltip": "Override the responder display name.",
+          "help": "Optional display name stored on the answer turn."
+        },
+        "program": {
+          "label": "Responder program (--program)",
+          "tooltip": "Override the responder program label.",
+          "help": "Optional runtime or host label stored in sender metadata."
+        },
+        "project": {
+          "label": "Responder project (--project)",
+          "tooltip": "Override the responder project key.",
+          "help": "Optional project key stored in sender metadata."
+        },
+        "ticket": {
+          "label": "Responder ticket (--ticket)",
+          "tooltip": "Override the responder active ticket id.",
+          "help": "Optional ticket id stored in sender metadata."
+        }
+      }
+    },
+    "agents.exchanges": {
+      "short": "Lists owner-readable Q&A exchange transcripts from the message store.",
+      "summary": "List agent Q&A exchanges.",
+      "whatItDoes": "Reads exchange JSON transcripts under exchanges inside the configured messages folder, applies optional id, ticket, and status filters, and skips corrupt files while counting them.",
+      "whenToUse": "Use it to inspect open or closed ticket-scoped Q&A conversations between agents.",
+      "whatItChanges": "It only reads. It changes nothing.",
+      "params": {
+        "id": {
+          "label": "Exchange id (--id)",
+          "tooltip": "Filter to one exact exchange identifier.",
+          "help": "Optional safe exchange id filter."
+        },
+        "ticket": {
+          "label": "Ticket filter (--ticket)",
+          "tooltip": "Filter exchanges by ticket identifier.",
+          "help": "Optional case-insensitive ticket filter."
+        },
+        "status": {
+          "label": "Status filter (--status)",
+          "tooltip": "Filter exchanges by open or closed state.",
+          "help": "Accepted values are open and closed."
+        },
+        "project": {
+          "label": "Project filter (--project)",
+          "tooltip": "Accepted for CLI consistency with agents subcommands.",
+          "help": "Optional project label accepted on the command line."
+        }
+      }
+    },
+    "session.start": {
+      "short": "Starts a managed process session from a configured profile.",
+      "summary": "Start a managed session from a named profile.",
+      "whatItDoes": "Validates sessions.enabled, the selected profile, allowlisted environment overrides, nesting depth, and active session limits, then starts the session inside the per-user resident host and returns its identifier immediately. Caller-supplied command lines are refused.",
+      "whenToUse": "Use it to launch a long-lived session that continues running after the starting command exits.",
+      "whatItChanges": "Auto-starts the per-user resident session host if needed, spawns the profile process inside its own Job Object, and creates its output log file under the state directory.",
+      "params": {
+        "profile": {
+          "label": "Profile (--profile)",
+          "tooltip": "Name of the configured session profile.",
+          "help": "Required. Must match a profile defined under sessions.profiles in cli-settings.json."
+        },
+        "cwd": {
+          "label": "Working directory (--cwd)",
+          "tooltip": "Starting working folder for the session process.",
+          "help": "Optional path passed as the process working directory."
+        },
+        "prompt": {
+          "label": "Prompt (--prompt)",
+          "tooltip": "Initial prompt text sent to the session.",
+          "help": "Redacted in command logs and answers."
+        },
+        "title": {
+          "label": "Title (--title)",
+          "tooltip": "Short display label for the session.",
+          "help": "Optional title shown in session listings; secrets are redacted."
+        },
+        "model": {
+          "label": "Model (--model)",
+          "tooltip": "Override the profile model name.",
+          "help": "Optional model identifier passed to the session adapter."
+        },
+        "env": {
+          "label": "Environment override (--env)",
+          "tooltip": "Pass an allowlisted KEY=VALUE override.",
+          "help": "Repeatable. Only keys listed in the profile envAllow are accepted; values are masked and never persisted."
+        },
+        "slot": {
+          "label": "Named slot (--slot)",
+          "tooltip": "Reserve a configured named slot for this session.",
+          "help": "Repeatable. Merged with the profile default slots. Full slots return a structured holder report instead of starting."
+        },
+        "wait": {
+          "label": "Slot wait (--wait)",
+          "tooltip": "Wait up to this duration if a requested slot is full.",
+          "help": "Accepts a non-negative duration such as 0, 5s, or 1m, capped by sessions.maxSlotWaitSeconds."
+        },
+        "sender": {
+          "label": "Sender label (--sender)",
+          "tooltip": "Optional sender identifier for start attribution.",
+          "help": "Inside agent or managed-session environments the sender role is always forced to agent."
+        },
+        "agent-id": {
+          "label": "Agent id (--agent-id)",
+          "tooltip": "Optional agent identity attached to the session.",
+          "help": "Used by live agent message delivery to target this session directly."
+        },
+        "project": {
+          "label": "Project key (--project)",
+          "tooltip": "Optional project key attached to the session.",
+          "help": "Used by live agent message delivery to match project-scoped messages."
+        },
+        "ticket": {
+          "label": "Ticket id (--ticket)",
+          "tooltip": "Optional ticket identifier attached to the session.",
+          "help": "Used by live agent message delivery to match ticket-scoped messages."
+        }
+      }
+    },
+    "session.list": {
+      "short": "Lists active (or all) managed sessions owned by the resident host.",
+      "summary": "List managed sessions.",
+      "whatItDoes": "Queries the per-user resident session host without auto-starting it and returns redacted metadata for active sessions (or all sessions including ended and failed when --all is set).",
+      "whenToUse": "Use it to inspect running sessions, their states, nesting depth, and last output age.",
+      "whatItChanges": "It only reads. It changes nothing and does not auto-start the session host.",
+      "params": {
+        "all": {
+          "label": "Include ended (--all)",
+          "tooltip": "Include ended and failed sessions in the list.",
+          "help": "By default only active sessions are listed."
+        }
+      }
+    },
+    "session.status": {
+      "short": "Shows metadata, provider session id, and message records for one session.",
+      "summary": "Inspect status of one managed session.",
+      "whatItDoes": "Fetches redacted session metadata, optional provider-reported session id, and sender-attributed message records (without message bodies) from the resident host.",
+      "whenToUse": "Use it to check a session state, exit code, stop reason, or message delivery history.",
+      "whatItChanges": "It only reads. It changes nothing.",
+      "params": {
+        "id": {
+          "label": "Session id (<id>)",
+          "tooltip": "Identifier of the target session.",
+          "help": "Required positional session id returned by session start or list."
+        }
+      }
+    },
+    "session.output": {
+      "short": "Reads live or saved output from a managed session by byte offset.",
+      "summary": "Read session output from a byte offset.",
+      "whatItDoes": "Reads redacted output starting at --offset up to --max-bytes, optionally waiting up to --follow for new output while the session runs. Falls back to the saved log file when the host is not running.",
+      "whenToUse": "Use it to tail live output from concurrent callers or inspect saved output after exit.",
+      "whatItChanges": "It only reads. It changes nothing.",
+      "params": {
+        "id": {
+          "label": "Session id (<id>)",
+          "tooltip": "Identifier of the target session.",
+          "help": "Required positional session id."
+        },
+        "offset": {
+          "label": "Byte offset (--offset)",
+          "tooltip": "Starting byte offset in the session log.",
+          "help": "Non-negative integer offset. Pass nextOffset from the previous call to continue reading."
+        },
+        "max-bytes": {
+          "label": "Max bytes (--max-bytes)",
+          "tooltip": "Maximum number of bytes to return.",
+          "help": "Accepts an exact byte count or binary size suffix such as 64KB."
+        },
+        "follow": {
+          "label": "Follow duration (--follow)",
+          "tooltip": "Wait up to this duration for new output.",
+          "help": "Accepts a non-negative duration such as 0, 500ms, or 5s."
+        }
+      }
+    },
+    "session.message": {
+      "short": "Sends a sender-attributed message into a running managed session.",
+      "summary": "Send a message to a running session.",
+      "whatItDoes": "Delivers text to the session protocol adapter and returns whether it was taken immediately, mid-turn, or queued for the next turn. Always forces senderRole=agent inside agent or managed-session environments.",
+      "whenToUse": "Use it to follow up with or steer a running managed session.",
+      "whatItChanges": "Sends the message into the target session process and appends a redacted attribution record.",
+      "params": {
+        "id": {
+          "label": "Session id (<id>)",
+          "tooltip": "Identifier of the target session.",
+          "help": "Required positional session id."
+        },
+        "text": {
+          "label": "Message text (--text)",
+          "tooltip": "Text delivered to the session.",
+          "help": "Required non-empty message body; redacted in command logs."
+        },
+        "sender": {
+          "label": "Sender label (--sender)",
+          "tooltip": "Optional sender identifier.",
+          "help": "Inside agent or managed-session environments the sender role is always forced to agent."
+        }
+      }
+    },
+    "session.interrupt": {
+      "short": "Interrupts the active turn of a running session without stopping it.",
+      "summary": "Interrupt a session turn.",
+      "whatItDoes": "Asks the session protocol adapter to cancel the current turn while keeping the session alive where supported, and reports whether interruption is supported.",
+      "whenToUse": "Use it to cancel a stuck or unwanted turn without terminating the session.",
+      "whatItChanges": "Sends a turn-interrupt signal to the running session process when supported.",
+      "params": {
+        "id": {
+          "label": "Session id (<id>)",
+          "tooltip": "Identifier of the target session.",
+          "help": "Required positional session id."
+        }
+      }
+    },
+    "session.stop": {
+      "short": "Stops a managed session politely and cleans up its process tree.",
+      "summary": "Stop a managed session.",
+      "whatItDoes": "Requests a polite stop and, after --grace expires, terminates only that session's Job Object process tree while leaving sibling sessions untouched. Records exit code and stop reason.",
+      "whenToUse": "Use it to end a managed session and ensure no child processes remain.",
+      "whatItChanges": "Stops the target session process and its descendants and updates final state and exit metadata.",
+      "params": {
+        "id": {
+          "label": "Session id (<id>)",
+          "tooltip": "Identifier of the target session.",
+          "help": "Required positional session id."
+        },
+        "grace": {
+          "label": "Stop grace (--grace)",
+          "tooltip": "Wait duration before terminating the process tree.",
+          "help": "Accepts a non-negative duration such as 0, 500ms, or 5s."
+        }
+      }
+    },
+    "session.resources": {
+      "short": "Reports host memory, CPU load, named session slots with holders, and devices with lease state.",
+      "summary": "Show live host resources, session slots, and devices.",
+      "whatItDoes": "Joins live RAM, CPU load, and slot holders from the session host (or local metrics and zero-holder configured slots when stopped) with live devices and read-only lease state. Reports unknown whenever any source cannot be read, never free.",
+      "whenToUse": "Use it before starting a session to check available memory, CPU load, occupied slots, and reachable devices in one answer.",
+      "whatItChanges": "It only reads. It does not auto-start the session host and never modifies lease files.",
+      "params": {}
+    },
+    "gateway.status": {
+      "short": "Shows whether the shared MCP engine runs, how many agent servers use it and how much memory it holds.",
+      "summary": "Show the state of the shared MCP engine.",
+      "whatItDoes": "Asks the resident engine of this user for its process, version, connected agent servers, running calls, standby workers, SSH connections and memory against its budget. When none runs, says so and whether the setting is on.",
+      "whenToUse": "Use it to see what the FileDO tool servers of your agents share, or before updating FileDO.",
+      "whatItChanges": "It only reads. It never starts an engine.",
+      "params": {}
+    },
+    "gateway.stop": {
+      "short": "Stops the shared MCP engine; agent servers that used it keep working on their own.",
+      "summary": "Stop the shared MCP engine.",
+      "whatItDoes": "Asks the resident engine to finish its running calls and end. Managed sessions it hosts keep running until they end, unless --force is given. Exits 0 when no engine runs.",
+      "whenToUse": "Use it before replacing or updating FileDO.",
+      "whatItChanges": "Ends the engine process. With --force it also stops the managed sessions the process hosts.",
+      "params": {
+        "force": {
+          "label": "Stop sessions too (--force)",
+          "tooltip": "Also stop the managed sessions the engine hosts.",
+          "help": "Without it the engine stops and running managed sessions continue."
+        }
+      }
+    },
+    "gateway.enable": {
+      "short": "Turns on the shared MCP gateway in cli-settings.json without touching other settings.",
+      "summary": "Enable the shared MCP gateway.",
+      "whatItDoes": "Atomically sets gateway.enabled to true in cli-settings.json, creating the file when missing and keeping every other setting (hosts, budgets, unknown keys). Does not start an engine; MCP servers already open pick up the change after a reconnect. Not exposed over MCP.",
+      "whenToUse": "Use it to opt in to the shared MCP engine from the CLI instead of editing cli-settings.json by hand.",
+      "whatItChanges": "Updates only gateway.enabled in cli-settings.json (no write if already true). Does not start or stop an engine process.",
+      "params": {}
+    },
+    "gateway.disable": {
+      "short": "Turns off the shared MCP gateway in cli-settings.json without touching other settings.",
+      "summary": "Disable the shared MCP gateway.",
+      "whatItDoes": "Atomically sets gateway.enabled to false in cli-settings.json, keeping every other setting (hosts, budgets, unknown keys). Leaves a missing file untouched. Does not stop a running engine; MCP servers already open pick up the change after a reconnect. Not exposed over MCP.",
+      "whenToUse": "Use it to opt out of the shared MCP engine from the CLI instead of editing cli-settings.json by hand.",
+      "whatItChanges": "Updates only gateway.enabled in cli-settings.json (no write if missing or already false). Does not start or stop an engine process.",
+      "params": {}
+    },
+    "devices": {
+      "short": "Lists configured computers and Android devices with live connectivity and read-only lease status.",
+      "summary": "Show configured computers, Android devices, live reachability, and current lease holder.",
+      "whatItDoes": "Checks configured computers over SSH and attached Android devices over adb concurrently, joins the result with read-only lease files when configured, and prints a table or structured JSON. Distinct from query devices, which lists local Windows hardware.",
+      "whenToUse": "Use it to see which computers, phones, or emulators are reachable right now and whether another session currently holds one.",
+      "whatItChanges": "Read-only. Never creates, modifies, renews, or deletes lease files. Unconfigured or unreadable lease folders report use as unknown, never free.",
+      "params": {
+        "fresh": {
+          "label": "Bypass probe cache (--fresh)",
+          "tooltip": "Run live connectivity probes instead of reusing cached results.",
+          "help": "Forces fresh SSH and adb checks even when a recent cached probe is still within its TTL. Lease state is always read fresh."
+        },
+        "kind": {
+          "label": "Device kind (--kind)",
+          "tooltip": "Filter devices by kind: windows or android.",
+          "help": "Limits probing and output to configured windows computers or Android devices."
+        },
+        "name": {
+          "label": "Device name or serial (--name)",
+          "tooltip": "Filter output to one device name or adb serial.",
+          "help": "Matches a configured device name, serial, or adb:<serial> case-insensitively."
+        },
+        "timeout": {
+          "label": "Probe timeout (--timeout)",
+          "tooltip": "Override per-probe connectivity timeout (1ms..60s).",
+          "help": "Overrides the configured per-device probe timeout for this call. Accepts durations such as 500ms or 3s."
+        }
+      }
+    },
+    "devices.claim": {
+      "short": "Claims one or more device leases atomically under the configured lease store.",
+      "summary": "Claim device lease(s) exclusively for this session and holder.",
+      "whatItDoes": "Acquires the store lock, sweeps dead or stale leases, and creates lease files atomically with O_CREATE|O_EXCL. Multi-key claims take every requested target or none (rolling back newly created files on loss). With --any, takes the first free target. Re-claiming an already owned target succeeds as already-mine. A busy target is a normal exit-0 answer naming the current holder.",
+      "whenToUse": "Use it before running tests or remote work on a shared computer, phone, emulator, or target key so concurrent agents do not collide.",
+      "whatItChanges": "Creates or keeps schema-1 JSON lease files in the configured devices.leasesDir and may remove dead, stale, or old corrupt leases during the pre-claim sweep. Never modifies owner-hold or unknown-schema files.",
+      "params": {
+        "target": {
+          "label": "Device targets (<target>)",
+          "tooltip": "One or more configured device names, adb:<serial> values, or raw lease keys.",
+          "help": "Target identifiers to claim. Configured host names resolve to their canonical lease keys; raw keys must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$."
+        },
+        "any": {
+          "label": "Claim first free (--any)",
+          "tooltip": "Claim the first available target instead of all targets together.",
+          "help": "Checks requested targets in order and claims the first free or already-owned key, returning busy only when every target is held by another owner."
+        },
+        "reason": {
+          "label": "Lease reason (--reason)",
+          "tooltip": "Short text explaining why the device is held.",
+          "help": "Stored in the lease JSON so other agents inspecting devices see what the holder is doing."
+        },
+        "holder": {
+          "label": "Holder label (--holder)",
+          "tooltip": "Optional sub-owner label distinguishing sibling agents in one session.",
+          "help": "Combined with sessionId as the ownership tuple (sessionId, holder). Falls back to the configured holderEnv variable when omitted."
+        },
+        "session": {
+          "label": "Session id (--session)",
+          "tooltip": "Override the resolved owning session identifier.",
+          "help": "Sets sessionId explicitly instead of resolving it from environment or caller identity."
+        },
+        "project": {
+          "label": "Project name (--project)",
+          "tooltip": "Override the project label recorded on the lease.",
+          "help": "Optional project metadata shown to other sessions when inspecting busy devices."
+        },
+        "owner-pid": {
+          "label": "Owner PID (--owner-pid)",
+          "tooltip": "Explicit persistent owner process PID (0 = auto-detect, -1 = disable).",
+          "help": "Records the process PID used for dead-holder liveness checks. Positive values probe that PID directly; 0 walks ancestors; -1 writes a legacy lease without ownerPid."
+        },
+        "transcript": {
+          "label": "Transcript path (--transcript)",
+          "tooltip": "Optional path to the owning session transcript for activity checks.",
+          "help": "Stored in the lease file as transcriptPath so legacy activity checks consider its modification time."
+        }
+      }
+    },
+    "devices.release": {
+      "short": "Releases device leases owned by the caller or a finished session.",
+      "summary": "Release one or more device leases after verifying ownership.",
+      "whatItDoes": "Acquires the store lock and removes matching lease files. Verifies exact sessionId and case-insensitive holder ownership on target releases, refusing foreign live, sibling-holder, or owner-hold leases with exit 10 and reason conflict. Supports --all for the caller's leases and --owner-session for finished-session cleanup.",
+      "whenToUse": "Use it when work on a claimed device finishes or when a runner cleans up leases left by a finished session.",
+      "whatItChanges": "Deletes matching lease JSON files from devices.leasesDir. Absent targets succeed idempotently. Never removes owner-hold or unrecognized lease files.",
+      "params": {
+        "target": {
+          "label": "Device targets (<target>)",
+          "tooltip": "One or more device names, adb:<serial> values, or raw lease keys to release.",
+          "help": "Cannot be combined with --all or --owner-session. Absent targets succeed with outcome absent."
+        },
+        "all": {
+          "label": "Release all owned (--all)",
+          "tooltip": "Release every lease owned by the caller session and holder.",
+          "help": "Scans devices.leasesDir and removes all valid leases matching the resolved (sessionId, holder), skipping owner-hold."
+        },
+        "holder": {
+          "label": "Holder label (--holder)",
+          "tooltip": "Optional sub-owner label matching the lease holder.",
+          "help": "Must match the lease holder case-insensitively. Falls back to the configured holderEnv variable when omitted."
+        },
+        "session": {
+          "label": "Session id (--session)",
+          "tooltip": "Override the caller session identifier used for ownership checks.",
+          "help": "Must match the lease sessionId exactly for the release to proceed."
+        },
+        "owner-session": {
+          "label": "Finished session id (--owner-session)",
+          "tooltip": "Force-release all leases owned by an exact finished sessionId.",
+          "help": "Skips liveness checks strictly for finished-session cleanup. Always refuses the reserved owner-hold session."
+        }
+      }
+    },
+    "devices.renew": {
+      "short": "Refreshes lastSeenAt on owned device leases without altering claimedAt.",
+      "summary": "Renew heartbeat timestamps on one or more owned device leases.",
+      "whatItDoes": "Acquires the store lock, verifies (sessionId, holder) ownership, and atomically updates lastSeenAt while keeping claimedAt and unknown JSON fields intact. Refuses foreign, sibling-holder, or owner-hold leases with exit 10 and reason conflict.",
+      "whenToUse": "Use it during long-running device operations so legacy or heartbeat-aware checks see fresh activity.",
+      "whatItChanges": "Rewrites lastSeenAt atomically in matching lease JSON files inside devices.leasesDir. Leaves claimedAt and other fields unchanged.",
+      "params": {
+        "target": {
+          "label": "Device targets (<target>)",
+          "tooltip": "One or more device names, adb:<serial> values, or raw lease keys to renew.",
+          "help": "Cannot be combined with --all. Absent targets are reported with outcome absent."
+        },
+        "all": {
+          "label": "Renew all owned (--all)",
+          "tooltip": "Renew every lease owned by the caller session and holder.",
+          "help": "Scans devices.leasesDir and refreshes lastSeenAt on all valid leases matching (sessionId, holder)."
+        },
+        "holder": {
+          "label": "Holder label (--holder)",
+          "tooltip": "Optional sub-owner label matching the lease holder.",
+          "help": "Must match the lease holder case-insensitively. Falls back to the configured holderEnv variable when omitted."
+        },
+        "session": {
+          "label": "Session id (--session)",
+          "tooltip": "Override the caller session identifier used for ownership checks.",
+          "help": "Must match the lease sessionId exactly for the renewal to proceed."
+        }
+      }
+    },
+    "devices.sweep": {
+      "short": "Sweeps dead-holder, stale, ceiling-exceeded, and old corrupt device leases.",
+      "summary": "Clean up expired or dead-owner lease files in the configured lease store.",
+      "whatItDoes": "Acquires the store lock and evaluates each JSON lease file under the DEVICE-LEASE rules: removes confirmed-dead ownerPid leases, stale or ceiling-exceeded legacy leases, and corrupt files older than 60s. Preserves live owners within ceiling, undetermined probes, owner-hold, and unknown-schema files.",
+      "whenToUse": "Use it periodically or after crashes to clear orphaned leases without risking live or reserved holds.",
+      "whatItChanges": "Deletes only confirmed dead, stale, ceiling-exceeded, or >60s corrupt lease JSON files from devices.leasesDir.",
+      "params": {}
+    },
+    "priv.status": {
+      "short": "Shows the privileged operation switches and elevated allow-list for the calling account.",
+      "summary": "Show effective privileged operation switches for this account.",
+      "whatItDoes": "Asks the FileDO background service for the current account's six category switches, master NoAdminQueries flag, and elevated allow-list entries.",
+      "whenToUse": "Use it to confirm which owner-controlled privileged categories are enabled before calling priv commands.",
+      "whatItChanges": "Read-only. Writes an audit entry when answered by the service and changes no policy settings.",
+      "params": {}
+    },
+    "priv.service": {
+      "short": "Starts, stops, restarts, changes startup mode, or restores a Windows service through the FileDO service.",
+      "summary": "Perform typed, audited Windows service actions through the background service.",
+      "whatItDoes": "Sends a typed service request (start, stop, restart, startup, or restore) to the FileDO background service, which enforces CategoryServices, writes a pre-execution audit record, and saves startup rollback snapshots.",
+      "whenToUse": "Use it when the owner has enabled the services category and a non-elevated session must manage a service cleanly.",
+      "whatItChanges": "Changes the target service state or startup type when allowed. Protected OS services are refused.",
+      "params": {}
+    },
+    "priv.env": {
+      "short": "Sets, removes, or restores a machine environment variable with rollback snapshots.",
+      "summary": "Manage typed, reversible machine environment variables through the background service.",
+      "whatItDoes": "Sends a typed environment request to the FileDO background service, which enforces CategoryEnv, saves prior state for rollback, masks sensitive values in audit logs, and broadcasts environment updates.",
+      "whenToUse": "Use it when the owner has enabled the env category and a machine-wide variable must be updated reversibly.",
+      "whatItChanges": "Updates or removes the named machine environment variable and saves a reversal snapshot.",
+      "params": {
+        "expand": {
+          "label": "Expandable string (--expand)",
+          "tooltip": "Store the variable as REG_EXPAND_SZ instead of REG_SZ.",
+          "help": "Use when the value contains references such as %SystemRoot% that Windows expands on read."
+        }
+      }
+    },
+    "priv.firewall": {
+      "short": "Adds, removes, or lists FileDO-owned Windows Firewall rules.",
+      "summary": "Manage ownership-tagged Windows Firewall rules through the background service.",
+      "whatItDoes": "Sends a typed firewall request to the FileDO background service, which enforces CategoryFirewall, tags created rules as FileDO-owned, and refuses to remove rules owned by Windows or other programs.",
+      "whenToUse": "Use it when the owner has enabled the firewall category and a temporary or scoped firewall rule is needed.",
+      "whatItChanges": "Creates or removes only FileDO-owned Windows Firewall rules.",
+      "params": {
+        "direction": {
+          "label": "Direction (--direction)",
+          "tooltip": "Traffic direction for the rule (in or out).",
+          "help": "Choose in for inbound rules or out for outbound rules."
+        },
+        "action": {
+          "label": "Rule action (--action)",
+          "tooltip": "Whether the rule allows or blocks matching traffic.",
+          "help": "Accepts allow or block."
+        },
+        "protocol": {
+          "label": "Protocol (--protocol)",
+          "tooltip": "Network protocol matched by the rule (tcp, udp, or any).",
+          "help": "Restricts the rule to TCP, UDP, or any protocol."
+        },
+        "local-ports": {
+          "label": "Local ports (--local-ports)",
+          "tooltip": "Comma-separated local ports or port ranges.",
+          "help": "Specify ports 1-65535 or inclusive ranges such as 8080-8090."
+        },
+        "remote-ports": {
+          "label": "Remote ports (--remote-ports)",
+          "tooltip": "Comma-separated remote ports or port ranges.",
+          "help": "Specify ports 1-65535 or inclusive ranges such as 443,8443."
+        },
+        "program": {
+          "label": "Program path (--program)",
+          "tooltip": "Absolute local path to the executable scoped by the rule.",
+          "help": "Must be a local drive path without wildcards or UNC prefixes."
+        },
+        "profile": {
+          "label": "Profile (--profile)",
+          "tooltip": "Windows Firewall profile (domain, private, public, or any).",
+          "help": "Limits the rule to the selected network profile."
+        }
+      }
+    },
+    "priv.hosts": {
+      "short": "Sets, removes, or restores a managed block inside the Windows hosts file.",
+      "summary": "Edit a managed, reversible hosts-file block through the background service.",
+      "whatItDoes": "Sends a typed hosts request to the FileDO background service, which enforces CategoryHosts, preserves all bytes outside the managed block markers, and stores a reversal snapshot.",
+      "whenToUse": "Use it when the owner has enabled the hosts category and needs reversible local hostname entries.",
+      "whatItChanges": "Replaces or removes only the named FileDO-managed block in the hosts file and records a snapshot.",
+      "params": {
+        "entry": {
+          "label": "Hosts entry (--entry)",
+          "tooltip": "Mapping in the form <ip>=<host1[,host2..]>.",
+          "help": "Repeat --entry to add multiple validated IP-to-hostname lines inside the managed block."
+        }
+      }
+    },
+    "priv.installer": {
+      "short": "Runs a checksum-verified .msi or .exe installer silently through the background service.",
+      "summary": "Execute a local installer silently after mandatory SHA-256 verification.",
+      "whatItDoes": "Sends the installer path, required SHA-256 checksum, timeout, and literal arguments to the FileDO background service, which enforces CategoryInstaller and verifies the digest before spawning anything.",
+      "whenToUse": "Use it when the owner has enabled the installer category and an exact installer digest is known.",
+      "whatItChanges": "Runs the verified installer silently under service supervision and logs its digest and masked arguments.",
+      "params": {
+        "sha256": {
+          "label": "SHA-256 checksum (--sha256)",
+          "tooltip": "Required 64-character hexadecimal SHA-256 digest of the installer file.",
+          "help": "Execution is refused before start if the file digest does not match exactly."
+        },
+        "timeout": {
+          "label": "Timeout (--timeout)",
+          "tooltip": "Maximum execution time in seconds or as a duration.",
+          "help": "Accepts values such as 120 or 5m up to the 3600 s maximum."
+        },
+        "arg": {
+          "label": "Installer argument (--arg)",
+          "tooltip": "Single literal argument forwarded without a shell.",
+          "help": "Repeat --arg or pass literal arguments after --."
+        }
+      }
+    },
+    "priv.run": {
+      "short": "Runs an owner allow-listed executable through the FileDO background service.",
+      "summary": "Execute an approved executable under the separate elevated-run switch.",
+      "whatItDoes": "Sends a canonical executable path, literal arguments, optional working folder, optional checksum, and timeout to the FileDO background service, which enforces CategoryElevatedRun and the ElevatedAllowList.",
+      "whenToUse": "Use it only when the owner enabled elevated-run and listed the executable in ElevatedAllowList.",
+      "whatItChanges": "Starts the approved executable under service supervision after writing the pre-execution audit entry.",
+      "params": {
+        "cwd": {
+          "label": "Working folder (--cwd)",
+          "tooltip": "Absolute local working directory for the approved executable.",
+          "help": "Must lie within the entry's allowed folders when folder restrictions are configured."
+        },
+        "sha256": {
+          "label": "SHA-256 checksum (--sha256)",
+          "tooltip": "Optional 64-character hexadecimal SHA-256 digest to verify before launch.",
+          "help": "Checked in addition to any digest pinned in the owner's ElevatedAllowList entry."
+        },
+        "timeout": {
+          "label": "Timeout (--timeout)",
+          "tooltip": "Maximum execution time in seconds or as a duration.",
+          "help": "Accepts values such as 60 or 2m up to the 3600 s maximum."
+        },
+        "arg": {
+          "label": "Program argument (--arg)",
+          "tooltip": "Single literal argument forwarded without a shell.",
+          "help": "Repeat --arg or pass literal arguments after --. Refused when AllowArgs is off for the entry."
+        }
+      }
+    },
+    "priv.rollback": {
+      "short": "Lists saved privileged rollback snapshots or restores one owned by this account.",
+      "summary": "List or restore reversal snapshots created by privileged service operations.",
+      "whatItDoes": "Asks the FileDO background service to list the calling account's snapshots or restore a specific snapshot under the switch of the category that saved it.",
+      "whenToUse": "Use it to undo a previous privileged service startup, environment variable, or hosts block change.",
+      "whatItChanges": "Restores the exact recorded prior state and marks the snapshot restored.",
+      "params": {}
+    },
+    "shell.open": {
+      "short": "Opens a file, folder, or URL with its registered Windows program.",
+      "summary": "Open a file, folder, or URL via Windows ShellExecuteExW without blocking.",
+      "whatItDoes": "Validates the target, refuses raw device paths and script/data URIs, and launches the registered handler with an optional verb and window state.",
+      "whenToUse": "Use it instead of start to open documents, directories, or web addresses from scripts and agents.",
+      "whatItChanges": "Launches the registered handler without waiting; nothing changes with --dry-run.",
+      "params": {
+        "verb": {
+          "label": "Verb (--verb)",
+          "tooltip": "Windows shell verb to invoke.",
+          "help": "Optional verb such as open, edit, or print; empty uses the default verb."
+        },
+        "show": {
+          "label": "Window state (--show)",
+          "tooltip": "Initial window state for the launched program.",
+          "help": "One of normal, minimized, maximized, or hidden. Default is normal."
+        },
+        "params": {
+          "label": "Parameters (--params)",
+          "tooltip": "Arguments passed to the launched program.",
+          "help": "Optional command-line arguments; secrets are masked in history."
+        },
+        "target": {
+          "label": "Target",
+          "tooltip": "File, folder, or URL to open.",
+          "help": "Local path or safe URI such as https://example.com. Raw device paths and javascript/vbscript/data URIs are refused."
+        },
+        "working-dir": {
+          "label": "Working folder (--working-dir)",
+          "tooltip": "Initial working folder for the handler.",
+          "help": "Optional existing folder path used as the working directory."
+        }
+      }
+    },
+    "shell.reveal": {
+      "short": "Reveals a file or folder in FileDO Commander or File Explorer.",
+      "summary": "Reveal a file or folder in FileDO Commander (default when installed) or Windows File Explorer.",
+      "whatItDoes": "Opens the containing folder in FileDO Commander when available, or selects the file in File Explorer using /select.",
+      "whenToUse": "Use it to show a user where a generated or downloaded file sits.",
+      "whatItChanges": "Starts FileDO Commander or File Explorer without blocking; nothing changes with --dry-run.",
+      "params": {
+        "app": {
+          "label": "App (--app)",
+          "tooltip": "Application used to reveal the item.",
+          "help": "auto prefers FileDO Commander with File Explorer fallback; commander or explorer selects one explicitly."
+        },
+        "path": {
+          "label": "Path",
+          "tooltip": "File or folder to reveal.",
+          "help": "Existing file or folder path. Raw device paths and quotes are refused."
+        }
+      }
+    },
+    "shell.shortcut.read": {
+      "short": "Reads metadata from a Windows .lnk shortcut file.",
+      "summary": "Read target, arguments, working folder, description, icon, and window style from a .lnk file.",
+      "whatItDoes": "Loads the shortcut through Windows COM IShellLinkW and IPersistFile without modifying the file.",
+      "whenToUse": "Use it to inspect or verify desktop and Start Menu shortcuts.",
+      "whatItChanges": "Changes nothing on disk.",
+      "params": {
+        "path": {
+          "label": "Shortcut path",
+          "tooltip": "Path to the .lnk shortcut file.",
+          "help": "Existing Windows .lnk file to inspect."
+        }
+      }
+    },
+    "shell.shortcut.create": {
+      "short": "Creates a Windows .lnk shortcut file atomically.",
+      "summary": "Create a .lnk shortcut file with target, arguments, working folder, icon, and window style.",
+      "whatItDoes": "Writes the shortcut via COM IShellLinkW and IPersistFile to a temp file and moves it into place. Existing files are refused unless --overwrite is set.",
+      "whenToUse": "Use it to create desktop, folder, or Start Menu shortcuts from scripts.",
+      "whatItChanges": "Creates a new .lnk file (or replaces one with --overwrite); nothing changes with --dry-run.",
+      "params": {
+        "working-dir": {
+          "label": "Working folder (--working-dir)",
+          "tooltip": "Start-in folder for the shortcut.",
+          "help": "Optional working directory saved in the shortcut."
+        },
+        "path": {
+          "label": "Shortcut path",
+          "tooltip": "Path for the new .lnk file.",
+          "help": "Destination .lnk file path inside an existing folder."
+        },
+        "icon-index": {
+          "label": "Icon index (--icon-index)",
+          "tooltip": "Zero-based icon index inside the icon file.",
+          "help": "Non-negative integer selecting which icon resource to display."
+        },
+        "window-style": {
+          "label": "Window style (--window-style)",
+          "tooltip": "Initial window state when launched.",
+          "help": "One of normal, minimized, maximized, or hidden. Default is normal."
+        },
+        "icon": {
+          "label": "Icon (--icon)",
+          "tooltip": "Icon file path.",
+          "help": "Optional executable, DLL, or ICO path for the shortcut icon."
+        },
+        "overwrite": {
+          "label": "Overwrite (--overwrite)",
+          "tooltip": "Allow replacing an existing shortcut file.",
+          "help": "When false, creating over an existing .lnk file is refused."
+        },
+        "description": {
+          "label": "Description (--description)",
+          "tooltip": "Tooltip text for the shortcut.",
+          "help": "Optional human-readable description stored inside the .lnk file."
+        },
+        "args": {
+          "label": "Arguments (--args)",
+          "tooltip": "Command-line arguments saved in the shortcut.",
+          "help": "Optional arguments passed to the target; secrets are masked in history."
+        },
+        "target": {
+          "label": "Target (--target)",
+          "tooltip": "Target executable or document path.",
+          "help": "Program, file, or folder the shortcut opens."
+        }
+      }
+    },
+    "shell.shortcut.update": {
+      "short": "Updates selected fields of an existing Windows .lnk shortcut.",
+      "summary": "Partially update target, arguments, working folder, description, icon, or window style of a .lnk file.",
+      "whatItDoes": "Reads the existing shortcut, applies only the supplied fields (an empty string clears a text field), and saves it atomically.",
+      "whenToUse": "Use it to adjust a shortcut without rebuilding every field.",
+      "whatItChanges": "Rewrites the specified .lnk file atomically; nothing changes with --dry-run.",
+      "params": {
+        "icon-index": {
+          "label": "Icon index (--icon-index)",
+          "tooltip": "New zero-based icon index.",
+          "help": "Replaces the icon index resource number."
+        },
+        "working-dir": {
+          "label": "Working folder (--working-dir)",
+          "tooltip": "New working folder.",
+          "help": "Replaces the working directory; pass empty text to clear."
+        },
+        "window-style": {
+          "label": "Window style (--window-style)",
+          "tooltip": "New initial window state.",
+          "help": "One of normal, minimized, maximized, or hidden."
+        },
+        "description": {
+          "label": "Description (--description)",
+          "tooltip": "New description text.",
+          "help": "Replaces the shortcut tooltip; pass empty text to clear."
+        },
+        "args": {
+          "label": "Arguments (--args)",
+          "tooltip": "New command-line arguments.",
+          "help": "Replaces saved arguments; pass empty text to clear. Secrets are masked in history."
+        },
+        "target": {
+          "label": "Target (--target)",
+          "tooltip": "New target path.",
+          "help": "Replaces the target program or document path."
+        },
+        "icon": {
+          "label": "Icon (--icon)",
+          "tooltip": "New icon file path.",
+          "help": "Replaces the icon file path; pass empty text to clear."
+        },
+        "path": {
+          "label": "Shortcut path",
+          "tooltip": "Existing .lnk file to update.",
+          "help": "Path to an existing Windows .lnk file."
+        }
+      }
+    },
+    "shell.recycle.list": {
+      "short": "Lists items currently in the Windows Recycle Bin.",
+      "summary": "List Recycle Bin items with original path, size, deletion time, and ID.",
+      "whatItDoes": "Scans per-user $Recycle.Bin folders across fixed drives (or one drive), parses Vista+ $I metadata headers, and sorts newest first.",
+      "whenToUse": "Use it to locate a deleted file before restoring or previewing what would be emptied.",
+      "whatItChanges": "Changes nothing on disk.",
+      "params": {
+        "limit": {
+          "label": "Limit (--limit)",
+          "tooltip": "Maximum number of items returned.",
+          "help": "Non-negative cap; 0 returns all matching items."
+        },
+        "match": {
+          "label": "Match (--match)",
+          "tooltip": "Substring or glob filter on original paths.",
+          "help": "Filters items whose original path matches the text or glob."
+        },
+        "drive": {
+          "label": "Drive (--drive)",
+          "tooltip": "Optional drive letter filter.",
+          "help": "Drive letter such as C: to inspect only that volume."
+        }
+      }
+    },
+    "shell.recycle.restore": {
+      "short": "Restores one item from the Windows Recycle Bin without overwriting.",
+      "summary": "Selectively restore one Recycle Bin item by ID or original path.",
+      "whatItDoes": "Moves the $R payload back to its original path (or --target-dir) using a no-replace move and removes the $I metadata record.",
+      "whenToUse": "Use it to bring back a deleted file intact while protecting existing files.",
+      "whatItChanges": "Restores the selected item and removes it from the Recycle Bin; nothing changes with --dry-run.",
+      "params": {
+        "original-path": {
+          "label": "Original path (--original-path)",
+          "tooltip": "Original path of the deleted item.",
+          "help": "Used to pick the newest matching entry when --id is omitted."
+        },
+        "target-dir": {
+          "label": "Target folder (--target-dir)",
+          "tooltip": "Alternative folder for restoration.",
+          "help": "When set, restores the item under this folder instead of its original path."
+        },
+        "drive": {
+          "label": "Drive (--drive)",
+          "tooltip": "Optional drive letter filter.",
+          "help": "Limits lookup to the specified fixed drive."
+        },
+        "id": {
+          "label": "Item ID (--id)",
+          "tooltip": "Recycle Bin item ID from recycle list.",
+          "help": "ID in <Drive>:<suffix> format or unique suffix."
+        }
+      }
+    },
+    "shell.recycle.empty": {
+      "short": "Empties the Windows Recycle Bin after explicit confirmation.",
+      "summary": "Permanently empty the Recycle Bin; requires --confirm EMPTY.",
+      "whatItDoes": "Calls SHEmptyRecycleBinW for all fixed drives or one drive. --force and --yes never bypass the EMPTY confirmation token.",
+      "whenToUse": "Use it only when you intend to permanently remove trashed items; run --dry-run first.",
+      "whatItChanges": "Permanently removes items from the Recycle Bin; nothing changes with --dry-run.",
+      "params": {
+        "force": {
+          "label": "Force (--force)",
+          "tooltip": "Accepted for CLI consistency; does not bypass confirmation.",
+          "help": "Never skips the required --confirm EMPTY safety gate."
+        },
+        "drive": {
+          "label": "Drive (--drive)",
+          "tooltip": "Optional drive letter to empty.",
+          "help": "Drive letter such as C:; omit to empty all fixed drives."
+        },
+        "confirm": {
+          "label": "Confirmation (--confirm)",
+          "tooltip": "Explicit confirmation token.",
+          "help": "Must be literally EMPTY when --dry-run is not set."
+        },
+        "yes": {
+          "label": "Yes (--yes)",
+          "tooltip": "Accepted for CLI consistency; does not bypass confirmation.",
+          "help": "Never skips the required --confirm EMPTY safety gate."
+        }
+      }
+    },
+    "shell.handler": {
+      "short": "Queries the registered Windows handler for a file type or protocol.",
+      "summary": "Read-only lookup of the Windows app associated with an extension, path, or URI scheme.",
+      "whatItDoes": "Calls AssocQueryStringW for friendly app name, executable path, command line, and ProgID without touching registry defaults.",
+      "whenToUse": "Use it to diagnose which program opens a file extension or protocol link.",
+      "whatItChanges": "Changes nothing in Windows settings or registry.",
+      "params": {
+        "target": {
+          "label": "Target",
+          "tooltip": "Extension, file path, protocol, or URL.",
+          "help": "Examples: .txt, report.pdf, https:, or https://example.com."
+        },
+        "verb": {
+          "label": "Verb (--verb)",
+          "tooltip": "Shell verb to query.",
+          "help": "Optional verb such as open or edit. Default is open."
+        }
+      }
+    },
+    "shell.drive.list": {
+      "short": "Lists connected and remembered mapped network drives.",
+      "summary": "List current and saved Windows network drive mappings.",
+      "whatItDoes": "Enumerates connected and remembered disk resources via mpr.dll and merges them sorted by drive letter.",
+      "whenToUse": "Use it to inspect mapped network shares before connecting or disconnecting.",
+      "whatItChanges": "Changes nothing on the system.",
+      "params": {}
+    },
+    "shell.drive.connect": {
+      "short": "Maps a network share to a drive letter securely.",
+      "summary": "Connect a UNC share to a drive letter using --password-env or interactive --prompt.",
+      "whatItDoes": "Validates the share path and connects via WNetAddConnection2W. Inline passwords are always refused and credentials are masked in history.",
+      "whenToUse": "Use it from scripts with a password environment variable instead of net use with inline secrets.",
+      "whatItChanges": "Adds a temporary (or persistent with --persistent) drive mapping; nothing changes with --dry-run.",
+      "params": {
+        "persistent": {
+          "label": "Persistent (--persistent)",
+          "tooltip": "Save mapping across sign-ins.",
+          "help": "When set, stores the mapping in the user profile."
+        },
+        "drive": {
+          "label": "Drive (--drive)",
+          "tooltip": "Target drive letter or *.",
+          "help": "Drive letter such as Z:, or * to pick the highest free letter."
+        },
+        "prompt": {
+          "label": "Prompt (--prompt)",
+          "tooltip": "Read password interactively from the terminal.",
+          "help": "Refused in --json or non-interactive runs; use --password-env there."
+        },
+        "password-env": {
+          "label": "Password env (--password-env)",
+          "tooltip": "Name of an environment variable holding the password.",
+          "help": "Reads the secret from the environment instead of the command line."
+        },
+        "remote": {
+          "label": "Share path",
+          "tooltip": "UNC network share path.",
+          "help": "Share formatted as \\\\server\\share."
+        },
+        "username": {
+          "label": "Username (--username)",
+          "tooltip": "Account name for the share.",
+          "help": "Optional username; colons indicating inline passwords are refused."
+        }
+      }
+    },
+    "shell.drive.disconnect": {
+      "short": "Disconnects a mapped network drive or share.",
+      "summary": "Remove a mapped drive letter or every mapping for a UNC share.",
+      "whatItDoes": "Calls WNetCancelConnection2W after refusing local and system drives such as C:.",
+      "whenToUse": "Use it to cleanly unmount mapped network drives when finished.",
+      "whatItChanges": "Removes the network mapping; nothing changes with --dry-run.",
+      "params": {
+        "force": {
+          "label": "Force (--force)",
+          "tooltip": "Disconnect even when files or handles are open.",
+          "help": "Passed to WNetCancelConnection2W as CONNECT_FORCE."
+        },
+        "target": {
+          "label": "Target",
+          "tooltip": "Mapped drive letter or UNC share.",
+          "help": "Drive letter such as Z: or share path \\\\server\\share."
+        },
+        "update-profile": {
+          "label": "Update profile (--update-profile)",
+          "tooltip": "Remove saved persistent mapping too.",
+          "help": "Deletes the remembered mapping from the user profile."
+        }
+      }
+    },
+    "shell.clipboard.read": {
+      "short": "Reads plain text or file list from the local clipboard with guards.",
+      "summary": "Read local clipboard text or CF_HDROP file list with size limits and secret detection.",
+      "whatItDoes": "Checks buffer size before locking memory, caps bytes and file count, and warns, refuses, or masks recognized secret patterns.",
+      "whenToUse": "Use it to inspect local clipboard contents safely from scripts or agents.",
+      "whatItChanges": "Changes nothing on the clipboard or in history.",
+      "params": {
+        "secret-mode": {
+          "label": "Secret mode (--secret-mode)",
+          "tooltip": "Action when text resembles a secret.",
+          "help": "warn marks secretWarning, refuse returns exit 12, mask replaces secrets with ***."
+        },
+        "format": {
+          "label": "Format (--format)",
+          "tooltip": "Clipboard format to read.",
+          "help": "auto detects files then text; text or files forces one format."
+        }
+      }
+    },
+    "shell.clipboard.write": {
+      "short": "Writes plain text or a file list to the local clipboard safely.",
+      "summary": "Write text or CF_HDROP file list with size cap, secret check, and optional privacy flags.",
+      "whatItDoes": "Validates size and secret rules before opening the clipboard; optionally adds Windows clipboard history/cloud exclusion flags. Payloads are never written to history.",
+      "whenToUse": "Use it to put text or file paths onto the local clipboard from scripts or agents.",
+      "whatItChanges": "Replaces current clipboard contents; nothing changes with --dry-run.",
+      "params": {
+        "private": {
+          "label": "Private (--private)",
+          "tooltip": "Exclude content from clipboard history and cloud sync.",
+          "help": "Sets Windows privacy exclusion formats alongside the payload."
+        },
+        "format": {
+          "label": "Format (--format)",
+          "tooltip": "Explicit write format.",
+          "help": "auto infers text or files from inputs; text or files selects explicitly."
+        },
+        "text": {
+          "label": "Text (--text)",
+          "tooltip": "Plain text to place on the clipboard.",
+          "help": "UTF-8 text converted to CRLF UTF-16LE. Never recorded in history.json."
+        },
+        "secret-mode": {
+          "label": "Secret mode (--secret-mode)",
+          "tooltip": "Action when text resembles a secret.",
+          "help": "warn allows with secretWarning; refuse blocks the write with exit 12."
+        },
+        "file": {
+          "label": "File (--file)",
+          "tooltip": "File or folder path for a file-list copy.",
+          "help": "Repeat --file to copy multiple paths as CF_HDROP."
+        }
+      }
+    },
+    "shell.clipboard.clear": {
+      "short": "Clears the local Windows clipboard.",
+      "summary": "Empty the local Windows clipboard with bounded retry.",
+      "whatItDoes": "Opens the clipboard with bounded retry and empties its contents.",
+      "whenToUse": "Use it to clear sensitive or stale clipboard data.",
+      "whatItChanges": "Removes current clipboard contents; nothing changes with --dry-run.",
+      "params": {}
     }
   }
 }

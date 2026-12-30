@@ -271,6 +271,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "go test ./lazyre/ failed - nothing is built or published" }
           go test ./sysfolders/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./sysfolders/ failed - nothing is built or published" }
+          go test ./sessionhost/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./sessionhost/ failed - nothing is built or published" }
+          go test ./sandbox/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./sandbox/ failed - nothing is built or published" }
+          go test ./gateway/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./gateway/ failed - nothing is built or published" }
+          go test ./privops/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./privops/ failed - nothing is built or published" }
+          go test ./shellops/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./shellops/ failed - nothing is built or published" }
           go test ./cmd/filedoserv/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./cmd/filedoserv/ failed - nothing is built or published" }
           # A package with tests that no gate runs is a regression that ships green (AUD-92-F1).
@@ -294,7 +304,7 @@ jobs:
           } finally {
             Remove-Item cmd\filedo\resource.syso -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "go test gate: PASS (cmd\filedo-test compile, fdsec -short, vdisk, fmsworker, backupzip, inspectrule, diskindex, diskvolume, diskfollow, servwire, histstore, cmdmask, syswatch, drivehealth, procinfo, fileholders, shadowcopy, callstat, regread, backupset, fileident, procstop, supervise, sizehist, dirwatch, logtail, coordlock, procwatch, netdiag, prune, structdata, hvguests, engineclient, filedoserv, gated-package check, cmd\filedo)"
+          Write-Host "go test gate: PASS (cmd\filedo-test compile, fdsec -short, vdisk, fmsworker, backupzip, inspectrule, diskindex, diskvolume, diskfollow, servwire, histstore, cmdmask, syswatch, drivehealth, procinfo, fileholders, shadowcopy, callstat, regread, backupset, fileident, procstop, supervise, sizehist, dirwatch, logtail, coordlock, procwatch, netdiag, prune, structdata, hvguests, engineclient, sessionhost, sandbox, gateway, privops, shellops, filedoserv, gated-package check, cmd\filedo)"
 
       - name: Build binaries
         shell: pwsh
@@ -390,17 +400,18 @@ jobs:
         run: |
           $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
           $looseOut     = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-runtime'
+          $zipGuiOut    = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-zip-runtime'
           $cmdLooseOut  = Join-Path $env:GITHUB_WORKSPACE 'dist\commander-loose'
           $cmdSingleOut = Join-Path $env:GITHUB_WORKSPACE 'dist\commander-single'
           # Absolute: publish resolves a relative config file against the project folder, and the
           # restore then fails without saying why.
           $nugetConfig = Join-Path $env:GITHUB_WORKSPACE 'filedo_wpf\nuget.config'
           $cmdNugetConfig = Join-Path $env:GITHUB_WORKSPACE 'filedo_commander\nuget.config'
-          New-Item -ItemType Directory -Force -Path $looseOut, $cmdLooseOut, $cmdSingleOut | Out-Null
+          New-Item -ItemType Directory -Force -Path $looseOut, $zipGuiOut, $cmdLooseOut, $cmdSingleOut | Out-Null
 
-          # 1. Loose self-contained publish of filedo_win: shared by the Portable ZIP (in $stage)
-          #    and the WiX MSI/Setup EXE (kept in $looseOut). Loose DLLs map from disk without the
-          #    compressed single-file private-memory penalty (FILEDO-1416).
+          # 1. Loose self-contained publish of filedo_win for the WiX MSI/Setup EXE (kept in $looseOut).
+          #    Default WPF-only profile keeps the MSI free of unused WinForms DLLs. Loose DLLs map from
+          #    disk without the compressed single-file private-memory penalty (FILEDO-1416).
           dotnet publish filedo_wpf\FileDOWpf.vbproj `
             -c Release -r win-x64 --self-contained true `
             --configfile $nugetConfig `
@@ -416,7 +427,29 @@ jobs:
           foreach ($req in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
             if (-not (Test-Path (Join-Path $looseOut $req))) { throw "loose publish missing $req" }
           }
-          Copy-Item (Join-Path $looseOut '*') $stage -Recurse -Force
+
+          # 1b. Loose self-contained publish of filedo_win for the Portable ZIP (in $stage).
+          #     FILEDO-2045: ShareWindowsDesktopRuntime=true aligns Microsoft.VisualBasic.dll and
+          #     System.Drawing.dll with Commander's WindowsDesktop facades (pulled transitively via
+          #     Sza.ExchangeKit) so the strict SHA-256 merge check passes with zero conflicts.
+          dotnet publish filedo_wpf\FileDOWpf.vbproj `
+            -c Release -r win-x64 --self-contained true `
+            --configfile $nugetConfig `
+            -p:PublishSingleFile=false `
+            -p:ShareWindowsDesktopRuntime=true `
+            "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+            -p:DebugType=None -p:DebugSymbols=false `
+            "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
+            -o $zipGuiOut
+          if ($LASTEXITCODE -ne 0) { throw "GUI ZIP loose publish failed" }
+          Get-ChildItem $zipGuiOut -Recurse -File -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
+          $badZipSat = @(Get-ChildItem $zipGuiOut -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+          if ($badZipSat.Count -gt 0) { throw "unexpected satellite folders in ZIP loose publish: $($badZipSat.Name -join ', ')" }
+          foreach ($req in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll', 'filedo_win.deps.json') {
+            if (-not (Test-Path (Join-Path $zipGuiOut $req))) { throw "ZIP loose publish missing $req" }
+          }
+          Copy-Item (Join-Path $zipGuiOut '*') $stage -Recurse -Force
+          Remove-Item $zipGuiOut -Recurse -Force -ErrorAction SilentlyContinue
 
           # 2. FileDO Commander (FILEDO-0508): loose for the Portable ZIP (sharing the .NET 10
           #    runtime with filedo_win to stay well under the 200 MiB scan limit, FILEDO-1584), and
@@ -431,10 +464,12 @@ jobs:
               Write-Host "::warning::FILEDO_COMMANDER_DRIVE_CLIENT_ID/_SECRET are not set: this Commander hides the Google Drive channel"
             }
 
+            # FILEDO-1987: PublishReadyToRun cuts Commander start time and first-5s UI stalls.
             dotnet publish filedo_commander\FileDOCommander.vbproj `
               -c Release -r win-x64 --self-contained true `
               --configfile $cmdNugetConfig `
               -p:PublishSingleFile=false `
+              -p:PublishReadyToRun=true `
               "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
               -p:DebugType=None -p:DebugSymbols=false `
               "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
@@ -464,12 +499,14 @@ jobs:
             Remove-Item $cmdLooseOut -Recurse -Force -ErrorAction SilentlyContinue
 
             # FILEDO-1413: no bundle compression, as build.ps1: compressed assemblies sit in private memory.
+            # FILEDO-1987: PublishReadyToRun cuts Commander start time and first-5s UI stalls.
             dotnet publish filedo_commander\FileDOCommander.vbproj `
               -c Release -r win-x64 --self-contained true `
               --configfile $cmdNugetConfig `
               -p:PublishSingleFile=true `
               -p:EnableCompressionInSingleFile=false `
               -p:IncludeNativeLibrariesForSelfExtract=true `
+              -p:PublishReadyToRun=true `
               "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
               -p:DebugType=None -p:DebugSymbols=false `
               "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
@@ -494,6 +531,21 @@ jobs:
           Copy-Item (Join-Path $shellOut 'FileDOShell.dll') (Join-Path $stage 'FileDOShell.dll') -Force
           Remove-Item $shellOut -Recurse -Force -ErrorAction SilentlyContinue
 
+      # FILEDO-1982 / FILEDO-2014: build and stage opt-in native thin client beside filedo.exe
+      # in dist\FileDO (portable ZIP; FileDO.wxs packs only its explicit files, leaving anchors intact).
+      - name: Build filedo_thin.exe
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          PE_VERSION: ${{ steps.ver.outputs.peVersion }}
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
+          $thinOut = Join-Path $env:GITHUB_WORKSPACE 'dist\thinclient'
+          & .\thinclient\build-thinclient.ps1 -OutDir $thinOut -FileVersion $env:PE_VERSION -FileDoVersion $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "thinclient build failed" }
+          Copy-Item (Join-Path $thinOut 'filedo_thin.exe') (Join-Path $stage 'filedo_thin.exe') -Force
+          Remove-Item $thinOut -Recurse -Force -ErrorAction SilentlyContinue
+
       - name: Smoke staged release artifacts
         shell: pwsh
         env:
@@ -514,13 +566,15 @@ jobs:
           if ($cmd -ne $env:PE_VERSION) { throw "filedo_commander.exe PE version '$cmd' does not match '$env:PE_VERSION'" }
           $shellDll = (Get-Item (Join-Path $stage 'FileDOShell.dll')).VersionInfo.FileVersion
           if ($shellDll -ne $env:PE_VERSION) { throw "FileDOShell.dll PE version '$shellDll' does not match '$env:PE_VERSION'" }
+          $thinExe = (Get-Item (Join-Path $stage 'filedo_thin.exe')).VersionInfo.FileVersion
+          if ($thinExe -ne $env:PE_VERSION) { throw "filedo_thin.exe PE version '$thinExe' does not match '$env:PE_VERSION'" }
           foreach ($dir in 'schemes', 'addons') {
             if (-not @(Get-ChildItem (Join-Path $stage $dir) -File -Recurse -ErrorAction SilentlyContinue).Count) { throw "the staged Commander has no $dir" }
           }
           $worker = Join-Path $stage 'fms-share-worker\fms-share-worker.exe'
           $want = ((Get-Content -LiteralPath "$worker.sha256" -Raw).Trim() -split '\s+')[0]
           if ((Get-FileHash -Algorithm SHA256 $worker).Hash -ne $want) { throw "fms-share-worker.exe does not match its .sha256" }
-          foreach ($rt in 'coreclr.dll', 'filedo_win.dll', 'filedo_win.runtimeconfig.json', 'filedo_commander.dll', 'filedo_commander.runtimeconfig.json') {
+          foreach ($rt in 'coreclr.dll', 'filedo_win.dll', 'filedo_win.deps.json', 'filedo_win.runtimeconfig.json', 'filedo_commander.dll', 'filedo_commander.deps.json', 'filedo_commander.runtimeconfig.json') {
             if (-not (Test-Path -LiteralPath (Join-Path $stage $rt))) { throw "staged shared runtime missing $rt" }
           }
           $cmdManifest = & (Join-Path $stage 'filedo_commander.exe') 'commands' '--json' 2>&1 | Out-String
@@ -530,7 +584,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $cmdSingleExe)) { throw "missing dist\commander-single\filedo_commander.exe for MSI" }
           $cmdSingleVer = (Get-Item -LiteralPath $cmdSingleExe).VersionInfo.FileVersion
           if ($cmdSingleVer -ne $env:PE_VERSION) { throw "dist\commander-single\filedo_commander.exe PE version '$cmdSingleVer' does not match '$env:PE_VERSION'" }
-          Write-Host "release-artifacts ${version}: PASS (6 stamped executables + FileDOShell.dll)"
+          Write-Host "release-artifacts ${version}: PASS (6 stamped executables + FileDOShell.dll + filedo_thin.exe)"
 
       - name: Check the staged files carry no index service (FILEDO-1011)
         shell: pwsh

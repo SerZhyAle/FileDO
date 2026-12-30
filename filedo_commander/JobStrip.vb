@@ -50,6 +50,8 @@ Public NotInheritable Class StripJob
     Public Property TotalItems As Long
     Public Property DoneBytes As Long
     Public Property TotalBytes As Long
+    ' "" (default), "receiving" or "sending" for two-leg and remote transfers.
+    Public Property TransferPhase As String = ""
     Public Property Interrupted As Boolean
     ' FILEDO-0419: the clash and failed-item list files and the undo number the run's result named.
     Public Property ClashList As String = ""

@@ -45,11 +45,10 @@ func volumeByHandle(path string) (serial, flags uint32, err error) {
 	return serial, flags, err
 }
 
-// sameCloneVolume says src and dst lie on one volume that shares blocks between
-// files. dst need not exist yet: its nearest existing folder answers. Any doubt
-// is a no, which keeps the copy as it was.
-func sameCloneVolume(src, dst string) bool {
-	if activeBenchKnobs() != nil {
+// sameCloneVolumeWithKnobs says src and dst lie on one volume that shares blocks
+// between files, without reading global bench knobs when called from an isolated host.
+func sameCloneVolumeWithKnobs(src, dst string, hasBenchKnobs bool) bool {
+	if hasBenchKnobs {
 		return false
 	}
 	srcSerial, srcFlags, err := cloneVolumeProbe(src)
@@ -72,6 +71,13 @@ func sameCloneVolume(src, dst string) bool {
 	}
 	dstSerial, dstFlags, err := cloneVolumeProbe(dir)
 	return err == nil && dstSerial == srcSerial && dstFlags&fileSupportsBlockRefcounting != 0
+}
+
+// sameCloneVolume says src and dst lie on one volume that shares blocks between
+// files. dst need not exist yet: its nearest existing folder answers. Any doubt
+// is a no, which keeps the copy as it was.
+func sameCloneVolume(src, dst string) bool {
+	return sameCloneVolumeWithKnobs(src, dst, activeBenchKnobs() != nil)
 }
 
 // flushClonedPartial writes a partial made by CopyFileExW through to the disk

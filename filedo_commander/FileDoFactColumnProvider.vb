@@ -2,14 +2,24 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Collections.Concurrent
 Imports System.Globalization
 Imports System.IO
 Imports System.Threading
 
+' Internal interface for async batch providers that share bounded per-fill state across chunks and workers.
+Friend Interface IFillScopedBatchProvider
+    Inherits IBatchColumnProvider
+    Function CreateFillScope() As IDisposable
+    Function ReadBatchScoped(scope As IDisposable, folder As String, items As IReadOnlyList(Of PanelItem),
+                             fieldNames As IReadOnlyList(Of String), culture As CultureInfo,
+                             options As LookOptions, ct As CancellationToken) As IReadOnlyDictionary(Of String, Dictionary(Of String, ColumnValue))
+End Interface
+
 ' Built-in async batch column provider exposing all 15 FileDO fact columns (FILEDO-1531).
 ' Every field declares IsAsync=True so ColumnProviderRegistry.ResolveSync never performs disk/network I/O on the UI thread.
 Public NotInheritable Class FileDoFactColumnProvider
-    Implements IBatchColumnProvider
+    Implements IFillScopedBatchProvider
 
     Public Const Id As String = "filedo"
 
@@ -31,11 +41,83 @@ Public NotInheritable Class FileDoFactColumnProvider
         New ColumnFieldDef(Id, "comment", "col.comment", "Comment", ColumnValueKind.Text, ColumnAlign.Left, 240, True)
     }
 
-    Private ReadOnly _fileDoExeResolver As Func(Of String)
+    Private NotInheritable Class SingleFlightSlot(Of T)
+        Private ReadOnly _gate As New Object()
+        Private _hasValue As Boolean
+        Private _value As T
 
-    Public Sub New(Optional fileDoExeResolver As Func(Of String) = Nothing)
+        Public Function GetOrLoad(ct As CancellationToken, loader As Func(Of T)) As T
+            ct.ThrowIfCancellationRequested()
+            If Volatile.Read(_hasValue) Then Return _value
+            SyncLock _gate
+                ct.ThrowIfCancellationRequested()
+                If _hasValue Then Return _value
+                Dim loaded = loader()
+                _value = loaded
+                Volatile.Write(_hasValue, True)
+                Return loaded
+            End SyncLock
+        End Function
+    End Class
+
+    Private NotInheritable Class FillScope
+        Implements IDisposable
+
+        Private Const MaxCachedParents As Integer = 2048
+        Private ReadOnly _folderSizes As New ConcurrentDictionary(Of String, SingleFlightSlot(Of Dictionary(Of String, Long)))(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly _descriptIons As New ConcurrentDictionary(Of String, SingleFlightSlot(Of DescriptIonTable))(StringComparer.OrdinalIgnoreCase)
+
+        Private Shared Function NormalizeParentKey(parentDir As String) As String
+            If String.IsNullOrWhiteSpace(parentDir) Then Return ""
+            Dim trimmed = parentDir.Trim().TrimEnd("\"c, "/"c)
+            If trimmed.Length = 2 AndAlso trimmed(1) = ":"c Then Return trimmed & "\"
+            Return trimmed
+        End Function
+
+        Public Function GetOrQueryFolderSizes(parentDir As String, ct As CancellationToken,
+                                              loader As Func(Of Dictionary(Of String, Long))) As Dictionary(Of String, Long)
+            ct.ThrowIfCancellationRequested()
+            Dim key = NormalizeParentKey(parentDir)
+            If String.IsNullOrEmpty(key) Then Return Nothing
+            Dim slot As SingleFlightSlot(Of Dictionary(Of String, Long)) = Nothing
+            If Not _folderSizes.TryGetValue(key, slot) Then
+                If _folderSizes.Count >= MaxCachedParents Then Return loader()
+                slot = _folderSizes.GetOrAdd(key, Function(k) New SingleFlightSlot(Of Dictionary(Of String, Long))())
+            End If
+            Return slot.GetOrLoad(ct, loader)
+        End Function
+
+        Public Function GetOrLoadDescriptIon(parentDir As String, ct As CancellationToken,
+                                             loader As Func(Of DescriptIonTable)) As DescriptIonTable
+            ct.ThrowIfCancellationRequested()
+            Dim key = NormalizeParentKey(parentDir)
+            If String.IsNullOrEmpty(key) Then Return loader()
+            Dim slot As SingleFlightSlot(Of DescriptIonTable) = Nothing
+            If Not _descriptIons.TryGetValue(key, slot) Then
+                If _descriptIons.Count >= MaxCachedParents Then Return loader()
+                slot = _descriptIons.GetOrAdd(key, Function(k) New SingleFlightSlot(Of DescriptIonTable)())
+            End If
+            Return slot.GetOrLoad(ct, loader)
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _folderSizes.Clear()
+            _descriptIons.Clear()
+        End Sub
+    End Class
+
+    Private ReadOnly _fileDoExeResolver As Func(Of String)
+    Private ReadOnly _parentFolderSizesQuerier As Func(Of String, String, CancellationToken, Dictionary(Of String, Long))
+
+    Public Sub New(Optional fileDoExeResolver As Func(Of String) = Nothing,
+                   Optional parentFolderSizesQuerier As Func(Of String, String, CancellationToken, Dictionary(Of String, Long)) = Nothing)
         _fileDoExeResolver = If(fileDoExeResolver, AddressOf CommandLineRun.FindFileDoCli)
+        _parentFolderSizesQuerier = If(parentFolderSizesQuerier, AddressOf FolderSizeFactReader.QueryParentFolderSizes)
     End Sub
+
+    Public Function CreateFillScope() As IDisposable Implements IFillScopedBatchProvider.CreateFillScope
+        Return New FillScope()
+    End Function
 
     Public ReadOnly Property ProviderId As String Implements IColumnProvider.ProviderId
         Get
@@ -70,6 +152,28 @@ Public NotInheritable Class FileDoFactColumnProvider
                               fieldNames As IReadOnlyList(Of String), culture As CultureInfo,
                               options As LookOptions,
                               ct As CancellationToken) As IReadOnlyDictionary(Of String, Dictionary(Of String, ColumnValue)) Implements IBatchColumnProvider.ReadBatch
+        Using scope As New FillScope()
+            Return ReadBatchScopedCore(scope, folder, items, fieldNames, culture, options, ct)
+        End Using
+    End Function
+
+    Public Function ReadBatchScoped(scope As IDisposable, folder As String, items As IReadOnlyList(Of PanelItem),
+                                    fieldNames As IReadOnlyList(Of String), culture As CultureInfo,
+                                    options As LookOptions,
+                                    ct As CancellationToken) As IReadOnlyDictionary(Of String, Dictionary(Of String, ColumnValue)) Implements IFillScopedBatchProvider.ReadBatchScoped
+        Dim fillScope = TryCast(scope, FillScope)
+        If fillScope Is Nothing Then
+            Using localScope As New FillScope()
+                Return ReadBatchScopedCore(localScope, folder, items, fieldNames, culture, options, ct)
+            End Using
+        End If
+        Return ReadBatchScopedCore(fillScope, folder, items, fieldNames, culture, options, ct)
+    End Function
+
+    Private Function ReadBatchScopedCore(fillScope As FillScope, folder As String, items As IReadOnlyList(Of PanelItem),
+                                         fieldNames As IReadOnlyList(Of String), culture As CultureInfo,
+                                         options As LookOptions,
+                                         ct As CancellationToken) As IReadOnlyDictionary(Of String, Dictionary(Of String, ColumnValue))
         Dim results As New Dictionary(Of String, Dictionary(Of String, ColumnValue))(StringComparer.OrdinalIgnoreCase)
         If items Is Nothing OrElse items.Count = 0 OrElse fieldNames Is Nothing OrElse fieldNames.Count = 0 Then
             Return results
@@ -89,10 +193,6 @@ Public NotInheritable Class FileDoFactColumnProvider
         Dim needEncoding = wanted.Contains("encoding") OrElse wanted.Contains("lineEnding")
         Dim needDates = wanted.Contains("created") OrElse wanted.Contains("accessed") OrElse wanted.Contains("modified")
         Dim needComment = wanted.Contains("comment")
-
-        ' Per-batch caches only (no unbounded retained state).
-        Dim descriptIonByDir As New Dictionary(Of String, DescriptIonTable)(StringComparer.OrdinalIgnoreCase)
-        Dim folderSizesByParent As New Dictionary(Of String, Dictionary(Of String, Long))(StringComparer.OrdinalIgnoreCase)
 
         For Each item In items
             ct.ThrowIfCancellationRequested()
@@ -131,10 +231,13 @@ Public NotInheritable Class FileDoFactColumnProvider
                     row("folderSize") = ColumnValue.EmptyValue()
                 Else
                     Dim sizesMap As Dictionary(Of String, Long) = Nothing
-                    If Not String.IsNullOrEmpty(parentDir) AndAlso Not folderSizesByParent.TryGetValue(parentDir, sizesMap) Then
-                        Dim exe = If(_fileDoExeResolver IsNot Nothing, _fileDoExeResolver.Invoke(), Nothing)
-                        sizesMap = FolderSizeFactReader.QueryParentFolderSizes(exe, parentDir, ct)
-                        folderSizesByParent(parentDir) = sizesMap
+                    If Not String.IsNullOrEmpty(parentDir) Then
+                        sizesMap = fillScope.GetOrQueryFolderSizes(
+                            parentDir, ct,
+                            Function()
+                                Dim exe = If(_fileDoExeResolver IsNot Nothing, _fileDoExeResolver.Invoke(), Nothing)
+                                Return _parentFolderSizesQuerier.Invoke(exe, parentDir, ct)
+                            End Function)
                     End If
                     Dim bytes As Long? = Nothing
                     Dim cachedBytes As Long = 0
@@ -251,11 +354,7 @@ Public NotInheritable Class FileDoFactColumnProvider
 
             ' Group: descript.ion comment
             If needComment Then
-                Dim table As DescriptIonTable = Nothing
-                If Not descriptIonByDir.TryGetValue(parentDir, table) Then
-                    table = DescriptIonReader.LoadFolder(parentDir)
-                    descriptIonByDir(parentDir) = table
-                End If
+                Dim table = fillScope.GetOrLoadDescriptIon(parentDir, ct, Function() DescriptIonReader.LoadFolder(parentDir))
                 If Not table.Accessible Then
                     row("comment") = ColumnValue.InaccessibleValue()
                 Else

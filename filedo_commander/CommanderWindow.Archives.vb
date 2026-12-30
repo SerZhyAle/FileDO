@@ -168,7 +168,7 @@ Partial Public NotInheritable Class CommanderWindow
         Else
             Dim answer = CopyMovePrompt.Ask(Me, TT("fkey.f5"), TF("dlg.copyTo", ItemsText(c.Paths)), other, False, SavedWay(),
                                             JobPlanner.QueueNames(UsedQueues()), LanguageCode, AddressOf Role, choice, SavedEnter())
-            destination = ResolveFolder(c.Folder, answer)
+            destination = DevicePlace.ResolveDestination(c.Folder, answer, other, LanguageCode)
         End If
         If destination Is Nothing OrElse choice Is Nothing Then Return True
         Dim toArchive = Places.ArchiveOf(destination)
@@ -212,7 +212,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim sources = c.Paths
         If sources.Count = 0 OrElse String.IsNullOrEmpty(c.Folder) Then Return
         Dim targetFolder = If(OtherHost.View.Folder, "")
-        If targetFolder.Length = 0 OrElse Places.IsInsideArchive(targetFolder) Then targetFolder = c.Folder
+        If targetFolder.Length = 0 OrElse Places.IsInsideArchive(targetFolder) OrElse DevicePlace.IsPlacePath(targetFolder) Then targetFolder = c.Folder
         ' FILEDO-0686: the pack dialog consumes the shared route matrix before a job can start.
         Dim sevenZip0 = SevenZip.Found IsNot Nothing
         ' FILEDO-0457: the format the window starts with and its default button are the owner's.
@@ -258,7 +258,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim archives = c.Paths
         If archives.Count = 0 OrElse String.IsNullOrEmpty(c.Folder) Then Return
         Dim other = If(OtherHost.View.Folder, "")
-        If other.Length = 0 OrElse Places.IsInsideArchive(other) Then other = c.Folder
+        If other.Length = 0 OrElse Places.IsInsideArchive(other) OrElse DevicePlace.IsPlacePath(other) Then other = c.Folder
         Dim choice As JobChoice = Nothing
         Dim ownFolder = True
         Dim replace = False
@@ -299,12 +299,39 @@ Public NotInheritable Class ArchivePrompt
                                queues As IList(Of String), lang As String, role As Func(Of String, Brush), ByRef choice As JobChoice,
                                ByRef ownFolder As Boolean, ByRef replace As Boolean, Optional inBackground As Boolean = True) As String
         choice = Nothing
+        Dim readResult As Func(Of String) = Nothing
+        Dim chosen As JobChoice = Nothing
+        Dim ownOut = ownFolder
+        Dim replaceOut = replace
+        Dim w = Build(owner, title, label, initial, unpack, queues, lang, role, ownFolder, replace,
+                      Sub(c, o, r, txt)
+                          chosen = c
+                          ownOut = o
+                          replaceOut = r
+                          readResult = Function() txt
+                      End Sub, inBackground)
+        If w.ShowDialog() <> True OrElse chosen Is Nothing OrElse readResult Is Nothing Then Return Nothing
+        choice = chosen
+        If unpack Then
+            ownFolder = ownOut
+            replace = replaceOut
+        End If
+        Return readResult()
+    End Function
+
+    Friend Shared Function Build(owner As Window, title As String, label As String, initial As String, unpack As Boolean,
+                                 queues As IList(Of String), lang As String, role As Func(Of String, Brush),
+                                 ownFolder As Boolean, replace As Boolean,
+                                 onAccept As Action(Of JobChoice, Boolean, Boolean, String),
+                                 Optional inBackground As Boolean = True) As Window
+        title = DevicePlace.SanitizeText(title, lang)
+        label = DevicePlace.SanitizeText(label, lang)
         Dim w = MakeWindow(title, role)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
         stack.Children.Add(New TextBlock() With {.Text = label, .Margin = New Thickness(0, 0, 0, 6), .MaxWidth = 640, .TextWrapping = TextWrapping.Wrap})
-        Dim input As New TextBox() With {.Text = If(initial, ""), .MinWidth = 480, .Background = role("SurfaceSunken"),
+        Dim input As New TextBox() With {.Text = DevicePlace.DisplayPath(If(initial, ""), lang), .MinWidth = 480, .Background = role("SurfaceSunken"),
                                          .Foreground = role("TextPrimary"), .BorderBrush = role("Accent")}
         AutomationProperties.SetName(input, label)
         stack.Children.Add(input)
@@ -330,20 +357,17 @@ Public NotInheritable Class ArchivePrompt
         queue.ToolTip = CommanderText.T("job.queueKey", lang)
         Dim cancel = MakeButton(CommanderText.T("hed.cancel", lang), role)
         cancel.IsCancel = True
-        Dim result As JobChoice = Nothing
-        AddHandler background.Click, Sub()
-                                         result = New JobChoice() With {.Place = JobPlace.Background}
-                                         w.DialogResult = True
-                                     End Sub
-        AddHandler start.Click, Sub()
-                                    result = New JobChoice() With {.Place = JobPlace.Start}
-                                    w.DialogResult = True
-                                End Sub
+        Dim accept As Action(Of JobChoice) = Sub(c)
+                                                 onAccept?.Invoke(c, If(own IsNot Nothing, own.IsChecked.GetValueOrDefault(), ownFolder),
+                                                                  If(over IsNot Nothing, over.IsChecked.GetValueOrDefault(), replace), input.Text)
+                                                 w.DialogResult = True
+                                             End Sub
+        AddHandler background.Click, Sub() accept(New JobChoice() With {.Place = JobPlace.Background})
+        AddHandler start.Click, Sub() accept(New JobChoice() With {.Place = JobPlace.Start})
         Dim toQueue = Sub()
                           Dim name = QueuePrompt.Ask(w, queues, lang, role)
                           If name Is Nothing Then Return
-                          result = New JobChoice() With {.Place = JobPlace.Queue, .QueueName = name}
-                          w.DialogResult = True
+                          accept(New JobChoice() With {.Place = JobPlace.Queue, .QueueName = name})
                       End Sub
         AddHandler queue.Click, Sub() toQueue()
         AddHandler w.PreviewKeyDown, Sub(s, e)
@@ -358,12 +382,6 @@ Public NotInheritable Class ArchivePrompt
                                  input.Focus()
                                  input.SelectAll()
                              End Sub
-        If w.ShowDialog() <> True OrElse result Is Nothing Then Return Nothing
-        choice = result
-        If unpack Then
-            ownFolder = own.IsChecked.GetValueOrDefault()
-            replace = over.IsChecked.GetValueOrDefault()
-        End If
-        Return input.Text
+        Return w
     End Function
 End Class

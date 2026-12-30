@@ -398,10 +398,28 @@ Public NotInheritable Class PipeJobSink
         End Try
     End Function
 
+    ' FILEDO-1986: whether a pipe of this name exists, without taking a server instance. Connect waits its whole
+    ' timeout for a pipe nobody made; this answers at once.
+    <System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint:="WaitNamedPipeW", CharSet:=System.Runtime.InteropServices.CharSet.Unicode, SetLastError:=True)>
+    Private Shared Function WaitNamedPipe(name As String, timeoutMs As Integer) As Boolean
+    End Function
+
+    Friend Shared Function PipeListens(name As String) As Boolean
+        Const fileNotFound As Integer = 2
+        If WaitNamedPipe("\\.\pipe\" & name, 1) Then Return True
+        Return System.Runtime.InteropServices.Marshal.GetLastWin32Error() <> fileNotFound
+    End Function
+
     ' Nothing when no one listens on the pipe.
     Private Shared Function Send(line As String, connectMs As Integer) As JobAnswer
         Try
-            Using pipe As New NamedPipeClientStream(".", PipeName(), PipeDirection.InOut, PipeOptions.None)
+            Dim name = PipeName()
+            ' The host may be between two instances of its pipe: one more look before saying nobody listens.
+            If Not PipeListens(name) Then
+                Threading.Thread.Sleep(30)
+                If Not PipeListens(name) Then Return Nothing
+            End If
+            Using pipe As New NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.None)
                 pipe.Connect(connectMs)
                 Dim bytes = New UTF8Encoding(False).GetBytes(line & vbLf)
                 pipe.Write(bytes, 0, bytes.Length)

@@ -747,6 +747,12 @@ Friend Module SelfTestKeys
                 If Not w.CornerKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target Then
                     escIssues.Add(side & ":corners")
                 End If
+
+                ' Drive bar Esc
+                w.LastFocusedHost = Nothing
+                If Not w.DriveBarKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target Then
+                    escIssues.Add(side & ":drives")
+                End If
             Next
             Check("focus:esc-returns-from-all-parts", escIssues.Count = 0, String.Join(", ", escIssues))
 
@@ -874,7 +880,9 @@ Friend Module SelfTestKeys
             "act.bar.focusSide", "act.view.centerBar", "act.filter.quick", "menu.group.panelsBars",
             "bars.name.center", "bars.diskManager", "bars.betweenPanels", "bars.dlg.resetCenterPrompt", "bars.centerResetDone",
             "run.cutoff", "run.busy", "run.nothingToUndo", "run.sameFolder",
-            "gd.label.full", "gd.recv.note", "exch.dlg.title", "exch.folder.partial"
+            "gd.label.full", "gd.recv.note", "exch.dlg.title", "exch.folder.partial",
+            "exch.folder.partial.one", "exch.folder.partial.more", "exch.folder.datesLost", "exch.folder.retry",
+            "exch.folder.failed.show", "exch.folder.failed.title", "exch.folder.run.retry"
         }
         For Each k In keys
             For Each lang In SharedPrefs.Languages

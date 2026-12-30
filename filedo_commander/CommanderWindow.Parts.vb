@@ -13,15 +13,16 @@ Partial Public NotInheritable Class CommanderWindow
 
     Friend Enum WindowPart
         Menu = 0
-        Tabs = 1
-        LeftList = 2
-        RightList = 3
-        Line = 4
-        Jobs = 5
-        Corners = 6
+        Drives = 1
+        Tabs = 2
+        LeftList = 3
+        RightList = 4
+        Line = 5
+        Jobs = 6
+        Corners = 7
     End Enum
 
-    Private Const PartCount As Integer = 7
+    Private Const PartCount As Integer = 8
 
     Private Sub AttachPartActions()
         Attach(PartNextId, Sub(c) WalkParts(1))
@@ -44,6 +45,7 @@ Partial Public NotInheritable Class CommanderWindow
         If StripFocused Then Return WindowPart.Jobs
         If CommandLine.IsKeyboardFocusWithin Then Return WindowPart.Line
         If MenuBar.IsKeyboardFocusWithin Then Return WindowPart.Menu
+        If DriveBarFocused Then Return WindowPart.Drives
         If TabStripFocused Then Return WindowPart.Tabs
         If CornersFocused Then Return WindowPart.Corners
         Return If(_rightActive, WindowPart.RightList, WindowPart.LeftList)
@@ -53,6 +55,8 @@ Partial Public NotInheritable Class CommanderWindow
         Select Case part
             Case WindowPart.Menu
                 Return MenuBar.Visibility = Visibility.Visible AndAlso MenuBar.Items.OfType(Of MenuItem)().Any()
+            Case WindowPart.Drives
+                Return DriveBarButtonsOf(ActiveDriveBar()).Count > 0
             Case WindowPart.Tabs
                 Return ActiveHost.TabStrip.Children.Count > 0
             Case WindowPart.LeftList
@@ -93,6 +97,8 @@ Partial Public NotInheritable Class CommanderWindow
         Select Case part
             Case WindowPart.Menu
                 MenuBar.Items.OfType(Of MenuItem)().First().Focus()
+            Case WindowPart.Drives
+                FocusDriveBar()
             Case WindowPart.Tabs
                 FocusTabStrip()
             Case WindowPart.LeftList
@@ -110,6 +116,104 @@ Partial Public NotInheritable Class CommanderWindow
                 ToggleStripFocus()
         End Select
     End Sub
+
+    ' ---- the drive bar ----------------------------------------------------------------------------
+
+    Friend Function ActiveDriveBar() As WrapPanel
+        If _options IsNot Nothing AndAlso _options.DriveBar = "none" Then Return Nothing
+        If _options IsNot Nothing AndAlso _options.DriveBar = "shared" Then
+            Return If(_sharedDrives IsNot Nothing AndAlso _sharedDrives.Visibility = Visibility.Visible, _sharedDrives, Nothing)
+        End If
+        Dim bar = ActiveHost?.DriveButtons
+        Return If(bar IsNot Nothing AndAlso bar.Visibility = Visibility.Visible, bar, Nothing)
+    End Function
+
+    Friend Shared Function DriveBarButtonsOf(bar As WrapPanel) As List(Of Button)
+        If bar Is Nothing Then Return New List(Of Button)()
+        Return bar.Children.OfType(Of Button)().Where(Function(b) b.Visibility = Visibility.Visible AndAlso b.IsEnabled).ToList()
+    End Function
+
+    Private Function FocusedDriveButton() As Button
+        Dim button = TryCast(Keyboard.FocusedElement, Button)
+        If button Is Nothing Then Return Nothing
+        Dim parent = button.Parent
+        If ReferenceEquals(parent, LeftHost.DriveButtons) OrElse
+           ReferenceEquals(parent, RightHost.DriveButtons) OrElse
+           ReferenceEquals(parent, _sharedDrives) Then
+            Return button
+        End If
+        Return Nothing
+    End Function
+
+    Friend ReadOnly Property DriveBarFocused As Boolean
+        Get
+            Return FocusedDriveButton() IsNot Nothing
+        End Get
+    End Property
+
+    ' The drive bar is never a Tab stop: its active button (or the first one) takes focus while visited.
+    Friend Sub FocusDriveBar()
+        Dim buttons = DriveBarButtonsOf(ActiveDriveBar())
+        If buttons.Count = 0 Then Return
+        Dim selected = buttons.FirstOrDefault(Function(b) TypeOf b Is PanelDriveButton AndAlso DirectCast(b, PanelDriveButton).IsSelected)
+        FocusDriveButton(If(selected, buttons(0)))
+    End Sub
+
+    Private Shared Sub FocusDriveButton(button As Button)
+        If button Is Nothing Then Return
+        If TypeOf button Is PanelDriveButton Then
+            DirectCast(button, PanelDriveButton).FocusTemporarily()
+            Return
+        End If
+        button.Focusable = True
+        Dim release As KeyboardFocusChangedEventHandler = Nothing
+        release = Sub(s, e)
+                      button.Focusable = False
+                      RemoveHandler button.LostKeyboardFocus, release
+                  End Sub
+        AddHandler button.LostKeyboardFocus, release
+        Keyboard.Focus(button)
+    End Sub
+
+    Friend Shared Function StepDriveBarButton(buttons As IReadOnlyList(Of Button), current As Button, key As Key) As Button
+        If buttons Is Nothing OrElse buttons.Count = 0 Then Return Nothing
+        Select Case key
+            Case Key.Home
+                Return buttons(0)
+            Case Key.End
+                Return buttons(buttons.Count - 1)
+            Case Key.Left, Key.Right
+                Dim at = If(current Is Nothing, -1, buttons.ToList().IndexOf(current))
+                If at < 0 Then Return If(key = Key.Left, buttons(buttons.Count - 1), buttons(0))
+                Dim delta = If(key = Key.Left, -1, 1)
+                Return buttons(((at + delta) Mod buttons.Count + buttons.Count) Mod buttons.Count)
+            Case Else
+                Return Nothing
+        End Select
+    End Function
+
+    ' A key while a drive bar button has the focus: Left/Right/Home/End step through the bar, Esc returns to
+    ' the list; Enter, Space, Apps and Shift+F10 stay with the button. True when the key was used.
+    Friend Function DriveBarKey(key As Key, modifiers As ModifierKeys) As Boolean
+        If modifiers = ModifierKeys.Shift AndAlso key = Key.F10 Then Return False
+        If modifiers = ModifierKeys.None Then
+            Select Case key
+                Case Key.Left, Key.Right, Key.Home, Key.End
+                    Dim current = FocusedDriveButton()
+                    Dim bar = If(TryCast(current?.Parent, WrapPanel), ActiveDriveBar())
+                    Dim nextBtn = StepDriveBarButton(DriveBarButtonsOf(bar), current, key)
+                    FocusDriveButton(nextBtn)
+                    Return True
+                Case Key.Escape
+                    ActiveHost.View.CancelConnecting()
+                    ReturnToPanel()
+                    Return True
+                Case Key.Enter, Key.Space, Key.Apps
+                    Return False
+            End Select
+        End If
+        Return HandleWindowKey(key, modifiers)
+    End Function
 
     ' ---- the tab strip ----------------------------------------------------------------------------
 

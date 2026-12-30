@@ -32,7 +32,12 @@ Partial Public NotInheritable Class CommanderWindow
         Public SeveralSteps As Boolean
         ' FILEDO-1615, FILEDO-1713: the marks a copy or move released when it started.
         Public Released As List(Of String)
-        Public CardWaits As Integer
+        Public CardWaitUntil As Long?
+        ' FILEDO-1986: the result already read (its line is read once), and whether the count of kept files is
+        ' the engine's because nothing looked at the destination before the job.
+        Public Result As Tuple(Of String, Long)
+        Public Kept As Long
+        Public EngineCounts As Boolean
         ' FILEDO-0434: owning installed program for external program jobs, so switch-off refusals open its settings.
         Public ProgramOwner As FoundProgram
         Public DeclaredAction As DeclaredFileAction
@@ -66,6 +71,7 @@ Partial Public NotInheritable Class CommanderWindow
                               Optional handed As List(Of String) = Nothing, Optional workingDir As String = "") As RunRecord
         answer = Nothing
         If choice Is Nothing Then choice = New JobChoice()
+        If handed Is Nothing AndAlso NeedsClashCheck(plan, choice) Then RunPlanner.FindClashes(plan)
         Dim id = _runStore.NewId()
         Dim listFile = _runStore.PathOf(id, ".items.txt")
         Dim command = handed
@@ -181,11 +187,7 @@ Partial Public NotInheritable Class CommanderWindow
             .ProgramOwner = owner,
             .DeclaredAction = declaredAction
         })
-        If _jobTimer Is Nothing Then
-            _jobTimer = New DispatcherTimer(DispatcherPriority.Background, Dispatcher) With {.Interval = TimeSpan.FromSeconds(1)}
-            AddHandler _jobTimer.Tick, Sub() PollJobs()
-        End If
-        _jobTimer.Start()
+        FollowJobs()
         ShowJobLine()
         SyncCyrFlipKeepAwake(True)
     End Sub
@@ -204,6 +206,13 @@ Partial Public NotInheritable Class CommanderWindow
             ClashPlanner.ApplyRule(command, kind, SavedClashRule())
         End If
     End Sub
+
+    ' FILEDO-1986: whether the destination must be looked at before the job. In the "at the end" way with no
+    ' queue rule the engine finds the same clashes itself, so the job starts at once.
+    Friend Function NeedsClashCheck(plan As RunPlan, choice As JobChoice) As Boolean
+        If (plan.Kind <> RunKind.Copy AndAlso plan.Kind <> RunKind.Move) OrElse plan.Settled IsNot Nothing Then Return False
+        Return plan.KeepExisting OrElse (choice IsNot Nothing AndAlso RuleOfChoice(choice) <> "") OrElse SavedClashWay() <> ClashWay.AtEnd
+    End Function
 
     Private Function RuleOfChoice(choice As JobChoice) As String
         Return If(choice.Place = JobPlace.Queue, QueueRule(choice.QueueName), "")
@@ -268,6 +277,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim rule = If(queueRule <> "", ClashPlanner.DecisionOf(queueRule),
                       If(SavedClashWay() = ClashWay.FixedRule, SavedClashRule(), ClashDecision.Skip))
         If rule <> ClashDecision.Replace AndAlso rule <> ClashDecision.Newer Then Return False
+        RunPlanner.FindClashes(plan)
         Return plan.Clashes.Count > 0 OrElse Not plan.ClashesComplete
     End Function
 
@@ -344,22 +354,25 @@ Partial Public NotInheritable Class CommanderWindow
     ' Marks every undoable run-store record matching this FileDO run number as undone so Ctrl+Z skips it.
     Friend Sub MarkRunUndone(fileDoRun As Long)
         If fileDoRun <= 0 OrElse _runStore Is Nothing Then Return
-        For Each taken In _runStore.All().Where(Function(x) x.FileDoRun = fileDoRun AndAlso x.Undoable)
+        For Each taken In _runStore.FindUndoableByFileDoRun(fileDoRun)
             taken.State = "undone"
             _runStore.Save(taken)
         Next
     End Sub
 
     ' Starts an undo job for a FileDO run number unless one is already in flight.
-    Friend Function TryStartUndo(fileDoRun As Long, Optional after As Action(Of RunRecord) = Nothing, Optional targetDescription As String = "") As Boolean
+    Friend Function TryStartUndo(fileDoRun As Long, Optional after As Action(Of RunRecord) = Nothing,
+                                 Optional targetDescription As String = "", Optional sourceRecord As RunRecord = Nothing) As Boolean
         If fileDoRun <= 0 Then Return False
         If _pendingUndos.Contains(fileDoRun) Then
             ShowNote(ActiveHost, TT("run.busy"))
             Return False
         End If
         Dim target = ""
-        If _runStore IsNot Nothing Then
-            Dim orig = _runStore.All().LastOrDefault(Function(x) x.FileDoRun = fileDoRun AndAlso x.Kind <> RunKind.Undo)
+        If sourceRecord IsNot Nothing Then
+            target = UndoTargetText(sourceRecord)
+        ElseIf _runStore IsNot Nothing Then
+            Dim orig = _runStore.FindLastByFileDoRun(fileDoRun)
             If orig IsNot Nothing Then target = UndoTargetText(orig)
         End If
         ' The undo list's own words are a whole phrase ("Copying a to b"): quoted, so "Undid .." stays readable.
@@ -432,6 +445,9 @@ Partial Public NotInheritable Class CommanderWindow
         Dim record As RunRecord
         Try
             plan = If(ProgramsInline, build(), Await Task.Run(build))
+            If handed Is Nothing AndAlso NeedsClashCheck(plan, choice) Then
+                If ProgramsInline Then RunPlanner.FindClashes(plan) Else Await Task.Run(Sub() RunPlanner.FindClashes(plan))
+            End If
             If handed Is Nothing AndAlso Not SettleFirst(plan, choice) Then
                 onNotStarted?.Invoke()
                 Return
@@ -457,6 +473,10 @@ Partial Public NotInheritable Class CommanderWindow
                 ' No tray program at all: Start still works, the M1 way; nothing can be put aside.
                 If choice.Place = JobPlace.Start AndAlso (plan.SavedChain IsNot Nothing OrElse
                    (handed Is Nothing AndAlso plan.Steps.Count + If(plan.Kind = RunKind.Undo, 1, 0) > 0)) Then
+                    ' Without a job host there is no clash list: Commander counts the kept files itself.
+                    If handed Is Nothing AndAlso (plan.Kind = RunKind.Copy OrElse plan.Kind = RunKind.Move) Then
+                        If ProgramsInline Then RunPlanner.FindClashes(plan) Else Await Task.Run(Sub() RunPlanner.FindClashes(plan))
+                    End If
                     If StartRun(plan, after) Then
                         onStarted?.Invoke()
                     Else
@@ -479,13 +499,11 @@ Partial Public NotInheritable Class CommanderWindow
             .Record = record, .Describe = Describe(plan), .After = after, .Sources = plan.Sources.ToList(),
             .Released = If(plan.Kind = RunKind.Copy OrElse plan.Kind = RunKind.Move, ReleaseSourceMarks(plan.Sources), Nothing),
             .SeveralSteps = handed IsNot Nothing OrElse plan.Settled IsNot Nothing,
-            .Held = plan.Settled?.Where(Function(s) s.Decision = ClashDecision.Skip OrElse s.Decision = ClashDecision.Newer).Select(Function(s) s.Item).ToList()
+            .Held = plan.Settled?.Where(Function(s) s.Decision = ClashDecision.Skip OrElse s.Decision = ClashDecision.Newer).Select(Function(s) s.Item).ToList(),
+            .EngineCounts = handed Is Nothing AndAlso plan.Settled Is Nothing AndAlso Not plan.ClashesSearched AndAlso
+                            (plan.Kind = RunKind.Copy OrElse plan.Kind = RunKind.Move)
         })
-        If _jobTimer Is Nothing Then
-            _jobTimer = New DispatcherTimer(DispatcherPriority.Background, Dispatcher) With {.Interval = TimeSpan.FromSeconds(1)}
-            AddHandler _jobTimer.Tick, Sub() PollJobs()
-        End If
-        _jobTimer.Start()
+        FollowJobs()
         ShowJobLine()
         SyncCyrFlipKeepAwake(True)
         OpenProgressLater(record, choice.Place, plan.Kind)
@@ -512,13 +530,32 @@ Partial Public NotInheritable Class CommanderWindow
         RefreshStrip()
     End Sub
 
-    ' Each second: a job whose events file holds its result is settled, shown and taken off the list.
-    Friend Sub PollJobs()
+    ' FILEDO-1986: a new job is looked at every 100 ms for its first seconds, so a small one shows its end at once.
+    Private Const FastPollMs As Integer = 100
+    Private Const SlowPollMs As Integer = 1000
+    Private Const FastPollForMs As Integer = 3000
+    Private _fastPollUntil As Long
+    Private _jobLineAt As Long
+
+    Private Sub FollowJobs()
+        If _jobTimer Is Nothing Then
+            _jobTimer = New DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            AddHandler _jobTimer.Tick, Sub() PollJobs(ticked:=True)
+        End If
+        _fastPollUntil = Environment.TickCount64 + FastPollForMs
+        _jobTimer.Interval = TimeSpan.FromMilliseconds(FastPollMs)
+        _jobTimer.Start()
+    End Sub
+
+    ' On each tick: a job whose events file holds its result is settled, shown and taken off the list. A tick that
+    ' settles nothing redraws the jobs strip at most once a second.
+    Friend Sub PollJobs(Optional ticked As Boolean = False)
+        Dim settled = False
         For Each job In _jobs.ToList()
             Dim r = job.Record
-            Dim result = RunStore.ReadResult(r.EventsPath, job.EventsOffset)
-            If result Is Nothing Then Continue For
-            SettleJob(r, result.Item1, result.Item2)
+            If job.Result Is Nothing Then job.Result = RunStore.ReadResult(r.EventsPath, job.EventsOffset, job.Kept)
+            If job.Result Is Nothing Then Continue For
+            SettleJob(r, job.Result.Item1, job.Result.Item2)
             ' FILEDO-0590 and 0597: a failed delete or undo takes its exit code from the run card, which is marked just after
             ' the result event; 12 is the refusal that gets the administrator offer. FILEDO-0382: the card of a copy or
             ' move names its clash list and failed list, so that one is waited for too.
@@ -527,8 +564,8 @@ Partial Public NotInheritable Class CommanderWindow
             If r.State = "failed" AndAlso (rights OrElse r.Kind = RunKind.Copy OrElse r.Kind = RunKind.Move) Then
                 Dim pending = False
                 Dim code = AdminDelete.CardExit(card, pending)
-                If pending AndAlso job.CardWaits < 5 Then
-                    job.CardWaits += 1
+                If job.CardWaitUntil Is Nothing Then job.CardWaitUntil = Environment.TickCount64 + 5000
+                If pending AndAlso Environment.TickCount64 < job.CardWaitUntil.Value Then
                     r.State = "running"
                     Continue For
                 End If
@@ -538,7 +575,11 @@ Partial Public NotInheritable Class CommanderWindow
             JobFeed.ReadEvents(lists)
             JobFeed.ReadCardLists(card, lists)
             r.ClashList = lists.ClashList
-            If lists.ClashCount > 0 Then r.ClashCount = lists.ClashCount
+            If lists.ClashCount > 0 Then
+                r.ClashCount = lists.ClashCount
+            ElseIf job.EngineCounts AndAlso job.Kept > 0 Then
+                r.ClashCount = CInt(Math.Min(job.Kept, Integer.MaxValue))
+            End If
             r.FailedList = lists.FailedList
             ' FILEDO-0581: a failed job names its reason (the last finding), not only the verdict word.
             If r.State = "failed" AndAlso String.IsNullOrEmpty(r.Message) AndAlso lists.Problems.Count > 0 Then
@@ -560,6 +601,7 @@ Partial Public NotInheritable Class CommanderWindow
                 End If
             End If
             _jobs.Remove(job)
+            settled = True
             RunEnded(r)
             Try
                 _runStore.Save(r)
@@ -569,12 +611,13 @@ Partial Public NotInheritable Class CommanderWindow
                 _lastRecord = r
                 _runText.Text = ResultText(r, job.Describe)
                 _runStop.Visibility = Visibility.Collapsed
-                _runList.Visibility = If(r.ClashCount > 0 OrElse r.ClashList <> "", Visibility.Visible, Visibility.Collapsed)
+                _runList.Visibility = If(r.ClashList <> "" OrElse (r.ClashCount > 0 AndAlso Not job.EngineCounts), Visibility.Visible, Visibility.Collapsed)
                 _runClose.Visibility = Visibility.Visible
                 _runLine.Visibility = Visibility.Visible
             End If
             OfferAsAdmin(r, job.Sources)
             If _lastRecord Is r Then OfferHolders(r, job.Sources, lists.Problems)
+            If job.EngineCounts AndAlso r.Kind = RunKind.Move AndAlso r.ClashList = "" AndAlso r.ClashCount > 0 Then ListKeptAfterMove(r, job.Sources)
             SettleSourceMarks(r, job.Released, r.EventsPath, job.Held, job.SeveralSteps)
             If job.DeclaredAction Is Nothing Then
                 LeftHost.RereadKeepingMarks()
@@ -594,9 +637,32 @@ Partial Public NotInheritable Class CommanderWindow
             _jobTimer?.Stop()
             SyncCyrFlipKeepAwake(False)
         Else
+            Dim now = Environment.TickCount64
+            Dim wanted = TimeSpan.FromMilliseconds(If(now < _fastPollUntil, FastPollMs, SlowPollMs))
+            If _jobTimer IsNot Nothing AndAlso _jobTimer.Interval <> wanted Then _jobTimer.Interval = wanted
+            If ticked AndAlso Not settled AndAlso now - _jobLineAt < SlowPollMs Then Return
+            _jobLineAt = now
             ShowJobLine()
             SyncCyrFlipKeepAwake(True)
         End If
+    End Sub
+
+    ' A move leaves its kept files where they were, so their list is read from what is left of the sources.
+    Private Async Sub ListKeptAfterMove(record As RunRecord, sources As List(Of String))
+        If sources Is Nothing Then Return
+        Dim plan As New RunPlan() With {.Kind = RunKind.Move, .Destination = record.Destination}
+        Try
+            Await Task.Run(Sub()
+                               plan.Sources.AddRange(sources.Where(Function(s) File.Exists(s) OrElse Directory.Exists(s)))
+                               RunPlanner.FindClashes(plan)
+                           End Sub)
+            If plan.Clashes.Count = 0 Then Return
+            record.Clashes = plan.Clashes.Take(200).ToList()
+            _runStore.Save(record)
+        Catch
+            Return
+        End Try
+        If _lastRecord Is record Then _runList.Visibility = Visibility.Visible
     End Sub
 
     ' The end of a job from its "result" event (CLI-EVENT-STREAM): the verdict word and FileDO's run number.

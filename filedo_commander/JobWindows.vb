@@ -30,7 +30,7 @@ Public NotInheritable Class JobDetailsWindow
         Dim add = Sub(k As String, v As String)
                       If Not String.IsNullOrEmpty(v) Then list.Add(New KeyValuePair(Of String, String)(T(k), v))
                   End Sub
-        add("details.command", "filedo " & String.Join(" ", job.Args.Select(AddressOf ArgQuoting.EscapeArg)))
+        add("details.command", "filedo " & String.Join(" ", job.Args.Select(Function(a) ArgQuoting.EscapeArg(DevicePlace.DisplayPath(a, lang)))))
         add("details.state", w.StateWord(job))
         Dim place As String
         Select Case job.Place
@@ -46,7 +46,7 @@ Public NotInheritable Class JobDetailsWindow
         Dim progress As New List(Of String)()
         If job.Percent >= 0 Then progress.Add(job.Percent.ToString(culture) & "%")
         If job.TotalItems > 0 Then progress.Add(job.DoneItems.ToString("N0", culture) & " / " & job.TotalItems.ToString("N0", culture))
-        If job.TotalBytes > 0 Then progress.Add((job.DoneBytes / 1048576.0).ToString("0.#", culture) & " / " & (job.TotalBytes / 1048576.0).ToString("0.#", culture) & " MB")
+        If job.TotalBytes > 0 Then progress.Add(CommanderWindow.BytePairText(job.DoneBytes, job.TotalBytes, culture, True))
         If job.SpeedBps > 0 Then progress.Add(CommanderWindow.SpeedText(job.SpeedBps, culture))
         If job.SecondsLeft >= 0 AndAlso Not job.Ended Then progress.Add(String.Format(culture, T("strip.left"), CommanderWindow.ClockText(TimeSpan.FromSeconds(job.SecondsLeft))))
         add("details.progress", String.Join("  -  ", progress))
@@ -61,7 +61,7 @@ Public NotInheritable Class JobDetailsWindow
         End If
         add("details.run", job.RunId)
         add("details.events", job.EventsPath)
-        list.Add(New KeyValuePair(Of String, String)(T("details.problems"), If(job.Problems.Count = 0, T("details.noProblems"), String.Join(Environment.NewLine, job.Problems))))
+        list.Add(New KeyValuePair(Of String, String)(T("details.problems"), If(job.Problems.Count = 0, T("details.noProblems"), String.Join(Environment.NewLine, job.Problems.Select(Function(p) DevicePlace.SanitizeText(p, lang))))))
         Return list
     End Function
 

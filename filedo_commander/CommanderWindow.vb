@@ -328,6 +328,7 @@ Partial Public NotInheritable Class CommanderWindow
                                CleanupProgramsOnClose()
                                CleanupQuickViewOnClose()
                                CleanupSearchOnClose()
+                               CleanupThumbnailsOnClose()
                                _imagePreview.Dispose()
                                _slot?.Dispose()
                                _slot = Nothing
@@ -354,6 +355,7 @@ Partial Public NotInheritable Class CommanderWindow
         If Not _keepSavedPlacement Then SavePlacement()
         If Not _keepSavedPanels Then SavePanels()
         SaveStatistics()
+        _thumbnailCache?.FlushIndex()
         CloseLog()
     End Sub
 
@@ -394,31 +396,6 @@ Partial Public NotInheritable Class CommanderWindow
             ShowExternalControlOnStart = False
             Dispatcher.BeginInvoke(Sub() OpenExternalControl())
         End If
-        ScheduleStartupMemoryTrim()
-    End Sub
-
-    <System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function SetProcessWorkingSetSize(hProcess As IntPtr, dwMinimumWorkingSetSize As IntPtr, dwMaximumWorkingSetSize As IntPtr) As Boolean
-    End Function
-
-    ' FILEDO-0663 (STG-07): shed startup JIT/WPF temporary allocations and trim Working Set once panels settle.
-    Private Sub ScheduleStartupMemoryTrim()
-        Dim timer As New DispatcherTimer(DispatcherPriority.Background) With {
-            .Interval = TimeSpan.FromMilliseconds(1500)
-        }
-        AddHandler timer.Tick, Sub()
-                                   timer.Stop()
-                                   Try
-                                       GC.Collect(2, GCCollectionMode.Aggressive, True, True)
-                                       GC.WaitForPendingFinalizers()
-                                       GC.Collect(2, GCCollectionMode.Aggressive, True, True)
-                                       Using proc = System.Diagnostics.Process.GetCurrentProcess()
-                                           SetProcessWorkingSetSize(proc.Handle, New IntPtr(-1), New IntPtr(-1))
-                                       End Using
-                                   Catch
-                                   End Try
-                               End Sub
-        timer.Start()
     End Sub
 
     ' "Reopen the last folders and tabs" off: the panels start at StartFolder; history and view stay.
@@ -502,7 +479,7 @@ Partial Public NotInheritable Class CommanderWindow
         AddHandler host.View.List.FontStepRequested, Sub(sender, direction) StepPanelFont(direction)
         AddHandler host.StateChanged, Sub() MarkSharedDrive()
         AddHandler host.StateChanged, Sub() ShowCommandPrompt()
-        AddHandler Icons.IconArrived, Sub() host.View.List.Redraw()
+        AddHandler Icons.IconArrived, Sub() host.View.List.InvalidateVisual()
         AddHandler host.Activated, Sub() SetActive(host Is RightHost)
         AddHandler host.HotlistRequested, Sub()
                                               SetActive(host Is RightHost)

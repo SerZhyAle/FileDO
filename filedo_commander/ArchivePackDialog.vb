@@ -104,7 +104,7 @@ Friend NotInheritable Class ArchivePackDialog
                                  sevenZipAvailable As Boolean, Optional startSeven As Boolean = False,
                                  Optional inBackground As Boolean = True) As PackForm
         Dim form As New PackForm()
-        Dim window = MakeWindow(String.Format(CultureInfo.CurrentCulture, CommanderText.T("arc.pack.title", lang), items), role)
+        Dim window = MakeWindow(DevicePlace.SanitizeText(String.Format(CultureInfo.CurrentCulture, CommanderText.T("arc.pack.title", lang), items), lang), role)
         form.Window = window
         If owner IsNot Nothing Then
             window.Owner = owner
@@ -117,7 +117,7 @@ Friend NotInheritable Class ArchivePackDialog
         table.ColumnDefinitions.Add(New ColumnDefinition() With {.Width = New GridLength(1, GridUnitType.Star)})
         stack.Children.Add(table)
 
-        Dim destination = New TextBox() With {.Text = If(initial, ""), .MinWidth = 420,
+        Dim destination = New TextBox() With {.Text = DevicePlace.DisplayPath(If(initial, ""), lang), .MinWidth = 420,
             .Background = role("SurfaceSunken"), .Foreground = role("TextPrimary"), .BorderBrush = role("Accent")}
         form.Destination = destination
         AddRow(table, CommanderText.T("arc.pack.to", lang), destination, role)

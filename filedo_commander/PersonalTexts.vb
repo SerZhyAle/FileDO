@@ -3,7 +3,7 @@ Option Explicit On
 Option Infer On
 
 ' Personal access mode, "My devices", link screen, quiet notices, and offered-folders words
-' (FILEDO-1648, WINDOW.md 0.29 section 6, PERSONAL-ACCESS-WORDS.md) in FileDO's five languages:
+' (FILEDO-1648, WINDOW.md 0.29 and 0.41 section 6, PERSONAL-ACCESS-WORDS.md) in FileDO's five languages:
 ' en, ru, uk, de, fr. CommanderText.T reads them too.
 ' Column order here is en, ru, uk, de, fr (note: PERSONAL-ACCESS-WORDS.md lists ru before en).
 ' House style: plain "-" and "..", Russian "ё". Placeholders {deviceName}, {n}, {program}, {code},
@@ -18,6 +18,21 @@ Public Module PersonalTexts
         {"my-devices-open-files", {"Open files", "Открыть файлы", "Відкрити файли", "Dateien öffnen", "Ouvrir les fichiers"}},
         {"my-devices-control", {"Control", "Управлять", "Керувати", "Steuern", "Contrôler"}},
         {"my-devices-remove", {"Remove", "Удалить", "Вилучити", "Entfernen", "Retirer"}},
+        {"my-devices-remove-title", {"Remove {deviceName} from your devices?",
+                                     "Удалить {deviceName} из ваших устройств?",
+                                     "Вилучити {deviceName} із ваших пристроїв?",
+                                     "{deviceName} aus Ihren Geräten entfernen?",
+                                     "Retirer {deviceName} de vos appareils ?"}},
+        {"my-devices-remove-body", {"It will no longer open your files. To bring it back you will have to link it again.",
+                                    "Оно больше не сможет открывать ваши файлы. Чтобы вернуть его, нужно будет связать его снова.",
+                                    "Він більше не зможе відкривати ваші файли. Щоб повернути його, потрібно буде пов'язати його знову.",
+                                    "Es kann Ihre Dateien nicht mehr öffnen. Um es zurückzubringen, müssen Sie es erneut verknüpfen.",
+                                    "Il ne pourra plus ouvrir vos fichiers. Pour le remettre, vous devrez l'associer de nouveau."}},
+        {"my-devices-removed-done", {"{deviceName} was removed from your devices.",
+                                     "Устройство {deviceName} удалено из ваших устройств.",
+                                     "Пристрій {deviceName} вилучено з ваших пристроїв.",
+                                     "{deviceName} wurde aus Ihren Geräten entfernt.",
+                                     "{deviceName} a été retiré de vos appareils."}},
         {"my-devices-empty", {"No linked devices yet. Add a device to open its files and control it.",
                               "Связанных устройств пока нет. Добавьте устройство, чтобы открывать его файлы и управлять им.",
                               "Пов'язаних пристроїв поки немає. Додайте пристрій, щоб відкривати його файли й керувати ним.",
@@ -82,6 +97,7 @@ Public Module PersonalTexts
                                   "Zu Ihren Geräten hinzugefügt: {n}.",
                                   "Ajoutés à vos appareils : {n}."}},
         {"notice-device-added-remove", {"Remove", "Удалить", "Вилучити", "Entfernen", "Retirer"}},
+        {"notice-devices-added-show", {"Show", "Показать", "Показати", "Anzeigen", "Afficher"}},
         {"notice-same-pc-joined", {"{program} on this device joined your devices.",
                                    "Программа {program} на этом устройстве присоединилась к вашим устройствам.",
                                    "Програма {program} на цьому пристрої приєдналася до ваших пристроїв.",
@@ -107,7 +123,23 @@ Public Module PersonalTexts
                            "Вашим связанным устройствам ничего не открыто.",
                            "Вашим пов'язаним пристроям нічого не відкрито.",
                            "Für Ihre verknüpften Geräte ist nichts geöffnet.",
-                           "Rien n'est ouvert à vos appareils associés."}}
+                           "Rien n'est ouvert à vos appareils associés."}},
+        {"my-devices-relink-note", {"This device fell out of your linked devices and can no longer open them. Link it again.",
+                                    "Это устройство выпало из списка ваших связанных устройств и больше не может их открывать. Свяжите его снова.",
+                                    "Цей пристрій випав зі списку ваших пов'язаних пристроїв і більше не може їх відкривати. Пов'яжіть його знову.",
+                                    "Dieses Gerät ist aus Ihren verknüpften Geräten herausgefallen und kann sie nicht mehr öffnen. Verknüpfen Sie es erneut.",
+                                    "Cet appareil a quitté vos appareils associés et ne peut plus les ouvrir. Associez-le de nouveau."}},
+        {"my-devices-relink", {"Link again", "Связать снова", "Пов'язати знову", "Erneut verknüpfen", "Associer de nouveau"}},
+        {"link-add-mine", {"This device is already mine: add another",
+                           "Это устройство уже моё: добавить другое",
+                           "Цей пристрій уже мій: додати інший",
+                           "Dieses Gerät gehört schon dazu: ein weiteres hinzufügen",
+                           "Cet appareil est déjà à moi : en ajouter un autre"}},
+        {"link-join-mine", {"Join this device to my devices",
+                            "Присоединить это устройство к моим",
+                            "Приєднати цей пристрій до моїх",
+                            "Dieses Gerät mit meinen Geräten verbinden",
+                            "Joindre cet appareil à mes appareils"}}
     }
 
     ' The text of a key in a language; English when the language has no table; the key when no table has it.

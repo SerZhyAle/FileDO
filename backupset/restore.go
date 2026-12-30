@@ -481,7 +481,7 @@ func loadAndInspect(zipPath string, opts RestoreOptions) (*loadedArchive, error)
 	if opts.Stop != nil && opts.Stop() {
 		return nil, backupzip.ErrStopped
 	}
-	zr, err := zip.OpenReader(zipPath)
+	zr, err := backupzip.OpenReader(zipPath)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, err
 	}

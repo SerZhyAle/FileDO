@@ -9,14 +9,15 @@
   docs/cli-commands.json and cmd/filedo/cli-commands.json, then runs packaging/write-cli-docs.ps1.
 
     (no switch)  writes the code artifacts only: docs/cli-commands.json, cmd/filedo/cli-commands.json,
-                 cmd/filedo/command_catalog_gen.go, cmd/filedo/command-help.json, the gzip copies filedo.exe
-                 embeds (cli-commands.json.gz, command-help.json.gz) and docs/CLI.md. Published
-                 documentation is closed between releases, so no published page is touched (FILEDO-1294).
+                 cmd/filedo/command_catalog_gen.go, thinclient/thin_verbs_gen.h, cmd/filedo/command-help.json,
+                 the gzip copies filedo.exe embeds (cli-commands.json.gz, command-help.json.gz) and docs/CLI.md.
+                 Published documentation is closed between releases, so no published page is touched (FILEDO-1294).
     -Published   the full generation, for release preparation: the above, then the README command tables
                  (write-readme-commands.ps1) and the site command pages (write-cli-reference.ps1,
                  write-site-commands.ps1).
-    -Check       writes nothing; verifies all generated manifest, Go catalog, and help JSON artifacts match the current
-                 catalog. The published pages are judged by check-internal-docs.ps1, so -Check refuses -Published.
+    -Check       writes nothing; verifies all generated manifest, Go catalog, thin-client header, and help JSON
+                 artifacts match the current catalog. The published pages are judged by check-internal-docs.ps1,
+                 so -Check refuses -Published.
 
   Exit code (CHECK-VERDICT): 0 = written/current, 1 = projection drift, 2 = could not verify.
 #>
@@ -39,6 +40,7 @@ $enPath = Join-Path $CatalogDir 'i18n\en.json'
 $docsManifestPath = Join-Path $root 'docs\cli-commands.json'
 $embeddedManifestPath = Join-Path $root 'cmd\filedo\cli-commands.json'
 $genGoPath = Join-Path $root 'cmd\filedo\command_catalog_gen.go'
+$thinVerbsHeaderPath = Join-Path $root 'thinclient\thin_verbs_gen.h'
 $helpJsonPath = Join-Path $root 'cmd\filedo\command-help.json'
 $utf8NoBom = [Text.UTF8Encoding]::new($false)
 
@@ -678,13 +680,216 @@ $goLines.Add('}')
 $goLines.Add('')
 $goText = ((@($goLines) -join "`n") -replace "`r`n", "`n") + "`n"
 
+# ---- Build thinclient/thin_verbs_gen.h (pure C++17 constexpr tables) --------
+# Aligned with tryInProcess and stripInProcessWrapperFlags in cmd/filedo/engine_serve.go
+# and sessionMaxFile in cmd/filedo/session_file.go (FILEDO-2012).
+$thinReadTextMaxBytes = 1048576L # 1 MiB (sessionMaxFile = 1 << 20)
+$thinInProcessSpecs = @(
+    @{ Command = 'exists';          IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'list';            IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'read-text';       IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $true  }
+    @{ Command = 'find-text';       IncludeAliases = $true;  TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'hash';            IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'archive extract'; IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'write-text';      IncludeAliases = $true;  TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'replace-text';    IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'copy';            IncludeAliases = $true;  TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'move';            IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'mkdir';           IncludeAliases = $true;  TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'delete';          IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'sizes';           IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'query processes'; IncludeAliases = $false; TargetFirst = $false; CheckReadTextSize = $false }
+    @{ Command = 'info';            IncludeAliases = $false; TargetFirst = $true;  CheckReadTextSize = $false }
+)
+
+$thinVerbRows = [System.Collections.Generic.List[object]]::new()
+$thinVerbSeen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($spec in $thinInProcessSpecs) {
+    $cname = [string]$spec.Command
+    if (-not $cmdLookupByName.ContainsKey($cname)) {
+        Stop-Unverified "catalog/commands.json is missing thin-client eligible command '$cname'"
+    }
+    $parts = $cname -split ' ', 2
+    if ($parts.Count -eq 2) {
+        $tok = $parts[0].ToLowerInvariant()
+        $sub = $parts[1].ToLowerInvariant()
+        $key = "$tok`0$sub"
+        if ($thinVerbSeen.Add($key)) {
+            $thinVerbRows.Add([pscustomobject]@{
+                Key               = $key
+                Token             = $tok
+                Subverb           = $sub
+                Canonical         = $cname
+                TargetFirst       = [bool]$spec.TargetFirst
+                CheckReadTextSize = [bool]$spec.CheckReadTextSize
+            })
+        }
+    } else {
+        $tokens = [System.Collections.Generic.List[string]]::new()
+        $tokens.Add($cname.ToLowerInvariant())
+        if ([bool]$spec.IncludeAliases) {
+            foreach ($al in @($cmdLookupByName[$cname].aliases)) {
+                if ($al -is [string] -and $al -and -not $al.StartsWith('-')) {
+                    $tokens.Add($al.ToLowerInvariant())
+                }
+            }
+        }
+        foreach ($tok in $tokens) {
+            $key = "$tok`0"
+            if ($thinVerbSeen.Add($key)) {
+                $thinVerbRows.Add([pscustomobject]@{
+                    Key               = $key
+                    Token             = $tok
+                    Subverb           = ''
+                    Canonical         = $cname
+                    TargetFirst       = [bool]$spec.TargetFirst
+                    CheckReadTextSize = [bool]$spec.CheckReadTextSize
+                })
+            }
+        }
+    }
+}
+$thinVerbRows.Sort([Comparison[object]]{
+    param($a, $b)
+    [StringComparer]::Ordinal.Compare([string]$a.Key, [string]$b.Key)
+})
+
+foreach ($reqShared in @('json', 'quiet', 'nohist')) {
+    if (-not $sharedOptById.ContainsKey($reqShared)) {
+        Stop-Unverified "catalog/commands.json is missing sharedOption '$reqShared' for thin_verbs_gen.h"
+    }
+}
+
+$thinAllowedWrapperFlags = [string[]]@('--json', '--json=true', '--no-history', '--quiet', 'no_history', 'nohist')
+[Array]::Sort($thinAllowedWrapperFlags, [StringComparer]::Ordinal)
+
+$thinDisallowedFlags = [System.Collections.Generic.List[object]]::new()
+foreach ($entry in @(
+    @{ Flag = '--background';   Prefix = $false }
+    @{ Flag = '--bg';           Prefix = $false }
+    @{ Flag = '--dry-run';      Prefix = $false }
+    @{ Flag = '--entries-from'; Prefix = $true  }
+    @{ Flag = '--events';       Prefix = $true  }
+    @{ Flag = '--fastest';      Prefix = $false }
+    @{ Flag = '--from-host';    Prefix = $true  }
+    @{ Flag = '--help';         Prefix = $false }
+    @{ Flag = '--host';         Prefix = $true  }
+    @{ Flag = '--items-from';   Prefix = $true  }
+    @{ Flag = '--json=false';   Prefix = $false }
+    @{ Flag = '--logon-task';   Prefix = $false }
+    @{ Flag = '--no-ui';        Prefix = $false }
+    @{ Flag = '--origin';       Prefix = $true  }
+    @{ Flag = '--pause';        Prefix = $false }
+    @{ Flag = '--plan-out';     Prefix = $true  }
+    @{ Flag = '--run-id';       Prefix = $true  }
+    @{ Flag = '--stop-file';    Prefix = $true  }
+    @{ Flag = '--to-host';      Prefix = $true  }
+    @{ Flag = '--turbo';        Prefix = $false }
+    @{ Flag = '--verified';     Prefix = $false }
+    @{ Flag = '--verify-write'; Prefix = $false }
+    @{ Flag = '--writes-from';  Prefix = $true  }
+    @{ Flag = '-?';             Prefix = $false }
+    @{ Flag = '-dry-run';       Prefix = $false }
+    @{ Flag = '-entries-from';  Prefix = $true  }
+    @{ Flag = '-from-host';     Prefix = $true  }
+    @{ Flag = '-h';             Prefix = $false }
+    @{ Flag = '-host';          Prefix = $true  }
+    @{ Flag = '-items-from';    Prefix = $true  }
+    @{ Flag = '-pause';         Prefix = $false }
+    @{ Flag = '-plan-out';      Prefix = $true  }
+    @{ Flag = '-to-host';       Prefix = $true  }
+    @{ Flag = '-writes-from';   Prefix = $true  }
+    @{ Flag = '/?';             Prefix = $false }
+    @{ Flag = '/help';          Prefix = $false }
+    @{ Flag = '/pause';         Prefix = $false }
+)) {
+    $thinDisallowedFlags.Add([pscustomobject]@{ Flag = [string]$entry.Flag; Prefix = [bool]$entry.Prefix })
+}
+$thinDisallowedFlags.Sort([Comparison[object]]{
+    param($a, $b)
+    [StringComparer]::Ordinal.Compare([string]$a.Flag, [string]$b.Flag)
+})
+
+$thinStdinFlags = [System.Collections.Generic.List[object]]::new()
+foreach ($entry in @(
+    @{ Flag = '--ranges-stdin'; Prefix = $true }
+    @{ Flag = '--stdin';        Prefix = $true }
+    @{ Flag = '-ranges-stdin';  Prefix = $true }
+    @{ Flag = '-stdin';         Prefix = $true }
+)) {
+    $thinStdinFlags.Add([pscustomobject]@{ Flag = [string]$entry.Flag; Prefix = [bool]$entry.Prefix })
+}
+$thinStdinFlags.Sort([Comparison[object]]{
+    param($a, $b)
+    [StringComparer]::Ordinal.Compare([string]$a.Flag, [string]$b.Flag)
+})
+
+function Format-CppBool([bool]$b) { if ($b) { 'true' } else { 'false' } }
+
+$cppLines = [System.Collections.Generic.List[string]]::new()
+$cppLines.Add('// Code generated by packaging/build-command-artifacts.ps1 from catalog/commands.json. DO NOT EDIT.')
+$cppLines.Add('#pragma once')
+$cppLines.Add('')
+$cppLines.Add('#include <cstddef>')
+$cppLines.Add('#include <cstdint>')
+$cppLines.Add('#include <string_view>')
+$cppLines.Add('')
+$cppLines.Add('namespace filedo_thin {')
+$cppLines.Add('')
+$cppLines.Add("inline constexpr std::uint64_t kReadTextFastPathMaxBytes = ${thinReadTextMaxBytes}ULL;")
+$cppLines.Add('')
+$cppLines.Add('struct ThinVerbEntry {')
+$cppLines.Add('    std::string_view token;')
+$cppLines.Add('    std::string_view subverb;')
+$cppLines.Add('    std::string_view canonical;')
+$cppLines.Add('    bool targetFirst;')
+$cppLines.Add('    bool checkReadTextSize;')
+$cppLines.Add('};')
+$cppLines.Add('')
+$cppLines.Add('struct ThinFlagRule {')
+$cppLines.Add('    std::string_view flag;')
+$cppLines.Add('    bool matchValuePrefix;')
+$cppLines.Add('};')
+$cppLines.Add('')
+$cppLines.Add('inline constexpr ThinVerbEntry kEligibleVerbs[] = {')
+foreach ($row in $thinVerbRows) {
+    $cppLines.Add(('    {{"{0}", "{1}", "{2}", {3}, {4}}},' -f $row.Token, $row.Subverb, $row.Canonical, (Format-CppBool $row.TargetFirst), (Format-CppBool $row.CheckReadTextSize)))
+}
+$cppLines.Add('};')
+$cppLines.Add('inline constexpr std::size_t kEligibleVerbCount = sizeof(kEligibleVerbs) / sizeof(kEligibleVerbs[0]);')
+$cppLines.Add('')
+$cppLines.Add('inline constexpr std::string_view kAllowedWrapperFlags[] = {')
+foreach ($wf in $thinAllowedWrapperFlags) {
+    $cppLines.Add(('    "{0}",' -f $wf))
+}
+$cppLines.Add('};')
+$cppLines.Add('inline constexpr std::size_t kAllowedWrapperFlagCount = sizeof(kAllowedWrapperFlags) / sizeof(kAllowedWrapperFlags[0]);')
+$cppLines.Add('')
+$cppLines.Add('inline constexpr ThinFlagRule kDisallowedFlags[] = {')
+foreach ($df in $thinDisallowedFlags) {
+    $cppLines.Add(('    {{"{0}", {1}}},' -f $df.Flag, (Format-CppBool $df.Prefix)))
+}
+$cppLines.Add('};')
+$cppLines.Add('inline constexpr std::size_t kDisallowedFlagCount = sizeof(kDisallowedFlags) / sizeof(kDisallowedFlags[0]);')
+$cppLines.Add('')
+$cppLines.Add('inline constexpr ThinFlagRule kStdinFlags[] = {')
+foreach ($sf in $thinStdinFlags) {
+    $cppLines.Add(('    {{"{0}", {1}}},' -f $sf.Flag, (Format-CppBool $sf.Prefix)))
+}
+$cppLines.Add('};')
+$cppLines.Add('inline constexpr std::size_t kStdinFlagCount = sizeof(kStdinFlags) / sizeof(kStdinFlags[0]);')
+$cppLines.Add('')
+$cppLines.Add('}  // namespace filedo_thin')
+$thinHeaderText = ((@($cppLines) -join "`n") -replace "`r`n", "`n") + "`n"
+
 if ($Check) {
     $failures = [System.Collections.Generic.List[string]]::new()
-    $missingOutputs = @(Get-FileDoMissingPath -Path @($docsManifestPath, $embeddedManifestPath, $genGoPath, $helpJsonPath))
+    $missingOutputs = @(Get-FileDoMissingPath -Path @($docsManifestPath, $embeddedManifestPath, $genGoPath, $thinVerbsHeaderPath, $helpJsonPath))
     foreach ($pair in @(
         @{ Path = $docsManifestPath; Rel = 'docs/cli-commands.json'; Expected = $projectedText },
         @{ Path = $embeddedManifestPath; Rel = 'cmd/filedo/cli-commands.json'; Expected = $projectedText },
         @{ Path = $genGoPath; Rel = 'cmd/filedo/command_catalog_gen.go'; Expected = $goText },
+        @{ Path = $thinVerbsHeaderPath; Rel = 'thinclient/thin_verbs_gen.h'; Expected = $thinHeaderText },
         @{ Path = $helpJsonPath; Rel = 'cmd/filedo/command-help.json'; Expected = $helpJsonText }
     )) {
         if ($pair.Path -in $missingOutputs) {
@@ -718,7 +923,7 @@ if ($Check) {
         Write-Host "command-artifacts: FAIL ($($failures.Count) problems)" -ForegroundColor Red
         exit 1
     }
-    Write-Host "command-artifacts: PASS ($($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families, Go catalog & help JSON current)" -ForegroundColor Green
+    Write-Host "command-artifacts: PASS ($($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families, Go catalog, thinclient/thin_verbs_gen.h & help JSON current)" -ForegroundColor Green
     exit 0
 }
 
@@ -732,6 +937,8 @@ if ($docsChanged) {
 }
 [IO.File]::WriteAllText($embeddedManifestPath, $projectedText, $utf8NoBom)
 [IO.File]::WriteAllText($genGoPath, $goText, $utf8NoBom)
+New-FileDoDirectory -Path (Split-Path $thinVerbsHeaderPath -Parent)
+[IO.File]::WriteAllText($thinVerbsHeaderPath, $thinHeaderText, $utf8NoBom)
 [IO.File]::WriteAllText($helpJsonPath, $helpJsonText, $utf8NoBom)
 Write-GzipText "$embeddedManifestPath.gz" $projectedText
 Write-GzipText "$helpJsonPath.gz" $helpJsonText
@@ -759,5 +966,5 @@ foreach ($genScript in $publishedWriters) {
     }
 }
 
-Write-Host "command-artifacts: PASS (projected $($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families; synced command_catalog_gen.go, command-help.json, manifests, docs/CLI.md$(if ($Published) { ', READMEs, site command pages' } else { '; published pages left for release preparation (-Published)' }))" -ForegroundColor Green
+Write-Host "command-artifacts: PASS (projected $($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families; synced command_catalog_gen.go, thinclient/thin_verbs_gen.h, command-help.json, manifests, docs/CLI.md$(if ($Published) { ', READMEs, site command pages' } else { '; published pages left for release preparation (-Published)' }))" -ForegroundColor Green
 exit 0

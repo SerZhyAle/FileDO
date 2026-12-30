@@ -131,10 +131,44 @@ func argsTargetPrune(args []string) bool {
 	return false
 }
 
+// argsTargetSessionOutput reports whether args invoke `session output`, where
+// --max-bytes is a byte-read cap rather than the uniform pre-flight guardrail.
+func argsTargetSessionOutput(args []string) bool {
+	seenSession := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			return false
+		}
+		if isNoHistToken(arg) {
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			key, _, hasEq := splitFlagToken(arg)
+			if !hasEq && (key == "--max-files" || key == "-max-files" ||
+				key == "--max-bytes" || key == "-max-bytes" ||
+				key == "--max-duration" || key == "-max-duration") {
+				i++
+			}
+			continue
+		}
+		if !seenSession {
+			if verbOf(arg) != "session" {
+				return false
+			}
+			seenSession = true
+			continue
+		}
+		return strings.EqualFold(arg, "output")
+	}
+	return false
+}
+
 // extractGuardrailFlags strips the three cap words (with their values, inline
 // `--flag=value` included) from args, stopping at `--`, and validates them.
 func extractGuardrailFlags(args []string) (filtered []string, caps guardrailCaps, err error) {
 	keepMaxFiles := argsTargetPrune(args)
+	keepMaxBytes := argsTargetSessionOutput(args)
 	filtered = make([]string, 0, len(args))
 	endOpts := false
 	for i := 0; i < len(args); i++ {
@@ -196,6 +230,14 @@ func extractGuardrailFlags(args []string) (filtered []string, caps guardrailCaps
 			caps.MaxFiles = n
 			continue
 		case "--max-bytes", "-max-bytes":
+			if keepMaxBytes {
+				filtered = append(filtered, arg)
+				if !hasEq && i+1 < len(args) {
+					filtered = append(filtered, args[i+1])
+					i++
+				}
+				continue
+			}
 			n, consumedNext, terr := take(parseGuardBytes)
 			if terr != nil {
 				return nil, guardrailCaps{}, terr

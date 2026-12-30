@@ -6,6 +6,7 @@ Imports System.Buffers.Binary
 Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
+Imports System.IO.Compression
 Imports System.Runtime.InteropServices
 Imports System.Runtime.InteropServices.ComTypes
 Imports System.Text
@@ -30,7 +31,9 @@ Friend Module SelfTestFactColumns
         Directory.CreateDirectory(root)
         CheckRegistrationAndNoSyncIo()
         CheckFolderSizesAndCancel(root)
+        CheckFolderSizeSingleQueryPerParent(root)
         CheckChecksumsAndVersion(root)
+        CheckCrc32NativeAcceleration(root)
         CheckHardLinksAndReparse(root)
         CheckShortcutTargets(root)
         CheckTextEncodingAndLineEndings(root)
@@ -122,6 +125,146 @@ Friend Module SelfTestFactColumns
               $"json={jsonOk} a={aVal.NumericValue} empty={emptyVal.NumericValue} miss={missVal.Outcome} file={fileVal.Outcome} cancel={cancelled}")
     End Sub
 
+    Private Sub CheckFolderSizeSingleQueryPerParent(root As String)
+        Dim parentDir = Path.Combine(root, "batch-300")
+        Directory.CreateDirectory(parentDir)
+        Dim items As New List(Of PanelItem)()
+        For i = 0 To 299
+            items.Add(New PanelItem($"Sub{i:D3}", 0, New DateTime(2026, 4, 1), True))
+        Next
+        For i = 0 To 19
+            items.Add(New PanelItem($"file{i:D2}.txt", 10 + i, New DateTime(2026, 4, 1), False))
+        Next
+
+        Dim queryCount = 0
+        Dim multiplier = 1024L
+        Dim querier As Func(Of String, String, CancellationToken, Dictionary(Of String, Long)) =
+            Function(exe, dir, ct)
+                Interlocked.Increment(queryCount)
+                Thread.Sleep(25)
+                Dim map As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
+                Dim mult = Interlocked.Read(multiplier)
+                For i = 0 To 299
+                    map($"Sub{i:D3}") = CLng(i + 1) * mult
+                Next
+                Return map
+            End Function
+
+        Dim reg As New ColumnProviderRegistry()
+        reg.Register(New StandardColumnProvider())
+        reg.Register(New FileDoFactColumnProvider(Function() "fake-filedo.exe", querier))
+        reg.Register(New FactReaderColumnProvider())
+
+        Dim sizeView As New ColumnViewDef() With {
+            .Id = "test-300-sizes",
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec("filedo.folderSize", "col.folderSize", ColumnAlign.Right, 110)
+            }
+        }
+
+        Dim fill1Ok = False
+        Dim fill2Ok = False
+        Dim countAfter1 = -1
+        Dim countAfter2 = -1
+        Using filler As New ColumnValueFiller(reg, Function(p) ColumnDriveMediaKind.LocalSsd)
+            filler.BeginFill(parentDir, items, sizeView, 0, 50, CultureInfo.InvariantCulture, New LookOptions())
+            Dim fin1 = filler.WaitForIdleAsync(5000).GetAwaiter().GetResult()
+            countAfter1 = Volatile.Read(queryCount)
+            Dim foldersOk1 = True
+            For i = 0 To 299
+                Dim v As ColumnValue = Nothing
+                If Not filler.TryGetValue(items(i), "filedo.folderSize", v) OrElse Not v.IsAvailable OrElse
+                   v.NumericValue.GetValueOrDefault(-1) <> CDbl(i + 1) * 1024.0 Then
+                    foldersOk1 = False
+                    Exit For
+                End If
+            Next
+            Dim filesEmpty1 = True
+            For i = 300 To 319
+                Dim v As ColumnValue = Nothing
+                If Not filler.TryGetValue(items(i), "filedo.folderSize", v) OrElse v.Outcome <> ColumnValueOutcome.Empty Then
+                    filesEmpty1 = False
+                    Exit For
+                End If
+            Next
+            fill1Ok = fin1 AndAlso countAfter1 = 1 AndAlso foldersOk1 AndAlso filesEmpty1
+
+            ' Refresh: folder sizes must re-query once per parent and reflect updated values.
+            Interlocked.Exchange(multiplier, 2048L)
+            filler.BeginFill(parentDir, items, sizeView, 0, 50, CultureInfo.InvariantCulture, New LookOptions())
+            Dim fin2 = filler.WaitForIdleAsync(5000).GetAwaiter().GetResult()
+            countAfter2 = Volatile.Read(queryCount)
+            Dim foldersOk2 = True
+            For i = 0 To 299
+                Dim v As ColumnValue = Nothing
+                If Not filler.TryGetValue(items(i), "filedo.folderSize", v) OrElse Not v.IsAvailable OrElse
+                   v.NumericValue.GetValueOrDefault(-1) <> CDbl(i + 1) * 2048.0 Then
+                    foldersOk2 = False
+                    Exit For
+                End If
+            Next
+            fill2Ok = fin2 AndAlso countAfter2 = 2 AndAlso foldersOk2
+        End Using
+
+        ' Verify FactReaderColumnProvider is thread-safe and produces identical results under 4 workers vs 1 worker.
+        Dim mediaDir = Path.Combine(root, "fact-parallel")
+        Directory.CreateDirectory(mediaDir)
+        Dim mediaItems As New List(Of PanelItem)()
+        For i = 0 To 5
+            Dim jpg = Path.Combine(mediaDir, $"p{i}.jpg")
+            WriteSyntheticJpegWithExif(jpg, $"2024:07:15 10:0{i}:00")
+            mediaItems.Add(New PanelItem($"p{i}.jpg", New FileInfo(jpg).Length, New DateTime(2026, 4, 2), False))
+            Dim mp3 = Path.Combine(mediaDir, $"s{i}.mp3")
+            WriteSyntheticMp3Id3v2(mp3, $"Track {i}", $"Artist {i}", $"Album {i}", (2020 + i).ToString(CultureInfo.InvariantCulture), (i + 1).ToString(CultureInfo.InvariantCulture), "Rock")
+            mediaItems.Add(New PanelItem($"s{i}.mp3", New FileInfo(mp3).Length, New DateTime(2026, 4, 2), False))
+        Next
+        Dim mediaView As New ColumnViewDef() With {
+            .Id = "test-fact-par",
+            .Columns = New List(Of ColumnSpec) From {
+                New ColumnSpec(StandardColumnProvider.NameField, "col.name"),
+                New ColumnSpec("fact.dateTaken", "", ColumnAlign.Left, 130),
+                New ColumnSpec("fact.artist", "", ColumnAlign.Left, 120),
+                New ColumnSpec("fact.title", "", ColumnAlign.Left, 140),
+                New ColumnSpec("fact.year", "", ColumnAlign.Right, 55)
+            }
+        }
+        Dim mediaFields = {"fact.dateTaken", "fact.artist", "fact.title", "fact.year"}
+        Dim seqMedia As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim parMedia As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim seqFin = False
+        Dim parFin = False
+        Using seqFiller As New ColumnValueFiller(reg, Function(p) ColumnDriveMediaKind.LocalHdd)
+            seqFiller.BeginFill(mediaDir, mediaItems, mediaView, 0, 12, CultureInfo.InvariantCulture, New LookOptions())
+            seqFin = seqFiller.WaitForIdleAsync(4000).GetAwaiter().GetResult()
+            For Each it In mediaItems
+                For Each fid In mediaFields
+                    Dim v As ColumnValue = Nothing
+                    If seqFiller.TryGetValue(it, fid, v) Then seqMedia(it.Name & "|" & fid) = v.DisplayText
+                Next
+            Next
+        End Using
+        Using parFiller As New ColumnValueFiller(reg, Function(p) ColumnDriveMediaKind.LocalSsd)
+            parFiller.BeginFill(mediaDir, mediaItems, mediaView, 0, 12, CultureInfo.InvariantCulture, New LookOptions())
+            parFin = parFiller.WaitForIdleAsync(4000).GetAwaiter().GetResult()
+            For Each it In mediaItems
+                For Each fid In mediaFields
+                    Dim v As ColumnValue = Nothing
+                    If parFiller.TryGetValue(it, fid, v) Then parMedia(it.Name & "|" & fid) = v.DisplayText
+                Next
+            Next
+        End Using
+        Dim factParOk = seqFin AndAlso parFin AndAlso seqMedia.Count = mediaItems.Count * mediaFields.Length AndAlso
+                        parMedia.Count = seqMedia.Count AndAlso
+                        seqMedia.All(Function(kv) parMedia.ContainsKey(kv.Key) AndAlso parMedia(kv.Key) = kv.Value) AndAlso
+                        parMedia("p3.jpg|fact.dateTaken").Contains("2024") AndAlso
+                        parMedia("s4.mp3|fact.artist") = "Artist 4"
+
+        Check("factcols:folder-size-single-query-per-parent",
+              fill1Ok AndAlso fill2Ok AndAlso factParOk,
+              $"q1={countAfter1} fill1={fill1Ok} q2={countAfter2} fill2={fill2Ok} factPar={factParOk}")
+    End Sub
+
     Private Sub CheckChecksumsAndVersion(root As String)
         Dim dir = Path.Combine(root, "checksums")
         Directory.CreateDirectory(dir)
@@ -171,6 +314,192 @@ Friend Module SelfTestFactColumns
         Check("factcols:checksums-and-version",
               vecOk AndAlso emptyOk AndAlso missOk AndAlso dirOk AndAlso verOk AndAlso cancelled,
               $"vec={vecOk} empty={emptyOk} miss={missOk} dir={dirOk} ver={verOk} cancel={cancelled}")
+    End Sub
+
+    Private Sub CheckCrc32NativeAcceleration(root As String)
+        Dim nativeOn = FileChecksumReader.IsNativeCrc32Enabled
+        Dim vecBytes = Encoding.ASCII.GetBytes("123456789")
+        Dim emptyBytes = Array.Empty(Of Byte)()
+        Dim part1 = Encoding.ASCII.GetBytes("1234")
+        Dim part2 = Encoding.ASCII.GetBytes("56789")
+
+        Dim vecNative = FileChecksumReader.ComputeCrc32(vecBytes, forceManaged:=False)
+        Dim vecManaged = FileChecksumReader.ComputeCrc32(vecBytes, forceManaged:=True)
+        Dim vecHexOk = FileChecksumReader.ComputeCrc32Hex(vecBytes, forceManaged:=False) = "CBF43926" AndAlso
+                       FileChecksumReader.ComputeCrc32Hex(vecBytes, forceManaged:=True) = "CBF43926"
+        Dim emptyOk = FileChecksumReader.ComputeCrc32(emptyBytes, forceManaged:=False) = 0UI AndAlso
+                      FileChecksumReader.ComputeCrc32(emptyBytes, forceManaged:=True) = 0UI AndAlso
+                      FileChecksumReader.ComputeCrc32Hex(emptyBytes, forceManaged:=False) = "00000000" AndAlso
+                      FileChecksumReader.ComputeCrc32Hex(emptyBytes, forceManaged:=True) = "00000000"
+
+        Dim twoChunkNative = FileChecksumReader.UpdateCrc32(
+            FileChecksumReader.UpdateCrc32(0UI, part1, 0, part1.Length, forceManaged:=False),
+            part2, 0, part2.Length, forceManaged:=False)
+        Dim twoChunkManaged = FileChecksumReader.UpdateCrc32(
+            FileChecksumReader.UpdateCrc32(0UI, part1, 0, part1.Length, forceManaged:=True),
+            part2, 0, part2.Length, forceManaged:=True)
+        Dim sliceNative = FileChecksumReader.UpdateCrc32(
+            FileChecksumReader.UpdateCrc32(0UI, vecBytes, 0, 4, forceManaged:=False),
+            vecBytes, 4, 5, forceManaged:=False)
+        Dim sliceManaged = FileChecksumReader.UpdateCrc32(
+            FileChecksumReader.UpdateCrc32(0UI, vecBytes, 0, 4, forceManaged:=True),
+            vecBytes, 4, 5, forceManaged:=True)
+
+        Dim multiBuf(199999) As Byte
+        Dim rng As New Random(2042)
+        rng.NextBytes(multiBuf)
+        Dim multiSingleNative = FileChecksumReader.ComputeCrc32(multiBuf, forceManaged:=False)
+        Dim multiSingleManaged = FileChecksumReader.ComputeCrc32(multiBuf, forceManaged:=True)
+        Dim chunkSizes = {1, 7, 13, 65536, 4093, 65536}
+        Dim accNative As UInteger = 0UI
+        Dim accManaged As UInteger = 0UI
+        Dim pos = 0
+        Dim idx = 0
+        While pos < multiBuf.Length
+            Dim take = If(idx < chunkSizes.Length, Math.Min(chunkSizes(idx), multiBuf.Length - pos), multiBuf.Length - pos)
+            accNative = FileChecksumReader.UpdateCrc32(accNative, multiBuf, pos, take, forceManaged:=False)
+            accManaged = FileChecksumReader.UpdateCrc32(accManaged, multiBuf, pos, take, forceManaged:=True)
+            pos += take
+            idx += 1
+        End While
+        Dim streamOk = twoChunkNative = &HCBF43926UI AndAlso twoChunkManaged = &HCBF43926UI AndAlso
+                       sliceNative = &HCBF43926UI AndAlso sliceManaged = &HCBF43926UI AndAlso
+                       multiSingleNative = multiSingleManaged AndAlso
+                       accNative = multiSingleNative AndAlso accManaged = multiSingleManaged
+
+        Dim fallbackDllMissing = Not FileChecksumReader.ProbeCrc32Delegate(
+            Function(initVal As UInteger, buf As Byte(), len As Integer) As UInteger
+                Throw New DllNotFoundException("simulated missing ntdll")
+            End Function)
+        Dim fallbackEntryMissing = Not FileChecksumReader.ProbeCrc32Delegate(
+            Function(initVal As UInteger, buf As Byte(), len As Integer) As UInteger
+                Throw New EntryPointNotFoundException("simulated missing export")
+            End Function)
+        Dim fallbackWrongConst = Not FileChecksumReader.ProbeCrc32Delegate(
+            Function(initVal As UInteger, buf As Byte(), len As Integer) As UInteger
+                Return &H12345678UI
+            End Function)
+        Dim fallbackBrokenStream = Not FileChecksumReader.ProbeCrc32Delegate(
+            Function(initVal As UInteger, buf As Byte(), len As Integer) As UInteger
+                If initVal = 0UI AndAlso len = 9 Then Return &HCBF43926UI
+                Return &H12345678UI
+            End Function)
+        Dim probeOk = fallbackDllMissing AndAlso fallbackEntryMissing AndAlso fallbackWrongConst AndAlso fallbackBrokenStream
+
+        Dim fileDir = Path.Combine(root, "crc-file-parity")
+        Directory.CreateDirectory(fileDir)
+        Dim multiPath = Path.Combine(fileDir, "multi.bin")
+        File.WriteAllBytes(multiPath, multiBuf)
+        Dim crcNat = ""
+        Dim shaNat = ""
+        Dim crcMan = ""
+        Dim shaMan = ""
+        Dim okNat = FileChecksumReader.Compute(multiPath, True, True, CancellationToken.None, crcNat, shaNat)
+        Dim okMan = FileChecksumReader.ComputeWithFallbackChoice(multiPath, True, True, True, CancellationToken.None, crcMan, shaMan)
+        Dim expectedHex = multiSingleNative.ToString("X8", CultureInfo.InvariantCulture)
+        Dim fileParityOk = okNat AndAlso okMan AndAlso
+                           crcNat = expectedHex AndAlso crcMan = expectedHex AndAlso
+                           shaNat = shaMan AndAlso shaNat.Length = 64
+
+        Check("factcols:crc32-vectors-and-fallback",
+              nativeOn AndAlso vecNative = &HCBF43926UI AndAlso vecManaged = &HCBF43926UI AndAlso
+              vecHexOk AndAlso emptyOk AndAlso streamOk AndAlso probeOk AndAlso fileParityOk,
+              $"native={nativeOn} vec={vecHexOk} empty={emptyOk} stream={streamOk} probe={probeOk} file={fileParityOk}")
+
+        ' ZIP archive CRC-32 header parity
+        Dim zipDir = Path.Combine(root, "crc-zip")
+        Directory.CreateDirectory(zipDir)
+        Dim zipPath = Path.Combine(zipDir, "parity.zip")
+        Dim zipPayloads = New List(Of KeyValuePair(Of String, Byte())) From {
+            New KeyValuePair(Of String, Byte())("empty.bin", emptyBytes),
+            New KeyValuePair(Of String, Byte())("vec.txt", vecBytes),
+            New KeyValuePair(Of String, Byte())("utf8.txt", Encoding.UTF8.GetBytes("Привет, FileDO Commander CRC-32!")),
+            New KeyValuePair(Of String, Byte())("multi.bin", multiBuf)
+        }
+        Dim diskPaths As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Using zfs As New FileStream(zipPath, FileMode.Create, FileAccess.Write)
+            Using archive As New ZipArchive(zfs, ZipArchiveMode.Create)
+                For Each kv In zipPayloads
+                    Dim diskFile = Path.Combine(zipDir, kv.Key)
+                    File.WriteAllBytes(diskFile, kv.Value)
+                    diskPaths(kv.Key) = diskFile
+                    Dim entry = archive.CreateEntry(kv.Key, CompressionLevel.Optimal)
+                    Using es = entry.Open()
+                        If kv.Value.Length > 0 Then es.Write(kv.Value, 0, kv.Value.Length)
+                    End Using
+                Next
+            End Using
+        End Using
+        Dim zipOk = True
+        Dim zipDetail As New List(Of String)()
+        Using zfs As New FileStream(zipPath, FileMode.Open, FileAccess.Read)
+            Using archive As New ZipArchive(zfs, ZipArchiveMode.Read)
+                If archive.Entries.Count <> zipPayloads.Count Then zipOk = False
+                For Each entry In archive.Entries
+                    Dim zipHex = entry.Crc32.ToString("X8", CultureInfo.InvariantCulture)
+                    Dim fileNat = ""
+                    Dim fileMan = ""
+                    Dim unusedSha = ""
+                    Dim diskFile = diskPaths(entry.Name)
+                    Dim rNat = FileChecksumReader.Compute(diskFile, True, False, CancellationToken.None, fileNat, unusedSha)
+                    Dim rMan = FileChecksumReader.ComputeWithFallbackChoice(diskFile, True, False, True, CancellationToken.None, fileMan, unusedSha)
+                    Dim entryOk = rNat AndAlso rMan AndAlso fileNat = zipHex AndAlso fileMan = zipHex
+                    If Not entryOk Then zipOk = False
+                    zipDetail.Add($"{entry.Name}:{zipHex}/{fileNat}/{fileMan}")
+                Next
+            End Using
+        End Using
+        Check("factcols:crc32-zip-archive-parity", zipOk, String.Join(" ", zipDetail))
+
+        ' 128 MB in-memory CRC32 benchmark (<= 30 ms) with guaranteed LOH cleanup
+        Const TotalSize As Integer = 128 * 1024 * 1024
+        Const TileSize As Integer = 65536
+        Dim bigBuf As Byte() = Nothing
+        Dim bestMs As Double = Double.MaxValue
+        Dim chunkedMs As Double = Double.MaxValue
+        Dim singleCrc As UInteger = 0UI
+        Dim chunkedCrc As UInteger = 0UI
+        Try
+            bigBuf = New Byte(TotalSize - 1) {}
+            Dim tile(TileSize - 1) As Byte
+            Dim tileRng As New Random(2042)
+            tileRng.NextBytes(tile)
+            For off = 0 To TotalSize - 1 Step TileSize
+                Dim copyLen = Math.Min(TileSize, TotalSize - off)
+                Buffer.BlockCopy(tile, 0, bigBuf, off, copyLen)
+                bigBuf(off) = CByte((bigBuf(off) + (off >> 16)) And &HFF)
+            Next
+
+            ' Warm up native path once before timing
+            FileChecksumReader.ComputeCrc32(bigBuf, 0, TileSize, forceManaged:=False)
+
+            Dim freq = CDbl(Stopwatch.Frequency)
+            For runIdx = 0 To 2
+                Dim t0 = Stopwatch.GetTimestamp()
+                singleCrc = FileChecksumReader.ComputeCrc32(bigBuf, 0, TotalSize, forceManaged:=False)
+                Dim elapsedMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / freq
+                If elapsedMs < bestMs Then bestMs = elapsedMs
+            Next
+
+            Dim tc0 = Stopwatch.GetTimestamp()
+            Dim acc As UInteger = 0UI
+            For off = 0 To TotalSize - 1 Step TileSize
+                Dim take = Math.Min(TileSize, TotalSize - off)
+                acc = FileChecksumReader.UpdateCrc32(acc, bigBuf, off, take, forceManaged:=False)
+            Next
+            chunkedMs = (Stopwatch.GetTimestamp() - tc0) * 1000.0 / freq
+            chunkedCrc = acc
+        Finally
+            bigBuf = Nothing
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce
+            GC.Collect()
+            GC.WaitForPendingFinalizers()
+            GC.Collect()
+        End Try
+
+        Check("factcols:crc32-128mb-speed",
+              chunkedCrc = singleCrc AndAlso bestMs <= 30.0,
+              $"best={bestMs.ToString("F2", CultureInfo.InvariantCulture)}ms chunked={chunkedMs.ToString("F2", CultureInfo.InvariantCulture)}ms match={chunkedCrc = singleCrc} crc={singleCrc.ToString("X8", CultureInfo.InvariantCulture)}")
     End Sub
 
     Private Sub CheckHardLinksAndReparse(root As String)

@@ -39,7 +39,19 @@ Public NotInheritable Class PanelTab
         Else
             text = FolderName(Folder)
             ' FILEDO-0467: "C: name"; a root already shows its drive.
-            If driveLetter AndAlso Folder IsNot Nothing AndAlso Not WorkingListStore.IsWorkingListPath(Folder) AndAlso Folder.Length > 3 AndAlso Folder(1) = ":"c Then text = Folder.Substring(0, 2) & " " & text
+            If driveLetter AndAlso Folder IsNot Nothing AndAlso Not WorkingListStore.IsWorkingListPath(Folder) Then
+                If Folder.Length > 3 AndAlso Folder(1) = ":"c Then
+                    text = Folder.Substring(0, 2) & " " & text
+                Else
+                    Dim resId As String = Nothing, inner As String = Nothing
+                    If DevicePlace.Split(Folder, resId, inner) AndAlso inner.Length > 0 Then
+                        Dim rf = DeviceSessions.FolderOf(resId)
+                        If rf IsNot Nothing AndAlso rf.IsDrive AndAlso Not String.IsNullOrEmpty(rf.Drive.Letter) Then
+                            text = rf.Drive.Letter & ": " & text
+                        End If
+                    End If
+                End If
+            End If
         End If
         If text.Length > max Then text = text.Substring(0, max - 2) & ".."
         Return text

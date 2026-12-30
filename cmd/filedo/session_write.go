@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"filedo/fsx"
+	"filedo/servwire"
 )
 
 // `write-text <file> --text <string>` of one small file, answered inside `filedo
@@ -28,7 +29,8 @@ func sessionWriteArgvPlain(argv []string) bool {
 	for i := 0; i < len(argv) && argv[i] != "--"; i++ {
 		key, _, inline := splitFlagToken(argv[i])
 		switch key {
-		case "--text", "-text", "--encoding", "-encoding":
+		case "--text", "-text", "--encoding", "-encoding", "--expect-version", "-expect-version",
+			"--line-endings", "-line-endings":
 			if inline || i+1 >= len(argv) {
 				continue
 			}
@@ -91,7 +93,7 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 	}()
 	speedProofDelay()
 	o, err := parseWriteTextArgs(args)
-	if err != nil || !o.hasText || o.writesFrom != "" || o.fromStdin || o.hasAt || o.createParents || o.ifChanged || o.sized() {
+	if err != nil || !o.hasText || o.writesFrom != "" || o.fromStdin || o.hasAt || o.createParents || o.ifChanged || o.expectVersion != "" || o.sized() {
 		return machineAnswer{}, false, false
 	}
 	abs, ok := sessionWriteTarget(o.target, workDir)
@@ -106,12 +108,52 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 	if err != nil {
 		return machineAnswer{}, false, false
 	}
+	if input, err = o.fitLineEndings(abs, input); err != nil {
+		return machineAnswer{}, false, false
+	}
 	payload, err := o.bytesToWrite(input)
 	if err != nil {
 		return machineAnswer{}, false, false
 	}
 	if cancelled() {
 		return machineAnswer{}, true, true
+	}
+
+	turnCtx, cancelTurn := context.WithCancel(context.Background())
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		ticker := time.NewTicker(editTurnPollSlice)
+		defer ticker.Stop()
+		for {
+			if cancelled() {
+				cancelTurn()
+				return
+			}
+			select {
+			case <-turnCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	releaseTurn, lerr := acquireEditTurns(turnCtx, []string{abs})
+	cancelTurn()
+	<-watchDone
+	if lerr != nil {
+		if errors.Is(lerr, errRunStopped) || cancelled() {
+			return machineAnswer{}, true, true
+		}
+		if jsonRefusalReason(lerr) == reasonFileInUse {
+			return sessionWriteFileInUse(startedAt, lerr), true, false
+		}
+		return machineAnswer{}, false, false
+	}
+	defer releaseTurn()
+	if _, serr := os.Lstat(abs); serr == nil {
+		existed = true
+	} else if errors.Is(serr, os.ErrNotExist) {
+		existed = false
 	}
 
 	// Rule R9 (FILEDO-1659): reconcile dead active undo markers before staging or opening the target file.
@@ -151,6 +193,8 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 	}
 
 	numbers, data := writeTextReport(o, abs, input, payload, existed, size, sourceName)
+	ver, _ := data["version"].(string)
+	recordFileActivityTouch(servwire.FileActivityActionWrite, abs, ver)
 	now := time.Now()
 	return newMachineAnswer("write-text", VerdictDone, 0, "", "", "", numbers, nil, 0, data, nil, nil, machineAnswerExtras{
 		elapsedMs:  max(now.Sub(startedAt).Milliseconds(), 0),
@@ -158,6 +202,17 @@ func sessionWriteText(args []string, workDir string, cancelled func() bool) (ans
 		finishedAt: now.UTC().Format(time.RFC3339Nano),
 		undo:       &outcomeUndo{Available: false, Storage: "none"},
 	}), true, false
+}
+
+// sessionWriteFileInUse returns the structured exit-12 refusal directly when
+// another FileDO command still holds the edit turn, avoiding a redundant child wait.
+func sessionWriteFileInUse(startedAt time.Time, cause error) machineAnswer {
+	now := time.Now()
+	return newMachineAnswer("write-text", VerdictNotProven, 12, "", reasonFileInUse, redactCredentialText(cause.Error()), nil, nil, 0, nil, nil, nil, machineAnswerExtras{
+		elapsedMs:  max(now.Sub(startedAt).Milliseconds(), 0),
+		startedAt:  startedAt.UTC().Format(time.RFC3339Nano),
+		finishedAt: now.UTC().Format(time.RFC3339Nano),
+	})
 }
 
 // sessionWriteUnknown is the answer of a write that failed after the file may

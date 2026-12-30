@@ -148,9 +148,15 @@ Friend Module SelfTestExchangeLink
             End Get
         End Property
 
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeLinkOperations.GetCircleHealthAsync
+            Return Task.FromResult(Health)
+        End Function
+
         Public Function ListMyDevicesAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of MyDevicesReadResult) Implements IExchangeLinkOperations.ListMyDevicesAsync
             Dim status = If(Personal, New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 1UI}, ExchangeCircleStatusInfo.Inactive("e1"))
-            Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(SignedIn, status, Devices, Not ServerLacksCircle, False)
+            Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(SignedIn, status, Devices, Not ServerLacksCircle, False, Health)
             Return Task.FromResult(New MyDevicesReadResult With {.EntryId = If(SignedIn, "e1", ""), .Snapshot = snap})
         End Function
 
@@ -216,6 +222,7 @@ Friend Module SelfTestExchangeLink
         CheckServerWithoutFeatureState()
         CheckSasApproverRulesAndPrompt()
         CheckSignedOutMenuOrder(root)
+        CheckBehindJoinOnlyAndR52(root)
     End Sub
 
     Private Sub CheckOutcomeWordsAllLanguages()
@@ -451,6 +458,95 @@ Friend Module SelfTestExchangeLink
         Finally
             win.Close()
         End Try
+    End Sub
+
+    Private Sub CheckBehindJoinOnlyAndR52(root As String)
+        Dim behindHealth As New ExchangeCircleHealthInfo With {
+            .EntryId = "e1", .IsCircleActive = True, .IsBehind = True, .ShowRelinkNote = True,
+            .MayGiveSecret = False, .LocalEpoch = 1UI, .HighestPeerEpoch = 2UI
+        }
+        Dim healthyHealth As New ExchangeCircleHealthInfo With {
+            .EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False,
+            .MayGiveSecret = True, .LocalEpoch = 2UI, .HighestPeerEpoch = 2UI
+        }
+        Dim peer = Dev("d-phone", "Pixel", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+
+        ' 1. Signed-in linked & behind opens directly at JoinByLink (link-join-mine), no QR / .fmslink / link-add-mine.
+        Dim opsBehind As New FakeLinkOps With {.SignedIn = True, .Personal = True, .Owner = True, .Health = behindHealth, .Devices = {peer}}
+        Dim wBehind As New ExchangeLinkWindow(opsBehind, "en", AddressOf TestRole)
+        wBehind.StartOnceAsync().GetAwaiter().GetResult()
+        Dim savePath = Path.Combine(root, "behind-no-save.fmslink")
+        Dim behindOk = wBehind.CurrentMode = ExchangeLinkMode.JoinByLink AndAlso
+                       wBehind.JoinPanelControl.Visibility = Visibility.Visible AndAlso
+                       wBehind.JoinHeadingControl.Visibility = Visibility.Visible AndAlso
+                       AutomationProperties.GetAutomationId(wBehind.JoinHeadingControl) = "link-join-mine" AndAlso
+                       wBehind.InvitePanelControl.Visibility = Visibility.Collapsed AndAlso
+                       wBehind.InviteHeadingControl.Visibility = Visibility.Collapsed AndAlso
+                       wBehind.QrImageControl.Source Is Nothing AndAlso
+                       Not wBehind.SaveFileButton.IsEnabled AndAlso
+                       Not wBehind.SaveLinkFileTo(savePath) AndAlso Not File.Exists(savePath) AndAlso
+                       opsBehind.CreateLinkCalls = 0 AndAlso opsBehind.EnsureCalls = 0 AndAlso opsBehind.SasJoinCalls = 0 AndAlso
+                       wBehind.StatusMessage = PersonalTexts.T("my-devices-relink-note", "en")
+        wBehind.CloseSession()
+
+        ' 2. Signed-in linked & healthy with forceJoinOnly:=True opens directly at JoinByLink.
+        Dim opsForce As New FakeLinkOps With {.SignedIn = True, .Personal = True, .Owner = True, .Health = healthyHealth, .Devices = {peer}}
+        Dim wForce As New ExchangeLinkWindow(opsForce, "en", AddressOf TestRole, forceJoinOnly:=True)
+        wForce.StartOnceAsync().GetAwaiter().GetResult()
+        Dim forceOk = wForce.CurrentMode = ExchangeLinkMode.JoinByLink AndAlso
+                      wForce.JoinHeadingControl.Visibility = Visibility.Visible AndAlso
+                      wForce.InviteHeadingControl.Visibility = Visibility.Collapsed AndAlso
+                      wForce.QrImageControl.Source Is Nothing AndAlso opsForce.CreateLinkCalls = 0
+        wForce.CloseSession()
+
+        ' 3. Active invite receiving "behind" refusal disposes invite, clears QR, disables save, switches to JoinByLink.
+        Dim activeInv As FakeInvite = Nothing
+        Dim opsMid As New FakeLinkOps With {.SignedIn = True, .Personal = True, .Owner = True, .Health = healthyHealth}
+        opsMid.InviteFactory = Function(idx)
+                                   activeInv = New FakeInvite("lnk-b", "FMSLINK1:v=1&id=b",
+                                                              Function(ct) Task.FromResult(ExchangeCircleJoinReply.Failed(ExchangeKitCircleOutcome.Refused, "behind")))
+                                   Return activeInv
+                               End Function
+        Dim wMid As New ExchangeLinkWindow(opsMid, "en", AddressOf TestRole)
+        wMid.StartOnceAsync().GetAwaiter().GetResult()
+        Dim midOk = activeInv IsNot Nothing AndAlso activeInv.Disposed > 0 AndAlso
+                    wMid.CurrentMode = ExchangeLinkMode.JoinByLink AndAlso
+                    wMid.QrImageControl.Source Is Nothing AndAlso
+                    Not wMid.SaveFileButton.IsEnabled AndAlso
+                    wMid.StatusMessage = PersonalTexts.T("my-devices-relink-note", "en")
+        wMid.CloseSession()
+
+        ' 4. Pure ChooseMode and FindSasApprover return JoinByLink / Nothing when behind.
+        Dim snapBehind = ExchangeCircle.BuildMyDevicesSnapshot(True, ExchangeCircleStatusInfo.Inactive("e1"), {peer}, True, False, behindHealth)
+        snapBehind.IsBehind = True
+        snapBehind.MayGiveSecret = False
+        Dim sasCand As ExchangeCircleDeviceInfo = Nothing
+        Dim modeOk = ExchangeLink.FindSasApprover(snapBehind) Is Nothing AndAlso
+                     ExchangeLink.ChooseMode(snapBehind, sasCand) = ExchangeLinkMode.JoinByLink AndAlso
+                     sasCand Is Nothing
+
+        ' 5. R52 ExchangeSasApproverHost refuses to start, drops prompts, and stops when MayGiveSecret turns False.
+        Dim opsSas As New FakeLinkOps With {.SignedIn = True, .Personal = True, .Owner = True, .Health = behindHealth}
+        Dim askCalls = 0
+        Using host As New ExchangeSasApproverHost(opsSas, Function(p, ct)
+                                                              Interlocked.Increment(askCalls)
+                                                              Return Task.FromResult(True)
+                                                          End Function)
+            host.SyncAsync().GetAwaiter().GetResult()
+            Dim blockedStart = Not host.IsActive AndAlso opsSas.SasApproverCalls = 0
+            opsSas.Health = healthyHealth
+            host.SyncAsync().GetAwaiter().GetResult()
+            Dim startedHealthy = host.IsActive AndAlso opsSas.SasApproverCalls = 1
+            opsSas.Health = behindHealth
+            Dim prompt As New ExchangeCircleSasPromptInfo With {.SessionId = "s-behind", .JoinerDeviceId = "d-2", .JoinerDeviceName = "Tab", .SasCode = "112233"}
+            Dim promptRefused = Not host.OnPromptAsync(prompt, CancellationToken.None).GetAwaiter().GetResult() AndAlso askCalls = 0
+            host.SyncAsync().GetAwaiter().GetResult()
+            Dim stoppedOnBehind = Not host.IsActive
+            Dim sasOk = blockedStart AndAlso startedHealthy AndAlso promptRefused AndAlso stoppedOnBehind
+
+            Check("link:behind-join-only-w38-and-r52", behindOk AndAlso forceOk AndAlso midOk AndAlso modeOk AndAlso sasOk,
+                  $"behind={behindOk} force={forceOk} mid={midOk} mode={modeOk} sas={sasOk}")
+        End Using
     End Sub
 
     Private Function FindDescendants(Of T As DependencyObject)(root As DependencyObject) As List(Of T)

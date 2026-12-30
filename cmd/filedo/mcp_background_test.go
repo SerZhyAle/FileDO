@@ -1330,3 +1330,90 @@ func TestMCPBackgroundE2EDurableInputsAndSafetyParity(t *testing.T) {
 		}
 	})
 }
+
+func TestMCPBackgroundRunCursorStreaming(t *testing.T) {
+	s, _ := testMCPBgServer(t)
+	bgTool := testMCPBgTools(t)[mcpBackgroundRunToolName]
+
+	stdoutData := strings.Repeat("O", 70*1024) + "END-OUT"
+	stderrData := "err-line-1\nerr-line-2\n"
+	now := time.Now().UTC()
+	testMCPBgWriteRun(t, supervise.Record{
+		ID:         11,
+		Status:     supervise.StatusPassed,
+		CreatedAt:  now,
+		FinishedAt: now.Add(time.Second),
+		Result:     &supervise.Result{Status: supervise.StatusPassed, ExitCode: 0, DurationMs: 42},
+		MCP:        &supervise.MCPMeta{Tool: mcpProgramToolName},
+	}, stdoutData, stderrData)
+
+	// Invalid cursor arguments and stream+result conflict fail with errMcpUnknownArgument.
+	for name, args := range map[string]map[string]interface{}{
+		"bad stream":    {"id": 11, "stream": "stdin"},
+		"neg offset":    {"id": 11, "offset": -1},
+		"float offset":  {"id": 11, "offset": 1.5},
+		"zero maxBytes": {"id": 11, "maxBytes": 0},
+		"str maxBytes":  {"id": 11, "maxBytes": "64"},
+		"with result":   {"id": 11, "stream": "stdout", "result": true},
+	} {
+		if _, err := s.callWithAnswerOnce(testMCPBgNewCall("bad"), bgTool, testMCPBgArgs(t, args), false); !errors.Is(err, errMcpUnknownArgument) {
+			t.Errorf("%s: err=%v, want errMcpUnknownArgument", name, err)
+		}
+	}
+
+	// First chunk clamps maxBytes above 65536 down to 65536.
+	res1, err := s.callWithAnswerOnce(testMCPBgNewCall("c1"), bgTool, testMCPBgArgs(t, map[string]interface{}{
+		"id":       11,
+		"stream":   "stdout",
+		"offset":   0,
+		"maxBytes": 200000,
+	}), false)
+	if err != nil || res1["isError"] != false {
+		t.Fatalf("chunk 1 failed: res=%v err=%v", res1, err)
+	}
+	var sc1 map[string]interface{}
+	if err := json.Unmarshal(res1["structuredContent"].(json.RawMessage), &sc1); err != nil {
+		t.Fatal(err)
+	}
+	chunk1 := sc1["chunk"].(string)
+	if len(chunk1) != supervise.MaxOutputChunkBytes || sc1["hasMore"] != true || sc1["eof"] != false || sc1["nextOffset"] != float64(supervise.MaxOutputChunkBytes) {
+		t.Fatalf("unexpected chunk 1 metadata: len=%d sc=%v", len(chunk1), sc1)
+	}
+
+	// Second chunk finishes stdout with answerOnce enabled.
+	res2, err := s.callWithAnswerOnce(testMCPBgNewCall("c2"), bgTool, testMCPBgArgs(t, map[string]interface{}{
+		"id":     11,
+		"stream": "stdout",
+		"offset": int(sc1["nextOffset"].(float64)),
+	}), true)
+	if err != nil || res2["isError"] != false {
+		t.Fatalf("chunk 2 failed: res=%v err=%v", res2, err)
+	}
+	if !reflect.DeepEqual(res2["content"], mcpText(mcpAnswerOnceText)) {
+		t.Fatalf("answerOnce content mismatch on chunk 2: %v", res2["content"])
+	}
+	var sc2 map[string]interface{}
+	if err := json.Unmarshal(res2["structuredContent"].(json.RawMessage), &sc2); err != nil {
+		t.Fatal(err)
+	}
+	if chunk1+sc2["chunk"].(string) != stdoutData || sc2["hasMore"] != false || sc2["eof"] != true {
+		t.Fatalf("unexpected chunk 2: eof=%v hasMore=%v", sc2["eof"], sc2["hasMore"])
+	}
+
+	// stderr stream read with offset.
+	resErr, err := s.callWithAnswerOnce(testMCPBgNewCall("ce"), bgTool, testMCPBgArgs(t, map[string]interface{}{
+		"id":     11,
+		"stream": "stderr",
+		"offset": len("err-line-1\n"),
+	}), false)
+	if err != nil || resErr["isError"] != false {
+		t.Fatalf("stderr chunk failed: res=%v err=%v", resErr, err)
+	}
+	var scErr map[string]interface{}
+	if err := json.Unmarshal(resErr["structuredContent"].(json.RawMessage), &scErr); err != nil {
+		t.Fatal(err)
+	}
+	if scErr["stream"] != "stderr" || scErr["chunk"] != "err-line-2\n" || scErr["eof"] != true {
+		t.Fatalf("unexpected stderr chunk: %v", scErr)
+	}
+}

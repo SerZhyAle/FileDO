@@ -3,12 +3,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"filedo/statedir"
 
@@ -229,5 +233,217 @@ func TestWriteText_BatchNoFlushCreatesReplacesAndRefusesBad(t *testing.T) {
 	}
 	if got, err := os.ReadFile(single); err != nil || string(got) != "two" {
 		t.Fatalf("single = %q (%v), want two", got, err)
+	}
+}
+
+func TestWriteText_BatchEditTurnTimeout(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")
+	manyWrite(t, a, "before-a")
+	manyWrite(t, b, "before-b")
+
+	manifest := writeBatchManifest(t, dir,
+		writeBatchLine(t, a, "text", "after-a"),
+		writeBatchLine(t, b, "text", "after-b"))
+
+	rel, err := acquireEditTurns(context.Background(), []string{b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+
+	prevWait := editTurnWaitOverride
+	editTurnWaitOverride = 120 * time.Millisecond
+	t.Cleanup(func() { editTurnWaitOverride = prevWait })
+
+	ans, raw, code := runJSONDispatch(t, "write-text", "--writes-from", manifest, "--replace", "--json")
+	if code != 12 || ans.Status != "refused" || ans.Reason != reasonFileInUse {
+		t.Fatalf("expected exit 12 refused %s, got code=%d status=%q reason=%q raw=%s", reasonFileInUse, code, ans.Status, ans.Reason, raw)
+	}
+	if !strings.Contains(ans.Message, "still being edited by another FileDO command") {
+		t.Fatalf("unexpected timeout message: %q", ans.Message)
+	}
+	if gotA, err := os.ReadFile(a); err != nil || string(gotA) != "before-a" {
+		t.Fatalf("first item a changed despite lock timeout on b: got %q (%v)", gotA, err)
+	}
+	if gotB, err := os.ReadFile(b); err != nil || string(gotB) != "before-b" {
+		t.Fatalf("second item b changed despite lock timeout: got %q (%v)", gotB, err)
+	}
+}
+
+func TestWriteText_BatchOverlappingReversedTargetsNoDeadlock(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")
+	manyWrite(t, a, "init")
+	manyWrite(t, b, "init")
+
+	prevWait := editTurnWaitOverride
+	editTurnWaitOverride = 5 * time.Second
+	t.Cleanup(func() { editTurnWaitOverride = prevWait })
+
+	for r := range 10 {
+		valAB := fmt.Sprintf("AB-%02d", r)
+		valBA := fmt.Sprintf("BA-%02d", r)
+		manifestAB := writeBatchManifest(t, dir,
+			writeBatchLine(t, a, "text", valAB),
+			writeBatchLine(t, b, "text", valAB))
+		manifestBA := writeBatchManifest(t, dir,
+			writeBatchLine(t, b, "text", valBA),
+			writeBatchLine(t, a, "text", valBA))
+
+		oAB, err := parseWriteTextArgs([]string{"--writes-from", manifestAB, "--replace"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		oBA, err := parseWriteTextArgs([]string{"--writes-from", manifestBA, "--replace"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var wg sync.WaitGroup
+		errs := make(chan error, 2)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := runWriteTextBatch(oAB, maxWriteTextBytes); err != nil {
+				errs <- fmt.Errorf("round %d AB: %w", r, err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if err := runWriteTextBatch(oBA, maxWriteTextBytes); err != nil {
+				errs <- fmt.Errorf("round %d BA: %w", r, err)
+			}
+		}()
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("overlapping reversed batch failed: %v", err)
+		}
+
+		gotA, err := os.ReadFile(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotB, err := os.ReadFile(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (string(gotA) != valAB || string(gotB) != valAB) && (string(gotA) != valBA || string(gotB) != valBA) {
+			t.Fatalf("round %d: mismatched batch outputs a=%q b=%q (want both %q or both %q)", r, gotA, gotB, valAB, valBA)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "*.filedo-partial")); len(left) > 0 {
+			t.Fatalf("round %d: partial files left: %v", r, left)
+		}
+	}
+	resetRunOutcome()
+}
+
+func TestWriteText_BatchExpectVersionGuard(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.txt")
+	second := filepath.Join(dir, "second.txt")
+	newDir := filepath.Join(dir, "created-sub")
+	newFile := filepath.Join(newDir, "third.txt")
+	manyWrite(t, first, "f1")
+	manyWrite(t, second, "s1")
+	verF1 := fileVersionFromBytes([]byte("f1"))
+	verS1 := fileVersionFromBytes([]byte("s1"))
+
+	// Combining --writes-from with --expect-version is refused with exit 10.
+	manifest := writeBatchManifest(t, dir, writeBatchLine(t, first, "text", "f2"))
+	if _, raw, code := runJSONDispatch(t, "write-text", "--writes-from", manifest, "--expect-version", verF1, "--json"); code != 10 {
+		t.Fatalf("--writes-from + --expect-version: code=%d raw=%s", code, raw)
+	}
+
+	// Invalid expectVersion token in manifest row is refused with exit 10 bad-argument.
+	badManifest := writeBatchManifest(t, dir, fmt.Sprintf(`{"path":%q,"text":"x","expectVersion":"bogus"}`, first))
+	if ans, raw, code := runJSONDispatch(t, "write-text", "--writes-from", badManifest, "--replace", "--json"); code != 10 || ans.Reason != reasonBadArgument {
+		t.Fatalf("bad manifest expectVersion: code=%d reason=%q raw=%s", code, ans.Reason, raw)
+	}
+
+	// Mismatch on item 2 (modified, deleted, created) aborts the entire batch with ZERO writes or folders created.
+	for _, tc := range []struct {
+		name     string
+		item2    string
+		wantKind string
+		wantAct  string
+	}{
+		{
+			name:     "modified",
+			item2:    fmt.Sprintf(`{"path":%q,"text":"s2","mode":"replace","expectVersion":%q}`, second, fileVersionFromBytes([]byte("stale"))),
+			wantKind: versionChangeModified,
+			wantAct:  verS1,
+		},
+		{
+			name:     "deleted",
+			item2:    fmt.Sprintf(`{"path":%q,"text":"s2","mode":"replace","expectVersion":%q}`, filepath.Join(dir, "gone.txt"), verS1),
+			wantKind: versionChangeDeleted,
+			wantAct:  versionTokenMissing,
+		},
+		{
+			name:     "created",
+			item2:    fmt.Sprintf(`{"path":%q,"text":"s2","expectVersion":"missing"}`, second),
+			wantKind: versionChangeCreated,
+			wantAct:  verS1,
+		},
+	} {
+		m := writeBatchManifest(t, dir,
+			fmt.Sprintf(`{"path":%q,"text":"f2","mode":"replace","expectVersion":%q}`, first, verF1),
+			tc.item2,
+			fmt.Sprintf(`{"path":%q,"text":"t1"}`, newFile),
+		)
+		ans, raw, code := runJSONDispatch(t, "write-text", "--writes-from", m, "--create-parents", "--json")
+		if code != 12 || ans.Reason != reasonSourceChanged || ans.Data["changeKind"] != tc.wantKind || ans.Data["actualVersion"] != tc.wantAct {
+			t.Fatalf("%s: code=%d reason=%q data=%+v raw=%s", tc.name, code, ans.Reason, ans.Data, raw)
+		}
+		if got, _ := os.ReadFile(first); string(got) != "f1" {
+			t.Fatalf("%s: item 1 was modified (%q)", tc.name, got)
+		}
+		if _, err := os.Stat(newDir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: parent folder was created before mismatch refusal", tc.name)
+		}
+	}
+
+	// Matching versions succeed across replace, append, and --if-changed, emitting files[].version.
+	appendFile := filepath.Join(dir, "app.txt")
+	manyWrite(t, appendFile, "head-")
+	verApp := fileVersionFromBytes([]byte("head-"))
+	okManifest := writeBatchManifest(t, dir,
+		fmt.Sprintf(`{"path":%q,"text":"f2","mode":"replace","expectVersion":%q}`, first, verF1),
+		fmt.Sprintf(`{"path":%q,"text":"s1","mode":"replace","expectVersion":%q}`, second, verS1),
+		fmt.Sprintf(`{"path":%q,"text":"tail","mode":"append","expectVersion":%q}`, appendFile, verApp),
+	)
+	ans, raw, code := runJSONDispatch(t, "write-text", "--writes-from", okManifest, "--json")
+	if code != 0 {
+		t.Fatalf("matching batch failed: code=%d raw=%s", code, raw)
+	}
+	files := ans.Data["files"].([]interface{})
+	wantVers := []string{
+		fileVersionFromBytes([]byte("f2")),
+		fileVersionFromBytes([]byte("s1")),
+		fileVersionFromBytes([]byte("head-tail")),
+	}
+	for i, want := range wantVers {
+		if got := files[i].(map[string]interface{})["version"]; got != want {
+			t.Errorf("files[%d].version = %#v, want %q", i, got, want)
+		}
+	}
+
+	// Matching batch with --if-changed emits version on skipped-unchanged entry.
+	verF2 := fileVersionFromBytes([]byte("f2"))
+	skipManifest := writeBatchManifest(t, dir,
+		fmt.Sprintf(`{"path":%q,"text":"f2","expectVersion":%q}`, first, verF2),
+	)
+	ans, raw, code = runJSONDispatch(t, "write-text", "--writes-from", skipManifest, "--if-changed", "--json")
+	if code != 0 {
+		t.Fatalf("if-changed guarded batch failed: code=%d raw=%s", code, raw)
+	}
+	f0 := ans.Data["files"].([]interface{})[0].(map[string]interface{})
+	if f0["status"] != writeSkippedUnchanged || f0["version"] != verF2 {
+		t.Fatalf("unexpected skipped entry: %+v", f0)
 	}
 }

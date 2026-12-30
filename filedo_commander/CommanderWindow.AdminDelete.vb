@@ -223,10 +223,7 @@ Partial Public NotInheritable Class CommanderWindow
                      Sub(r)
                          If r.State <> "done" Then Return
                          ' Ctrl+Z must not offer the run that is taken back now.
-                         For Each taken In _runStore.All().Where(Function(x) x.FileDoRun = number AndAlso x.Undoable)
-                             taken.State = "undone"
-                             _runStore.Save(taken)
-                         Next
+                         MarkRunUndone(number)
                      End Sub)
             Return
         End If

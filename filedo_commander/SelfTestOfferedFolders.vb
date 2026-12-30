@@ -263,7 +263,7 @@ Friend Module SelfTestOfferedFolders
         Public Sub OpenFullLog() Implements IMyDevicesOperations.OpenFullLog
         End Sub
 
-        Public Sub OpenLinkScreen() Implements IMyDevicesOperations.OpenLinkScreen
+        Public Sub OpenLinkScreen(Optional forceJoinOnly As Boolean = False) Implements IMyDevicesOperations.OpenLinkScreen
         End Sub
 
         Public Sub OpenPeerFiles(device As ExchangeCircleDeviceInfo, targetPath As String) Implements IMyDevicesOperations.OpenPeerFiles
@@ -718,7 +718,7 @@ Friend Module SelfTestOfferedFolders
                 End If
             Next
         Next
-        Dim textsOk = offeredKeys.Count >= 22 AndAlso bad.Count = 0 AndAlso ExchangeTexts.Missing().Count = 0 AndAlso PersonalTexts.Keys.Count() = 39
+        Dim textsOk = offeredKeys.Count >= 22 AndAlso bad.Count = 0 AndAlso ExchangeTexts.Missing().Count = 0 AndAlso PersonalTexts.Keys.Count() = 47
 
         Check("offered:win-auto-close-and-texts",
               closedStrict AndAlso closedAcct AndAlso closedSm AndAlso textsOk,

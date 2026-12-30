@@ -40,10 +40,24 @@ type line struct {
 		KernelMs float64 `json:"kernelMs"`
 		PeakMB   float64 `json:"peakMB"`
 	} `json:"process"`
-	Hot     []callstat.Hot `json:"hot"`
-	Spare   bool           `json:"spare"`
-	Console string         `json:"console"`
-	Route   string         `json:"route"`
+	Hot           []callstat.Hot `json:"hot"`
+	Spare         bool           `json:"spare"`
+	Console       string         `json:"console"`
+	Route         string         `json:"route"`
+	Tool          string         `json:"tool"`
+	Action        string         `json:"action"`
+	Client        string         `json:"client"`
+	ClientVersion string         `json:"clientVersion"`
+}
+
+func clientLabel(name, ver string) string {
+	if name == "" {
+		return "(unknown)"
+	}
+	if ver != "" {
+		return name + " " + ver
+	}
+	return name
 }
 
 // launch is how the call was started. Only a line that says so is counted as a
@@ -61,6 +75,7 @@ func (l *line) launch() string {
 type options struct {
 	path     string
 	verb     string
+	client   string
 	versions []string
 	since    time.Time
 	top      int
@@ -73,6 +88,7 @@ func main() {
 	var versions, since, sortBy string
 	flag.StringVar(&o.path, "path", "", "file or folder of lines")
 	flag.StringVar(&o.verb, "verb", "*", "wildcard of the verb")
+	flag.StringVar(&o.client, "client", "*", "wildcard of the MCP client")
 	flag.StringVar(&versions, "version", "", "builds, separated by commas")
 	flag.StringVar(&since, "since", "", "earliest time, RFC 3339")
 	flag.StringVar(&sortBy, "sort", "sum", "sum or tail")
@@ -147,15 +163,37 @@ func isDigits(s string) bool {
 }
 
 func (o options) wants(l *line) bool {
-	name := l.Verb
 	if o.service {
 		if l.Op == "load" {
 			return !l.T.Before(o.since)
 		}
-		name = l.Op
+		match, _ := path.Match(strings.ToLower(o.verb), strings.ToLower(l.Op))
+		return match && !l.T.Before(o.since)
 	}
-	match, _ := path.Match(strings.ToLower(o.verb), strings.ToLower(name))
-	return match && !l.T.Before(o.since) && (o.service || len(o.versions) == 0 || slices.Contains(o.versions, l.Version))
+	if l.T.Before(o.since) || (len(o.versions) > 0 && !slices.Contains(o.versions, l.Version)) {
+		return false
+	}
+	isMCP := l.Route == callstat.RouteMCP || l.Tool != ""
+	if o.client != "" && o.client != "*" {
+		if !isMCP {
+			return false
+		}
+		cpat := strings.ToLower(o.client)
+		m1, _ := path.Match(cpat, strings.ToLower(l.Client))
+		m2, _ := path.Match(cpat, strings.ToLower(clientLabel(l.Client, l.ClientVersion)))
+		if !m1 && !m2 {
+			return false
+		}
+	}
+	pat := strings.ToLower(o.verb)
+	match, _ := path.Match(pat, strings.ToLower(l.Verb))
+	if !match && isMCP {
+		match, _ = path.Match(pat, strings.ToLower(l.Tool))
+		if !match && l.Action != "" {
+			match, _ = path.Match(pat, strings.ToLower(l.Tool+" "+l.Action))
+		}
+	}
+	return match
 }
 
 // read hands every wanted line to add, one at a time, in any order. A line that is cut or foreign is left out.
@@ -305,9 +343,10 @@ func bySum(a, b *series) int { return cmp.Compare(b.sum, a.sum) }
 
 func report(o options, out io.Writer) (bool, error) {
 	calls, stages, hot := table{}, table{}, map[string]int{}
+	mcpFuncs, mcpClients := table{}, table{}
 	launches, consoles := table{}, table{}
 	var load []*line
-	var n int
+	var n, verbN int
 	var total, named float64
 	err := read(o, func(l *line) {
 		if o.service && l.Op == "load" {
@@ -318,26 +357,67 @@ func report(o options, out io.Writer) (bool, error) {
 		for _, h := range l.Hot {
 			hot[h.At] += h.N
 		}
+		if !o.service && (l.Route == callstat.RouteMCP || l.Tool != "") {
+			fnName := l.Tool
+			if fnName == "" {
+				fnName = "(unknown)"
+			}
+			if l.Action != "" {
+				fnName += " " + l.Action
+			}
+			if len(o.versions) > 1 {
+				fnName += " " + l.Version
+			}
+			fs := mcpFuncs.row(fnName)
+			fs.add(l.Ms)
+			cs := mcpClients.row(clientLabel(l.Client, l.ClientVersion))
+			cs.add(l.Ms)
+			if l.Exit != 0 || l.Refusal != "" {
+				fs.bad++
+				cs.bad++
+			}
+			if l.Verb != "" {
+				verbName := l.Verb
+				if len(o.versions) > 1 {
+					verbName += " " + l.Version
+				}
+				verbName += " (mcp)"
+				s := calls.row(verbName)
+				s.add(l.Ms)
+				if l.Exit != 0 || l.Refusal != "" {
+					s.bad++
+				}
+				verbN++
+			}
+			return
+		}
 		name := l.Verb
 		if o.service {
 			name = l.Op
 		} else if len(o.versions) > 1 {
 			name += " " + l.Version
 		}
-		// An answer the resident server gave itself (FILEDO-1682) has no process: its own rows, no process start.
+		// An answer a resident server gave itself (FILEDO-1682, FILEDO-2054) has no process: its own rows, no process start.
 		inproc := l.Route == callstat.RouteInproc
+		engine := l.Route == callstat.RouteEngine
 		if inproc {
 			name += " (inproc)"
+		} else if engine {
+			name += " (engine)"
 		}
 		s := calls.row(name)
 		s.add(l.Ms)
-		if !inproc {
+		if !inproc && !engine {
 			s.cpu += l.Process.UserMs + l.Process.KernelMs
 		}
 		if l.Exit != 0 || l.Refusal != "" {
 			s.bad++
 		}
-		if o.service || inproc {
+		if o.service {
+			return
+		}
+		verbN++
+		if inproc || engine {
 			return
 		}
 		// A stage without a dot is a part of the call; a name with a dot is a detail inside one.
@@ -388,10 +468,14 @@ func report(o options, out io.Writer) (bool, error) {
 		serviceTables(out, calls, load)
 		fmt.Fprintln(out, "\nslow questions were seen in (samples):")
 	} else {
-		callTables(o, out, calls, stages, n, total, named)
+		callTables(o, out, calls, stages, verbN, total, named)
+		mcpTable(out, "mcp function", mcpFuncs)
+		mcpTable(out, "mcp client", mcpClients)
 		launchTable(out, "launch", launches)
 		launchTable(out, "console of real starts", consoles)
-		fmt.Fprintln(out, "\nslow calls were seen in (samples):")
+		if len(hot) > 0 || len(calls) > 0 {
+			fmt.Fprintln(out, "\nslow calls were seen in (samples):")
+		}
 	}
 	places := make([]string, 0, len(hot))
 	for at := range hot {
@@ -404,35 +488,53 @@ func report(o options, out io.Writer) (bool, error) {
 	return true, nil
 }
 
-func callTables(o options, out io.Writer, calls, stages table, n int, total, named float64) {
-	order := bySum
-	if len(o.versions) > 1 {
-		order = func(a, b *series) int { return strings.Compare(a.name, b.name) }
-	}
-	fmt.Fprintf(out, "%-34s %6s %9s %8s %8s %9s %7s %5s %8s %9s\n", "verb", "n", "sum s", "median", "p95", "max ms", "cpu ms", "fail", "real med", "spare med")
-	rows := calls.sorted(order)
-	for _, s := range rows[:min(o.top, len(rows))] {
-		count := float64(len(s.all))
-		fmt.Fprintf(out, "%-34s %6d %9.2f %8.1f %8.1f %9.1f %7.0f %5d %8s %9s\n",
-			s.name, len(s.all), s.sum/1000, s.part(.5), s.part(.95), s.max, s.cpu/count, s.bad, median(s.real), median(s.spare))
-	}
-	// p95 is over the calls (all runs of the stage in one call together), the maximum over the single runs.
-	order = bySum
-	if o.tail {
-		order = func(a, b *series) int { return cmp.Compare(b.part(.95), a.part(.95)) }
-	}
-	fmt.Fprintf(out, "\n%-24s %8s %10s %9s %8s %9s %6s\n", "stage", "times", "sum ms", "per call", "p95 call", "max once", "%")
-	rows = stages.sorted(order)
-	for _, s := range rows[:min(o.top+5, len(rows))] {
-		per := float64(n)
-		if strings.HasPrefix(s.name, "process start") {
-			per = float64(s.times) // of the calls that had one
+func callTables(o options, out io.Writer, calls, stages table, verbN int, total, named float64) {
+	if len(calls) > 0 {
+		order := bySum
+		if len(o.versions) > 1 {
+			order = func(a, b *series) int { return strings.Compare(a.name, b.name) }
 		}
-		fmt.Fprintf(out, "%-24s %8d %10.1f %9.2f %8.1f %9.1f %6.1f\n",
-			s.name, s.times, s.sum, s.sum/per, s.part(.95), s.max, 100*s.sum/total)
+		fmt.Fprintf(out, "%-34s %6s %9s %8s %8s %9s %7s %5s %8s %9s\n", "verb", "n", "sum s", "median", "p95", "max ms", "cpu ms", "fail", "real med", "spare med")
+		rows := calls.sorted(order)
+		for _, s := range rows[:min(o.top, len(rows))] {
+			count := float64(len(s.all))
+			fmt.Fprintf(out, "%-34s %6d %9.2f %8.1f %8.1f %9.1f %7.0f %5d %8s %9s\n",
+				s.name, len(s.all), s.sum/1000, s.part(.5), s.part(.95), s.max, s.cpu/count, s.bad, median(s.real), median(s.spare))
+		}
 	}
-	fmt.Fprintf(out, "%-24s %8s %10.1f %9.2f %8s %9s %6.1f\n",
-		"outside every stage", "", total-named, (total-named)/float64(n), "", "", 100*(total-named)/total)
+	if len(stages) > 0 && total > 0 {
+		// p95 is over the calls (all runs of the stage in one call together), the maximum over the single runs.
+		order := bySum
+		if o.tail {
+			order = func(a, b *series) int { return cmp.Compare(b.part(.95), a.part(.95)) }
+		}
+		fmt.Fprintf(out, "\n%-24s %8s %10s %9s %8s %9s %6s\n", "stage", "times", "sum ms", "per call", "p95 call", "max once", "%")
+		rows := stages.sorted(order)
+		for _, s := range rows[:min(o.top+5, len(rows))] {
+			per := float64(verbN)
+			if strings.HasPrefix(s.name, "process start") {
+				per = float64(s.times) // of the calls that had one
+			}
+			fmt.Fprintf(out, "%-24s %8d %10.1f %9.2f %8.1f %9.1f %6.1f\n",
+				s.name, s.times, s.sum, s.sum/per, s.part(.95), s.max, 100*s.sum/total)
+		}
+		fmt.Fprintf(out, "%-24s %8s %10.1f %9.2f %8s %9s %6.1f\n",
+			"outside every stage", "", total-named, (total-named)/float64(verbN), "", "", 100*(total-named)/total)
+	}
+}
+
+func mcpTable(out io.Writer, title string, t table) {
+	if len(t) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\n%-34s %6s %9s %8s %8s %9s %5s\n", title, "n", "sum s", "median", "p95", "max ms", "fail")
+	rows := t.sorted(func(a, b *series) int {
+		return cmp.Or(cmp.Compare(len(b.all), len(a.all)), cmp.Compare(b.sum, a.sum))
+	})
+	for _, s := range rows {
+		fmt.Fprintf(out, "%-34s %6d %9.2f %8.1f %8.1f %9.1f %5d\n",
+			s.name, len(s.all), s.sum/1000, s.part(.5), s.part(.95), s.max, s.bad)
+	}
 }
 
 // median sorts v; "-" says that no call was of this kind.

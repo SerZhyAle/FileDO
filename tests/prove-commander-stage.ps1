@@ -1229,6 +1229,24 @@ function Invoke-LiveChecksPerCombo($Combo, $c, [bool]$First) {
         Add-StageResult 'live:no-stray-pinned-tabs' ($pinned.Count -eq 0) "pinned entries on a fresh start: $($pinned.Count) $(@($pinned | ForEach-Object { "$($_.Type): $($_.Name)" }) -join ', ')"
 
         if ($First) {
+            # drive bar buttons expose UIA Button, Invoke, SelectionItem, and leaf structure (FILEDO-1904)
+            $driveButtons = @(Get-StageElements $s.Hwnd 10 6000 | Where-Object { $_.Type -eq 'Button' -and $_.Name -match '^Drive [A-Z]$' })
+            $driveAllLeaf = $driveButtons.Count -gt 0
+            $driveAllInvoke = $driveButtons.Count -gt 0
+            $driveAllSel = $driveButtons.Count -gt 0
+            $driveAnySelected = $false
+            foreach ($db in $driveButtons) {
+                if (@(Get-StageChildren $db.Element).Count -ne 0) { $driveAllLeaf = $false }
+                try { [void]$db.Element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern) } catch { $driveAllInvoke = $false }
+                try {
+                    $sp = $db.Element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+                    if ($sp.Current.IsSelected) { $driveAnySelected = $true }
+                } catch { $driveAllSel = $false }
+            }
+            $driveInvoked = if ($driveButtons.Count -gt 0) { Invoke-StageElement $driveButtons[0].Element } else { $false }
+            Start-Sleep -Milliseconds 300
+            Add-StageResult 'live:drive-bar-uia-invoke' ($driveButtons.Count -gt 0 -and $driveAllLeaf -and $driveAllInvoke -and $driveAllSel -and $driveAnySelected -and $driveInvoked -and ([FdStage]::Ping($s.Hwnd, 2000) -ge 0)) "count=$($driveButtons.Count) leaf=$driveAllLeaf invoke=$driveAllInvoke sel=$driveAllSel selected=$driveAnySelected invoked=$driveInvoked"
+
             # many tabs keep the selected one visible (PNL-09)
             $newTab = Get-Chord 'tab.new'
             for ($i = 0; $i -lt 25; $i++) { [void](Send-StageChord $s.Hwnd $newTab 120) }

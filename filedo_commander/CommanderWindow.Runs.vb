@@ -148,17 +148,18 @@ Partial Public NotInheritable Class CommanderWindow
     ' One line saying what a plan does.
     Friend Function Describe(plan As RunPlan) As String
         Dim items = ItemsText(plan.Sources)
+        Dim dest = DevicePlace.DisplayPath(If(plan.Destination, ""), LanguageCode)
         Select Case plan.Kind
             Case RunKind.Copy
-                Return TF("run.copy", items, plan.Destination)
+                Return TF("run.copy", items, dest)
             Case RunKind.Move
-                Return TF("run.move", items, plan.Destination)
+                Return TF("run.move", items, dest)
             Case RunKind.Delete
                 Return TF("run.delete", items)
             Case RunKind.DeleteNow
                 Return TF("run.deleteNow", items)
             Case RunKind.NewFolder
-                Return TF("run.newFolder", plan.Destination)
+                Return TF("run.newFolder", dest)
             Case RunKind.Rename
                 Return TF("run.rename", items, Path.GetFileName(plan.Destination))
             Case RunKind.CopyAs
@@ -170,52 +171,54 @@ Partial Public NotInheritable Class CommanderWindow
             Case RunKind.Dates
                 Return TF("run.dates", items)
             Case RunKind.Command
-                Return plan.Destination
+                Return DevicePlace.SanitizeText(plan.Destination, LanguageCode)
             Case RunKind.Extract
-                Return TF("arc.run.extract", items, plan.Destination)
+                Return TF("arc.run.extract", items, dest)
             Case RunKind.AddToArchive
-                Return TF("arc.run.add", items, plan.Destination)
+                Return TF("arc.run.add", items, dest)
             Case RunKind.Pack, RunKind.PackMove
                 Return TF(If(plan.Kind = RunKind.PackMove, "arc.run.packMove", "arc.run.pack"), items, Path.GetFileName(plan.Destination))
             Case RunKind.Unpack
-                Return TF("arc.run.unpack", items, plan.Destination)
+                Return TF("arc.run.unpack", items, dest)
             Case RunKind.TestArchive
                 Return TF("arc.run.test", items)
             Case Else
-                If Not String.IsNullOrEmpty(plan.UndoTarget) Then Return TF("run.undo.doing", plan.UndoTarget)
+                If Not String.IsNullOrEmpty(plan.UndoTarget) Then Return TF("run.undo.doing", DevicePlace.SanitizeText(plan.UndoTarget, LanguageCode))
                 Return TT("run.undo")
         End Select
     End Function
 
     ' The end of a run in one line.
     Friend Function ResultText(record As RunRecord, what As String) As String
+        Dim shownWhat = DevicePlace.SanitizeText(what, LanguageCode)
+        Dim shownMsg = DevicePlace.SanitizeText(record.Message, LanguageCode)
         Select Case record.State
             Case "done"
-                If record.Restored.HasValue Then Return TF("run.asAdmin.restored", what, record.Restored.Value)
+                If record.Restored.HasValue Then Return TF("run.asAdmin.restored", shownWhat, record.Restored.Value)
                 If record.ClashCount > 0 Then
-                    Return TF("run.kept", what, record.ClashCount.ToString(CultureInfo.CurrentCulture) & If(record.ClashesComplete, "", "+"))
+                    Return TF("run.kept", shownWhat, record.ClashCount.ToString(CultureInfo.CurrentCulture) & If(record.ClashesComplete, "", "+"))
                 End If
                 If record.Kind = RunKind.Undo AndAlso record.ExitCode.GetValueOrDefault() = 0 Then
-                    Dim undid = If(String.IsNullOrEmpty(record.UndoTarget), TT("run.undo.doneGeneric"), TF("run.undo.done", record.UndoTarget))
-                    Return If(String.IsNullOrEmpty(record.Message), undid, undid & " - " & record.Message)
+                    Dim undid = If(String.IsNullOrEmpty(record.UndoTarget), TT("run.undo.doneGeneric"), TF("run.undo.done", DevicePlace.SanitizeText(record.UndoTarget, LanguageCode)))
+                    Return If(String.IsNullOrEmpty(shownMsg), undid, undid & " - " & shownMsg)
                 End If
-                If record.ExitCode.GetValueOrDefault() <> 0 AndAlso Not String.IsNullOrEmpty(record.Message) Then
-                    Return TF("run.done", what) & " - " & record.Message
+                If record.ExitCode.GetValueOrDefault() <> 0 AndAlso Not String.IsNullOrEmpty(shownMsg) Then
+                    Return TF("run.done", shownWhat) & " - " & shownMsg
                 End If
                 If Not String.IsNullOrEmpty(record.Message) AndAlso
                    (String.Equals(record.Message, TT("prog.share.stored"), StringComparison.Ordinal) OrElse
                     String.Equals(record.Message, TT("prog.share.delivered"), StringComparison.Ordinal)) Then
-                    Return what & " - " & record.Message
+                    Return shownWhat & " - " & shownMsg
                 End If
-                Return TF("run.done", what)
+                Return TF("run.done", shownWhat)
             Case "stopped"
-                Return TF("run.stopped", what)
+                Return TF("run.stopped", shownWhat)
             Case Else
                 ' Only files that were already there are left: everything else went through (FILEDO-0382).
                 If record.ClashList <> "" AndAlso String.IsNullOrEmpty(record.FailedList) AndAlso record.ClashCount > 0 Then
-                    Return TF("run.kept", what, record.ClashCount.ToString(CultureInfo.CurrentCulture))
+                    Return TF("run.kept", shownWhat, record.ClashCount.ToString(CultureInfo.CurrentCulture))
                 End If
-                Return TF("run.failed", what, If(record.Message, If(record.Verdict, TF("details.exitCode", record.ExitCode.GetValueOrDefault()))))
+                Return TF("run.failed", shownWhat, If(shownMsg, If(record.Verdict, TF("details.exitCode", record.ExitCode.GetValueOrDefault()))))
         End Select
     End Function
 
@@ -321,8 +324,9 @@ Partial Public NotInheritable Class CommanderWindow
         Dim store = _runStore
         Task.Run(Function()
                      Dim cut = store.Settle()
+                     Dim now = store.Clock.Invoke()
                      store.Prune()
-                     Return cut
+                     Return cut.Where(Function(r) (now - r.Started) <= RunStore.StaleHostedAge).ToList()
                  End Function).ContinueWith(
             Sub(t)
                 If t.Status <> TaskStatus.RanToCompletion OrElse t.Result.Count = 0 Then Return
@@ -415,7 +419,8 @@ Partial Public NotInheritable Class CommanderWindow
         End If
         Dim title = If(Not String.IsNullOrEmpty(dialogTitle), dialogTitle, TT(If(move, "fkey.f6", "fkey.f5")))
         Dim promptLabel = TF(If(move, "dlg.moveTo", "dlg.copyTo"), ItemsText(sources))
-        Dim initialDest = If(OtherHost.View.Folder, "")
+        Dim otherRaw = If(OtherHost.View.Folder, "")
+        Dim initialDest = DevicePlace.DisplayPath(otherRaw, LanguageCode)
         Dim sourceHost = If(c.Host, ActiveHost)
         Dim answer As String
         If CopyPromptForTest IsNot Nothing Then
@@ -423,12 +428,20 @@ Partial Public NotInheritable Class CommanderWindow
             answer = mocked?.Item1
             choice = mocked?.Item2
         Else
-            answer = CopyMovePrompt.Ask(Me, title, promptLabel, initialDest, Not move, initialWay, JobPlanner.QueueNames(UsedQueues()),
+            answer = CopyMovePrompt.Ask(Me, title, promptLabel, otherRaw, Not move, initialWay, JobPlanner.QueueNames(UsedQueues()),
                                         LanguageCode, AddressOf Role, choice, SavedEnter(),
                                         showTree:=Not move, treeBase:=basePrefill, showWay:=showWay)
         End If
-        Dim destination = ResolveFolder(c.Folder, answer)
+        Dim destination = DevicePlace.ResolveDestination(c.Folder, answer, otherRaw, LanguageCode)
         If destination Is Nothing OrElse choice Is Nothing Then
+            If choice IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(answer) Then
+                ShowNote(sourceHost, ExchangeTexts.T("exch.folder.copyFirst", LanguageCode))
+            End If
+            FocusPanel(sourceHost)
+            Return
+        End If
+        If DevicePlace.IsDevicePath(destination) OrElse DevicePlace.IsListPath(destination) Then
+            StartDeviceTransfer(c, destination, move)
             FocusPanel(sourceHost)
             Return
         End If
@@ -615,7 +628,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim items = If(record.Items <= 1 AndAlso Not String.IsNullOrEmpty(record.FirstItem),
                        record.FirstItem,
                        TF("run.items." & CommanderText.PluralForm(itemCount, LanguageCode), itemCount))
-        Dim dest = If(record.Destination, "")
+        Dim dest = DevicePlace.DisplayPath(If(record.Destination, ""), LanguageCode)
         Select Case record.Kind
             Case RunKind.Copy
                 Return TF("run.copy", items, dest)
@@ -628,9 +641,9 @@ Partial Public NotInheritable Class CommanderWindow
             Case RunKind.NewFolder
                 Return TF("run.newFolder", dest)
             Case RunKind.Rename
-                Return TF("run.rename", items, Path.GetFileName(dest))
+                Return TF("run.rename", items, Path.GetFileName(record.Destination))
             Case RunKind.CopyAs
-                Return TF("run.copyAs", items, Path.GetFileName(dest))
+                Return TF("run.copyAs", items, Path.GetFileName(record.Destination))
             Case RunKind.Attributes
                 Return TF("run.attributes", items)
             Case RunKind.Bak
@@ -644,7 +657,7 @@ Partial Public NotInheritable Class CommanderWindow
             Case RunKind.AddToArchive
                 Return TF("arc.run.add", items, dest)
             Case RunKind.Pack, RunKind.PackMove
-                Return TF(If(record.Kind = RunKind.PackMove, "arc.run.packMove", "arc.run.pack"), items, Path.GetFileName(dest))
+                Return TF(If(record.Kind = RunKind.PackMove, "arc.run.packMove", "arc.run.pack"), items, Path.GetFileName(record.Destination))
             Case RunKind.Unpack
                 Return TF("arc.run.unpack", items, dest)
             Case RunKind.TestArchive
@@ -722,7 +735,7 @@ Partial Public NotInheritable Class CommanderWindow
         If Not ConfirmPrompt.Ask(Me, ActionTexts.ActionName("run.undo", LanguageCode), prompt, TT("ask.undo.yes"), LanguageCode, AddressOf Role) Then
             Return
         End If
-        TryStartUndo(last.FileDoRun, targetDescription:=UndoTargetText(last))
+        TryStartUndo(last.FileDoRun, targetDescription:=UndoTargetText(last), sourceRecord:=last)
     End Sub
 
     ' F4: the editor set under Open with, Notepad when none is set.
@@ -1002,7 +1015,8 @@ Partial Public NotInheritable Class CommanderWindow
             StartJob(build, New JobChoice With {.Way = SavedWay()})
             Return
         End If
-        Dim header = If(move, TF("ask.dragMove", ItemsText(files), target), TF("run.copy", ItemsText(files), target))
+        Dim shownTarget = DevicePlace.DisplayPath(target, LanguageCode)
+        Dim header = If(move, TF("ask.dragMove", ItemsText(files), shownTarget), TF("run.copy", ItemsText(files), shownTarget))
         ShowChoiceMenu(Nothing, header,
                        Sub(choice)
                            RememberChoice(choice, Not move)

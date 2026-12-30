@@ -14,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"filedo/privops"
 	"filedo/servwire"
+	"filedo/sessionhost"
+	"filedo/shellops"
 	"filedo/sizehist"
 	"filedo/statedir"
 )
@@ -36,6 +39,7 @@ var answerFieldCases = map[string][][]string{
 		{"read-text", "a.txt", "src/b.txt", "absent.txt"},
 		{"read-text", "a.txt", "--offset", "0", "--length", "4"},
 		{"read-text", "a.txt", "--offset", "0", "--length", "4", "--base64"},
+		{"read-text", "absent.txt", "--if-exists"},
 	},
 	"copy": {
 		{"copy", "src", "dry", "--dry-run"},
@@ -72,12 +76,14 @@ var answerFieldCases = map[string][][]string{
 		{"write-text", "w.txt", "--text", "c", "--append"},
 		{"write-text", "w.txt", "--text", "d", "--at", "0", "--replace"},
 		{"write-text", "w.bin", "--text", "aGk=", "--base64"},
+		{"write-text", "w.txt", "--text", "e", "--replace", "--expect-version", "sha256:" + strings.Repeat("0", 64)},
 		{"write-text", "--writes-from", "w.jsonl"},
 	},
 	"find-text": {
 		{"find-text", "src", "--pattern", "b", "--context", "1", "--list-out", "found.txt"},
 		{"find-text", "src", "--pattern", "b", "--pattern", "c", "--context", "1"},
 		{"find-text", "src", "--pattern", "b", "--files-only"},
+		{"find-text", "src", "--pattern", "b", "--max-file-bytes", "1"},
 	},
 	"sizes": {
 		{"sizes", "."},
@@ -129,10 +135,10 @@ var answerFieldCases = map[string][][]string{
 	"query adapters":  {{"query", "adapters", "--all"}},
 	"query neighbors": {{"query", "neighbors"}},
 	"query dns":       {{"query", "dns", "localhost", "--timeout", "1s"}},
-	"query drives":  {{"query", "drives"}},
-	"query devices": {{"query", "devices"}},
-	"query git":     {{"query", "git", "a.txt"}},
-	"power": {{"power", "status"}},
+	"query drives":    {{"query", "drives"}},
+	"query devices":   {{"query", "devices"}},
+	"query git":       {{"query", "git", "a.txt"}},
+	"power":           {{"power", "status"}},
 	"query past": {
 		{"query", "past", "processes"},
 		{"query", "past", "load"},
@@ -183,6 +189,8 @@ var answerFieldCases = map[string][][]string{
 		{"replace-text", "a.txt", "--old-file", "old.txt", "--new-file", "new.txt", "--dry-run"},
 		{"replace-text", "a.txt", "--old-file", "old.txt", "--new-file", "new.txt", "--expect", "5"},
 		{"replace-text", "a.txt", "--old-file", "old.txt", "--new-file", "new.txt", "--atomic"},
+		{"replace-text", "a.txt", "--line-endings", "crlf"},
+		{"replace-text", "a.txt", "--old", `\r\n`, "--new", "x", "--regex"},
 	},
 	"text-info": {{"text-info", "."}, {"text-info", "a.txt"}},
 	"holders":   {{"holders", "a.txt"}, {"holders", "src"}},
@@ -197,6 +205,73 @@ var answerFieldCases = map[string][][]string{
 	},
 	"lock release": {
 		{"lock", "release", "held.lock", "--token", "0123456789abcdef0123456789abcdef"},
+	},
+	"agents list": {
+		{"agents", "list"},
+	},
+	"agents send": {
+		{"agents", "send", "--kind", "attention", "--to-agent", "recv-1", "--text", "hi", "--ticket", "T-1", "--path", "a.txt", "--ttl-minutes", "10", "--agent-id", "sender-1", "--agent-name", "S1", "--program", "cli", "--project", "p1", "--sender-ticket", "T-1"},
+	},
+	"agents read": {
+		{"agents", "read", "--agent-id", "recv-1"},
+	},
+	"agents confirm": {
+		{"agents", "confirm", "msg-seed-1", "--note", "ok", "--agent-id", "recv-1"},
+	},
+	"agents ask": {
+		{"agents", "ask", "--to-agent", "agent-b", "--ticket", "T-2", "--text", "question?", "--max-rounds", "2", "--agent-id", "agent-a", "--agent-name", "A", "--program", "cli", "--project", "p1", "--sender-ticket", "T-2"},
+	},
+	"agents answer": {
+		{"agents", "answer", "--exchange", "EXCHANGE_ID", "--text", "answer.", "--agent-id", "agent-ans", "--agent-name", "Ans", "--program", "cli", "--project", "p1", "--ticket", "T-1"},
+	},
+	"agents exchanges": {
+		{"agents", "exchanges", "--ticket", "T-1", "--status", "open"},
+	},
+	"session start": {
+		{"session", "start", "--profile", "worker", "--cwd", ".", "--prompt", "hi", "--title", "demo", "--model", "m1", "--env", "ALLOWED_KEY=val", "--sender", "tester", "--agent-id", "agent-1", "--project", "proj-1", "--ticket", "T-1"},
+	},
+	"session list": {
+		{"session", "list", "--all"},
+	},
+	"session status": {
+		{"session", "status", "SESS_ID"},
+	},
+	"session output": {
+		{"session", "output", "SESS_ID", "--offset", "0", "--max-bytes", "4096", "--follow", "2s"},
+	},
+	"session message": {
+		{"session", "message", "SESS_ID", "--text", "ping", "--sender", "tester"},
+	},
+	"session interrupt": {
+		{"session", "interrupt", "SESS_ID"},
+	},
+	"session stop": {
+		{"session", "stop", "SESS_ID", "--grace", "500ms"},
+	},
+	"session resources": {
+		{"session", "resources"},
+	},
+	"devices": {
+		{"devices", "--fresh", "--kind", "windows"},
+		{"devices", "list", "--fresh", "--kind", "windows"},
+	},
+	"devices claim": {
+		{"devices", "claim", "node:seed-free", "--session", "sess-seed", "--holder", "h1", "--project", "demo", "--reason", "check", "--owner-pid", "4242", "--transcript", "t.jsonl"},
+		{"devices", "claim", "node:seed-free", "--session", "sess-seed", "--holder", "h1", "--owner-pid", "4242"},
+		{"devices", "claim", "node:seed-busy", "--session", "sess-seed", "--holder", "h1", "--owner-pid", "4242"},
+	},
+	"devices release": {
+		{"devices", "release", "node:seed-own", "--session", "sess-seed"},
+		{"devices", "release", "node:seed-absent", "--session", "sess-seed"},
+		{"devices", "release", "node:seed-busy", "--session", "sess-seed"},
+	},
+	"devices renew": {
+		{"devices", "renew", "node:seed-own", "--session", "sess-seed"},
+		{"devices", "renew", "node:seed-absent", "--session", "sess-seed"},
+		{"devices", "renew", "node:seed-busy", "--session", "sess-seed"},
+	},
+	"devices sweep": {
+		{"devices", "sweep"},
 	},
 	"receipt verify": {
 		{"receipt", "verify", "r.json"},
@@ -397,6 +472,57 @@ var answerFieldCases = map[string][][]string{
 	"vd autorepair": {{"vd", "autorepair"}},
 	"vd disks":      {{"vd", "disks"}},
 	"vd guard":      {{"vd", "guard", "status"}},
+	"priv status": {
+		{"priv", "status"},
+		{"priv", "status"},
+	},
+	"priv service": {
+		{"priv", "service", "startup", "Spooler", "manual"},
+		{"priv", "service", "start", "RefusedSvc"},
+	},
+	"priv env": {
+		{"priv", "env", "set", "DEMO_VAR", "value"},
+		{"priv", "env", "remove", "REFUSED_VAR"},
+	},
+	"priv firewall": {
+		{"priv", "firewall", "list"},
+		{"priv", "firewall", "add", "demo-rule", "--direction", "in", "--action", "allow", "--protocol", "tcp", "--local-ports", "8080"},
+		{"priv", "firewall", "remove", "refused-rule"},
+	},
+	"priv hosts": {
+		{"priv", "hosts", "set", "demo-block", "--entry", "127.0.0.1=demo.local"},
+		{"priv", "hosts", "remove", "refused-block"},
+	},
+	"priv installer": {
+		{"priv", "installer", "run", `C:\temp\setup.exe`, "--sha256", strings.Repeat("a", 64)},
+		{"priv", "installer", "run", `C:\temp\refused.exe`, "--sha256", strings.Repeat("b", 64)},
+	},
+	"priv run": {
+		{"priv", "run", `C:\temp\tool.exe`},
+		{"priv", "run", `C:\temp\refused.exe`},
+	},
+	"priv rollback": {
+		{"priv", "rollback", "list"},
+		{"priv", "rollback", "restore", "snap-1"},
+		{"priv", "rollback", "restore", "snap-refused"},
+	},
+	// seedShellAnswerEnv stubs shellops: no window, shortcut, drive, Recycle Bin
+	// or clipboard of this computer is touched.
+	"shell open":             {{"shell", "open", "a.txt"}},
+	"shell reveal":           {{"shell", "reveal", "a.txt"}},
+	"shell handler":          {{"shell", "handler", ".txt"}},
+	"shell shortcut read":    {{"shell", "shortcut", "read", "app.lnk"}},
+	"shell shortcut create":  {{"shell", "shortcut", "create", "app.lnk", "--target", "a.txt"}},
+	"shell shortcut update":  {{"shell", "shortcut", "update", "app.lnk", "--description", "demo"}},
+	"shell recycle list":     {{"shell", "recycle", "list"}},
+	"shell recycle restore":  {{"shell", "recycle", "restore", "--id", "demo-id"}},
+	"shell recycle empty":    {{"shell", "recycle", "empty"}},
+	"shell drive list":       {{"shell", "drive", "list"}},
+	"shell drive connect":    {{"shell", "drive", "connect", `\\server\share`}},
+	"shell drive disconnect": {{"shell", "drive", "disconnect", "Z:"}},
+	"shell clipboard read":   {{"shell", "clipboard", "read"}},
+	"shell clipboard write":  {{"shell", "clipboard", "write", "--text", "demo"}},
+	"shell clipboard clear":  {{"shell", "clipboard", "clear"}},
 }
 
 // answerFieldSetups makes what the runs of a command start from; their answers
@@ -456,6 +582,8 @@ var answerFieldSourceOnly = map[string]bool{
 	"task remove": true,
 	// Running these commands requires an adb-connected Android device.
 	"android log": true, "android packages": true,
+	// Gateway status/stop reach the live control pipe; enable/disable are covered by TestGatewayCatalogAnswerFields.
+	"gateway status": true, "gateway stop": true, "gateway enable": true, "gateway disable": true,
 }
 
 type answerFieldSet struct {
@@ -566,6 +694,573 @@ func seedSizesLook(t *testing.T, root string) {
 	}
 }
 
+// seedAgentsAnswerEnv configures isolated agents activityRoots and messagesDir
+// inside the test state directory and seeds one activity record, message, and
+// open Q&A exchange.
+func seedAgentsAnswerEnv(t *testing.T, dir string) string {
+	t.Helper()
+	pipePath, mutexName := newUniqueSessionTestPipe()
+	oldFactory := agentsDeliverClientFactory
+	t.Cleanup(func() { agentsDeliverClientFactory = oldFactory })
+	noAutoStart := false
+	agentsDeliverClientFactory = func() (*sessionhost.Client, error) {
+		return sessionhost.NewClient(sessionhost.ClientOptions{
+			PipePath:       pipePath,
+			MutexName:      mutexName,
+			AutoStart:      &noAutoStart,
+			DialTimeout:    50 * time.Millisecond,
+			RequestTimeout: 200 * time.Millisecond,
+		})
+	}
+	state, err := statedir.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "agents-root")
+	msgDir := filepath.Join(dir, "agents-msgs")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := map[string]interface{}{
+		"agents": map[string]interface{}{
+			"messagesDir": msgDir,
+			"activityRoots": []map[string]string{
+				{"project": "proj", "path": root},
+			},
+		},
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, cliSettingsFileName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	writeAgentsTestProgress(t, root, "agent-1", "AgentOne", "cli", "T-1", "step", "run", "note", now)
+	acfg, err := parseAgentsConfig(raw, filepath.Join(state, cliSettingsFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := sendAgentMessageAt(acfg, agentSendRequest{
+		Kind:      agentMsgKindInfo,
+		ToAgent:   "recv-1",
+		Sender:    agentIdentity{ID: "sender-1", Name: "SenderOne", Program: "cli", Project: "proj", Ticket: "T-1"},
+		Text:      "seeded",
+		Ticket:    "T-1",
+		Paths:     []string{"a.txt"},
+		MsgID:     "msg-seed-1",
+		ExpiresAt: now.Add(time.Hour).Format(time.RFC3339Nano),
+	}, now)
+	if res.Status != agentsStatusOK {
+		t.Fatalf("seed message failed: %+v", res)
+	}
+	_ = confirmAgentMessageAt(acfg, agentConfirmRequest{
+		MsgID:    "msg-seed-1",
+		Receiver: agentIdentity{ID: "other-1", Name: "OtherOne"},
+		Note:     "seen",
+	}, now)
+	qaRes := askAgentQuestionAt(acfg, agentAskRequest{
+		ToAgent:   "agent-ans",
+		Ticket:    "T-1",
+		Text:      "seeded question?",
+		MaxRounds: 2,
+		Sender:    agentIdentity{ID: "agent-ask", Name: "AskOne", Program: "cli", Project: "proj", Ticket: "T-1"},
+	}, now)
+	if qaRes.Status != agentsStatusOK || qaRes.Exchange == nil {
+		t.Fatalf("seed exchange failed: %+v", qaRes)
+	}
+	return qaRes.Exchange.ID
+}
+
+// seedSessionAnswerEnv starts an isolated in-process session host with the
+// helper worker profile, starts one session, and sends one message so all
+// session answerFields cases return populated data.
+func seedSessionAnswerEnv(t *testing.T, _ string) string {
+	t.Helper()
+	state, err := statedir.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prof := helperSessionProfileMap()
+	prof["slots"] = []string{"agents"}
+	memSample := sessionhost.OKMemorySample(8192*1024*1024, 16384*1024*1024)
+	cpuSample := sessionhost.OKCPUSample(15.0, 25*time.Millisecond)
+	env := startSessionCmdTestHostWithReaders(
+		t,
+		state,
+		map[string]any{
+			"enabled":         true,
+			"maxSessions":     4,
+			"maxDepth":        2,
+			"minFreeMemoryMB": 512,
+			"slots":           map[string]any{"agents": 2},
+			"profiles": map[string]any{
+				"worker": prof,
+			},
+		},
+		func() sessionhost.MemorySample { return memSample },
+		func(context.Context, time.Duration) sessionhost.CPUSample { return cpuSample },
+	)
+	oldMem, oldCPU, oldDevs := sessionSampleMemory, sessionSampleCPU, sessionCollectDevices
+	sessionSampleMemory = func() sessionhost.MemorySample { return memSample }
+	sessionSampleCPU = func(context.Context, time.Duration) sessionhost.CPUSample { return cpuSample }
+	ageSec := int64(5)
+	sessionCollectDevices = func(context.Context, DevicesSnapshotOptions) (DevicesSnapshot, error) {
+		return DevicesSnapshot{
+			LeasesStatus: devicesLeasesStatusOK,
+			ADBStatus:    devicesADBStatusOK,
+			ProbeCached:  false,
+			ProbeAgeMs:   0,
+			CheckedAt:    "2026-12-29T08:00:00Z",
+			Devices: []DeviceStatus{
+				{
+					Name:            "seed-phone",
+					Kind:            remoteHostKindAndroid,
+					Configured:      true,
+					Serial:          "emulator-5554",
+					AVD:             "seed_avd",
+					Model:           "Pixel",
+					Product:         "sdk",
+					LeaseKey:        "emulator-5554",
+					Connected:       true,
+					ConnectionState: devicesConnConnected,
+					CheckedAt:       "2026-12-29T08:00:00Z",
+					ProbeAgeMs:      0,
+					ProbeCached:     false,
+					Use:             devicesUseInUse,
+					Lease: &deviceLease{
+						ID:                     "emulator-5554",
+						SessionID:              "sess-seed",
+						Holder:                 "seed-holder",
+						Project:                "demo",
+						Host:                   "local",
+						PID:                    1234,
+						Reason:                 "seed-test",
+						ClaimedAt:              "2026-12-29T07:59:00Z",
+						LastSeenAt:             "2026-12-29T08:00:00Z",
+						LastActivityAt:         "2026-12-29T08:00:00Z",
+						LastActivityAgeSeconds: &ageSec,
+						OwnerProcessAlive:      devicesOwnerAliveYes,
+					},
+				},
+			},
+		}, nil
+	}
+	client, err := sessionNewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := client.Start(context.Background(), sessionhost.StartRequest{
+		Profile: "worker",
+		Title:   "seeded",
+		Model:   "helper-v1",
+		AgentID: "seed-agent",
+		Project: "seed-proj",
+		Ticket:  "T-SEED",
+	}, "seed-user", sessionhost.SenderRoleOwner)
+	if err != nil {
+		t.Fatalf("seed session start failed: %v", err)
+	}
+	if _, err := client.Message(context.Background(), info.ID, "seed-user", sessionhost.SenderRoleOwner, "seed-msg"); err != nil {
+		t.Fatalf("seed session message failed: %v", err)
+	}
+	t.Cleanup(func() {
+		sessionSampleMemory = oldMem
+		sessionSampleCPU = oldCPU
+		sessionCollectDevices = oldDevs
+		_, _ = client.Stop(context.Background(), info.ID, 200*time.Millisecond)
+		env.stopHost()
+	})
+	return info.ID
+}
+
+// seedDevicesAnswerEnv stubs device discovery and lease reading so the
+// devices answerFields case runs fast without calling adb or ssh.
+func seedDevicesAnswerEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("SZA_AGENT_ID", "")
+	t.Setenv("FILEDO_DEVICE_HOLDER", "")
+	oldCfg, oldAgents, oldLeases, oldSSH := devicesLoadConfigFn, devicesLoadAgentsConfigFn, devicesLoadLeasesFn, devicesSSHProbeFn
+	oldStoreNow, oldStoreProbe := devicesLeaseStoreNowFn, devicesLeaseStoreProbeProcessFn
+	t.Cleanup(func() {
+		devicesLoadConfigFn = oldCfg
+		devicesLoadAgentsConfigFn = oldAgents
+		devicesLoadLeasesFn = oldLeases
+		devicesSSHProbeFn = oldSSH
+		devicesLeaseStoreNowFn = oldStoreNow
+		devicesLeaseStoreProbeProcessFn = oldStoreProbe
+	})
+	now := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
+	leasesDir := t.TempDir()
+	devicesLeaseStoreNowFn = func() time.Time { return now }
+	devicesLeaseStoreProbeProcessFn = func(pid int) (deviceLeaseProcessProbe, error) {
+		if pid == 999999 {
+			return deviceLeaseProcessProbe{Running: false}, nil
+		}
+		return deviceLeaseProcessProbe{
+			Running:    true,
+			HasStart:   true,
+			StartedAt:  now.Add(-5 * time.Minute),
+			StartTicks: 123456,
+		}, nil
+	}
+	writeLease := func(file string, payload map[string]any) {
+		raw, err := json.MarshalIndent(payload, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(leasesDir, file), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeLease("node_seed-busy.json", map[string]any{
+		"schema":             1,
+		"id":                 "node:seed-busy",
+		"sessionId":          "sess-other",
+		"holder":             "other-h",
+		"project":            "demo",
+		"host":               "local",
+		"reason":             "busy-seed",
+		"claimedAt":          now.Add(-2 * time.Minute).UnixMilli(),
+		"lastSeenAt":         now.Add(-30 * time.Second).UnixMilli(),
+		"ownerPid":           4242,
+		"ownerPidStartTicks": 123456,
+	})
+	writeLease("node_seed-own.json", map[string]any{
+		"schema":             1,
+		"id":                 "node:seed-own",
+		"sessionId":          "sess-seed",
+		"holder":             "",
+		"project":            "demo",
+		"host":               "local",
+		"reason":             "own-seed",
+		"claimedAt":          now.Add(-2 * time.Minute).UnixMilli(),
+		"lastSeenAt":         now.Add(-60 * time.Second).UnixMilli(),
+		"ownerPid":           4242,
+		"ownerPidStartTicks": 123456,
+	})
+	writeLease("node_seed-dead.json", map[string]any{
+		"schema":             1,
+		"id":                 "node:seed-dead",
+		"sessionId":          "sess-dead",
+		"holder":             "",
+		"claimedAt":          now.Add(-2 * time.Minute).UnixMilli(),
+		"lastSeenAt":         now.Add(-60 * time.Second).UnixMilli(),
+		"ownerPid":           999999,
+		"ownerPidStartTicks": 111,
+	})
+	writeLease("node_seed-unknown.json", map[string]any{
+		"schema": 99,
+		"id":     "node:seed-unknown",
+	})
+	ageSec := int64(5)
+	devicesLoadConfigFn = func() (remoteHostsConfig, error) {
+		dcfg := defaultRemoteDevicesConfig().withLeaseDefaults()
+		dcfg.LeasesDir = leasesDir
+		dcfg.ProbeTimeoutMs = 500
+		dcfg.CacheTTLSeconds = 0
+		return remoteHostsConfig{
+			Hosts: []remoteHost{
+				{Name: "seed-box", Kind: remoteHostKindWindows, SSH: "user@seed-box", LeaseKey: "node:seed-box"},
+			},
+			Devices: dcfg,
+		}, nil
+	}
+	devicesLoadAgentsConfigFn = func() (agentsConfig, error) {
+		return defaultAgentsConfig(""), nil
+	}
+	devicesSSHProbeFn = func(context.Context, remoteHost, time.Duration) (bool, string) {
+		return true, devicesConnConnected
+	}
+	devicesLoadLeasesFn = func(string) deviceLeaseStore {
+		return deviceLeaseStore{
+			Status: devicesLeasesStatusOK,
+			ByID: map[string]deviceLease{
+				"node:seed-box": {
+					ID:                     "node:seed-box",
+					SessionID:              "sess-seed",
+					Holder:                 "seed-holder",
+					Project:                "demo",
+					Host:                   "local",
+					PID:                    1234,
+					Reason:                 "seed-test",
+					ClaimedAt:              "2026-12-29T07:59:00Z",
+					LastSeenAt:             "2026-12-29T08:00:00Z",
+					LastActivityAt:         "2026-12-29T08:00:00Z",
+					LastActivityAgeSeconds: &ageSec,
+					OwnerProcessAlive:      devicesOwnerAliveYes,
+				},
+			},
+		}
+	}
+}
+
+// seedShellAnswerEnv stubs every shellops seam of the shell verbs, with every
+// member of each result set, the optional ones too.
+func seedShellAnswerEnv(t *testing.T) {
+	t.Helper()
+	savedOpen, savedReveal, savedHandler := shellOpenFn, shellRevealFn, shellQueryHandlerFn
+	savedRead, savedCreate, savedUpdate := shellReadShortcutFn, shellCreateShortcutFn, shellUpdateShortcutFn
+	savedList, savedRestore, savedEmpty := shellListRecycleBinFn, shellRestoreRecycleItemFn, shellEmptyRecycleBinFn
+	savedDrives, savedConnect, savedDisconnect := shellListMappedDrivesFn, shellConnectDriveFn, shellDisconnectDriveFn
+	savedClipRead, savedClipWrite, savedClipClear := shellReadClipboardFn, shellWriteClipboardFn, shellClearClipboardFn
+	t.Cleanup(func() {
+		shellOpenFn, shellRevealFn, shellQueryHandlerFn = savedOpen, savedReveal, savedHandler
+		shellReadShortcutFn, shellCreateShortcutFn, shellUpdateShortcutFn = savedRead, savedCreate, savedUpdate
+		shellListRecycleBinFn, shellRestoreRecycleItemFn, shellEmptyRecycleBinFn = savedList, savedRestore, savedEmpty
+		shellListMappedDrivesFn, shellConnectDriveFn, shellDisconnectDriveFn = savedDrives, savedConnect, savedDisconnect
+		shellReadClipboardFn, shellWriteClipboardFn, shellClearClipboardFn = savedClipRead, savedClipWrite, savedClipClear
+	})
+
+	session := shellops.SessionStatus{SessionID: 1, ActiveConsoleSessionID: 1, InteractiveDesktop: true, HeadlessWarning: "demo"}
+	shortcut := shellops.ShortcutInfo{Path: "app.lnk", TargetPath: "a.txt", Arguments: "-x", WorkingDir: "src", Description: "demo", IconPath: "a.ico", IconIndex: 1, WindowStyle: "normal", ShowCmd: 1, Summary: "demo"}
+	written := shellops.ShortcutResult{ShortcutInfo: shortcut, Written: true, Overwrote: true, ChangedFields: []string{"description"}}
+	item := shellops.RecycleItem{ID: "demo-id", OriginalPath: `C:\demo\a.txt`, SizeBytes: 3, DeletedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), VolumeRoot: `C:\`, PayloadExists: true, InfoVersion: 2}
+
+	shellOpenFn = func(req shellops.OpenRequest) (shellops.OpenResult, error) {
+		return shellops.OpenResult{Target: req.Target, Resolved: req.Target, TargetKind: shellops.TargetKindFile, Verb: "open", Parameters: "-x", WorkingDir: "src", Launched: true, Session: session, CommandLine: "demo"}, nil
+	}
+	shellRevealFn = func(req shellops.RevealRequest) (shellops.RevealResult, error) {
+		return shellops.RevealResult{Path: req.Path, Resolved: req.Path, RequestedApp: shellops.RevealAppAuto, UsedApp: shellops.RevealAppExplorer, Executable: "explorer.exe", Args: []string{"/select,"}, Launched: true, Session: session}, nil
+	}
+	shellQueryHandlerFn = func(req shellops.HandlerRequest) (shellops.HandlerResult, error) {
+		return shellops.HandlerResult{Target: req.Target, QueryKey: req.Target, QueryKind: shellops.HandlerKindExtension, Verb: "open", FriendlyAppName: "Demo", Executable: "demo.exe", Command: "demo.exe %1", ProgID: "demo.file", ReadOnly: true}, nil
+	}
+	shellReadShortcutFn = func(string) (shellops.ShortcutInfo, error) { return shortcut, nil }
+	shellCreateShortcutFn = func(shellops.CreateShortcutRequest) (shellops.ShortcutResult, error) { return written, nil }
+	shellUpdateShortcutFn = func(shellops.UpdateShortcutRequest) (shellops.ShortcutResult, error) { return written, nil }
+	shellListRecycleBinFn = func(shellops.RecycleListRequest) (shellops.RecycleListResult, error) {
+		return shellops.RecycleListResult{Items: []shellops.RecycleItem{item}, TotalCount: 1, TotalBytes: 3, Drive: "C:"}, nil
+	}
+	shellRestoreRecycleItemFn = func(shellops.RecycleRestoreRequest) (shellops.RecycleRestoreResult, error) {
+		return shellops.RecycleRestoreResult{Item: item, DestinationPath: item.OriginalPath, Restored: true, CreatedParents: true, InfoRemoved: true}, nil
+	}
+	shellEmptyRecycleBinFn = func(shellops.RecycleEmptyRequest) (shellops.RecycleEmptyResult, error) {
+		return shellops.RecycleEmptyResult{Drive: "C:", ItemCount: 1, TotalBytes: 3, Emptied: true}, nil
+	}
+	shellListMappedDrivesFn = func() ([]shellops.MappedDrive, error) {
+		return []shellops.MappedDrive{{Drive: "Z:", Remote: `\\server\share`, Provider: "demo", Scope: shellops.MappedScopeConnected, Persistent: true}}, nil
+	}
+	shellConnectDriveFn = func(req shellops.ConnectDriveRequest) (shellops.ConnectDriveResult, error) {
+		return shellops.ConnectDriveResult{Drive: "Z:", Remote: req.Remote, Persistent: true, Connected: true, Summary: "demo"}, nil
+	}
+	shellDisconnectDriveFn = func(req shellops.DisconnectDriveRequest) (shellops.DisconnectDriveResult, error) {
+		return shellops.DisconnectDriveResult{Target: req.Target, Names: []string{req.Target}, Disconnected: true, Summary: "demo"}, nil
+	}
+	shellReadClipboardFn = func(shellops.ClipboardReadRequest) (shellops.ClipboardReadResult, error) {
+		return shellops.ClipboardReadResult{Format: shellops.ClipboardFormatText, Text: "demo", Files: []string{"a.txt"}, ByteCount: 4, FileCount: 1, MaxBytes: 1024, MaxFiles: 10, SecretMode: shellops.SecretModeMask, SecretWarning: true, SecretCategory: "demo", SecretCategories: []string{"demo"}, Masked: true, OpenAttempts: 1}, nil
+	}
+	shellWriteClipboardFn = func(shellops.ClipboardWriteRequest) (shellops.ClipboardWriteResult, error) {
+		return shellops.ClipboardWriteResult{Format: shellops.ClipboardFormatText, ByteCount: 4, MaxBytes: 1024, MaxFiles: 10, SecretMode: shellops.SecretModeRefuse, SecretWarning: true, SecretCategory: "demo", SecretCategories: []string{"demo"}, Private: true, PrivacyFormats: []string{"demo"}, Written: true, OpenAttempts: 1}, nil
+	}
+	shellClearClipboardFn = func(shellops.ClipboardClearRequest) (shellops.ClipboardClearResult, error) {
+		return shellops.ClipboardClearResult{Cleared: true, OpenAttempts: 1}, nil
+	}
+}
+
+// seedPrivAnswerEnv stubs askIndexService so all priv answerFields cases run
+// without requiring the live FileDO background service.
+func seedPrivAnswerEnv(t *testing.T) {
+	t.Helper()
+	saved := askIndexService
+	t.Cleanup(func() { askIndexService = saved })
+	refused := func(cat privops.Category) *servwire.Answer {
+		return &servwire.Answer{
+			OK:      false,
+			Refusal: servwire.RefusalSwitchedOff,
+			PrivRefusal: &privops.RefusalError{
+				Code:       servwire.RefusalSwitchedOff,
+				Category:   cat,
+				SwitchName: "CategoryServices",
+				SwitchPath: `HKLM\Software\FileDO\PrivilegedOps\Users\S-1-5-21-1-2-3-1001`,
+				Detail:     "switched off",
+			},
+		}
+	}
+	statusCalls := 0
+	askIndexService = func(_ context.Context, req servwire.Request) (*servwire.Answer, error) {
+		switch req.Op {
+		case servwire.OpPrivStatus:
+			statusCalls++
+			if statusCalls > 1 {
+				return refused(privops.CategoryServices), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivStatus: &privops.StatusResult{
+					MasterNoAdmin: false,
+					CallerSID:     "S-1-5-21-1-2-3-1001",
+					Categories: map[privops.Category]bool{
+						privops.CategoryServices:    true,
+						privops.CategoryEnv:         true,
+						privops.CategoryFirewall:    true,
+						privops.CategoryHosts:       true,
+						privops.CategoryInstaller:   true,
+						privops.CategoryElevatedRun: true,
+					},
+					ElevatedAllowList: []privops.ElevatedAllowEntry{
+						{
+							Name:           "demo-tool",
+							Program:        `C:\temp\tool.exe`,
+							SHA256:         strings.Repeat("c", 64),
+							AllowArgs:      true,
+							Folders:        []string{`C:\work`},
+							TimeoutSeconds: 60,
+						},
+					},
+				},
+			}, nil
+		case servwire.OpPrivService:
+			if req.PrivService.Name == "RefusedSvc" {
+				return refused(privops.CategoryServices), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivService: &privops.ServiceResult{
+					Action:       req.PrivService.Action,
+					Name:         req.PrivService.Name,
+					PreviousMode: "automatic",
+					Mode:         "manual",
+					State:        "running",
+					RollbackID:   "snap-svc-1",
+				},
+			}, nil
+		case servwire.OpPrivEnv:
+			if req.PrivEnv.Name == "REFUSED_VAR" {
+				return refused(privops.CategoryEnv), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivEnv: &privops.EnvResult{
+					Action:     req.PrivEnv.Action,
+					Name:       req.PrivEnv.Name,
+					Existed:    true,
+					RollbackID: "snap-env-1",
+				},
+			}, nil
+		case servwire.OpPrivFirewall:
+			if req.PrivFirewall.Name == "refused-rule" {
+				return refused(privops.CategoryFirewall), nil
+			}
+			if req.PrivFirewall.Action == "list" {
+				return &servwire.Answer{
+					OK: true,
+					PrivFirewall: &privops.FirewallResult{
+						Action: "list",
+						Rules: []privops.FirewallRule{
+							{
+								Name:        "FileDO-demo-rule",
+								ShortName:   "demo-rule",
+								Direction:   "in",
+								Action:      "allow",
+								Protocol:    "tcp",
+								LocalPorts:  "8080",
+								RemotePorts: "any",
+								Program:     `C:\temp\app.exe`,
+								Profile:     "private",
+								Group:       "FileDO",
+								Owned:       true,
+							},
+						},
+					},
+				}, nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivFirewall: &privops.FirewallResult{
+					Action: req.PrivFirewall.Action,
+					Name:   req.PrivFirewall.Name,
+				},
+			}, nil
+		case servwire.OpPrivHosts:
+			if req.PrivHosts.BlockID == "refused-block" {
+				return refused(privops.CategoryHosts), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivHosts: &privops.HostsResult{
+					Action:     req.PrivHosts.Action,
+					BlockID:    req.PrivHosts.BlockID,
+					Entries:    1,
+					RollbackID: "snap-hosts-1",
+				},
+			}, nil
+		case servwire.OpPrivInstaller:
+			if strings.Contains(req.PrivInstaller.Path, "refused") {
+				return refused(privops.CategoryInstaller), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivInstaller: &privops.InstallerResult{
+					Path:      req.PrivInstaller.Path,
+					SHA256:    req.PrivInstaller.SHA256,
+					ExitCode:  0,
+					TimedOut:  false,
+					Stdout:    "ok",
+					Stderr:    "",
+					Truncated: false,
+				},
+			}, nil
+		case servwire.OpPrivElevatedRun:
+			if strings.Contains(req.PrivElevatedRun.Program, "refused") {
+				return refused(privops.CategoryElevatedRun), nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivElevatedRun: &privops.ElevatedRunResult{
+					MatchedName: "demo-tool",
+					Program:     req.PrivElevatedRun.Program,
+					SHA256:      strings.Repeat("c", 64),
+					ExitCode:    0,
+					TimedOut:    false,
+					Stdout:      "ok",
+					Stderr:      "",
+					Truncated:   false,
+				},
+			}, nil
+		case servwire.OpPrivRollback:
+			if req.PrivRollback.SnapshotID == "snap-refused" {
+				return refused(privops.CategoryServices), nil
+			}
+			if req.PrivRollback.Action == "list" {
+				return &servwire.Answer{
+					OK: true,
+					PrivRollback: &privops.RollbackResult{
+						Action: "list",
+						Snapshots: []privops.RollbackInfo{
+							{
+								ID:         "snap-1",
+								CreatedAt:  "2026-12-29T08:00:00Z",
+								Category:   privops.CategoryServices,
+								Action:     "set-startup",
+								Target:     "Spooler",
+								Restored:   true,
+								RestoredAt: "2026-12-29T08:05:00Z",
+							},
+						},
+					},
+				}, nil
+			}
+			return &servwire.Answer{
+				OK: true,
+				PrivRollback: &privops.RollbackResult{
+					Action: "restore",
+					Restored: &privops.RollbackRecord{
+						ID:       req.PrivRollback.SnapshotID,
+						Category: privops.CategoryServices,
+						Action:   "set-startup",
+						Target:   "Spooler",
+						Restored: true,
+					},
+				},
+			}, nil
+		default:
+			return nil, context.Canceled
+		}
+	}
+}
+
 func TestAnswerFieldsAreDescribed(t *testing.T) {
 	raw, err := os.ReadFile("../../catalog/commands.json")
 	if err != nil {
@@ -619,6 +1314,23 @@ func TestAnswerFieldsAreDescribed(t *testing.T) {
 			if command == "sizes" {
 				seedSizesLook(t, dir)
 			}
+			seededExchangeID := ""
+			if strings.HasPrefix(command, "agents ") {
+				seededExchangeID = seedAgentsAnswerEnv(t, dir)
+			}
+			seededSessionID := ""
+			if strings.HasPrefix(command, "session ") {
+				seededSessionID = seedSessionAnswerEnv(t, dir)
+			}
+			if command == "devices" || strings.HasPrefix(command, "devices ") {
+				seedDevicesAnswerEnv(t)
+			}
+			if strings.HasPrefix(command, "priv ") {
+				seedPrivAnswerEnv(t)
+			}
+			if strings.HasPrefix(command, "shell ") {
+				seedShellAnswerEnv(t)
+			}
 			for _, args := range answerFieldSetups[command] {
 				manyDispatch(t, args...)
 			}
@@ -629,6 +1341,12 @@ func TestAnswerFieldsAreDescribed(t *testing.T) {
 				}
 				if at := slices.Index(args, "URL"); at >= 0 {
 					args[at] = web.URL + "/f.txt"
+				}
+				if at := slices.Index(args, "SESS_ID"); at >= 0 {
+					args[at] = seededSessionID
+				}
+				if at := slices.Index(args, "EXCHANGE_ID"); at >= 0 {
+					args[at] = seededExchangeID
 				}
 				ans, _ := manyDispatch(t, args...)
 				encoded, err := json.Marshal(ans.Items)

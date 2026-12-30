@@ -266,7 +266,7 @@ func androidRefuseCommand(command, hostName string, hl *HistoryLogger, args []st
 	return errLineFailed
 }
 
-func emitAndroidMachineAnswer(command, hostName string, rawArgs []string, ans machineAnswer, hl *HistoryLogger, batch bool) error {
+func emitAndroidMachineAnswer(command, hostName string, rawArgs []string, ans machineAnswer, hl *HistoryLogger, batch bool, warn *deviceLeaseWarning) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -282,7 +282,7 @@ func emitAndroidMachineAnswer(command, hostName string, rawArgs []string, ans ma
 		Host:              targetHost,
 		StructuredContent: raw,
 		IsError:           ans.ExitCode == 2 || ans.ExitCode >= 10 || ans.ExitCode < 0,
-	}, hl, batch)
+	}, hl, batch, warn)
 }
 
 func remoteDispatchAndroidRead(command, toolName string, rawArgs, rest []string, host remoteHost, cfg remoteHostsConfig, hl *HistoryLogger, batch bool, build remoteArgBuilder) error {
@@ -294,9 +294,15 @@ func remoteDispatchAndroidRead(command, toolName string, rawArgs, rest []string,
 		return remoteFail(command, host.Name, rawArgs, hl, err)
 	}
 	setRunHost(host.Name)
+	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease(command, host.Name, rawArgs, hookRes.Warning, hl, batch)
+	}
 	runner := defaultADBRunnerFactory(cfg)
-	ans, _ := dispatchADBReadTool(inspectContext(), runner, host, toolName, toolArgs)
-	return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch)
+	ans, _ := dispatchADBReadTool(ctx, runner, host, toolName, toolArgs)
+	hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+	return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch, hookRes.Warning)
 }
 
 func remoteDispatchAndroidWrite(command string, spec remoteWriteSpec, rawArgs []string, host remoteHost, cfg remoteHostsConfig, hl *HistoryLogger, batch bool) error {
@@ -307,6 +313,11 @@ func remoteDispatchAndroidWrite(command string, spec remoteWriteSpec, rawArgs []
 	noHist := spec.noHist || noHistoryFlag || !origHistEnabled
 	fullCmd := remoteFullHostCommand(host.Name, rawArgs)
 	setRunHost(host.Name)
+	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease(command, host.Name, rawArgs, hookRes.Warning, hl, batch)
+	}
 	runner := defaultADBRunnerFactory(cfg)
 	opt := adbWriteOptions{
 		NoHistory:   noHist,
@@ -314,8 +325,9 @@ func remoteDispatchAndroidWrite(command string, spec remoteWriteSpec, rawArgs []
 		FullCommand: fullCmd,
 		Command:     command,
 	}
-	ans, _ := dispatchADBWriteTool(inspectContext(), runner, host, spec.toolName, spec.toolArgs, opt)
-	return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch)
+	ans, _ := dispatchADBWriteTool(ctx, runner, host, spec.toolName, spec.toolArgs, opt)
+	hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+	return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch, hookRes.Warning)
 }
 
 func dispatchAndroidCLI(verb string, args, rest []string, host remoteHost, cfg remoteHostsConfig, receiptOpts ReceiptOptions, hl *HistoryLogger, batch bool) error {
@@ -587,19 +599,29 @@ func remoteDispatchTool(command, toolName string, rawArgs, rest []string, hostNa
 			if cfgErr != nil {
 				return remoteFail(command, host.Name, rawArgs, hl, remoteUsageError(command, host.Name, "%v", cfgErr))
 			}
+			ctx := inspectContext()
+			hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+			if hookRes.Refused {
+				return cliRefuseForeignDeviceLease(command, host.Name, rawArgs, hookRes.Warning, hl, batch)
+			}
 			runner := defaultADBRunnerFactory(cfg)
-			ans, _ := dispatchADBReadTool(inspectContext(), runner, host, toolName, toolArgs)
-			return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch)
+			ans, _ := dispatchADBReadTool(ctx, runner, host, toolName, toolArgs)
+			hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+			return emitAndroidMachineAnswer(command, host.Name, rawArgs, ans, hl, batch, hookRes.Warning)
 		}
 		return androidRefuseCommand(command, host.Name, hl, rawArgs)
 	}
 
 	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHost(ctx, nil, host)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease(command, host.Name, rawArgs, hookRes.Warning, hl, batch)
+	}
 	res, cerr := pool.callTool(ctx, host.Name, toolName, toolArgs, true)
 	if cerr != nil {
 		return remoteFail(command, host.Name, rawArgs, hl, remoteMCPErrorToCLI(host.Name, cerr))
 	}
-	return emitRemoteToolResult(command, host.Name, rawArgs, res, hl, batch)
+	return emitRemoteToolResult(command, host.Name, rawArgs, res, hl, batch, hookRes.Warning)
 }
 
 // --- Remote wait (online recovery, --absent, and remote condition forward) ---
@@ -622,9 +644,15 @@ func remoteDispatchAndroidWaitParsed(rawArgs []string, host remoteHost, cfg remo
 		}
 	}
 	setRunHost(host.Name)
+	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHost(ctx, &cfg, host)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease("wait", host.Name, rawArgs, hookRes.Warning, hl, batch)
+	}
 	runner := defaultADBRunnerFactory(cfg)
-	ans, _ := dispatchADBReadTool(inspectContext(), runner, host, "wait", toolArgs)
-	return emitAndroidMachineAnswer("wait", host.Name, rawArgs, ans, hl, batch)
+	ans, _ := dispatchADBReadTool(ctx, runner, host, "wait", toolArgs)
+	hookRes = runDeviceHostHookPostADB(ctx, &cfg, host, ans.Host, hookRes)
+	return emitAndroidMachineAnswer("wait", host.Name, rawArgs, ans, hl, batch, hookRes.Warning)
 }
 
 func remoteHandleAndroidWait(rawArgs, rest []string, host remoteHost, cfg remoteHostsConfig, hl *HistoryLogger, batch bool) error {
@@ -666,12 +694,24 @@ func remoteHandleWait(rest []string, hostName string, hl *HistoryLogger, batch b
 
 	if !probeMode {
 		ctx := inspectContext()
+		hookRes := runDeviceHostHookForHost(ctx, nil, host)
+		if hookRes.Refused {
+			return cliRefuseForeignDeviceLease("wait", host.Name, rawArgs, hookRes.Warning, hl, batch)
+		}
 		res, cerr := pool.callTool(ctx, host.Name, "wait", toolArgs, true)
 		if cerr != nil {
 			return remoteFail("wait", host.Name, rawArgs, hl, remoteMCPErrorToCLI(host.Name, cerr))
 		}
-		return emitRemoteToolResult("wait", host.Name, rawArgs, res, hl, batch)
+		return emitRemoteToolResult("wait", host.Name, rawArgs, res, hl, batch, hookRes.Warning)
 	}
+
+	hookCtx := inspectContext()
+	hookRes := runDeviceHostHookForHost(hookCtx, nil, host)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease("wait", host.Name, rawArgs, hookRes.Warning, hl, batch)
+	}
+	setRunDeviceLeaseWarning(hookRes.Warning)
+	printDeviceLeaseWarningStderr(hookRes.Warning)
 
 	cond := "host-online"
 	if absent {
@@ -1730,6 +1770,11 @@ func remoteBuildFindTextArgs(command, hostName string, args []string) (map[strin
 					return nil, noHist, err
 				}
 				continue
+			case "--max-file-bytes", "-max-file-bytes":
+				if err := remoteConsumeInto(out, "max-file-bytes", args, &i, key, inlineVal, hasEq, hostName, command); err != nil {
+					return nil, noHist, err
+				}
+				continue
 			case "--exclude-line", "-exclude-line":
 				v, err := remoteConsumeNonEmpty(args, &i, key, inlineVal, hasEq, hostName, command)
 				if err != nil {
@@ -2472,7 +2517,7 @@ type remoteAnswerMeta struct {
 	Data     map[string]interface{} `json:"data"`
 }
 
-func emitRemoteToolResult(command, hostName string, rawArgs []string, res remoteMCPResult, hl *HistoryLogger, batch bool) error {
+func emitRemoteToolResult(command, hostName string, rawArgs []string, res remoteMCPResult, hl *HistoryLogger, batch bool, warn *deviceLeaseWarning) error {
 	if len(res.StructuredContent) == 0 {
 		detail := remoteContentText(res.Content)
 		if detail == "" {
@@ -2504,6 +2549,7 @@ func emitRemoteToolResult(command, hostName string, rawArgs []string, res remote
 
 	hl.SetCommand(meta.Command, hostName, meta.Command)
 	if batch {
+		printDeviceLeaseWarningStderr(warn)
 		if !quietMode {
 			printRemoteHumanSummary(hostName, meta)
 		}
@@ -2518,12 +2564,19 @@ func emitRemoteToolResult(command, hostName string, rawArgs []string, res remote
 
 	beginRun(runActs, meta.Command, hostName, rawArgs)
 	if jsonOutputMode && jsonAnswerOut != nil {
-		line := bytes.TrimSpace(tagged)
+		outJSON := tagged
+		if warn != nil {
+			if withWarn, wok := attachDeviceLeaseWarningJSON(outJSON, warn); wok {
+				outJSON = withWarn
+			}
+		}
+		line := bytes.TrimSpace(outJSON)
 		var buf bytes.Buffer
 		buf.Write(line)
 		buf.WriteByte('\n')
 		_, _ = jsonAnswerOut.Write(buf.Bytes())
 	} else {
+		printDeviceLeaseWarningStderr(warn)
 		printRemoteHumanSummary(hostName, meta)
 	}
 

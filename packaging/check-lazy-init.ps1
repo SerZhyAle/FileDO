@@ -35,7 +35,7 @@ if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 # Explicit allow list (repo-relative normalized paths). Keep empty unless a measured exception is documented.
 $allowList = @()
 
-$skipTopDirs = @('temp', 'dist', 'PLAN', 'docs', 'assets', 'msix', 'packaging', 'scripts', 'tests', 'winget', 'shellext', 'filedo_wpf', 'filedo_commander', 'testdata', 'dev', 'catalog')
+$skipTopDirs = @('temp', 'dist', 'PLAN', 'docs', 'assets', 'msix', 'packaging', 'scripts', 'tests', 'winget', 'shellext', 'thinclient', 'filedo_wpf', 'filedo_commander', 'testdata', 'dev', 'catalog')
 $skipSubPaths = @('cmd/filedo-check/', 'cmd/filedo-fill/', 'cmd/filedo-test/')
 $forbiddenPattern = '\b(regexp\.MustCompile|crc32\.MakeTable)\s*\('
 

@@ -243,14 +243,18 @@ func applyBenchCopyConfig(cfg FastCopyConfig) FastCopyConfig {
 	return cfg
 }
 
-func clampBenchBuffer(req, floor int) int {
+func clampBenchBufferWithCap(req, floor, capBytes int) int {
 	if req < floor {
 		req = floor
 	}
-	if capBytes := copyBufferCap(); req > capBytes {
+	if req > capBytes {
 		req = capBytes
 	}
 	return req
+}
+
+func clampBenchBuffer(req, floor int) int {
+	return clampBenchBufferWithCap(req, floor, copyBufferCap())
 }
 
 func benchWantsNoBufferingRead() bool {
@@ -423,7 +427,9 @@ func copyFileViaOS(ctx context.Context, src string, info os.FileInfo, dst string
 	if !copyAttemptAllowed() {
 		return errTooManyStalledReads
 	}
-	benchOSCopyCalls.Add(1)
+	if !opt.Host.isIsolated() {
+		benchOSCopyCalls.Add(1)
+	}
 	partialName := fsx.PartialName(dst)
 
 	srcPtr, err := windows.UTF16PtrFromString(fsx.LongPath(src))
@@ -570,12 +576,18 @@ func copyFileViaOS(ctx context.Context, src string, info os.FileInfo, dst string
 	}
 	if opt.CloneCopy && info.Size() > cloneCopyMinSize {
 		flush := func() error { return flushClonedPartial(partialName, info.Mode().Perm()&0o200 == 0) }
-		if err := withLockRetry(ctx, dst, flush); err != nil {
+		if err := opt.Host.withLockRetry(ctx, dst, flush); err != nil {
 			_ = os.Remove(partialName)
 			if ctx.Err() != nil {
 				return errRunStopped
 			}
 			return fmt.Errorf("cannot finish the target: %w", err)
+		}
+	}
+	if opt.BeforeCommit != nil {
+		if berr := opt.BeforeCommit(dst); berr != nil {
+			_ = os.Remove(partialName)
+			return berr
 		}
 	}
 	doRename := func() error {
@@ -587,7 +599,7 @@ func copyFileViaOS(ctx context.Context, src string, info os.FileInfo, dst string
 		}
 		return renameNoReplace(partialName, dst)
 	}
-	if err := withLockRetry(ctx, dst, doRename); err != nil {
+	if err := opt.Host.withLockRetry(ctx, dst, doRename); err != nil {
 		_ = os.Remove(partialName)
 		if ctx.Err() != nil {
 			return errRunStopped

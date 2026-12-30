@@ -209,6 +209,7 @@ func resolveCrossHostVerb(args []string) (verb, display string, rest []string) {
 		case "--dry-run", "-dry-run", "--trial", "-trial", "--preview", "-preview", "-n",
 			"--yes", "-y", "--force", "/y", "--replace", "-replace",
 			"--permanent", "--no-undo", "--exact", "--no-nest",
+			"--into", "-into", "--to", "-to",
 			"--strict", "--by-hash", "--no-report",
 			"--create-parents", "--verify-sha256",
 			"--atomic", "-atomic", "--resume", "-resume", "--reset", "-reset",
@@ -300,7 +301,7 @@ func dispatchCrossHostCLI(args []string, opts remoteCrossHostFlagOpts, receiptOp
 		err := &jsonRefusalError{
 			code:   10,
 			reason: reasonBadArgument,
-			err:    fmt.Errorf("--receipt is not supported with --from-host/--to-host on %s", verb),
+			err:    fmt.Errorf("--receipt is not supported with --from-host/--to-host on %s; use --json (with --verify-sha256 on --map-from) for structured output", verb),
 		}
 		return true, remoteFail(verb, crossHostLabelFor(fromName, toName), args, hl, err)
 	}
@@ -317,23 +318,34 @@ func dispatchCrossHostCLI(args []string, opts remoteCrossHostFlagOpts, receiptOp
 }
 
 func crossHostCheckUnsupportedFlag(command, key string) error {
+	var hint string
 	switch key {
-	case "--plan-out", "-plan-out",
-		"--receipt", "-receipt",
-		"--atomic", "-atomic",
-		"--resume", "-resume",
-		"--reset", "-reset",
-		"--retry-locked", "-retry-locked",
-		"--turbo", "-turbo",
-		"--background", "-background",
-		"--verified", "-verified":
-		return &jsonRefusalError{
-			code:   10,
-			reason: reasonBadArgument,
-			err:    fmt.Errorf("%s is not supported with --from-host/--to-host on %s", key, command),
-		}
+	case "--plan-out", "-plan-out":
+		hint = "; use --dry-run --json to inspect the transfer plan"
+	case "--receipt", "-receipt":
+		hint = "; use --json (with --verify-sha256 on --map-from) for structured output"
+	case "--atomic", "-atomic":
+		hint = fmt.Sprintf("; cross-host transfers stage and rename each file atomically by default - drop %s", key)
+	case "--resume", "-resume":
+		hint = fmt.Sprintf("; cross-host transfers resume partial files automatically - drop %s", key)
+	case "--reset", "-reset":
+		hint = fmt.Sprintf("; start a fresh run without %s", key)
+	case "--retry-locked", "-retry-locked":
+		hint = "; wait first with 'filedo wait --unlocked --host <name>'"
+	case "--turbo", "-turbo":
+		hint = fmt.Sprintf("; cross-host transfers stream over SSH automatically - drop %s", key)
+	case "--background", "-background":
+		hint = "; use 'filedo run --detach' or MCP background: true"
+	case "--verified", "-verified":
+		hint = "; cross-host transfers verify SHA-256 on every file automatically (or use --verify-sha256 with --map-from)"
+	default:
+		return nil
 	}
-	return nil
+	return &jsonRefusalError{
+		code:   10,
+		reason: reasonBadArgument,
+		err:    fmt.Errorf("%s is not supported with --from-host/--to-host on %s%s", key, command, hint),
+	}
 }
 
 func crossHostBadArg(format string, a ...interface{}) error {
@@ -456,6 +468,12 @@ func crossHostHandleCompare(rawArgs, rest []string, fromName, toName string, hl 
 	pool := remoteCLIClientFactory()
 	defer pool.Close()
 
+	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHostNames(ctx, fromName, toName)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease("compare", hostLabel, rawArgs, hookRes.Warning, hl, batch)
+	}
+
 	req := crossHostCompareRequest{
 		FromHost: fromName,
 		ToHost:   toName,
@@ -464,12 +482,12 @@ func crossHostHandleCompare(rawArgs, rest []string, fromName, toName string, hl 
 		ByHash:   byHash,
 		Strict:   strict,
 	}
-	ans, _ := runCrossHostCompare(inspectContext(), pool, req)
+	ans, _ := runCrossHostCompare(ctx, pool, req)
 	kind := runActs
 	if strict {
 		kind = runJudges
 	}
-	return emitCrossHostAnswer(ans, rawArgs, kind, hl, batch)
+	return emitCrossHostAnswer(ans, rawArgs, kind, hl, batch, hookRes.Warning)
 }
 
 // --- copy / move (and --map-from) ---
@@ -489,6 +507,8 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 		verifySHA256  bool
 		yesFlag       bool
 		dryRun        bool
+		targetMode    copyTargetMode
+		explicitDst   string
 		noHist        = envNoHist
 		endOpts       bool
 	)
@@ -503,9 +523,13 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 				noHist = true
 				continue
 			}
-			if strings.ToLower(tok) == "replace" {
+			lowTok := strings.ToLower(tok)
+			if lowTok == "replace" {
 				replaceFlag = true
 				continue
+			}
+			if lowTok == "rename" {
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; use --replace to overwrite existing files or omit it to keep existing files", tok, cmd)
 			}
 			key, inlineVal, hasEq := splitFlagToken(tok)
 			if uerr := crossHostCheckUnsupportedFlag(cmd, key); uerr != nil {
@@ -551,9 +575,57 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 					return crossHostTransferRequest{}, crossHostBadArg("%s does not take a value", key)
 				}
 				continue
+			case copyIntoFlag, "-into":
+				if isMove {
+					return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on move; end the destination folder with a trailing backslash instead", key)
+				}
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return crossHostTransferRequest{}, crossHostBadArg("%v", perr)
+				}
+				if on {
+					if targetMode == copyTargetExact {
+						return crossHostTransferRequest{}, crossHostBadArg("--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return crossHostTransferRequest{}, crossHostBadArg("%s may specify a destination path only once", key)
+						}
+						if err := mcpCheckRemotePath(val, false); err != nil {
+							return crossHostTransferRequest{}, crossHostBadArg("%v", err)
+						}
+						explicitDst = val
+					}
+					targetMode = copyTargetInto
+				}
+				continue
+			case copyToFlag, "-to":
+				if isMove {
+					return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on move; use '<src> to <dst>' or '--exact'", key)
+				}
+				on, val, perr := parseCopyTargetFlagValue(key, inlineVal, hasEq)
+				if perr != nil {
+					return crossHostTransferRequest{}, crossHostBadArg("%v", perr)
+				}
+				if on {
+					if targetMode == copyTargetInto {
+						return crossHostTransferRequest{}, crossHostBadArg("--into and --to cannot be combined; use --into for a destination folder or --to for an exact target path")
+					}
+					if val != "" {
+						if explicitDst != "" {
+							return crossHostTransferRequest{}, crossHostBadArg("%s may specify a destination path only once", key)
+						}
+						if err := mcpCheckRemotePath(val, false); err != nil {
+							return crossHostTransferRequest{}, crossHostBadArg("%v", err)
+						}
+						explicitDst = val
+					}
+					targetMode = copyTargetExact
+				}
+				continue
 			case "--exact", "--no-nest":
 				if !isMove {
-					return crossHostTransferRequest{}, crossHostBadArg("%s is not supported on %s", key, cmd)
+					return crossHostTransferRequest{}, crossHostBadArg("%s is not supported on copy; use --to for an exact target path", key)
 				}
 				if hasEq {
 					return crossHostTransferRequest{}, crossHostBadArg("%s does not take a value", key)
@@ -565,9 +637,23 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 				}
 				dryRun = true
 				continue
+			case itemsFromFlag, "-items-from":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; use --map-from <manifest.jsonl> or pass paths directly with --into", key, cmd)
+			case "--on-conflict", "-on-conflict", "--rename", "-rename":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; use --replace to overwrite existing files or omit it to keep existing files", key, cmd)
+			case copyExcludeDirFlag, "-exclude-dir", copyExcludeFileFlag, "-exclude-file", copyKeepDirFlag, "-keep-dir":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; filter paths with 'filedo list --host <name>' and pass pairs via --map-from", key, cmd)
+			case copyKeepTreeFlag, "-keep-tree", copyBaseRootFlag, "-base-root":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; use --map-from <manifest.jsonl> --create-parents", key, cmd)
+			case copyKeepEmptyDirsFlag, "-keep-empty-dirs", copyNoKeepEmptyDirsFlag, "-no-keep-empty-dirs":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; cross-host folder copy always preserves empty folders (use --map-from for files only)", key, cmd)
+			case copyKeepFolderDatesFlag, "-keep-folder-dates":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; cross-host folder copy always preserves folder modification times - drop %s", key, cmd, key)
+			case copyPrecountFlag, "-precount":
+				return crossHostTransferRequest{}, crossHostBadArg("%s is not supported with --from-host/--to-host on %s; cross-host transfers plan and count items automatically - drop %s", key, cmd, key)
 			}
 			if strings.HasPrefix(tok, "-") {
-				return crossHostTransferRequest{}, crossHostBadArg("option %q is not supported with --from-host/--to-host on %s", tok, cmd)
+				return crossHostTransferRequest{}, crossHostBadArg("option %q is not supported with --from-host/--to-host on %s; run 'filedo help %s' to see supported options", tok, cmd, cmd)
 			}
 		}
 		if err := mcpCheckRemotePath(tok, false); err != nil {
@@ -577,6 +663,9 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 	}
 
 	if mapFrom != "" {
+		if targetMode != copyTargetAuto {
+			return crossHostTransferRequest{}, crossHostBadArg("--into/--to cannot be combined with %s; each manifest row already names its exact dst", mapFromFlag)
+		}
 		if len(pos) > 0 {
 			return crossHostTransferRequest{}, crossHostBadArg("%s %s takes its paths from the manifest only; remove %q", cmd, mapFromFlag, pos[0])
 		}
@@ -614,6 +703,9 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 	if createParents || verifySHA256 {
 		return crossHostTransferRequest{}, crossHostBadArg("--create-parents and --verify-sha256 require %s with --from-host/--to-host on %s", mapFromFlag, cmd)
 	}
+	if explicitDst != "" {
+		pos = append(pos, explicitDst)
+	}
 	if len(pos) < 2 {
 		return crossHostTransferRequest{}, crossHostBadArg("%s requires source and destination paths", cmd)
 	}
@@ -630,6 +722,24 @@ func buildCrossHostTransferReq(isMove bool, fromName, toName string, rawArgs, re
 	dstNorm := strings.ReplaceAll(dst, "/", `\`)
 	useDestination := len(sources) > 1 || fsx.HasMask(sources[0]) ||
 		strings.HasSuffix(dst, `\`) || strings.HasSuffix(dst, "/") || mcpIsDevice(dstNorm)
+	switch targetMode {
+	case copyTargetInto:
+		useDestination = true
+	case copyTargetExact:
+		if len(sources) != 1 {
+			return crossHostTransferRequest{}, crossHostBadArg("%s --to takes a single source; use --into for a destination folder", cmd)
+		}
+		if fsx.HasMask(sources[0]) {
+			return crossHostTransferRequest{}, crossHostBadArg("%s --to does not take wildcard patterns; use --into for a destination folder", cmd)
+		}
+		if strings.HasSuffix(dst, `\`) || strings.HasSuffix(dst, "/") {
+			return crossHostTransferRequest{}, crossHostBadArg("%s --to takes an exact target path, not a folder; use --into for a destination folder", cmd)
+		}
+		if mcpIsDevice(dstNorm) {
+			return crossHostTransferRequest{}, crossHostBadArg("%s --to takes an exact target path, not a drive; use --into for a destination folder", cmd)
+		}
+		useDestination = false
+	}
 	req := crossHostTransferRequest{
 		Command:     cmd,
 		FromHost:    fromName,
@@ -696,14 +806,23 @@ func crossHostHandleCopyMove(isMove bool, rawArgs, rest []string, fromName, toNa
 		}
 	}
 
-	ans, _ := runCrossHostTransfer(inspectContext(), pool, xf, req, prog)
+	ctx := inspectContext()
+	hookRes := runDeviceHostHookForHostNames(ctx, fromName, toName)
+	if hookRes.Refused {
+		return cliRefuseForeignDeviceLease(cmd, hostLabel, rawArgs, hookRes.Warning, hl, batch)
+	}
+
+	ans, _ := runCrossHostTransfer(ctx, pool, xf, req, prog)
 	if jp != nil && (lastItems > 0 || lastBytes > 0) {
 		jp.Finish(lastItems, lastBytes)
 	}
-	return emitCrossHostAnswer(ans, rawArgs, runActs, nil, batch)
+	return emitCrossHostAnswer(ans, rawArgs, runActs, nil, batch, hookRes.Warning)
 }
 
-func emitCrossHostAnswer(ans machineAnswer, rawArgs []string, kind runKind, hl *HistoryLogger, batch bool) error {
+func emitCrossHostAnswer(ans machineAnswer, rawArgs []string, kind runKind, hl *HistoryLogger, batch bool, warn *deviceLeaseWarning) error {
+	if warn != nil {
+		ans.DeviceLeaseWarning = warn
+	}
 	if ans.Command == "" {
 		ans.Command = "unknown"
 	}
@@ -729,6 +848,7 @@ func emitCrossHostAnswer(ans machineAnswer, rawArgs []string, kind runKind, hl *
 		hl.SetCommand(ans.Command, ans.Host, ans.Command)
 	}
 	if batch {
+		printDeviceLeaseWarningStderr(warn)
 		if !quietMode {
 			printRemoteHumanSummary(ans.Host, meta)
 		}
@@ -753,6 +873,7 @@ func emitCrossHostAnswer(ans machineAnswer, rawArgs []string, kind runKind, hl *
 			_, _ = jsonAnswerOut.Write(buf.Bytes())
 		}
 	} else {
+		printDeviceLeaseWarningStderr(warn)
 		printRemoteHumanSummary(ans.Host, meta)
 	}
 	currentRun.mu.Lock()

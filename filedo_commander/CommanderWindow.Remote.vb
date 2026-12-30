@@ -14,6 +14,9 @@ Imports System.Windows.Controls.Primitives
 Partial Public Class CommanderWindow
 
     Private _deviceViews As ArchiveViews
+    Friend Property RetryHandlerForTest As Action(Of List(Of DeviceTransferFailure))
+    Friend Property FailureReportHandlerForTest As Action(Of DeviceTransfer, Action)
+    Friend Const InlineFailureLimit As Integer = 3
 
     Private Shared ReadOnly OnDeviceDeletes As New HashSet(Of String)(StringComparer.Ordinal) From {
         "files.delete", "files.deleteNow", "files.deleteCursor"}
@@ -25,16 +28,25 @@ Partial Public Class CommanderWindow
 
     ' Reads the account's folders in the background (the menus show the last list).
     Private Shared _foldersReading As Integer
+    Private Shared _foldersRefreshPending As Integer
     Private Shared _foldersReadAt As DateTime = DateTime.MinValue
-    Friend Shared Sub RefreshDeviceFoldersSoon()
-        If DateTime.UtcNow - _foldersReadAt < TimeSpan.FromSeconds(10) Then Return
-        If Interlocked.Exchange(_foldersReading, 1) = 1 Then Return
+    Friend Shared Sub RefreshDeviceFoldersSoon(Optional force As Boolean = False)
+        If Not force AndAlso DateTime.UtcNow - _foldersReadAt < TimeSpan.FromSeconds(10) Then Return
+        If Interlocked.Exchange(_foldersReading, 1) = 1 Then
+            If force Then Volatile.Write(_foldersRefreshPending, 1)
+            Return
+        End If
+        Volatile.Write(_foldersRefreshPending, 0)
         Task.Run(Async Function()
                      Try
-                         _foldersReadAt = DateTime.UtcNow
-                         Await DeviceSessions.ReadFoldersAsync().ConfigureAwait(False)
-                     Catch
-                         ' the menu keeps the last list; opening a folder says why it cannot
+                         Do
+                             Try
+                                 _foldersReadAt = DateTime.UtcNow
+                                 Await DeviceSessions.ReadFoldersAsync().ConfigureAwait(False)
+                             Catch
+                                 ' the menu keeps the last list; opening a folder says why it cannot
+                             End Try
+                         Loop While Interlocked.Exchange(_foldersRefreshPending, 0) = 1
                      Finally
                          Interlocked.Exchange(_foldersReading, 0)
                      End Try
@@ -48,7 +60,8 @@ Partial Public Class CommanderWindow
             Dim folder = f
             Dim line = FolderLine(folder)
             Dim mi As New MenuItem() With {.Header = line.Replace("_", "__"), .IsEnabled = folder.CanOpen}
-            SetMenuIcon(mi, MenuGlyphs.ForRole(If(folder.RequiresPin, "exch.folderLocked", "exch.folder")))
+            Dim glyph = If(folder.RequiresPin, "exch.folderLocked", If(folder.IsDrive, MenuGlyphs.ForDriveType(DevicePlace.DriveTypeOf(folder.Drive.DriveType)), "exch.folder"))
+            SetMenuIcon(mi, If(folder.RequiresPin OrElse Not folder.IsDrive, MenuGlyphs.ForRole(glyph), glyph))
             System.Windows.Automation.AutomationProperties.SetName(mi, line)
             If Not folder.CanOpen Then mi.ToolTip = ExchangeTexts.T(DeviceFailure.TextKey(DeviceFailureKind.Unsupported), LanguageCode)
             AddHandler mi.Click, Sub() OpenDeviceFolder(If(host, ActiveHost), folder)
@@ -58,7 +71,8 @@ Partial Public Class CommanderWindow
     End Function
 
     Private Function FolderLine(f As DeviceFolder) As String
-        Dim line = String.Format(ExchangeTexts.T("exch.folder.open", LanguageCode), f.Name)
+        Dim label = If(f.IsDrive, DevicePlace.DriveRowText(f, LanguageCode), f.Name)
+        Dim line = String.Format(ExchangeTexts.T("exch.folder.open", LanguageCode), label)
         If f.RequiresPin Then line &= "  (" & ExchangeTexts.T("exch.folder.pinMark", LanguageCode) & ")"
         If Not f.CanOpen Then line &= "  (" & ExchangeTexts.T("exch.folder.cannotOpen", LanguageCode) & ")"
         Return line
@@ -172,7 +186,9 @@ Partial Public Class CommanderWindow
         Dim host = If(c.Host, ActiveHost)
         Dim oldName = item.Name
         Dim stem = If(item.IsFolder, oldName.Length, Path.GetFileNameWithoutExtension(oldName).Length)
-        Dim answer = TextPrompt.Ask(Me, ActionTexts.ActionName("file.rename", LanguageCode), TF("dlg.newName", oldName), oldName, TT("hed.ok"), LanguageCode, AddressOf Role, stem)
+        Dim answer = TextPrompt.Ask(Me, ActionTexts.ActionName("file.rename", LanguageCode),
+                                    DevicePlace.DisplayPath(c.Folder, LanguageCode) & Environment.NewLine & TF("dlg.newName", oldName),
+                                    oldName, TT("hed.ok"), LanguageCode, AddressOf Role, stem)
         If answer Is Nothing Then Return
         Dim id As String = Nothing
         Dim fromEntry As String = ""
@@ -198,7 +214,9 @@ Partial Public Class CommanderWindow
     Private Sub NewFolderOnDevice(host As PanelHost, folder As String)
         Dim id As String = Nothing, inner As String = Nothing
         If Not DevicePlace.Split(folder, id, inner) Then Return
-        Dim answer = TextPrompt.Ask(Me, TT("fkey.f7"), TT("dlg.name"), "", TT("dlg.create"), LanguageCode, AddressOf Role,
+        Dim answer = TextPrompt.Ask(Me, TT("fkey.f7"),
+                                    DevicePlace.DisplayPath(folder, LanguageCode) & Environment.NewLine & TT("dlg.name"),
+                                    "", TT("dlg.create"), LanguageCode, AddressOf Role,
                                     helpSurface:=CommanderHelpContent.NewFolder,
                                     offered:=TcTakeover.ReadList(_store.SharedPart, TcTakeover.NewFolderSetting))
         Dim name = If(answer, "").Trim()
@@ -242,8 +260,9 @@ Partial Public Class CommanderWindow
         Dim question As String = ""
         Dim yesText As String = ""
         DeviceDeleteQuestion(DeviceSessions.FolderOf(id), what, LanguageCode, question, yesText)
-        If Not ConfirmPrompt.Ask(Me, TT("fkey.f8"), question, yesText,
-                                 LanguageCode, AddressOf Role, helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True) Then Return
+        If Not ConfirmPrompt.Ask(Me, TT("fkey.f8"),
+                                 DevicePlace.DisplayPath(c.Folder, LanguageCode) & Environment.NewLine & question,
+                                 yesText, LanguageCode, AddressOf Role, helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True) Then Return
         StartAddonJob(String.Format(ExchangeTexts.T("exch.folder.run.delete", LanguageCode), what), c.Folder,
             Function(job, token)
                 Dim failed As New List(Of String)()
@@ -273,17 +292,41 @@ Partial Public Class CommanderWindow
         Dim names = c.Items.Where(Function(i) Not i.IsParent).Select(Function(i) i.Name).ToList()
         If names.Count = 0 Then Return True
         Dim destination As String
+        Dim chosenPlace As JobPlace = JobPlace.Start
         If place.HasValue Then
             destination = other
+            chosenPlace = place.Value
         Else
             Dim choice As JobChoice = Nothing
-            Dim answer = CopyMovePrompt.Ask(Me, TT(If(move, "fkey.f6", "fkey.f5")), TF(If(move, "dlg.moveTo", "dlg.copyTo"), ItemsText(names)),
-                                            other, Not move, SavedWay(), JobPlanner.QueueNames(UsedQueues()), LanguageCode, AddressOf Role,
-                                            choice, SavedEnter())
-            destination = If(DevicePlace.IsDevicePath(answer), answer, ResolveFolder(c.Folder, answer))
+            Dim title = TT(If(move, "fkey.f6", "fkey.f5"))
+            Dim promptLabel = TF(If(move, "dlg.moveTo", "dlg.copyTo"), ItemsText(names))
+            Dim answer As String
+            If CopyPromptForTest IsNot Nothing Then
+                Dim mocked = CopyPromptForTest.Invoke(title, promptLabel, DevicePlace.DisplayPath(other, LanguageCode), Not move, SavedWay())
+                answer = mocked?.Item1
+                choice = mocked?.Item2
+            Else
+                answer = CopyMovePrompt.Ask(Me, title, promptLabel, other, Not move, SavedWay(),
+                                            JobPlanner.QueueNames(UsedQueues()), LanguageCode, AddressOf Role, choice, SavedEnter())
+            End If
             If choice Is Nothing Then Return True
+            destination = DevicePlace.ResolveDestination(c.Folder, answer, other, LanguageCode)
+            If destination Is Nothing Then
+                If Not String.IsNullOrWhiteSpace(answer) Then ShowNote(host, ExchangeTexts.T("exch.folder.copyFirst", LanguageCode))
+                Return True
+            End If
+            chosenPlace = choice.Place
         End If
         If destination Is Nothing Then Return True
+        Return StartDeviceTransfer(c, destination, move, chosenPlace)
+    End Function
+
+    ' Starts a copy or move where at least one side is a device folder, after destination resolution.
+    Friend Function StartDeviceTransfer(c As ActionContext, destination As String, move As Boolean,
+                                        Optional chosenPlace As JobPlace = JobPlace.Start) As Boolean
+        Dim host = If(c.Host, ActiveHost)
+        Dim names = c.Items.Where(Function(i) Not i.IsParent).Select(Function(i) i.Name).ToList()
+        If names.Count = 0 Then Return True
         Dim refusal = DeviceBridge.Refusal(c.Folder, destination, move)
         If refusal <> "" Then
             ShowNote(host, TT(refusal))
@@ -292,6 +335,7 @@ Partial Public Class CommanderWindow
         Dim sourceHost = host
         Dim targetHost = If(String.Equals(OtherHost.View.Folder, destination, StringComparison.OrdinalIgnoreCase), OtherHost, Nothing)
         Dim lang = LanguageCode
+        Dim kind = If(move, RunKind.Move, RunKind.Copy)
         If DeviceBridge.IsVirtual(c.Folder) AndAlso DeviceBridge.IsVirtual(destination) Then
             Dim opened = If(SecretPlace.IsInside(c.Folder), SecretPlace.Current.SessionOf(SecretPlace.ContainerOf(c.Folder), Me), Nothing)
             If SecretPlace.IsInside(c.Folder) AndAlso opened Is Nothing Then
@@ -300,70 +344,327 @@ Partial Public Class CommanderWindow
             End If
             Dim fromFolder = c.Folder
             Dim target = destination
-            StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveOut", "exch.folder.run.out"), lang), ItemsText(names), DevicePlace.Caption(target)), fromFolder,
+            Dim lastTransfer As DeviceTransfer = Nothing
+            Dim startedJob = StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveOut", "exch.folder.run.out"), lang), ItemsText(names), DevicePlace.DisplayPath(target, lang)), fromFolder,
                 Function(job, token)
                     Dim transfer As New DeviceTransfer()
+                    lastTransfer = transfer
                     WatchDevice(job, transfer)
                     DeviceBridge.Copy(fromFolder, target, names, move, opened, transfer, token)
                     If move Then Dispatcher.BeginInvoke(Sub() sourceHost.Reread())
                     Return DeviceSummary(transfer, token, lang)
-                End Function, targetHost, "exchange", released:=ReleaseSourceMarks(c.Paths))
+                End Function, targetHost, "exchange", done:=Function() DatesNote(lastTransfer, lang), released:=ReleaseSourceMarks(c.Paths),
+                onProblem:=Sub(noteHost, shown) ShowDeviceTransferProblem(noteHost, shown, lastTransfer, sourceHost, targetHost, target, move, lang))
+            OpenLocalProgressLater(startedJob, chosenPlace, kind)
             Return True
         End If
         If DevicePlace.IsDevicePath(c.Folder) Then
             Dim id As String = Nothing, inner As String = Nothing
             DevicePlace.Split(c.Folder, id, inner)
             Dim target = destination
-            StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveOut", "exch.folder.run.out"), lang), ItemsText(names), target), c.Folder,
+            Dim lastTransfer As DeviceTransfer = Nothing
+            Dim startedJob = StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveOut", "exch.folder.run.out"), lang), ItemsText(names), DevicePlace.DisplayPath(target, lang)), c.Folder,
                 Function(job, token)
                     Dim transfer As New DeviceTransfer()
+                    lastTransfer = transfer
                     WatchDevice(job, transfer)
                     transfer.CopyOut(id, inner, names, target, move, token)
                     If move Then Dispatcher.BeginInvoke(Sub() sourceHost.Reread())
                     Return DeviceSummary(transfer, token, lang)
-                End Function, targetHost, "exchange", released:=ReleaseSourceMarks(c.Paths))
+                End Function, targetHost, "exchange", done:=Function() DatesNote(lastTransfer, lang), released:=ReleaseSourceMarks(c.Paths),
+                onProblem:=Sub(noteHost, shown) ShowDeviceTransferProblem(noteHost, shown, lastTransfer, sourceHost, targetHost, target, move, lang))
+            OpenLocalProgressLater(startedJob, chosenPlace, kind)
             Return True
         End If
         Dim toId As String = Nothing, toInner As String = Nothing
         DevicePlace.Split(destination, toId, toInner)
         Dim sources = names.Select(Function(n) Path.Combine(c.Folder, n)).ToList()
-        StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveIn", "exch.folder.run.in"), lang), ItemsText(names), DevicePlace.Caption(destination)), destination,
+        Dim lastInTransfer As DeviceTransfer = Nothing
+        Dim inJob = StartAddonJob(String.Format(ExchangeTexts.T(If(move, "exch.folder.run.moveIn", "exch.folder.run.in"), lang), ItemsText(names), DevicePlace.DisplayPath(destination, lang)), destination,
             Function(job, token)
                 Dim transfer As New DeviceTransfer()
+                lastInTransfer = transfer
                 WatchDevice(job, transfer)
                 transfer.CopyIn(sources, toId, toInner, move, token)
                 If move Then Dispatcher.BeginInvoke(Sub() sourceHost.Reread())
                 Return DeviceSummary(transfer, token, lang)
-            End Function, targetHost, "exchange", released:=ReleaseSourceMarks(c.Paths))
+            End Function, targetHost, "exchange", done:=Function() DatesNote(lastInTransfer, lang), released:=ReleaseSourceMarks(c.Paths),
+            onProblem:=Sub(noteHost, shown) ShowDeviceTransferProblem(noteHost, shown, lastInTransfer, sourceHost, targetHost, destination, move, lang))
+        OpenLocalProgressLater(inJob, chosenPlace, kind)
         Return True
     End Function
 
-    ' The job line follows the transfer's files and bytes.
+    ' Copies the transfer's live progress snapshot onto a strip job row.
+    Friend Shared Sub ApplyTransferProgress(job As StripJob, transfer As DeviceTransfer)
+        If job Is Nothing OrElse transfer Is Nothing Then Return
+        job.DoneItems = transfer.Done
+        job.TotalItems = transfer.Total
+        job.DoneBytes = transfer.BytesDone
+        job.TotalBytes = transfer.BytesTotal
+        job.TransferPhase = transfer.PhaseKey
+        job.SpeedBps = transfer.SpeedBps
+        job.SecondsLeft = transfer.SecondsLeft
+        job.Percent = If(transfer.Percent >= 0, transfer.Percent,
+                         If(transfer.BytesTotal > 0, CInt(Math.Min(100L, (100L * transfer.BytesDone) \ transfer.BytesTotal)),
+                            If(transfer.Total = 0, -1, CInt(Math.Min(100L, (100L * transfer.Done) \ transfer.Total)))))
+    End Sub
+
+    ' The job line follows the transfer's files, bytes, phase, speed and time left.
     Private Sub WatchDevice(job As StripJob, transfer As DeviceTransfer)
+        transfer.FilesTarget = job.Files
         Dim lastPaint = DateTime.MinValue
+        Dim lastPhase = ""
+        Dim lastDone = -1
         AddHandler transfer.Progressed,
             Sub()
-                job.DoneItems = transfer.Done
-                job.TotalItems = transfer.Total
-                job.DoneBytes = transfer.BytesDone
-                job.TotalBytes = transfer.BytesTotal
-                job.Percent = If(transfer.BytesTotal > 0, CInt(100L * transfer.BytesDone \ transfer.BytesTotal),
-                                 If(transfer.Total = 0, -1, CInt(100L * transfer.Done \ transfer.Total)))
-                If (DateTime.UtcNow - lastPaint).TotalMilliseconds < 250 Then Return
-                lastPaint = DateTime.UtcNow
+                ApplyTransferProgress(job, transfer)
+                Dim now = DateTime.UtcNow
+                Dim phaseChanged = Not String.Equals(job.TransferPhase, lastPhase, StringComparison.Ordinal)
+                Dim doneChanged = transfer.Done <> lastDone
+                If Not phaseChanged AndAlso Not doneChanged AndAlso job.Percent < 100 AndAlso
+                   (now - lastPaint).TotalMilliseconds < 250 Then Return
+                lastPaint = now
+                lastPhase = job.TransferPhase
+                lastDone = transfer.Done
                 Dispatcher.BeginInvoke(Sub() RefreshStrip())
             End Sub
     End Sub
 
-    ' Nothing when everything came through (or a stop with no problem); else the words naming what was copied and
-    ' what was not.
+    Friend Shared Function RetryableDeviceFailures(failures As IList(Of DeviceTransferFailure)) As List(Of DeviceTransferFailure)
+        Dim result As New List(Of DeviceTransferFailure)()
+        If failures Is Nothing OrElse failures.Count = 0 Then Return result
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each f In failures
+            If f Is Nothing OrElse String.IsNullOrEmpty(f.SourcePath) OrElse String.IsNullOrEmpty(f.TargetPath) Then Continue For
+            If String.IsNullOrEmpty(f.SourceResourceId) AndAlso String.IsNullOrEmpty(f.TargetResourceId) Then Continue For
+            Dim key = f.SourceResourceId & "|" & f.SourcePath & "|" & f.TargetResourceId & "|" & f.TargetPath
+            If seen.Add(key) Then result.Add(f)
+        Next
+        Return result
+    End Function
+
+    Friend Shared Function DeviceFailureEntries(transfer As DeviceTransfer, lang As String) As List(Of Tuple(Of String, String))
+        Dim entries As New List(Of Tuple(Of String, String))()
+        If transfer Is Nothing Then Return entries
+        If transfer.Failures.Count > 0 Then
+            For Each f In transfer.Failures
+                If f Is Nothing Then Continue For
+                Dim rawName = If(Not String.IsNullOrWhiteSpace(f.RelativePath), f.RelativePath,
+                                 If(Not String.IsNullOrWhiteSpace(f.SourcePath), Path.GetFileName(f.SourcePath.Replace("/"c, "\"c)),
+                                    Path.GetFileName(If(f.TargetPath, "").Replace("/"c, "\"c))))
+                Dim rawReason = If(f.Failure IsNot Nothing, f.Failure.Words(lang),
+                                   If(Not String.IsNullOrWhiteSpace(f.Reason), f.Reason,
+                                      ExchangeTexts.T(DeviceFailure.TextKey(f.Kind), lang)))
+                entries.Add(Tuple.Create(DevicePlace.SanitizeText(rawName, lang), DevicePlace.SanitizeText(rawReason, lang)))
+            Next
+            Return entries
+        End If
+        If transfer.Unfinished.Count > 0 AndAlso transfer.Broke IsNot Nothing Then
+            Dim reason = DevicePlace.SanitizeText(transfer.Broke.Words(lang), lang)
+            For Each u In transfer.Unfinished
+                entries.Add(Tuple.Create(DevicePlace.SanitizeText(u, lang), reason))
+            Next
+            Return entries
+        End If
+        If transfer.Problems.Count > 0 Then
+            For Each p In transfer.Problems
+                Dim clean = DevicePlace.SanitizeText(p, lang)
+                Dim sep = clean.IndexOf(": ", StringComparison.Ordinal)
+                If sep > 0 Then
+                    entries.Add(Tuple.Create(clean.Substring(0, sep).Trim(), clean.Substring(sep + 2).Trim()))
+                Else
+                    entries.Add(Tuple.Create("", clean))
+                End If
+            Next
+            Return entries
+        End If
+        If transfer.Unfinished.Count > 0 Then
+            Dim reason = DevicePlace.SanitizeText(ExchangeTexts.T(DeviceFailure.TextKey(DeviceFailureKind.Failed), lang), lang)
+            For Each u In transfer.Unfinished
+                entries.Add(Tuple.Create(DevicePlace.SanitizeText(u, lang), reason))
+            Next
+        End If
+        Return entries
+    End Function
+
+    Friend Shared Function DeviceFailureLine(entry As Tuple(Of String, String)) As String
+        If entry Is Nothing Then Return ""
+        Dim name = If(entry.Item1, "").Trim()
+        Dim reason = If(entry.Item2, "").Trim()
+        If name.Length = 0 Then Return reason
+        If reason.Length = 0 Then Return name
+        Return name & " (" & reason & ")"
+    End Function
+
+    Friend Shared Function DeviceSummaryHeader(done As Integer, total As Integer, failedCount As Integer, lang As String) As String
+        Dim shownTotal = Math.Max(total, done + failedCount)
+        Return String.Format(ExchangeTexts.T("exch.folder.partial", lang), done, shownTotal, failedCount)
+    End Function
+
+    ' The one sentence of a transfer whose files arrived without their own dates; Nothing when the dates were kept.
+    Friend Shared Function DatesNote(transfer As DeviceTransfer, lang As String) As String
+        If transfer Is Nothing OrElse Not transfer.DatesNotKept Then Return Nothing
+        Dim computer = ExchangeDeviceName.HostPart(transfer.DatesNotKeptOn)
+        Return ExchangeTexts.T("exch.folder.datesLost", lang).Replace(" {0}", If(computer.Length = 0, "", " " & computer))
+    End Function
+
+    ' Nothing when everything came through (or a stop with no problem); else the failures, then the lost dates.
     Friend Shared Function DeviceSummary(transfer As DeviceTransfer, token As CancellationToken, lang As String) As String
-        If transfer.Problems.Count = 0 AndAlso transfer.Unfinished.Count = 0 Then Return Nothing
-        If token.IsCancellationRequested AndAlso transfer.Problems.Count = 0 Then Return Nothing
-        Dim copied = If(transfer.Copied.Count = 0, "-", String.Join(", ", transfer.Copied.Take(20)) & If(transfer.Copied.Count > 20, " ..", ""))
-        Dim missed = If(transfer.Unfinished.Count = 0, "-", String.Join(", ", transfer.Unfinished.Take(20)) & If(transfer.Unfinished.Count > 20, " ..", ""))
-        Dim why = String.Join("; ", transfer.Problems.Take(5)) & If(transfer.Problems.Count > 5, " ..", "")
-        Return String.Format(ExchangeTexts.T("exch.folder.partial", lang), transfer.Done, transfer.Total, copied, missed, why)
+        Dim failures = FailureSummary(transfer, token, lang)
+        Dim dates = DatesNote(transfer, lang)
+        Return If(failures Is Nothing OrElse dates Is Nothing, failures, failures & ". " & dates)
+    End Function
+
+    ' A failure-focused summary with no copied-file wall.
+    Private Shared Function FailureSummary(transfer As DeviceTransfer, token As CancellationToken, lang As String) As String
+        If transfer Is Nothing Then Return Nothing
+        If transfer.Failures.Count = 0 AndAlso transfer.Problems.Count = 0 AndAlso transfer.Unfinished.Count = 0 Then Return Nothing
+        If token.IsCancellationRequested AndAlso transfer.Failures.Count = 0 AndAlso transfer.Problems.Count = 0 Then Return Nothing
+        Dim entries = DeviceFailureEntries(transfer, lang)
+        If entries.Count = 0 Then Return Nothing
+        If transfer.Failures.Count = 0 AndAlso transfer.Unfinished.Count = 0 AndAlso transfer.Done = transfer.Total Then
+            Return String.Join("; ", entries.Take(InlineFailureLimit).Select(AddressOf DeviceFailureLine))
+        End If
+        Dim total = Math.Max(transfer.Total, transfer.Done + entries.Count)
+        If entries.Count = 1 Then
+            If entries(0).Item1.Length = 0 Then Return entries(0).Item2
+            Return String.Format(ExchangeTexts.T("exch.folder.partial.one", lang), transfer.Done, total, entries(0).Item1, entries(0).Item2)
+        End If
+        Dim header = DeviceSummaryHeader(transfer.Done, total, entries.Count, lang)
+        Dim shown = String.Join("; ", entries.Take(InlineFailureLimit).Select(AddressOf DeviceFailureLine))
+        Dim hidden = entries.Count - InlineFailureLimit
+        Dim text = header & " " & shown
+        If hidden > 0 Then text &= " " & String.Format(ExchangeTexts.T("exch.folder.partial.more", lang), hidden)
+        Return text
+    End Function
+
+    Friend Sub ShowDeviceTransferProblem(noteHost As PanelHost, shownProblem As String, transfer As DeviceTransfer,
+                                         sourceHost As PanelHost, targetHost As PanelHost, destination As String,
+                                         move As Boolean, lang As String)
+        Dim host = If(noteHost, ActiveHost)
+        Dim retryItems = RetryableDeviceFailures(transfer?.Failures)
+        Dim entries = DeviceFailureEntries(transfer, lang)
+        Dim retryLabel As String = Nothing
+        Dim retryAction As Action = Nothing
+        If retryItems.Count > 0 Then
+            retryLabel = ExchangeTexts.T("exch.folder.retry", lang)
+            retryAction = Sub()
+                              host.HideInfo()
+                              If RetryHandlerForTest IsNot Nothing Then
+                                  RetryHandlerForTest.Invoke(retryItems)
+                              Else
+                                  StartRetryDeviceFailures(retryItems, sourceHost, targetHost, destination, move)
+                              End If
+                          End Sub
+        End If
+        Dim detailsLabel As String = Nothing
+        Dim detailsAction As Action = Nothing
+        If entries.Count > 1 Then
+            detailsLabel = ExchangeTexts.T("exch.folder.failed.show", lang)
+            detailsAction = Sub()
+                                If FailureReportHandlerForTest IsNot Nothing Then
+                                    FailureReportHandlerForTest.Invoke(transfer, retryAction)
+                                Else
+                                    DeviceFailureReportWindow.Show(Me, transfer, lang, AddressOf Role, retryAction)
+                                End If
+                            End Sub
+        End If
+        ShowNote(host, shownProblem, retryLabel, retryAction, PanelInfoTone.Warning, detailsLabel, detailsAction)
+    End Sub
+
+    Friend Function StartRetryDeviceFailures(failures As IList(Of DeviceTransferFailure), sourceHost As PanelHost,
+                                              targetHost As PanelHost, destination As String, move As Boolean,
+                                              Optional chosenPlace As JobPlace = JobPlace.Start) As StripJob
+        Dim retryItems = RetryableDeviceFailures(failures)
+        If retryItems.Count = 0 Then Return Nothing
+        Dim lang = LanguageCode
+        Dim names = retryItems.Select(Function(f) If(Not String.IsNullOrWhiteSpace(f.RelativePath), f.RelativePath, Path.GetFileName(f.SourcePath.Replace("/"c, "\"c)))).ToList()
+        Dim kind = If(move, RunKind.Move, RunKind.Copy)
+        Dim describe = String.Format(ExchangeTexts.T("exch.folder.run.retry", lang), ItemsText(names), DevicePlace.DisplayPath(destination, lang))
+        Dim lastTransfer As DeviceTransfer = Nothing
+        Dim job = StartAddonJob(describe, destination,
+            Function(stripJob, token)
+                Dim transfer As New DeviceTransfer()
+                lastTransfer = transfer
+                WatchDevice(stripJob, transfer)
+                transfer.RetryFailures(retryItems, token)
+                If move Then Dispatcher.BeginInvoke(Sub() sourceHost?.Reread())
+                Return DeviceSummary(transfer, token, lang)
+            End Function, targetHost, "exchange", done:=Function() DatesNote(lastTransfer, lang),
+            onProblem:=Sub(noteHost, shown) ShowDeviceTransferProblem(noteHost, shown, lastTransfer, sourceHost, targetHost, destination, move, lang))
+        OpenLocalProgressLater(job, chosenPlace, kind)
+        Return job
+    End Function
+End Class
+
+' Resizable list of files that failed to copy, with peer reasons and an optional Try again button.
+Public NotInheritable Class DeviceFailureReportWindow
+    Public Shared Sub Show(owner As Window, transfer As DeviceTransfer, lang As String,
+                           role As Func(Of String, Brush), Optional onRetry As Action = Nothing)
+        Build(owner, transfer, lang, role, onRetry).ShowDialog()
+    End Sub
+
+    Friend Shared Function Build(owner As Window, transfer As DeviceTransfer, lang As String,
+                                 role As Func(Of String, Brush), Optional onRetry As Action = Nothing) As Window
+        Dim pal = DialogPalette.Resolve(owner, role)
+        Dim w = MakeWindow(ExchangeTexts.T("exch.folder.failed.title", lang), pal)
+        If owner IsNot Nothing Then
+            w.FontFamily = owner.FontFamily
+            If owner.IsVisible Then w.Owner = owner
+        End If
+        w.SizeToContent = SizeToContent.Manual
+        w.ResizeMode = ResizeMode.CanResizeWithGrip
+        w.MinWidth = 420
+        w.MinHeight = 260
+        w.Width = Math.Min(900, SystemParameters.WorkArea.Width * 0.6)
+        w.Height = Math.Min(560, SystemParameters.WorkArea.Height * 0.6)
+
+        Dim entries = CommanderWindow.DeviceFailureEntries(transfer, lang)
+        Dim total = If(transfer Is Nothing, entries.Count, Math.Max(transfer.Total, transfer.Done + entries.Count))
+        Dim done = If(transfer Is Nothing, 0, transfer.Done)
+        Dim headerText As String
+        If entries.Count = 1 AndAlso entries(0).Item1.Length > 0 Then
+            headerText = String.Format(ExchangeTexts.T("exch.folder.partial.one", lang), done, total, entries(0).Item1, entries(0).Item2)
+        Else
+            headerText = CommanderWindow.DeviceSummaryHeader(done, total, entries.Count, lang)
+        End If
+        Dim lines = entries.Select(AddressOf CommanderWindow.DeviceFailureLine).ToList()
+
+        Dim layout As New DockPanel() With {.Margin = New Thickness(10)}
+        Dim header As New TextBlock() With {.Text = DevicePlace.SanitizeText(headerText, lang), .TextWrapping = TextWrapping.Wrap,
+                                            .Margin = New Thickness(0, 0, 0, 8), .Foreground = pal.TextPrimary}
+        DockPanel.SetDock(header, Dock.Top)
+        layout.Children.Add(header)
+
+        Dim buttons As New List(Of Button)()
+        If onRetry IsNot Nothing Then
+            Dim retryBtn = MakeButton(ExchangeTexts.T("exch.folder.retry", lang), pal)
+            System.Windows.Automation.AutomationProperties.SetAutomationId(retryBtn, "deviceFailure:retry")
+            AddHandler retryBtn.Click, Sub()
+                                           If w.IsVisible Then w.Close()
+                                           onRetry.Invoke()
+                                       End Sub
+            buttons.Add(retryBtn)
+        End If
+        Dim closeBtn = MakeButton(CommanderText.T("info.close", lang), pal)
+        closeBtn.IsCancel = True
+        closeBtn.IsDefault = True
+        buttons.Add(closeBtn)
+        Dim row = ButtonRow(buttons.ToArray())
+        row.Margin = New Thickness(0, 8, 0, 0)
+        DockPanel.SetDock(row, Dock.Bottom)
+        layout.Children.Add(row)
+
+        Dim box As New TextBox() With {.Text = String.Join(Environment.NewLine, lines), .IsReadOnly = True,
+                                       .VerticalScrollBarVisibility = ScrollBarVisibility.Auto, .HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                                       .Background = pal.EditSurface, .Foreground = pal.EditText, .CaretBrush = pal.EditText, .BorderBrush = pal.Border}
+        System.Windows.Automation.AutomationProperties.SetName(box, w.Title)
+        System.Windows.Automation.AutomationProperties.SetAutomationId(box, "deviceFailure:list")
+        layout.Children.Add(box)
+
+        w.Content = layout
+        AddHandler w.Loaded, Sub() box.Focus()
+        Return w
     End Function
 End Class
 
@@ -374,7 +675,7 @@ Public NotInheritable Class PinPrompt
         Dim w = MakeWindow(ExchangeTexts.T("exch.folder.pin.title", lang), role)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
-        Dim label = String.Format(ExchangeTexts.T("exch.folder.pin.ask", lang), name)
+        Dim label = String.Format(ExchangeTexts.T("exch.folder.pin.ask", lang), DevicePlace.SanitizeText(name, lang))
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
         stack.Children.Add(New TextBlock() With {.Text = label, .Margin = New Thickness(0, 0, 0, 6), .MaxWidth = 520, .TextWrapping = TextWrapping.Wrap})
         Dim box As New PasswordBox() With {.MinWidth = 240, .Background = role("SurfaceSunken"), .Foreground = role("TextPrimary"),

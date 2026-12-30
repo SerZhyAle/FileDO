@@ -150,3 +150,48 @@ func TestSnapshot_CmdLineFilter(t *testing.T) {
 		t.Fatalf("expected 0 matches for impossible token, got %+v", miss)
 	}
 }
+
+func TestAncestors_CurrentProcess(t *testing.T) {
+	pid := uint32(os.Getpid())
+	ancestors, err := Ancestors(context.Background(), pid, 12)
+	if err != nil {
+		t.Fatalf("Ancestors(%d) failed: %v", pid, err)
+	}
+	if len(ancestors) > 12 {
+		t.Fatalf("expected at most 12 ancestors, got %d", len(ancestors))
+	}
+	seen := map[uint32]bool{pid: true}
+	for i, a := range ancestors {
+		if a.PID == 0 {
+			t.Fatalf("ancestor[%d] has PID 0", i)
+		}
+		if seen[a.PID] {
+			t.Fatalf("ancestor[%d] repeats PID %d (self or cycle)", i, a.PID)
+		}
+		seen[a.PID] = true
+		if i > 0 && ancestors[i-1].CreatedUnixNano > 0 && a.CreatedUnixNano > 0 && a.CreatedUnixNano > ancestors[i-1].CreatedUnixNano {
+			t.Fatalf("ancestor[%d] (created %d) is younger than child[%d] (created %d)", i, a.CreatedUnixNano, i-1, ancestors[i-1].CreatedUnixNano)
+		}
+		if a.CreatedUnixNano > 0 && a.StartTicks != StartTicks(a.CreatedUnixNano) {
+			t.Fatalf("ancestor[%d] StartTicks = %d, want %d", i, a.StartTicks, StartTicks(a.CreatedUnixNano))
+		}
+	}
+
+	if len(ancestors) >= 2 {
+		limited, err := Ancestors(context.Background(), pid, 1)
+		if err != nil {
+			t.Fatalf("Ancestors(%d, 1) failed: %v", pid, err)
+		}
+		if len(limited) != 1 || limited[0].PID != ancestors[0].PID {
+			t.Fatalf("Ancestors maxDepth=1 = %+v, want only PID %d", limited, ancestors[0].PID)
+		}
+	}
+
+	missing, err := Ancestors(context.Background(), ^uint32(0), 12)
+	if err != nil {
+		t.Fatalf("Ancestors(missing) failed: %v", err)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("expected no ancestors for missing PID, got %+v", missing)
+	}
+}

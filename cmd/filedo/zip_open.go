@@ -15,7 +15,7 @@ func openZip(path string) (*zip.ReadCloser, error) {
 	var zr *zip.ReadCloser
 	err := withLockRetry(nil, path, func() error {
 		var oerr error
-		zr, oerr = zip.OpenReader(path)
+		zr, oerr = backupzip.OpenReader(path)
 		if errors.Is(oerr, zip.ErrInsecurePath) {
 			return nil
 		}

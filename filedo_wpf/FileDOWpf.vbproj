@@ -48,6 +48,15 @@
     <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
   </ItemGroup>
 
+  <!-- FILEDO-2045: when sharing one loose .NET 10 runtime with filedo_commander in the portable ZIP,
+       align the WindowsDesktop runtime profile with Commander's transitive WindowsForms reference
+       (from Sza.ExchangeKit) so Microsoft.VisualBasic.dll and System.Drawing.dll resolve to the
+       same WindowsDesktop facades instead of conflicting with NETCore.App. Off by default so MSI
+       and MSIX keep the lean WPF-only runtime. -->
+  <ItemGroup Condition="'$(ShareWindowsDesktopRuntime)' == 'true'">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="..\assets\icon.ico">
       <Link>icon.ico</Link>

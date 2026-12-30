@@ -32,7 +32,7 @@ func Verify(path string, files, bytes int64, stop func() bool) error {
 
 // VerifyParallel checks a zip archive's entries using up to workers concurrent readers.
 func VerifyParallel(path string, files, bytes int64, workers int, stop func() bool) error {
-	zr, err := zip.OpenReader(path)
+	zr, err := OpenReader(path)
 	if err != nil {
 		if errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrChecksum) {
 			return fmt.Errorf("%w: %v", ErrVerify, err)
@@ -174,7 +174,7 @@ type VerifyArchiveResult struct {
 // so the caller can keep "could not verify" distinct from "damaged". A stop
 // ends with ErrStopped.
 func VerifyArchive(path string, o VerifyArchiveOptions) (VerifyArchiveResult, error) {
-	zr, err := zip.OpenReader(path)
+	zr, err := OpenReader(path)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		if IsCorruptZip(err) {
 			return VerifyArchiveResult{}, fmt.Errorf("%w: %v", ErrVerify, err)

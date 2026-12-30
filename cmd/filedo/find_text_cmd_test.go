@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1022,7 +1023,7 @@ func TestFindText_CountOnlyMatchingAndOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLine := []string{"find-text", fA, "--pattern=needle", "--offset=2", "--only-matching", "nohist"}
+	wantLine := []string{"find-text", fA, "--pattern=needle", "--offset=2", "--only-matching", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}
 	if strings.Join(line, "\x00") != strings.Join(wantLine, "\x00") {
 		t.Fatalf("mcp find_text line = %q, want %q", line, wantLine)
 	}
@@ -1030,7 +1031,7 @@ func TestFindText_CountOnlyMatchingAndOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLineC := []string{"find-text", fA, "--pattern=needle", "--count", "nohist"}
+	wantLineC := []string{"find-text", fA, "--pattern=needle", "--count", "--max-matches=250", "--max-answer-bytes=49152", "nohist"}
 	if strings.Join(lineC, "\x00") != strings.Join(wantLineC, "\x00") {
 		t.Fatalf("mcp find_text count line = %q, want %q", lineC, wantLineC)
 	}
@@ -1123,5 +1124,206 @@ func TestFindText_MissingTargetContinuesOthers(t *testing.T) {
 	}
 	if ans.Data["incomplete"] != nil || ans.Data["unreadable"] != nil {
 		t.Fatalf("single missing should keep refusal shape without incomplete/unreadable: %s", raw)
+	}
+}
+
+func TestFindText_MaxAnswerBytesAndPaging(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+
+	// 1. Bad flag values exit 10; 0 stays uncapped.
+	sample := filepath.Join(dir, "sample.txt")
+	if err := os.WriteFile(sample, []byte("patA patB\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"-1", "abc", ""} {
+		if _, raw, code := runJSONDispatch(t, "find-text", sample, "--pattern", "patA", "--max-answer-bytes", bad, "--json", "nohist"); code != 10 {
+			t.Fatalf("--max-answer-bytes %q: want exit 10, got %d raw=%s", bad, code, raw)
+		}
+	}
+	ans, raw, code := runJSONDispatch(t, "find-text", sample, "--pattern", "patA", "--max-answer-bytes", "0", "--json", "nohist")
+	if code != 0 || ans.Data["truncated"] != false || ans.Data["offset"] != nil || ans.Data["nextOffset"] != nil || ans.Numbers["totalMatches"] != nil {
+		t.Fatalf("--max-answer-bytes 0 unexpected: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+
+	// 2. Small untruncated unpaged call with MCP-like caps preserves CLI parity (no offset/nextOffset/totalMatches).
+	ans, raw, code = runJSONDispatch(t, "find-text", sample, "--pattern", "patA", "--max-matches", "250", "--max-answer-bytes", "49152", "--json", "nohist")
+	if code != 0 || ans.Data["truncated"] != false || ans.Data["offset"] != nil || ans.Data["nextOffset"] != nil || ans.Numbers["totalMatches"] != nil {
+		t.Fatalf("small capped call leaked paging fields: code=%d numbers=%v raw=%s", code, ans.Numbers, raw)
+	}
+
+	// 3. Synthetic multi-pattern tree (60 files x 5 patterns, non-compact --count with tight 4096B cap).
+	tree := filepath.Join(dir, "tree")
+	if err := os.MkdirAll(tree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"patOne", "patTwo", "patThree", "patFour", "patFive"}
+	wantCountTotal := 0
+	wantRows := make(map[string]int)
+	for i := 0; i < 60; i++ {
+		name := fmt.Sprintf("doc_%03d_long_descriptive_filename_for_answer_cap.md", i)
+		p := filepath.Join(tree, name)
+		var b strings.Builder
+		for pi, pat := range patterns {
+			reps := (i+pi)%3 + 1
+			for r := 0; r < reps; r++ {
+				fmt.Fprintf(&b, "line %s %03d %d padding text for realistic match snippet length\n", pat, i, r)
+				wantCountTotal++
+			}
+			wantRows[pat+"\x00"+p] = reps
+		}
+		if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	baseArgs := []string{"find-text", tree}
+	for _, pat := range patterns {
+		baseArgs = append(baseArgs, "--pattern", pat)
+	}
+	seenRows := make(map[string]int)
+	offset := 0
+	pages := 0
+	for {
+		args := append([]string{}, baseArgs...)
+		args = append(args, "--count", "--max-answer-bytes", "4096", "--json", "nohist")
+		if pages > 0 {
+			args = append(args, "--offset", strconv.Itoa(offset))
+		}
+		ans, raw, code = runJSONDispatch(t, args...)
+		if code != 0 {
+			t.Fatalf("count page %d (offset %d) failed: code=%d raw=%s", pages, offset, code, raw)
+		}
+		if len(raw) > 4096 {
+			t.Fatalf("count page %d exceeded 4096 bytes: got %d", pages, len(raw))
+		}
+		if ans.Numbers["totalMatches"] != float64(wantCountTotal) {
+			t.Fatalf("count page %d totalMatches=%v, want %d", pages, ans.Numbers["totalMatches"], wantCountTotal)
+		}
+		results, _ := ans.Data["results"].([]interface{})
+		for _, r := range results {
+			rm := r.(map[string]interface{})
+			pat := rm["pattern"].(string)
+			counts, _ := rm["counts"].([]interface{})
+			for _, c := range counts {
+				cm := c.(map[string]interface{})
+				key := pat + "\x00" + cm["path"].(string)
+				if _, dup := seenRows[key]; dup {
+					t.Fatalf("duplicate count row on page %d: %q", pages, key)
+				}
+				seenRows[key] = int(cm["count"].(float64))
+			}
+		}
+		pages++
+		trunc, _ := ans.Data["truncated"].(bool)
+		if !trunc {
+			if ans.Data["nextOffset"] != nil {
+				t.Fatalf("final count page must omit nextOffset: %v", ans.Data["nextOffset"])
+			}
+			break
+		}
+		if pages == 1 && ans.Data["offset"] != float64(0) {
+			t.Fatalf("first truncated count page must emit offset 0, got %v", ans.Data["offset"])
+		}
+		nextF, ok := ans.Data["nextOffset"].(float64)
+		if !ok || int(nextF) <= offset {
+			t.Fatalf("count page %d invalid nextOffset=%v (offset=%d)", pages, ans.Data["nextOffset"], offset)
+		}
+		offset = int(nextF)
+		if pages > 200 {
+			t.Fatalf("count paging did not converge after %d pages", pages)
+		}
+	}
+	if pages < 2 {
+		t.Fatalf("expected multi-page count result, got %d page(s)", pages)
+	}
+	if len(seenRows) != len(wantRows) {
+		t.Fatalf("count paging saw %d rows, want %d", len(seenRows), len(wantRows))
+	}
+	for k, w := range wantRows {
+		if seenRows[k] != w {
+			t.Fatalf("count row %q got %d, want %d", k, seenRows[k], w)
+		}
+	}
+
+	// 4. Default matches, --only-matching, --files-only, --compact, and --context 2 all page cleanly.
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		cap   int
+	}{
+		{"default", nil, 4096},
+		{"only-matching", []string{"--only-matching"}, 4096},
+		{"files-only", []string{"--files-only"}, 3072},
+		{"compact", []string{"--compact"}, 3072},
+		{"context-2", []string{"--context", "2"}, 4096},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			off := 0
+			pCount := 0
+			for {
+				args := []string{"find-text", tree, "--pattern", "patOne", "--max-answer-bytes", strconv.Itoa(tc.cap), "--json", "nohist"}
+				args = append(args, tc.extra...)
+				if pCount > 0 {
+					args = append(args, "--offset", strconv.Itoa(off))
+				}
+				ans, raw, code := runJSONDispatch(t, args...)
+				if code != 0 {
+					t.Fatalf("page %d failed: code=%d raw=%s", pCount, code, raw)
+				}
+				if len(raw) > tc.cap {
+					t.Fatalf("page %d exceeded cap %d: got %d", pCount, tc.cap, len(raw))
+				}
+				pCount++
+				trunc, _ := ans.Data["truncated"].(bool)
+				if !trunc {
+					if ans.Data["nextOffset"] != nil {
+						t.Fatalf("final page must omit nextOffset: %v", ans.Data["nextOffset"])
+					}
+					break
+				}
+				nextF, ok := ans.Data["nextOffset"].(float64)
+				if !ok || int(nextF) <= off {
+					t.Fatalf("page %d invalid nextOffset=%v (off=%d)", pCount, ans.Data["nextOffset"], off)
+				}
+				off = int(nextF)
+				if pCount > 200 {
+					t.Fatalf("paging did not converge after %d pages", pCount)
+				}
+			}
+			if pCount < 2 {
+				t.Fatalf("expected >= 2 pages, got %d", pCount)
+			}
+		})
+	}
+
+	// 5. Giant single context block (step == 1 exceeds cap) still makes forward progress and sets contextTruncated.
+	bigCtxFile := filepath.Join(dir, "big_context.txt")
+	var big strings.Builder
+	for i := 0; i < 200; i++ {
+		if i == 60 {
+			big.WriteString("needleBigCtx line content padded for large context block measurement 0123456789\n")
+		} else if i == 195 {
+			big.WriteString("needleBigCtx second match at the end\n")
+		} else {
+			fmt.Fprintf(&big, "context line %03d padded with extra characters to make one block exceed cap\n", i)
+		}
+	}
+	if err := os.WriteFile(bigCtxFile, []byte(big.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ans, raw, code = runJSONDispatch(t, "find-text", bigCtxFile, "--pattern", "needleBigCtx", "--context", "55", "--max-answer-bytes", "4096", "--json", "nohist")
+	if code != 0 {
+		t.Fatalf("big context page 0 failed: code=%d raw=%s", code, raw)
+	}
+	if ans.Data["contextTruncated"] != true {
+		t.Fatalf("expected contextTruncated=true for giant single block, got %v", ans.Data["contextTruncated"])
+	}
+	if ans.Data["truncated"] != true || ans.Data["nextOffset"] != float64(1) {
+		t.Fatalf("expected truncated=true nextOffset=1 for giant context block, got truncated=%v nextOffset=%v", ans.Data["truncated"], ans.Data["nextOffset"])
+	}
+	ans2, raw2, code2 := runJSONDispatch(t, "find-text", bigCtxFile, "--pattern", "needleBigCtx", "--context", "55", "--offset", "1", "--max-answer-bytes", "4096", "--json", "nohist")
+	if code2 != 0 || ans2.Data["truncated"] != false || ans2.Data["nextOffset"] != nil {
+		t.Fatalf("big context page 1 failed: code=%d raw=%s", code2, raw2)
 	}
 }

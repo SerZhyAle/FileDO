@@ -22,6 +22,7 @@ import (
 	"github.com/dlclark/regexp2"
 
 	"filedo/fsx"
+	"filedo/servwire"
 )
 
 // Text replacement command (FILEDO-0300, FILEDO-0365):
@@ -35,6 +36,7 @@ import (
 //	                    [--regex] [--expect <N|all>] [--all] [--dry-run]
 //	                    [--allow-shrink] [--max-shrink <pct>] [--allow-empty]
 //	                    [--encoding <name>] [--literal-newlines] [--no-undo] [--json] [nohist]
+//	                    [--line-endings <auto|crlf|lf>] (alone or after the edits, see text_line_endings.go)
 
 type textExpectRule struct {
 	Every bool
@@ -94,6 +96,8 @@ type textReplaceMismatch struct {
 	Lines    []int  `json:"lines,omitempty"`
 	// Closest is filled for an edit plan when the old text was not found.
 	Closest *textNearPlace `json:"closest,omitempty"`
+	// Note tells why the pattern cannot match as written.
+	Note string `json:"note,omitempty"`
 }
 
 type textReplaceRefusal struct {
@@ -114,6 +118,8 @@ type textReplaceFileReport struct {
 	Hunks           []textDiffHunk `json:"hunks,omitempty"`
 	PreviewTrunc    bool           `json:"previewTruncated,omitempty"`
 	AlreadyThere    []int          `json:"alreadyThere,omitempty"`
+	// LineEndingsChanged counts the endings that --line-endings gave another form.
+	LineEndingsChanged int `json:"lineEndingsChanged,omitempty"`
 }
 
 type textReplaceFilePlan struct {
@@ -133,6 +139,7 @@ type textReplaceFilePlan struct {
 	hunks        []textDiffHunk
 	previewTrunc bool
 	alreadyThere []int
+	eolChanged   int
 	partial      *fsx.PartialFile
 }
 
@@ -162,6 +169,8 @@ type replaceTextOpts struct {
 	encoding        string
 	noUndo          bool
 	literalNewlines bool
+	lineEndings     string // --line-endings; "": as they are
+	noEdits         bool   // --line-endings is the whole request
 	summary         bool
 	planSource      string
 	// planEdits holds the edits of targetPaths[i]; nil outside --plan.
@@ -445,6 +454,16 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 				o.literalNewlines = true
 				continue
 
+			case "--line-endings", "-line-endings":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.lineEndings, err = parseLineEndings(v); err != nil {
+					return nil, err
+				}
+				continue
+
 			case "--summary", "-summary", "--no-hunks", "-no-hunks":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
@@ -501,8 +520,9 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 			modeCount++
 		}
 	}
-	if modeCount == 0 {
-		return nil, exitClassf(10, "replace-text requires --old/--old-file with --new/--new-file, --pairs, --insert-after, --insert-before, --append, --delete-lines, or --plan")
+	o.noEdits = modeCount == 0 && !hasNew && o.lineEndings != ""
+	if modeCount == 0 && !o.noEdits {
+		return nil, exitClassf(10, "replace-text requires --old/--old-file with --new/--new-file, --pairs, --insert-after, --insert-before, --append, --delete-lines, --plan, or --line-endings")
 	}
 	if modeCount > 1 {
 		return nil, exitClassf(10, "cannot combine --old/--old-file, --pairs, --insert-after, --insert-before, --append, --delete-lines, and --plan")
@@ -541,6 +561,9 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 	}
 	if o.literalNewlines && (o.planSource != "" || o.hasDeleteLines) {
 		return nil, exitClassf(10, "--literal-newlines cannot be combined with --plan or --delete-lines")
+	}
+	if o.literalNewlines && o.lineEndings != "" {
+		return nil, exitClassf(10, "--literal-newlines keeps the line endings as given and cannot be combined with --line-endings")
 	}
 	if o.hasDeleteLines {
 		if _, err := parseLineRange(o.deleteLines); err != nil {
@@ -582,6 +605,9 @@ func decodeOptionTextFile(option, path, encoding string) (string, error) {
 }
 
 func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
+	if o.noEdits {
+		return nil, nil
+	}
 	pairs, err := readReplacePairs(o)
 	if err != nil || !o.literalNewlines {
 		return pairs, err
@@ -1157,12 +1183,14 @@ func planReplaceTextFile(p string, info os.FileInfo, raw []byte, opts *replaceTe
 	var alreadyThere []int
 
 	recordPairMismatch := func(pairIdx int, expected textExpectRule, lines []int) {
+		note := carriageReturnNote(filePairs[pairIdx])
 		out.mismatches = append(out.mismatches, textReplaceMismatch{
 			Path:     p,
 			Pair:     pairIdx + 1,
 			Expected: expected.Describe(),
 			Found:    len(lines),
 			Lines:    lines,
+			Note:     note,
 		})
 		var detail string
 		if len(lines) > 0 {
@@ -1171,6 +1199,9 @@ func planReplaceTextFile(p string, info os.FileInfo, raw []byte, opts *replaceTe
 		} else {
 			detail = fmt.Sprintf("%s %d: expected %s occurrence(s), found 0 (no match)",
 				editWord, pairIdx+1, expected.Describe())
+		}
+		if note != "" {
+			detail += "; " + note
 		}
 		out.mismatchDetails = append(out.mismatchDetails, detail)
 		fileRefused = true
@@ -1298,6 +1329,9 @@ func planReplaceTextFile(p string, info os.FileInfo, raw []byte, opts *replaceTe
 		return out
 	}
 
+	edited := curText
+	curText, eolChanged := unifyLineEndings(curText, chosenLineEnding(opts.lineEndings, domEOL))
+
 	if origText != "" && curText == "" && !opts.allowEmpty {
 		detail := "replacement would empty the file (pass --allow-empty to permit)"
 		out.refusal = &textReplaceRefusal{Path: p, Reason: reasonEmptyResultRefused, Detail: detail}
@@ -1321,7 +1355,8 @@ func planReplaceTextFile(p string, info os.FileInfo, raw []byte, opts *replaceTe
 	}
 
 	sum := sha256.Sum256(encoded)
-	hunks, trunc := buildLineDiffPreview(origText, curText, 20)
+	// The preview compares line texts; endings are counted in eolChanged.
+	hunks, trunc := buildLineDiffPreview(origText, edited, 20)
 	volRoot, _ := volumeRootForUndoPath(p)
 
 	out.plan = &textReplaceFilePlan{
@@ -1341,6 +1376,7 @@ func planReplaceTextFile(p string, info os.FileInfo, raw []byte, opts *replaceTe
 		hunks:        hunks,
 		previewTrunc: trunc,
 		alreadyThere: alreadyThere,
+		eolChanged:   eolChanged,
 	}
 	return out
 }
@@ -1455,6 +1491,9 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 				fmt.Printf("  %s (%s %d): expected %s occurrence(s), found 0 (no match)\n",
 					mm.Path, editWord, mm.Pair, mm.Expected)
 			}
+			if mm.Note != "" {
+				fmt.Printf("    %s\n", mm.Note)
+			}
 			if mm.Closest != nil {
 				printNearPlace(mm.Closest)
 			}
@@ -1465,12 +1504,16 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 
 		if len(mismatches) > 0 {
 			first := mismatches[0]
+			note := ""
+			if first.Note != "" {
+				note = "; " + first.Note
+			}
 			if len(first.Lines) > 0 {
 				return &jsonRefusalError{
 					code:   10,
 					reason: reasonCountMismatch,
-					err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found %d at line(s) %s; no files modified",
-						first.Path, editWord, first.Pair, first.Expected, first.Found, formatIntSlice(first.Lines)),
+					err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found %d at line(s) %s; no files modified%s",
+						first.Path, editWord, first.Pair, first.Expected, first.Found, formatIntSlice(first.Lines), note),
 				}
 			}
 			closest := ""
@@ -1480,8 +1523,8 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			return &jsonRefusalError{
 				code:   10,
 				reason: reasonCountMismatch,
-				err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found 0 (no match); no files modified%s",
-					first.Path, editWord, first.Pair, first.Expected, closest),
+				err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found 0 (no match); no files modified%s%s",
+					first.Path, editWord, first.Pair, first.Expected, closest, note),
 			}
 		}
 		firstRef := refusals[0]
@@ -1496,6 +1539,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 	changedCount := 0
 	unchangedCount := 0
 	totalReplacements := 0
+	totalEOLChanged := 0
 	alreadyThereCount := 0
 	reports := make([]textReplaceFileReport, 0, len(plans))
 	for _, pl := range plans {
@@ -1505,6 +1549,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			unchangedCount++
 		}
 		totalReplacements += pl.replacements
+		totalEOLChanged += pl.eolChanged
 		alreadyThereCount += len(pl.alreadyThere)
 		reports = append(reports, textReplaceFileReport{
 			Path:            pl.path,
@@ -1518,7 +1563,13 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			Hunks:           pl.hunks,
 			PreviewTrunc:    pl.previewTrunc,
 			AlreadyThere:    pl.alreadyThere,
+
+			LineEndingsChanged: pl.eolChanged,
 		})
+	}
+	if opts.lineEndings != "" {
+		runNumber("lineEndingsChanged", totalEOLChanged)
+		fmt.Printf("Line endings (%s): %d to change.\n", opts.lineEndings, totalEOLChanged)
 	}
 	if opts.planEdits != nil {
 		runNumber("alreadyThere", alreadyThereCount)
@@ -1945,6 +1996,15 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 	runData("storage", storage)
 	runData("files", summaryReports(reports, opts.summary))
 	runUndo(useUndo, storage, runID)
+	activityEvents := make([]servwire.FileActivityEvent, 0, len(changedPlans))
+	for _, pl := range changedPlans {
+		activityEvents = append(activityEvents, servwire.FileActivityEvent{
+			Path:    pl.path,
+			Action:  servwire.FileActivityActionReplace,
+			Version: fileVersionFromSHA256Hex(pl.newSha256),
+		})
+	}
+	recordFileActivityTouches(activityEvents)
 	if isReceiptEnabled() {
 		for _, pl := range changedPlans {
 			recordReceiptFile("modified", "", pl.path, int64(len(pl.newBytes)), pl.newSha256, isVerifiedMode())

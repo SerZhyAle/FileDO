@@ -103,6 +103,9 @@ Friend Module SelfTestExchangeCircle
         Public Devices As IReadOnlyList(Of ExchangeCircleDeviceInfo) = Array.Empty(Of ExchangeCircleDeviceInfo)()
         Public ThrowOnList As Exception
         Public ThrowOnCreateLink As Exception
+        Public ThrowOnStartSasApprover As Exception
+        Public ThrowOnStartHandover As Exception
+        Public RemoveReplyOverride As ExchangeCircleRotationReply
 
         Public EnsureCalls As Integer
         Public CreateLinkCalls As Integer
@@ -139,6 +142,12 @@ Friend Module SelfTestExchangeCircle
 
         Public Function GetCircleStatus(entryId As String) As ExchangeCircleStatusInfo Implements IExchangeCirclePorts.GetCircleStatus
             Return Status
+        End Function
+
+        Public Health As New ExchangeCircleHealthInfo()
+
+        Public Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer, ct As Threading.CancellationToken) As Task(Of ExchangeCircleHealthInfo) Implements IExchangeCirclePorts.GetCircleHealthAsync
+            Return Task.FromResult(Health)
         End Function
 
         Public Function GetAccessMode(entryId As String) As ExchangeKitAccessMode Implements IExchangeCirclePorts.GetAccessMode
@@ -187,6 +196,7 @@ Friend Module SelfTestExchangeCircle
             Interlocked.Increment(SasApproverCalls)
             LastWorkerThreadId = Thread.CurrentThread.ManagedThreadId
             LastCalledEntryId = entryId
+            If ThrowOnStartSasApprover IsNot Nothing Then Throw ThrowOnStartSasApprover
             Return Task.FromResult(Of IExchangeCircleSasApprover)(New FakeSasApprover())
         End Function
 
@@ -203,6 +213,7 @@ Friend Module SelfTestExchangeCircle
             Interlocked.Increment(RemoveCalls)
             LastWorkerThreadId = Thread.CurrentThread.ManagedThreadId
             LastCalledEntryId = entryId
+            If RemoveReplyOverride IsNot Nothing Then Return Task.FromResult(RemoveReplyOverride)
             Return Task.FromResult(New ExchangeCircleRotationReply With {.Outcome = ExchangeKitCircleOutcome.Ok, .NewEpoch = 2UI, .RecipientCount = 1})
         End Function
 
@@ -227,6 +238,7 @@ Friend Module SelfTestExchangeCircle
             Interlocked.Increment(HandoverStartCalls)
             LastWorkerThreadId = Thread.CurrentThread.ManagedThreadId
             LastCalledEntryId = entryId
+            If ThrowOnStartHandover IsNot Nothing Then Throw ThrowOnStartHandover
             Return Task.FromResult(Of IExchangeLocalHandoverServer)(Nothing)
         End Function
 
@@ -253,11 +265,15 @@ Friend Module SelfTestExchangeCircle
         CheckUnlinkedPcCreatesNothing(root)
         CheckSnapshotStatesAndOrdering()
         CheckNoticesSingleCoalescedAndDiff()
+        CheckKnownMembersNotAnnounced(root)
         CheckWordsCompleteAndPlaceholders()
         CheckOwnershipGuardAndOffUiThread()
         CheckEntryReplacementAndLateEvent()
         CheckServerWithoutFeatureAndSecretHygiene()
         CheckEarlierOwnRecords(root)
+        CheckVector07BehindAndFacadeGuards()
+        CheckVector07Handover()
+        CheckVector07OlderBuild()
         SelfTestPersonalCommands.Run(root)
     End Sub
 
@@ -372,6 +388,57 @@ Friend Module SelfTestExchangeCircle
               $"active={activeOk} order={linkedOrder} unlinked={unlinkedOk} noFeature={noFeatureOk} out={outOk}")
     End Sub
 
+    ' FILEDO-2059: a program seen before and this computer's own programs are no news; an addition names computers.
+    Private Sub CheckKnownMembersNotAnnounced(root As String)
+        Dim wasMachine = LinkedDevices.LocalMachineNameForTest
+        LinkedDevices.LocalMachineNameForTest = "HW11"
+        Try
+            Dim member =
+                Function(id As String, name As String, product As String) As ExchangeCircleDeviceInfo
+                    Dim d = Dev(id, name, "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+                    d.Product = product
+                    Return d
+                End Function
+            Dim share = member("d-share", "SZAMEDIA (FMS Share)", "fms-windows")
+            Dim cyr = member("d-cyr", "SZAMEDIA (CyrFlip)", "cyrflip-windows")
+            Dim cyrAgain = member("d-cyr-2", "SZAMEDIA (CyrFlip)", "cyrflip-windows")
+            Dim cyrSecond = member("d-cyr-3", "SZAMEDIA (CyrFlip)", "cyrflip-windows")
+            Dim own = member("d-own", "HW11 (CyrFlip)", "cyrflip-windows")
+            Dim mark = member("d-mark", "MARK (FMS Share)", "fms-windows")
+            Dim w25 = member("d-w25", "W25 (FMS Share)", "fms-windows")
+
+            Dim file = IO.Path.Combine(root, "circle-known-test.json")
+            Dim monitor As New CircleJoinNoticeMonitor()
+            monitor.UseMemory(New CircleKnownMembers(file))
+            Dim observe =
+                Function(members As ExchangeCircleDeviceInfo()) As CircleNoticeDecision
+                    Dim status As New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1"}
+                    Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(True, status, members, True, False)
+                    Return monitor.Observe(New MyDevicesReadResult With {.EntryId = "e1", .Snapshot = snap}, "e1", "en")
+                End Function
+            Dim quiet = Function(d As CircleNoticeDecision) d.Kind = CircleNoticeChangeKind.NoChange
+
+            Dim first = quiet(observe({share, cyr}))
+            Dim back = quiet(observe({share})) AndAlso quiet(observe({share, cyr, own}))
+
+            monitor = New CircleJoinNoticeMonitor()
+            monitor.UseMemory(New CircleKnownMembers(file))
+            Dim restarted = quiet(observe({share})) AndAlso quiet(observe({share, cyr}))
+            Dim replaced = quiet(observe({share, cyrAgain}))
+
+            Dim secondOne = observe({share, cyrAgain, cyrSecond})
+            Dim second = secondOne.Notice?.Message = "SZAMEDIA was added to your devices."
+            monitor.Dismiss()
+            Dim two = observe({share, cyrAgain, cyrSecond, mark, w25})
+            Dim named = two.Notice?.Message = "Added to your devices: 2. MARK, W25." AndAlso two.Notice.WordId = "notice-devices-added"
+
+            Check("circle:known-members-not-announced", first AndAlso back AndAlso restarted AndAlso replaced AndAlso second AndAlso named,
+                  $"first={first} back={back} restarted={restarted} replaced={replaced} second={secondOne.Notice?.Message} two={two.Notice?.Message}")
+        Finally
+            LinkedDevices.LocalMachineNameForTest = wasMachine
+        End Try
+    End Sub
+
     Private Sub CheckNoticesSingleCoalescedAndDiff()
         Dim none = ExchangeCircle.JoinAddedNotices(Array.Empty(Of ExchangeCircleDeviceInfo)(), "en")
         Dim phone = Dev("dev-phone", "Phone", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
@@ -384,8 +451,21 @@ Friend Module SelfTestExchangeCircle
 
         Dim removeOk = SharedPrefs.Languages.All(Function(lang)
                                                      Dim n = ExchangeCircle.JoinAddedNotices({phone}, lang)
-                                                     Return n IsNot Nothing AndAlso n.RemoveActionText = PersonalTexts.T("notice-device-added-remove", lang)
+                                                     Return n IsNot Nothing AndAlso n.ActionText = PersonalTexts.T("notice-device-added-remove", lang) AndAlso
+                                                            n.ActionWordId = "notice-device-added-remove"
                                                  End Function)
+        ' Two records, of two computers or of one, open the list instead of removing (REMOTE-CONTROL case W39).
+        Dim share = Dev("dev-share", "SZAMEDIA (FMS Share)", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+        Dim cyr = Dev("dev-cyr", "SZAMEDIA (CyrFlip)", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+        Dim showOk = SharedPrefs.Languages.All(Function(lang)
+                                                   Dim word = PersonalTexts.T("notice-devices-added-show", lang)
+                                                   Dim two = ExchangeCircle.JoinAddedNotices({phone, tablet}, lang)
+                                                   Dim onePc = ExchangeCircle.JoinAddedNotices({share, cyr}, lang)
+                                                   Return two.WordId = "notice-devices-added" AndAlso two.ActionText = word AndAlso
+                                                          two.ActionWordId = "notice-devices-added-show" AndAlso
+                                                          onePc.WordId = "notice-device-added" AndAlso onePc.ActionText = word AndAlso
+                                                          onePc.ActionWordId = "notice-devices-added-show"
+                                               End Function)
 
         Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(True,
                                                          New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True},
@@ -399,12 +479,12 @@ Friend Module SelfTestExchangeCircle
                  oneNotice.SingleDeviceId = "dev-phone" AndAlso oneNotice.Message = "Phone was added to your devices." AndAlso
                  singleDup IsNot Nothing AndAlso singleDup.Count = 1 AndAlso Not singleDup.IsCoalesced AndAlso
                  both IsNot Nothing AndAlso both.Count = 2 AndAlso both.IsCoalesced AndAlso
-                 both.SingleDeviceId = "" AndAlso both.Message = "Added to your devices: 2." AndAlso
+                 both.SingleDeviceId = "" AndAlso both.Message = "Added to your devices: 2. Phone, Tablet." AndAlso
                  merged IsNot Nothing AndAlso merged.Count = 2 AndAlso merged.IsCoalesced AndAlso
                  mergedDup IsNot Nothing AndAlso mergedDup.Count = 1 AndAlso Not mergedDup.IsCoalesced AndAlso
-                 removeOk AndAlso initialDiff.Count = 0 AndAlso addedDiff.Count = 1 AndAlso addedDiff(0).DeviceId = "dev-tab"
+                 removeOk AndAlso showOk AndAlso initialDiff.Count = 0 AndAlso addedDiff.Count = 1 AndAlso addedDiff(0).DeviceId = "dev-tab"
         Check("circle:notices-single-coalesced-and-diff", ok,
-              $"single={If(oneNotice?.Message, "null")} both={If(both?.Message, "null")} removeOk={removeOk} init={initialDiff.Count} diff={addedDiff.Count}")
+              $"single={If(oneNotice?.Message, "null")} both={If(both?.Message, "null")} removeOk={removeOk} showOk={showOk} init={initialDiff.Count} diff={addedDiff.Count}")
     End Sub
 
     Private Sub CheckWordsCompleteAndPlaceholders()
@@ -430,6 +510,8 @@ Friend Module SelfTestExchangeCircle
             {"link-sas-code", "{code}"},
             {"notice-device-added", "{deviceName}"},
             {"notice-devices-added", "{n}"},
+            {"my-devices-remove-title", "{deviceName}"},
+            {"my-devices-removed-done", "{deviceName}"},
             {"notice-same-pc-joined", "{program}"},
             {"offered-new-drive-offer", "{drive}"}
         }
@@ -451,7 +533,7 @@ Friend Module SelfTestExchangeCircle
                      PersonalTexts.T("access-mode.strict", "ru") = "Строгий" AndAlso
                      PersonalTexts.T("offered-screen", "uk") = "Що відкрито моїм пристроям"
 
-        Dim ok = missing.Count = 0 AndAlso allKeys.Count = 39 AndAlso
+        Dim ok = missing.Count = 0 AndAlso allKeys.Count = 43 AndAlso
                  badLookup.Count = 0 AndAlso badStyle.Count = 0 AndAlso
                  badPlaceholders.Count = 0 AndAlso spotOk
         Check("circle:words-complete-and-placeholders", ok,
@@ -600,6 +682,79 @@ Friend Module SelfTestExchangeCircle
             Check("circle:server-without-feature-and-secret-hygiene", ok,
                   $"link={linkRes.Outcome} lacks={readRes.Snapshot.ServerLacksCircle} offer={readRes.Snapshot.ShowUpgradeOffer} noSecrets={noSecrets}")
         End Using
+    End Sub
+
+    Private Sub CheckVector07BehindAndFacadeGuards()
+        Dim vecOk = True
+        Dim vecDetail = "skipped: " & CircleVectors.BehindAndHandoverPath & " is not on this PC"
+        If File.Exists(CircleVectors.BehindAndHandoverPath) Then
+            Dim cases = 0
+            Dim wrong = CircleVectors.RunBehind(File.ReadAllText(CircleVectors.BehindAndHandoverPath), cases)
+            vecOk = cases = 6 AndAlso wrong.Count = 0
+            vecDetail = cases.ToString() & " cases; " & String.Join("; ", wrong)
+        End If
+
+        Dim active = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 1UI}
+        Dim peer = Dev("d-peer", "Phone", "online", ExchangeKitMyDeviceStatus.LinkedMember, True)
+        Dim behindHealth As New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = True, .ShowRelinkNote = True, .MayGiveSecret = False, .LocalEpoch = 1UI, .HighestPeerEpoch = 2UI, .VerifiedPeersAtLocalEpoch = 1}
+        Dim behindSnap = ExchangeCircle.BuildMyDevicesSnapshot(True, active, {peer}, True, False, behindHealth)
+        Dim behindSnapOk = behindSnap.IsBehind AndAlso behindSnap.ShowRelinkNote AndAlso Not behindSnap.MayGiveSecret AndAlso behindSnap.LinkedMembers.Count = 1
+
+        Dim aheadActive = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 2UI}
+        Dim aheadHealth As New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False, .MayGiveSecret = True, .LocalEpoch = 2UI, .HighestPeerEpoch = 1UI, .VerifiedPeersAtLocalEpoch = 0}
+        Dim aheadSnap = ExchangeCircle.BuildMyDevicesSnapshot(True, aheadActive, Array.Empty(Of ExchangeCircleDeviceInfo)(), True, False, aheadHealth)
+        Dim aheadSnapOk = Not aheadSnap.IsBehind AndAlso Not aheadSnap.ShowRelinkNote AndAlso aheadSnap.MayGiveSecret
+
+        Dim ports As New FakeCirclePorts With {
+            .EntryId = "e1",
+            .Owner = True,
+            .HeldId = "e1",
+            .Status = active,
+            .ThrowOnCreateLink = New InvalidOperationException("circle is behind"),
+            .ThrowOnStartSasApprover = New InvalidOperationException("circle is behind"),
+            .ThrowOnStartHandover = New InvalidOperationException("circle is behind"),
+            .RemoveReplyOverride = New ExchangeCircleRotationReply With {.Outcome = ExchangeKitCircleOutcome.Ok, .NewEpoch = 1UI, .RecipientCount = 0, .Rotated = False}
+        }
+        Using facade As New ExchangeCircleFacade(ports)
+            Dim linkRes = facade.CreateCircleLinkAsync().GetAwaiter().GetResult()
+            Dim sasRes = facade.StartCircleSasApproverAsync(Function(p, ct) Task.FromResult(False)).GetAwaiter().GetResult()
+            Dim handoverRes = facade.StartLocalHandoverServerAsync().GetAwaiter().GetResult()
+            Dim removeRes = facade.RemoveCircleMemberAsync("d-peer").GetAwaiter().GetResult()
+            Dim facadeOk = linkRes.Outcome = ExchangeKitCircleOutcome.Refused AndAlso linkRes.RefusalReason = "behind" AndAlso
+                           sasRes.Outcome = ExchangeKitCircleOutcome.Refused AndAlso sasRes.RefusalReason = "behind" AndAlso
+                           handoverRes.Outcome = ExchangeKitCircleOutcome.Refused AndAlso handoverRes.RefusalReason = "behind" AndAlso
+                           removeRes.Succeeded AndAlso Not removeRes.Rotated AndAlso removeRes.RecipientCount = 0 AndAlso removeRes.NewEpoch = 1UI
+            Check("circle:vector-07-behind-r50-r52", vecOk AndAlso behindSnapOk AndAlso aheadSnapOk AndAlso facadeOk,
+                  vecDetail & $" | behindSnap={behindSnapOk} aheadSnap={aheadSnapOk} facade={facadeOk}")
+        End Using
+    End Sub
+
+    Private Sub CheckVector07Handover()
+        If File.Exists(CircleVectors.BehindAndHandoverPath) AndAlso File.Exists(CircleVectors.TestDevicesPath) Then
+            Dim orders = 0
+            Dim wrong = CircleVectors.RunHandover(File.ReadAllText(CircleVectors.BehindAndHandoverPath), File.ReadAllText(CircleVectors.TestDevicesPath), orders)
+            Check("circle:vector-07-handover-r51", orders = 3 AndAlso wrong.Count = 0,
+                  orders.ToString() & " orders; " & String.Join("; ", wrong))
+        Else
+            Check("circle:vector-07-handover-r51", True, "skipped: vector 07 or 00-test-devices.json is not on this PC")
+        End If
+    End Sub
+
+    Private Sub CheckVector07OlderBuild()
+        Dim vecOk = True
+        Dim vecDetail = "skipped: vector 07 or 00-test-devices.json is not on this PC"
+        If File.Exists(CircleVectors.BehindAndHandoverPath) AndAlso File.Exists(CircleVectors.TestDevicesPath) Then
+            Dim steps = 0
+            Dim wrong = CircleVectors.RunOlderBuildEnroll(File.ReadAllText(CircleVectors.BehindAndHandoverPath), File.ReadAllText(CircleVectors.TestDevicesPath), steps)
+            vecOk = steps = 3 AndAlso wrong.Count = 0
+            vecDetail = steps.ToString() & " steps; " & String.Join("; ", wrong)
+        End If
+        Dim active = New ExchangeCircleStatusInfo With {.EntryId = "e1", .IsActive = True, .CircleId = "c1", .Epoch = 1UI}
+        Dim healthy As New ExchangeCircleHealthInfo With {.EntryId = "e1", .IsCircleActive = True, .IsBehind = False, .ShowRelinkNote = False, .MayGiveSecret = True, .LocalEpoch = 1UI}
+        Dim oldPeer = Dev("d-old", "Old Build", "online", ExchangeKitMyDeviceStatus.UpdateNeeded, False, True)
+        Dim snap = ExchangeCircle.BuildMyDevicesSnapshot(True, active, {oldPeer}, True, False, healthy)
+        Dim memOk = snap.UpdateNeededDevices.Count = 1 AndAlso snap.LinkedMembers.Count = 0 AndAlso Not snap.ShowRelinkNote AndAlso Not snap.IsBehind
+        Check("circle:vector-07-older-build-r53", vecOk AndAlso memOk, vecDetail & $" | mem={memOk}")
     End Sub
 
 End Module

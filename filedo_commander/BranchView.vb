@@ -18,15 +18,31 @@ Public NotInheritable Class BranchViewOptions
     Public Const DefaultMaxItems As Integer = 50000
     Public Const DefaultBatchSize As Integer = 250
     Public Const DefaultBatchIntervalMs As Integer = 150
+    Public Const DefaultProgressiveBatchIntervalMs As Integer = 500
 
     Public Property MaxItems As Integer = DefaultMaxItems
     Public Property BatchSize As Integer = DefaultBatchSize
     Public Property BatchIntervalMs As Integer = DefaultBatchIntervalMs
+    Public Property ProgressiveBatching As Boolean = False
+    Public Property ProgressiveBatchIntervalMs As Integer = DefaultProgressiveBatchIntervalMs
     Public Property IncludeHidden As Boolean = True
 
     ' Deterministic test hooks (Nothing in production).
     Public Property BeforeDirectory As Action(Of String)
     Public Property CanEnterDirectory As Func(Of String, Boolean)
+
+    Friend Function Clone() As BranchViewOptions
+        Return New BranchViewOptions() With {
+            .MaxItems = MaxItems,
+            .BatchSize = BatchSize,
+            .BatchIntervalMs = BatchIntervalMs,
+            .ProgressiveBatching = ProgressiveBatching,
+            .ProgressiveBatchIntervalMs = ProgressiveBatchIntervalMs,
+            .IncludeHidden = IncludeHidden,
+            .BeforeDirectory = BeforeDirectory,
+            .CanEnterDirectory = CanEnterDirectory
+        }
+    End Function
 End Class
 
 Public Structure BranchViewProgress
@@ -202,6 +218,13 @@ Public NotInheritable Class BranchViewScanner
         End Try
     End Function
 
+    ' Doubles the progressive batch threshold up to maxItems without overflowing Integer.
+    Friend Shared Function NextProgressiveBatchSize(current As Integer, maxItems As Integer) As Integer
+        Dim cap = Math.Max(1, maxItems)
+        Dim cur = Math.Max(1, current)
+        Return If(cur <= cap \ 2, cur * 2, cap)
+    End Function
+
     ' Iteratively walks scopeFolders under rootFolder, producing flat PanelItem file rows.
     Public Shared Function Scan(rootFolder As String,
                                 scopeFolders As IEnumerable(Of String),
@@ -210,12 +233,14 @@ Public NotInheritable Class BranchViewScanner
                                 Optional onBatch As Action(Of List(Of PanelItem), BranchViewProgress) = Nothing) As BranchViewResult
         Dim opts = If(options, New BranchViewOptions())
         Dim maxItems = Math.Max(1, opts.MaxItems)
-        Dim batchSize = Math.Max(1, opts.BatchSize)
-        Dim batchIntervalMs = Math.Max(10, opts.BatchIntervalMs)
+        Dim currentBatchSize = Math.Max(1, opts.BatchSize)
+        Dim currentBatchIntervalMs = Math.Max(10, opts.BatchIntervalMs)
+        Dim progressive = opts.ProgressiveBatching
+        Dim progressiveIntervalMs = Math.Max(currentBatchIntervalMs, Math.Max(10, opts.ProgressiveBatchIntervalMs))
         Dim watch = Stopwatch.StartNew()
         Dim cleanRoot = StripLongPrefix(If(rootFolder, ""))
         Dim items As New List(Of PanelItem)(Math.Min(maxItems, 512))
-        Dim batch As New List(Of PanelItem)(Math.Min(batchSize, 256))
+        Dim batch As New List(Of PanelItem)(Math.Min(currentBatchSize, 256))
         Dim visitedDirs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Dim stack As New Stack(Of String)()
         Dim unreadable = 0
@@ -239,6 +264,10 @@ Public NotInheritable Class BranchViewScanner
                         Dim payload = New List(Of PanelItem)(batch)
                         batch.Clear()
                         lastFlushMs = watch.ElapsedMilliseconds
+                        If progressive AndAlso Not force Then
+                            currentBatchSize = NextProgressiveBatchSize(currentBatchSize, maxItems)
+                            currentBatchIntervalMs = progressiveIntervalMs
+                        End If
                         Dim progress As New BranchViewProgress With {
                             .FileCount = items.Count,
                             .UnreadableCount = unreadable,
@@ -324,7 +353,7 @@ Public NotInheritable Class BranchViewScanner
                         items.Add(item)
                         If onBatch IsNot Nothing Then
                             batch.Add(item)
-                            If batch.Count >= batchSize OrElse (watch.ElapsedMilliseconds - lastFlushMs) >= batchIntervalMs Then
+                            If batch.Count >= currentBatchSize OrElse (watch.ElapsedMilliseconds - lastFlushMs) >= currentBatchIntervalMs Then
                                 flush(False)
                             End If
                         End If

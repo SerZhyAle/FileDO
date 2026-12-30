@@ -21,6 +21,16 @@ Public NotInheritable Class FolderWatch
     Private _watcher As FileSystemWatcher
     Private _folder As String
 
+    ' FILEDO-1986: the first change shows almost at once; a folder that keeps changing is read again no sooner
+    ' than the spacing after the last read.
+    Friend Const FirstRefreshMs As Integer = 50
+    Friend Const RefreshSpacingMs As Integer = 700
+    Private _raisedAt As Long = -RefreshSpacingMs
+
+    Friend Shared Function RefreshDelay(sinceLastMs As Long) As TimeSpan
+        Return TimeSpan.FromMilliseconds(Math.Max(FirstRefreshMs, RefreshSpacingMs - sinceLastMs))
+    End Function
+
     ' The self-test answers a drive's kind here; the default only asks Windows' drive table (no I/O).
     Friend DriveKindForTest As Func(Of String, DriveType) = Nothing
 
@@ -28,9 +38,10 @@ Public NotInheritable Class FolderWatch
     Public Event PollTick As EventHandler
 
     Public Sub New(dispatcher As Dispatcher)
-        _timer = New DispatcherTimer(DispatcherPriority.Background, dispatcher) With {.Interval = TimeSpan.FromMilliseconds(700)}
+        _timer = New DispatcherTimer(DispatcherPriority.Background, dispatcher) With {.Interval = TimeSpan.FromMilliseconds(FirstRefreshMs)}
         AddHandler _timer.Tick, Sub()
                                     _timer.Stop()
+                                    _raisedAt = Environment.TickCount64
                                     If _pollTimer.IsEnabled Then
                                         _pollTimer.Stop()
                                         _pollTimer.Start()
@@ -116,6 +127,7 @@ Public NotInheritable Class FolderWatch
     Public Sub Watch(folder As String)
         If String.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase) Then Return
         _folder = folder
+        _raisedAt = -RefreshSpacingMs
         _timer.Stop()
         _pollTimer.Stop()
         DropWatcher()
@@ -157,7 +169,9 @@ Public NotInheritable Class FolderWatch
     ' Not restarted while it runs: a folder that changes all the time still refreshes.
     Private Sub Poke()
         _timer.Dispatcher.BeginInvoke(Sub()
-                                          If _folder IsNot Nothing AndAlso Not _timer.IsEnabled Then _timer.Start()
+                                          If _folder Is Nothing OrElse _timer.IsEnabled Then Return
+                                          _timer.Interval = RefreshDelay(Environment.TickCount64 - _raisedAt)
+                                          _timer.Start()
                                       End Sub)
     End Sub
 

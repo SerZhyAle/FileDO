@@ -991,9 +991,8 @@ func scanRemoteCompareFolder(ctx context.Context, pool *remoteMCPPool, host remo
 	if err := remoteSetJSON(toolArgs, "type", "file"); err != nil {
 		return nil, err
 	}
-	if err := remoteSetJSON(toolArgs, "limit", 0); err != nil {
-		return nil, err
-	}
+	// Omit "limit" so remote `list` uses its normal unlimited default; the MCP
+	// schema requires limit >= 1 when present.
 	res, err := pool.callTool(ctx, host.Name, "list", toolArgs, true)
 	if err != nil {
 		return nil, remoteMCPErrorToCLI(host.Name, err)

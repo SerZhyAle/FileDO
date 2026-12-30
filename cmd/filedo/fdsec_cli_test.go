@@ -180,8 +180,13 @@ func TestMain(m *testing.M) {
 	globalInterruptHandler = newInterruptHandlerNoSignals()
 	refuseLockedFileService()
 	listHeadStart = 0 // the tests of the index get its answer; list_quickest_test.go tests the race
+	started := time.Now().Add(-time.Second)
 	code := m.Run()
 	_ = cleanupTestBuildDir(dir, filedoExe, 3*time.Second, os.Stderr)
+	// FILEDO-2051: the tests leave nothing in the developer's Recycle Bin.
+	if _, err := purgeTestRecycleEntries(started); err != nil {
+		fmt.Fprintln(os.Stderr, "cannot clear the test entries from the Recycle Bin:", err)
+	}
 	os.Exit(code)
 }
 

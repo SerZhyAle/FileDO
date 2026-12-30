@@ -3,7 +3,6 @@ package backupzip
 import (
 	"archive/zip"
 	"bytes"
-	"compress/flate"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -242,7 +241,7 @@ func parentOf(key string) string {
 
 // openZipForAppend returns nil without an error for a zip that create lets be new.
 func openZipForAppend(path string, create bool) (*zip.ReadCloser, error) {
-	zr, err := zip.OpenReader(path)
+	zr, err := OpenReader(path)
 	if create && errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -371,9 +370,7 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 	}
 
 	zw := zip.NewWriter(pf.File)
-	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
-		return flate.NewWriter(out, level)
-	})
+	registerDeflate(zw, level)
 	if err := zw.SetComment(zr.Comment); err != nil {
 		return fail(err)
 	}

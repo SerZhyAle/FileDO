@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"filedo/sandbox"
 	"filedo/statedir"
 )
 
@@ -45,6 +46,141 @@ const (
 
 // ErrUnknownRun marks a run number the store has no record of.
 var ErrUnknownRun = errors.New("unknown run")
+
+var (
+	// ErrInvalidEnvName marks an invalid environment variable name or value containing NUL or '='.
+	ErrInvalidEnvName = errors.New("invalid environment variable name")
+	// ErrMissingSecretEnv marks a requested secretEnv variable that is not set in the caller environment.
+	ErrMissingSecretEnv = errors.New("secret environment variable is not set")
+)
+
+// SupervisorExecutable returns the binary launched for detached supervision ("<exe> run _supervise <id>").
+// Defaults to os.Executable; tests in other packages may swap it to a built filedo binary.
+var SupervisorExecutable = os.Executable
+
+// MergeEnv builds a child environment slice from base (or os.Environ() when nil), applying non-secret
+// overrides and resolving secretNames strictly from the current process environment.
+// Returned secretValues holds non-empty resolved secret values so callers can mask them in logs/history.
+func MergeEnv(base []string, overrides map[string]string, secretNames []string) (env []string, secretValues []string, err error) {
+	if base == nil {
+		base = os.Environ()
+	}
+	out := make([]string, len(base), len(base)+len(overrides)+len(secretNames))
+	copy(out, base)
+
+	overrideKeys := make([]string, 0, len(overrides))
+	overrideSet := make(map[string]struct{}, len(overrides))
+	for k, v := range overrides {
+		if k == "" || strings.ContainsAny(k, "=\x00") {
+			return nil, nil, fmt.Errorf("%w: %q", ErrInvalidEnvName, k)
+		}
+		if strings.ContainsRune(v, '\x00') {
+			return nil, nil, fmt.Errorf("%w: value for %q contains NUL", ErrInvalidEnvName, k)
+		}
+		upper := strings.ToUpper(k)
+		if _, dup := overrideSet[upper]; dup {
+			return nil, nil, fmt.Errorf("%w: duplicate key %q", ErrInvalidEnvName, k)
+		}
+		overrideSet[upper] = struct{}{}
+		overrideKeys = append(overrideKeys, k)
+	}
+	slices.Sort(overrideKeys)
+
+	secretSeen := make(map[string]struct{}, len(secretNames))
+	secretPairs := make([]struct{ key, val string }, 0, len(secretNames))
+	for _, name := range secretNames {
+		if name == "" || strings.ContainsAny(name, "=\x00") {
+			return nil, nil, fmt.Errorf("%w: %q", ErrInvalidEnvName, name)
+		}
+		upper := strings.ToUpper(name)
+		if _, clash := overrideSet[upper]; clash {
+			return nil, nil, fmt.Errorf("%w: %q specified in both env and secretEnv", ErrInvalidEnvName, name)
+		}
+		if _, dup := secretSeen[upper]; dup {
+			continue
+		}
+		secretSeen[upper] = struct{}{}
+		val, ok := os.LookupEnv(name)
+		if !ok {
+			return nil, nil, fmt.Errorf("%w: %s", ErrMissingSecretEnv, name)
+		}
+		if strings.ContainsRune(val, '\x00') {
+			return nil, nil, fmt.Errorf("%w: value for %q contains NUL", ErrInvalidEnvName, name)
+		}
+		secretPairs = append(secretPairs, struct{ key, val string }{key: name, val: val})
+		if val != "" {
+			secretValues = append(secretValues, val)
+		}
+	}
+
+	for _, k := range overrideKeys {
+		out = setEnvEntryFold(out, k, overrides[k])
+	}
+	for _, p := range secretPairs {
+		out = setEnvEntryFold(out, p.key, p.val)
+	}
+	return out, secretValues, nil
+}
+
+func envEntryKey(entry string) string {
+	if idx := strings.IndexByte(entry, '='); idx >= 0 {
+		return entry[:idx]
+	}
+	return entry
+}
+
+func hasEnvEntryFold(env []string, key string) bool {
+	for _, entry := range env {
+		if strings.EqualFold(envEntryKey(entry), key) {
+			return true
+		}
+	}
+	return false
+}
+
+func setEnvEntryFold(env []string, key, value string) []string {
+	pair := key + "=" + value
+	replaced := false
+	out := env[:0:0]
+	for _, entry := range env {
+		if strings.EqualFold(envEntryKey(entry), key) {
+			if !replaced {
+				out = append(out, pair)
+				replaced = true
+			}
+			continue
+		}
+		out = append(out, entry)
+	}
+	if !replaced {
+		out = append(out, pair)
+	}
+	return out
+}
+
+func validateStdinConfig(cfg Config) error {
+	if len(cfg.StdinData) > 0 && cfg.StdinPath != "" {
+		return errors.New("supervise: both StdinData and StdinPath are set")
+	}
+	if int64(len(cfg.StdinData)) > MaxStdinBytes {
+		return fmt.Errorf("%w: %d bytes (max %d)", ErrStdinTooLarge, len(cfg.StdinData), MaxStdinBytes)
+	}
+	return nil
+}
+
+func cleanupRunStdin(dir string, id int, rec Record) {
+	_ = os.Remove(runFile(dir, id, ".stdin"))
+	if isInsideDir(dir, rec.Config.StdinPath) && strings.HasSuffix(strings.ToLower(rec.Config.StdinPath), ".stdin") {
+		_ = os.Remove(rec.Config.StdinPath)
+	}
+	if rec.MCP != nil {
+		for _, p := range rec.MCP.InputFiles {
+			if isInsideDir(dir, p) && strings.HasSuffix(strings.ToLower(p), ".stdin") {
+				_ = os.Remove(p)
+			}
+		}
+	}
+}
 
 // MCPMeta holds optional metadata for a detached run started by `filedo mcp`.
 type MCPMeta struct {
@@ -209,15 +345,29 @@ func initRecord(dir string, id int, cfg Config) (Record, error) {
 	if _, err := compilePatterns(cfg.ErrorPatterns); err != nil {
 		return Record{}, err
 	}
-	var err error
+	normSandbox, sandboxActive, err := prepareSandboxConfig(cfg)
+	if err != nil {
+		return Record{}, err
+	}
+	if sandboxActive {
+		cfg.Sandbox = normSandbox
+	} else {
+		cfg.Sandbox = sandbox.Config{}
+	}
 	defaultLog := runFile(dir, id, ".log")
 	external := cfg.LogPath != "" && !samePath(cfg.LogPath, defaultLog)
 	rec := Record{ID: id, Status: StatusRunning, ExternalLog: external, CreatedAt: time.Now().UTC()}
 	cfg.Env = nil
+	cfg.StdinData = nil
 	if cfg.LogPath == "" {
 		cfg.LogPath = defaultLog
 	} else if cfg.LogPath, err = filepath.Abs(cfg.LogPath); err != nil {
 		return Record{}, err
+	}
+	if cfg.StdinPath != "" {
+		if cfg.StdinPath, err = filepath.Abs(cfg.StdinPath); err != nil {
+			return Record{}, err
+		}
 	}
 	if cfg.ErrLogPath != "" {
 		if cfg.ErrLogPath, err = filepath.Abs(cfg.ErrLogPath); err != nil {
@@ -229,8 +379,10 @@ func initRecord(dir string, id int, cfg Config) (Record, error) {
 			return Record{}, err
 		}
 	}
-	if cfg.Dir, err = filepath.Abs(cfg.Dir); err != nil { // "" is the current directory
-		return Record{}, err
+	if cfg.Dir != "" || !(sandboxActive && normSandbox.Tier == sandbox.TierStrict) {
+		if cfg.Dir, err = filepath.Abs(cfg.Dir); err != nil { // "" is the current directory
+			return Record{}, err
+		}
 	}
 	rec.Config = cfg
 	return rec, nil
@@ -287,34 +439,65 @@ func loadLocked(dir string, id int) (Record, error) {
 		return rec, err
 	}
 	_ = os.Remove(runFile(dir, id, ".stop"))
+	cleanupRunStdin(dir, id, rec)
 	return rec, nil
 }
 
 // StartDetached records a run and starts a supervisor process for it that outlives the caller and its console.
 // An empty cfg.LogPath means <id>.log in the store. It also prunes expired runs.
 func StartDetached(cfg Config) (Record, error) {
+	if err := validateStdinConfig(cfg); err != nil {
+		return Record{}, err
+	}
+	if _, _, err := prepareSandboxConfig(cfg); err != nil {
+		return Record{}, notStarted(err)
+	}
 	dir, err := RunsDir()
 	if err != nil {
 		return Record{}, err
 	}
-	exe, err := os.Executable()
+	exe, err := SupervisorExecutable()
 	if err != nil {
 		return Record{}, err
 	}
 	_ = PruneExpired(dir, Retention, time.Now()) // housekeeping never blocks a start
 
+	supervisorEnv := cfg.Env
+	stdinData := cfg.StdinData
 	var rec Record
 	err = withLock(dir, func() error {
-		if rec, err = newRecord(dir, cfg); err != nil {
+		id, err := nextID(dir)
+		if err != nil {
+			return err
+		}
+		var stagedStdin string
+		if len(stdinData) > 0 {
+			stagedStdin = runFile(dir, id, ".stdin")
+			if err := os.WriteFile(stagedStdin, stdinData, 0o600); err != nil {
+				return fmt.Errorf("write stdin file: %w", err)
+			}
+			cfg.StdinPath = stagedStdin
+			cfg.StdinData = nil
+		}
+		if rec, err = initRecord(dir, id, cfg); err != nil {
+			if stagedStdin != "" {
+				_ = os.Remove(stagedStdin)
+			}
 			return err
 		}
 		if err := writeRecord(dir, rec); err != nil {
+			if stagedStdin != "" {
+				_ = os.Remove(stagedStdin)
+			}
 			return err
 		}
 		// The lock stays held until the supervisor's identity is written, so nobody sees the record without it.
-		cmd, err := startSupervisor(exe, rec.ID)
+		cmd, err := startSupervisor(exe, rec.ID, supervisorEnv)
 		if err != nil {
 			rec.Status, rec.Error, rec.FinishedAt = StatusDidNotStart, err.Error(), time.Now().UTC()
+			if stagedStdin != "" {
+				_ = os.Remove(stagedStdin)
+			}
 			return errors.Join(notStarted(err), writeRecord(dir, rec))
 		}
 		rec.SupervisorPID = cmd.Process.Pid
@@ -329,6 +512,7 @@ func StartDetached(cfg Config) (Record, error) {
 // runsDir (such as <id>.input.*) and build the command configuration, defaults LogPath (<id>.log), ErrLogPath
 // (<id>.err.log), and StopFilePath (<id>.child.stop), records optional MCP metadata, and starts the detached
 // supervisor. setup runs while the store lock is held and must not call back into store functions.
+// Caller-provided cfg.Env is handed strictly through the supervisor's process environment and never persisted.
 func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, []string, error)) (Record, error) {
 	if setup == nil {
 		return Record{}, errors.New("supervise: setup function is required")
@@ -337,7 +521,7 @@ func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, 
 	if err != nil {
 		return Record{}, err
 	}
-	exe, err := os.Executable()
+	exe, err := SupervisorExecutable()
 	if err != nil {
 		return Record{}, err
 	}
@@ -353,6 +537,27 @@ func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, 
 		if err != nil {
 			removeInsideDir(dir, inputFiles)
 			return err
+		}
+		if err := validateStdinConfig(cfg); err != nil {
+			removeInsideDir(dir, inputFiles)
+			return err
+		}
+		if _, _, err := prepareSandboxConfig(cfg); err != nil {
+			removeInsideDir(dir, inputFiles)
+			return notStarted(err)
+		}
+		supervisorEnv := cfg.Env
+		if len(cfg.StdinData) > 0 {
+			stdinPath := runFile(dir, id, ".stdin")
+			if err := os.WriteFile(stdinPath, cfg.StdinData, 0o600); err != nil {
+				removeInsideDir(dir, inputFiles)
+				return fmt.Errorf("write stdin file: %w", err)
+			}
+			cfg.StdinPath = stdinPath
+			cfg.StdinData = nil
+			inputFiles = append(inputFiles, stdinPath)
+		} else if cfg.StdinPath != "" && isInsideDir(dir, cfg.StdinPath) {
+			inputFiles = append(inputFiles, cfg.StdinPath)
 		}
 		rec, err = initRecord(dir, id, cfg)
 		if err != nil {
@@ -372,10 +577,19 @@ func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, 
 			if p == "" {
 				continue
 			}
+			candidate := p
 			if abs, aerr := filepath.Abs(p); aerr == nil {
-				absInputs = append(absInputs, abs)
-			} else {
-				absInputs = append(absInputs, p)
+				candidate = abs
+			}
+			dup := false
+			for _, existing := range absInputs {
+				if samePath(existing, candidate) {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				absInputs = append(absInputs, candidate)
 			}
 		}
 		m := meta
@@ -388,7 +602,7 @@ func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, 
 			removeInsideDir(dir, m.InputFiles)
 			return err
 		}
-		cmd, err := startSupervisor(exe, rec.ID)
+		cmd, err := startSupervisor(exe, rec.ID, supervisorEnv)
 		if err != nil {
 			rec.Status, rec.Error, rec.FinishedAt = StatusDidNotStart, err.Error(), time.Now().UTC()
 			removeInsideDir(dir, m.InputFiles)
@@ -404,13 +618,22 @@ func StartDetachedMCP(meta MCPMeta, setup func(id int, runsDir string) (Config, 
 
 // startSupervisor launches "<exe> run _supervise <id>" without a console. It first asks to leave the caller's job
 // object, so closing a terminal that owns one does not take the run with it; a job that forbids that refuses the
-// creation, and the second try stays inside it.
-func startSupervisor(exe string, id int) (*exec.Cmd, error) {
-	const flags = windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP
+// creation, and the second try stays inside it. When env is non-nil it is passed strictly via the process
+// environment (preserving FILEDO_STATE_DIR when set in the caller process).
+func startSupervisor(exe string, id int, env []string) (*exec.Cmd, error) {
+	const flags = windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_UNICODE_ENVIRONMENT
+	var launchEnv []string
+	if env != nil {
+		launchEnv = slices.Clone(env)
+		if stateDir, ok := os.LookupEnv(statedir.EnvOverride); ok && !hasEnvEntryFold(launchEnv, statedir.EnvOverride) {
+			launchEnv = append(launchEnv, statedir.EnvOverride+"="+stateDir)
+		}
+	}
 	var cmd *exec.Cmd
 	var err error
 	for _, extra := range []uint32{windows.CREATE_BREAKAWAY_FROM_JOB, 0} {
 		cmd = exec.Command(exe, "run", InternalWord, strconv.Itoa(id))
+		cmd.Env = launchEnv
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags | extra}
 		if err = cmd.Start(); !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			break
@@ -481,6 +704,7 @@ func Supervise(ctx context.Context, id int) error {
 			return err
 		}
 		_ = os.Remove(stopFile)
+		cleanupRunStdin(dir, id, rec)
 		return nil
 	})
 }

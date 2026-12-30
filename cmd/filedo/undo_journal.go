@@ -348,23 +348,28 @@ type undoJournalWriter struct {
 	// be on disk before anything else happens, and none is flushed.
 	afterFact bool
 	// elevatedSum is set in an elevated run only.
-	elevatedSum *elevatedRunSum
+	elevatedSum   *elevatedRunSum
+	skipCollector bool
 }
 
 // openUndoJournal opens a write-ahead journal: recordEntry and recordEntries
 // return with their lines on disk, so the item they name may be touched next.
 func openUndoJournal(header undoRunHeader) (*undoJournalWriter, error) {
-	return openUndoJournalWriter(header, false)
+	return openUndoJournalWithCollector(header, false, false)
 }
 
 // openAfterFactUndoJournal opens a journal for a run that is recorded only once
 // it is over and whose own changes are not flushed either (mkdir). A power cut
 // can lose its last moments, exactly like the changes it describes.
 func openAfterFactUndoJournal(header undoRunHeader) (*undoJournalWriter, error) {
-	return openUndoJournalWriter(header, true)
+	return openUndoJournalWithCollector(header, true, false)
 }
 
 func openUndoJournalWriter(header undoRunHeader, afterFact bool) (*undoJournalWriter, error) {
+	return openUndoJournalWithCollector(header, afterFact, false)
+}
+
+func openUndoJournalWithCollector(header undoRunHeader, afterFact, skipCollector bool) (*undoJournalWriter, error) {
 	dir, err := undoJournalDir()
 	if err != nil {
 		return nil, err
@@ -395,14 +400,15 @@ func openUndoJournalWriter(header undoRunHeader, afterFact bool) (*undoJournalWr
 	}
 
 	w := &undoJournalWriter{
-		runID:      id,
-		dir:        dir,
-		logPath:    logPath,
-		activePath: activePath,
-		file:       f,
-		undoable:   header.Undoable,
-		storage:    header.Storage,
-		afterFact:  afterFact,
+		runID:         id,
+		dir:           dir,
+		logPath:       logPath,
+		activePath:    activePath,
+		file:          f,
+		undoable:      header.Undoable,
+		storage:       header.Storage,
+		afterFact:     afterFact,
+		skipCollector: skipCollector,
 	}
 	if header.Undoable && undoProcessElevated() {
 		w.elevatedSum = newElevatedRunSum()
@@ -422,7 +428,9 @@ func openUndoJournalWriter(header undoRunHeader, afterFact bool) (*undoJournalWr
 		_ = os.Remove(activePath)
 		return nil, err
 	}
-	noteCollectedUndoRun(id)
+	if !skipCollector {
+		noteCollectedUndoRun(id)
+	}
 	return w, nil
 }
 
@@ -675,14 +683,16 @@ func (w *undoJournalWriter) closeFinish(status string, affectedFiles, affectedBy
 	w.file = nil
 	_ = os.Remove(w.activePath)
 	if !w.undoable {
-		noteCollectedUndoRunSummary(collectedUndoRunSummary{
-			RunID:          w.runID,
-			Undoable:       false,
-			Storage:        w.storage,
-			Files:          affectedFiles,
-			Bytes:          affectedBytes,
-			DisplacedBytes: displacedBytes,
-		})
+		if !w.skipCollector {
+			noteCollectedUndoRunSummary(collectedUndoRunSummary{
+				RunID:          w.runID,
+				Undoable:       false,
+				Storage:        w.storage,
+				Files:          affectedFiles,
+				Bytes:          affectedBytes,
+				DisplacedBytes: displacedBytes,
+			})
+		}
 		_ = os.Remove(w.logPath)
 	} else {
 		w.elevatedSum.record(w.logPath, w.runID)

@@ -85,7 +85,8 @@ type findTextArchiveSink struct {
 	stop       func() bool
 	record     func(pi int, label string, hits []findTextMatch)
 	unreadable func(label string, err error)
-	entry      func(read int64, searched, tooLarge bool)
+	tooLarge   func(label string, size int64)
+	entry      func(read int64, searched, overLimit bool)
 }
 
 func searchFindTextArchive(o *findTextOpts, path string, sink findTextArchiveSink) {
@@ -105,6 +106,7 @@ func searchFindTextArchive(o *findTextOpts, path string, sink findTextArchiveSin
 		}
 		label := path + "!" + e.Name()
 		if o.maxFileBytes > 0 && archiveEntrySize(e) > o.maxFileBytes {
+			sink.tooLarge(label, archiveEntrySize(e))
 			sink.entry(0, false, true)
 			continue
 		}

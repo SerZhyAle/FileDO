@@ -191,3 +191,81 @@ func TestReportKeepsInprocRowsApart(t *testing.T) {
 		}
 	}
 }
+
+func TestReportMCPTablesAndRouteSeparation(t *testing.T) {
+	dir := t.TempDir()
+	text := strings.Join([]string{
+		`{"t":"2026-12-29T10:00:00Z","version":"1","verb":"exists","ms":0.2,"route":"inproc"}`,
+		`{"t":"2026-12-29T10:00:01Z","version":"1","verb":"exists","ms":0.3,"route":"engine"}`,
+		`{"t":"2026-12-29T10:00:02Z","version":"1","verb":"exists","ms":0.4,"route":"mcp","tool":"exists","client":"claude-code","clientVersion":"2.1.0","exit":0}`,
+		`{"t":"2026-12-29T10:00:03Z","version":"1","verb":"exists","ms":0.5,"route":"mcp","tool":"exists","client":"claude-code","clientVersion":"2.1.0","exit":0}`,
+		`{"t":"2026-12-29T10:00:04Z","version":"1","ms":12.0,"route":"mcp","tool":"os_query","action":"ports","client":"codex-cli","clientVersion":"0.9.1","exit":1}`,
+		`{"t":"2026-12-29T10:00:05Z","version":"1","ms":3.0,"route":"mcp","tool":"background_run","exit":0}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "calls-20261229.jsonl"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	ok, err := report(options{path: dir, verb: "*", top: 1, since: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}, &out)
+	if err != nil || !ok {
+		t.Fatalf("report: ok=%v err=%v", ok, err)
+	}
+	got := strings.Join(strings.Fields(out.String()), " ")
+	if strings.Contains(got, "NaN") {
+		t.Fatalf("NaN in report output: %s", got)
+	}
+	for _, want := range []string{
+		"mcp function n sum s median p95 max ms fail",
+		"exists 2 0.00 0.4 0.4 0.5 0",
+		"os_query ports 1 0.01 12.0 12.0 12.0 1",
+		"background_run 1 0.00 3.0 3.0 3.0 0",
+		"mcp client n sum s median p95 max ms fail",
+		"claude-code 2.1.0 2 0.00 0.4 0.4 0.5 0",
+		"codex-cli 0.9.1 1 0.01 12.0 12.0 12.0 1",
+		"(unknown) 1 0.00 3.0 3.0 3.0 0",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	// Verify all three routes are distinct when top is wide enough.
+	out.Reset()
+	if ok, err := report(options{path: dir, verb: "*", top: 10, since: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}, &out); err != nil || !ok {
+		t.Fatalf("report wide: ok=%v err=%v", ok, err)
+	}
+	wide := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{"exists (mcp) 2", "exists (engine) 1", "exists (inproc) 1"} {
+		if !strings.Contains(wide, want) {
+			t.Errorf("missing route row %q in %s", want, wide)
+		}
+	}
+	// Verify -client filter isolates one client.
+	out.Reset()
+	if ok, err := report(options{path: dir, verb: "*", client: "codex*", top: 10, since: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}, &out); err != nil || !ok {
+		t.Fatalf("report client: ok=%v err=%v", ok, err)
+	}
+	filtered := strings.Join(strings.Fields(out.String()), " ")
+	if !strings.Contains(filtered, "os_query ports 1") || strings.Contains(filtered, "claude-code") || strings.Contains(filtered, "exists (") {
+		t.Errorf("client filter mismatch: %s", filtered)
+	}
+}
+
+func TestReportMCPOnlyHasNoNaN(t *testing.T) {
+	dir := t.TempDir()
+	text := `{"t":"2026-12-29T10:00:00Z","version":"1","ms":5.0,"route":"mcp","tool":"os_query","action":"help","client":"claude-code","exit":0}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "calls-20261229.jsonl"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	ok, err := report(options{path: dir, verb: "*", top: 5, since: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}, &out)
+	if err != nil || !ok {
+		t.Fatalf("report: ok=%v err=%v", ok, err)
+	}
+	got := out.String()
+	if strings.Contains(got, "NaN") || strings.Contains(got, "Inf") {
+		t.Fatalf("bad float in MCP-only output: %s", got)
+	}
+	if !strings.Contains(got, "mcp function") || !strings.Contains(got, "os_query help") || !strings.Contains(got, "mcp client") {
+		t.Fatalf("missing MCP tables in output: %s", got)
+	}
+}

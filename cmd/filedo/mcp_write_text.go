@@ -15,7 +15,7 @@ import (
 // the command line.
 
 // mcpWriteRowKeys are the fields of one entry of writes, the keys of a manifest row.
-var mcpWriteRowKeys = []string{"path", "kind", "text", "base64", "mode", "encoding", "bom"}
+var mcpWriteRowKeys = []string{"path", "kind", "text", "base64", "mode", "encoding", "bom", "expect-version", "expectVersion"}
 
 // mcpWriteTextSchema puts the shapes that the command database does not have
 // into the properties of write_text.
@@ -39,8 +39,10 @@ func mcpWriteTextSchema(properties map[string]interface{}) {
 			"properties": map[string]interface{}{
 				"path": map[string]interface{}{"type": "string"}, "text": map[string]interface{}{"type": "string"},
 				"base64": map[string]interface{}{"type": "string"}, "mode": mode(),
-				"kind":     map[string]interface{}{"type": "string", "enum": []string{"file", "dir"}, "description": "dir: an empty folder."},
-				"encoding": map[string]interface{}{"type": "string"}, "bom": flag,
+				"kind":           map[string]interface{}{"type": "string", "enum": []string{"file", "dir"}, "description": "dir: an empty folder."},
+				"encoding":       map[string]interface{}{"type": "string"},
+				"bom":            flag,
+				"expect-version": map[string]interface{}{"type": "string"},
 			},
 			"required":             []string{"path"},
 			"additionalProperties": false,
@@ -53,7 +55,7 @@ func (t mcpTool) writeTextLine(a map[string]json.RawMessage, tempDir string) (li
 	cleanup = func() {}
 	var rows []map[string]json.RawMessage
 	if raw, many := a["writes"]; many {
-		for _, one := range []string{"path", "text", "base64", "mode"} {
+		for _, one := range []string{"path", "text", "base64", "mode", "expect-version"} {
 			if _, ok := a[one]; ok {
 				return nil, cleanup, fmt.Errorf("give writes or %s, not both", one)
 			}
@@ -63,7 +65,7 @@ func (t mcpTool) writeTextLine(a map[string]json.RawMessage, tempDir string) (li
 		}
 	} else {
 		row := map[string]json.RawMessage{}
-		for _, key := range []string{"path", "text", "base64", "mode"} {
+		for _, key := range []string{"path", "text", "base64", "mode", "expect-version", "expectVersion"} {
 			if value, ok := a[key]; ok {
 				row[key] = value
 			}
@@ -96,6 +98,24 @@ func (t mcpTool) writeTextLine(a map[string]json.RawMessage, tempDir string) (li
 		if kind != "dir" && (strings.HasSuffix(path, `\`) || strings.HasSuffix(path, "/")) {
 			return nil, cleanup, fmt.Errorf("item %d: %q ends with a path separator; give a file path or kind dir", i+1, path)
 		}
+		rawKebab, hasKebab := row["expect-version"]
+		_, hasCamel := row["expectVersion"]
+		if hasKebab && hasCamel {
+			return nil, cleanup, fmt.Errorf("item %d: give expect-version or expectVersion, not both", i+1)
+		}
+		if hasKebab {
+			row["expectVersion"] = rawKebab
+			delete(row, "expect-version")
+		}
+		if rawExpect, ok := row["expectVersion"]; ok {
+			if kind == "dir" {
+				return nil, cleanup, fmt.Errorf("item %d: expect-version is not supported for kind dir", i+1)
+			}
+			var expectVer string
+			if err := json.Unmarshal(rawExpect, &expectVer); err != nil {
+				return nil, cleanup, fmt.Errorf("item %d: expect-version must be a string", i+1)
+			}
+		}
 		if row["path"], err = json.Marshal(abs); err != nil {
 			return nil, cleanup, err
 		}
@@ -118,6 +138,14 @@ func (t mcpTool) writeTextLine(a map[string]json.RawMessage, tempDir string) (li
 				switches = append(switches, "--"+id)
 			}
 		}
+	}
+
+	if raw, ok := a["line-endings"]; ok {
+		words, err := t.paramWords("line-endings", raw)
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("line-endings: %w", err)
+		}
+		switches = append(switches, words...)
 	}
 
 	f, err := os.CreateTemp(tempDir, "writes-*.jsonl")

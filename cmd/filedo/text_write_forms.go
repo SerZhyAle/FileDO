@@ -45,6 +45,8 @@ func (o *writeTextOpts) checkForms() error {
 		return exitClassf(10, "write-text: --truncate ends the file after what --at <offset> wrote and needs it")
 	case o.base64 && (o.encoding != "" || o.bom):
 		return exitClassf(10, "write-text: --base64 writes bytes as they are and cannot be combined with --encoding or --bom")
+	case o.base64 && o.lineEndings != "":
+		return exitClassf(10, "write-text: --base64 writes bytes as they are and cannot be combined with --line-endings")
 	case o.bom && o.encoding != "" && !strings.HasPrefix(o.encoding, "utf-"):
 		return exitClassf(10, "write-text: %s has no byte order mark", o.encoding)
 	case o.bom && o.hasAt:

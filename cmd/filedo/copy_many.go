@@ -497,6 +497,31 @@ func stripKeepTreeFlags(extras []string) []string {
 
 // runCopyMany copies every source into dst with the verb's own engine, one
 // item after another, listing a refused or missing item and going on.
+// copyManyAllPlainFilesWithinCap matches sessionCopy's domain (1..copyCallMaxItems
+// regular files totaling <= copyCallMaxBytes with no refused items) so mixed
+// lists containing folders keep batching their small new files together
+// (FILEDO-1206) while plain small-file copies match in-process session parity.
+func copyManyAllPlainFilesWithinCap(items []copyManyItem) bool {
+	if len(items) == 0 || len(items) > copyCallMaxItems {
+		return false
+	}
+	var totalBytes int64
+	for _, it := range items {
+		if it.refused != "" {
+			return false
+		}
+		info, err := os.Lstat(it.src)
+		if err != nil || !info.Mode().IsRegular() {
+			return false
+		}
+		totalBytes += info.Size()
+		if totalBytes > copyCallMaxBytes {
+			return false
+		}
+	}
+	return true
+}
+
 func runCopyMany(verb, op string, run func(src, dst string, extra []string) error, sources []string, dst string, extras []string) error {
 	if err := parseCopyFlags(verb, extras); err != nil {
 		return err
@@ -630,7 +655,7 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		// Without replace the classic engine decides about a file that is there.
 		policy, onlyNew = ConflictFail, true
 	}
-	if !dry && (!onlyNew || (!isResumeMode() && copyExcludes == nil)) {
+	if !dry && (!onlyNew || (!isResumeMode() && copyExcludes == nil && !copyManyAllPlainFilesWithinCap(items))) {
 		var pending []int
 		for i, it := range items {
 			if !done[i] && it.refused == "" && (!onlyNew || isSmallNewCopy(it)) {
@@ -722,6 +747,9 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		shared.mu.Lock()
 		shared.held = false
 		filesDone := shared.copiedFiles
+		if filesDone == 0 {
+			filesDone = counts["copiedFiles"]
+		}
 		shared.mu.Unlock()
 		status := "completed"
 		if stopped {
@@ -743,6 +771,9 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		runNumber("itemsResumed", resumed)
 	}
 	counts.publish()
+	if !dry && counts["copiedFiles"] > 0 {
+		runArtifact("destination", absDst)
+	}
 	if dry {
 		if !manyUndoFeasible {
 			manyUndoStorage = "none"

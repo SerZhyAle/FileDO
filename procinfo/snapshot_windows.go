@@ -281,3 +281,53 @@ func Snapshot(ctx context.Context, opts SnapshotOptions) ([]ProcessEntry, int, e
 	sort.Slice(entries, func(i, j int) bool { return entries[i].PID < entries[j].PID })
 	return entries, len(raw), nil
 }
+
+// Ancestors walks parent links from pid nearest-first using a single system
+// process snapshot (zero process handles opened). It stops on zero/self/cycle/
+// missing parents, PID reuse (parent created after child), or maxDepth
+// (defaults to 12 when <= 0). If pid is not present, it returns nil, nil.
+func Ancestors(ctx context.Context, pid uint32, maxDepth int) ([]ProcessEntry, error) {
+	if maxDepth <= 0 {
+		maxDepth = 12
+	}
+	raw, err := enumerateRawProcesses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byPID := make(map[uint32]rawProcess, len(raw))
+	for _, r := range raw {
+		byPID[r.pid] = r
+	}
+	cur, ok := byPID[pid]
+	if !ok {
+		return nil, nil
+	}
+	visited := map[uint32]bool{pid: true}
+	out := make([]ProcessEntry, 0, min(maxDepth, 8))
+	for len(out) < maxDepth {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		ppid := cur.parentPID
+		if ppid == 0 || ppid == cur.pid || visited[ppid] {
+			break
+		}
+		parent, exists := byPID[ppid]
+		if !exists {
+			break
+		}
+		if parent.createdUnixNano > 0 && cur.createdUnixNano > 0 && parent.createdUnixNano > cur.createdUnixNano {
+			break
+		}
+		visited[ppid] = true
+		out = append(out, ProcessEntry{
+			PID:             parent.pid,
+			ParentPID:       parent.parentPID,
+			Name:            parent.name,
+			CreatedUnixNano: parent.createdUnixNano,
+			StartTicks:      StartTicks(parent.createdUnixNano),
+		})
+		cur = parent
+	}
+	return out, nil
+}

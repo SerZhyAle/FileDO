@@ -62,6 +62,41 @@ Public NotInheritable Class JobFiles
         End SyncLock
     End Sub
 
+    ' Updates the single active file row for an in-process transfer (receiving, sending, copying).
+    Friend Sub UpdateCurrent(name As String, doneBytes As Long, totalBytes As Long, state As String)
+        If String.IsNullOrEmpty(name) Then Return
+        SyncLock _gate
+            _reported = True
+            _current.Clear()
+            _current.Add(New JobFileRow() With {
+                .Name = name,
+                .DoneBytes = Math.Max(0L, doneBytes),
+                .TotalBytes = Math.Max(0L, totalBytes),
+                .State = If(state, "")
+            })
+        End SyncLock
+    End Sub
+
+    ' Moves a file into the bounded ended tail for an in-process transfer.
+    Friend Sub FinishFile(name As String, totalBytes As Long, state As String)
+        If String.IsNullOrEmpty(name) Then Return
+        Dim safeTotal = Math.Max(0L, totalBytes)
+        SyncLock _gate
+            _reported = True
+            _current.Clear()
+            _ended.AddFirst(New JobFileRow() With {
+                .Name = name,
+                .DoneBytes = If(String.Equals(state, "done", StringComparison.Ordinal), safeTotal, 0L),
+                .TotalBytes = safeTotal,
+                .State = If(state, "")
+            })
+            If _ended.Count > EndedKept Then
+                _ended.RemoveLast()
+                _trimmed += 1
+            End If
+        End SyncLock
+    End Sub
+
     ' One progress event's data. An event with neither member says nothing about files and changes nothing.
     Friend Sub Take(data As JsonNode)
         Dim list = TryCast(data("files"), JsonArray)

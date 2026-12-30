@@ -205,6 +205,7 @@ Friend Module SelfTestExchangeOffered
             CheckEditedFlowAndEmptyList(offeredRoot)
             CheckPreLinkPinPreservation(offeredRoot)
             CheckTraversalAndRealJunction(offeredRoot)
+            CheckDriveMetadata(offeredRoot)
             CheckTextsComplete()
         Finally
             ExchangeOffered.ResetForTest()
@@ -524,6 +525,64 @@ Friend Module SelfTestExchangeOffered
         Check("offered:traversal-secrets-and-real-junction",
               traversalOk AndAlso directOk AndAlso loopOk AndAlso jCreated AndAlso junctionOk,
               "trav=" & traversalOk & " direct=" & directOk & " loop=" & loopOk & " jCreated=" & jCreated & " jOk=" & junctionOk)
+    End Sub
+
+    Friend Sub CheckDriveMetadata(root As String)
+        Const GiB As Long = 1024L * 1024L * 1024L
+        Dim secretsDir = Path.Combine(root, "drivemeta-secrets-" & Guid.NewGuid().ToString("N").Substring(0, 8))
+        Dim store As New OfferedStore(Function() secretsDir)
+        Dim ports As New FakeOfferedPorts()
+        ports.SecretRoots.AddRange(OfferedPathGuard.ProtectedSecretStoreRoots("C:\Users\alice\AppData\Local", "C:\ProgramData", "C:\Users\alice\AppData\Roaming"))
+        ports.EntryId = "entry-1"
+        ports.PersonalActive = True
+        ports.Drives.Add(New OfferedDriveInfo("C:\", "System", DriveType.Fixed, 50L * GiB, 250L * GiB))
+        ports.Drives.Add(New OfferedDriveInfo("D:\", "sz840gb", DriveType.Fixed, 212L * GiB, 840L * GiB))
+        ports.ExistingFolders.Add("C:\")
+        ports.ExistingFolders.Add("D:\")
+        ports.ExistingFolders.Add("D:\Photos")
+
+        Dim nowUtc = New DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc)
+        Dim coord As New ExchangeOfferedCoordinator(store, ports) With {.Clock = Function() nowUtc}
+        WaitTask(Function() coord.ApplyNowAsync())
+
+        Dim pubC = ports.Published.FirstOrDefault(Function(p) p.Drive IsNot Nothing AndAlso p.Drive.Letter = "C")
+        Dim pubD = ports.Published.FirstOrDefault(Function(p) p.Drive IsNot Nothing AndAlso p.Drive.Letter = "D")
+        Dim initialOk = ports.Published.Count = 2 AndAlso
+                        pubC IsNot Nothing AndAlso pubC.Drive.VolumeLabel = "System" AndAlso pubC.Drive.DriveType = ExchangeKitResourceDrive.DriveTypeFixed AndAlso
+                        pubC.Drive.FreeBytes.GetValueOrDefault() = 50L * GiB AndAlso pubC.Drive.TotalBytes.GetValueOrDefault() = 250L * GiB AndAlso
+                        pubD IsNot Nothing AndAlso pubD.Drive.VolumeLabel = "sz840gb" AndAlso
+                        pubD.Drive.FreeBytes.GetValueOrDefault() = 212L * GiB AndAlso pubD.Drive.TotalBytes.GetValueOrDefault() = 840L * GiB
+
+        ' Add single shared folder -> Drive metadata MUST be Nothing.
+        Dim addFolder = Wait(Function() coord.AddFolderAsync("D:\Photos", "en"))
+        Dim pubFolder = ports.Published.LastOrDefault(Function(p) p.FolderName = "Photos")
+        Dim folderOmitsDrive = addFolder.Ok AndAlso pubFolder IsNot Nothing AndAlso pubFolder.Drive Is Nothing
+
+        ' Small free-space change within cooldown -> no republish.
+        ports.Published.Clear()
+        nowUtc = nowUtc.AddSeconds(120)
+        ports.Drives(1) = New OfferedDriveInfo("D:\", "sz840gb", DriveType.Fixed, 210L * GiB, 840L * GiB)
+        WaitTask(Function() coord.ApplyNowAsync())
+        Dim cooldownHeld = ports.Published.Count = 0
+
+        ' Past 300 s cooldown with >= 1 GiB delta -> republishes D:\ only.
+        nowUtc = nowUtc.AddSeconds(200)
+        WaitTask(Function() coord.ApplyNowAsync())
+        Dim spaceRepublished = ports.Published.Count = 1 AndAlso ports.Published(0).Drive IsNot Nothing AndAlso
+                               ports.Published(0).Drive.Letter = "D" AndAlso
+                               ports.Published(0).Drive.FreeBytes.GetValueOrDefault() = 210L * GiB
+
+        ' User rename changes DisplayName immediately while keeping OS VolumeLabel intact.
+        ports.Published.Clear()
+        Dim dEntry = coord.Snapshot("en").Entries.First(Function(e) String.Equals(e.HostPath, "D:\", StringComparison.OrdinalIgnoreCase))
+        Dim renamed = Wait(Function() coord.RenameAsync(dEntry.Id, "Films", "en"))
+        Dim renameOk = renamed.Ok AndAlso ports.Published.Count = 1 AndAlso
+                       ports.Published(0).DisplayName = "Films" AndAlso
+                       ports.Published(0).Drive IsNot Nothing AndAlso ports.Published(0).Drive.VolumeLabel = "sz840gb"
+
+        Check("offered:drive-metadata-and-hysteresis",
+              initialOk AndAlso folderOmitsDrive AndAlso cooldownHeld AndAlso spaceRepublished AndAlso renameOk,
+              $"init={initialOk} folderNull={folderOmitsDrive} cool={cooldownHeld} repub={spaceRepublished} rename={renameOk}")
     End Sub
 
     Private Sub CheckTextsComplete()

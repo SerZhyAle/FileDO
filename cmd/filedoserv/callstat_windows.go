@@ -118,7 +118,7 @@ func (c *callStats) run(ctx context.Context) {
 // measured is next with one line a question while the mode is on.
 func (c *callStats) measured(next servwire.Handler) servwire.Handler {
 	return func(ctx context.Context, req *servwire.Request, caller windows.Token) *servwire.Answer {
-		if !c.on.Load() {
+		if !c.on.Load() || (req != nil && req.Op == servwire.OpFileActivity) {
 			return next(ctx, req, caller)
 		}
 		l := answerLine{V: 1, T: time.Now(), Op: req.Op, Client: servwire.ClientPID(ctx), Running: c.running.Add(1)}

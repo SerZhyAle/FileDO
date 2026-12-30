@@ -63,11 +63,11 @@ Partial Public NotInheritable Class CommanderWindow
     ' Alt+Shift+Enter: the size of every folder in the panel, in the strip under the list (Space on one
     ' folder counts that folder the same way). Read-only, off the window's thread.
     Private Sub ShowFolderSizes(host As PanelHost)
-        Dim names = host.View.List.Items.Where(Function(i) i.IsFolder AndAlso Not i.IsParent).Select(Function(i) i.Name).ToList()
-        If names.Count = 0 Then
+        Dim folders = host.View.List.Items.Where(Function(i) i.IsFolder AndAlso Not i.IsParent).ToList()
+        If folders.Count = 0 Then
             host.ShowSelectionSize()
         Else
-            host.ShowSizeOf(names)
+            host.ShowSizeOf(folders)
         End If
     End Sub
 

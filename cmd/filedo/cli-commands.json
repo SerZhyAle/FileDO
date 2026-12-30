@@ -55,8 +55,10 @@
             "cp"
           ],
           "summary": "Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from.",
-          "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
+          "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [--into|--to] [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json]",
           "options": [
+            "--into",
+            "--to",
             "replace",
             "--replace",
             "--keep-empty-dirs",
@@ -1952,7 +1954,7 @@
             "treplace"
           ],
           "summary": "Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes.",
-          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--stop-file <path>] [--json]",
+          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to> | --line-endings <auto|crlf|lf>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--line-endings <auto|crlf|lf>] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--stop-file <path>] [--json] | filedo replace-text --plan <file|-> [--line-endings <auto|crlf|lf>] [--dry-run] [--no-undo] [--stop-file <path>] [--json]",
           "options": [
             "--old-file",
             "--new-file",
@@ -1971,6 +1973,7 @@
             "--allow-empty",
             "--encoding",
             "--literal-newlines",
+            "--line-endings",
             "--no-undo",
             "--turbo",
             "--fastest",
@@ -2093,7 +2096,7 @@
             "wtext"
           ],
           "summary": "Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it.",
-          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--fill <size> | --set-length <size>] [--no-flush] [--max-bytes <size>] [--stop-file <path>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--no-flush] [--stop-file <path>] [--json]",
+          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--expect-version <token>] [--line-endings <auto|crlf|lf>] [--fill <size> | --set-length <size>] [--no-flush] [--max-bytes <size>] [--stop-file <path>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--line-endings <auto|crlf|lf>] [--no-flush] [--stop-file <path>] [--json]",
           "options": [
             "--text",
             "--stdin",
@@ -2107,6 +2110,8 @@
             "--writes-from",
             "--create-parents",
             "--if-changed",
+            "--expect-version",
+            "--line-endings",
             "--fill",
             "--set-length",
             "--max-bytes",
@@ -2197,7 +2202,7 @@
             "waitfor"
           ],
           "summary": "Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only).",
-          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--stop-file <path>] [--json] | filedo wait --for <dur> [--stop-file <path>] [--json]",
+          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>] | --message [--kind <stop|pause|attention|info>..] [--agent-id <id>] [--project <key>] [--ticket <id>]) --timeout <dur> [--poll <dur>] [--stop-file <path>] [--json] | filedo wait --for <dur> [--stop-file <path>] [--json]",
           "options": [
             "--exists",
             "--absent",
@@ -2222,6 +2227,11 @@
             "--method",
             "--no-follow",
             "--request-timeout",
+            "--message",
+            "--kind",
+            "--agent-id",
+            "--project",
+            "--ticket",
             "--timeout",
             "--poll",
             "--for",
@@ -2246,7 +2256,7 @@
           "name": "run",
           "aliases": [],
           "summary": "Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number.",
-          "synopsis": "filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--echo] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--stop-file <path>] [--json] -- <program> [args..] | filedo run (status <id> | wait <id> [--timeout <dur>] | cancel <id> | list [--running] [--limit <N>]) [--stop-file <path>] [--json]",
+          "synopsis": "filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--echo] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--sandbox <none|light|strict|vm> [--sandbox-ro <path>].. [--sandbox-rw <path>].. [--sandbox-net] [--sandbox-max-memory <size>] [--sandbox-max-processes <N>] [--sandbox-cpu <1-100>]] [--stop-file <path>] [--json] -- <program> [args..] | filedo run (status <id> | wait <id> [--timeout <dur>] | cancel <id> | list [--running] [--limit <N>]) [--stop-file <path>] [--json]",
           "options": [
             "--timeout",
             "--silence-timeout",
@@ -2263,6 +2273,13 @@
             "--lock",
             "--lock-wait",
             "--lock-reason",
+            "--sandbox",
+            "--sandbox-ro",
+            "--sandbox-rw",
+            "--sandbox-net",
+            "--sandbox-max-memory",
+            "--sandbox-max-processes",
+            "--sandbox-cpu",
             "--running",
             "--limit",
             "--stop-file",
@@ -3205,6 +3222,1091 @@
             13,
             14,
             15,
+            16
+          ]
+        },
+        {
+          "name": "agents list",
+          "aliases": [],
+          "summary": "List agents across all configured projects.",
+          "synopsis": "filedo agents list [--project <key>] [--state alive|silent] [--stop-file <path>] [--json]",
+          "options": [
+            "--project",
+            "--state",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents send",
+          "aliases": [],
+          "summary": "Send a targeted agent coordination message.",
+          "synopsis": "filedo agents send --kind stop|pause|attention|info (--to-agent <id>|--to-project <key>|--to-ticket <id>) --text <msg> [--ticket <id>] [--path <p>] [--ttl-minutes <N>|--expires-at <ts>] [--msg-id <id>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--sender-ticket <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--kind",
+            "--to-agent",
+            "--to-project",
+            "--to-ticket",
+            "--text",
+            "--ticket",
+            "--path",
+            "--ttl-minutes",
+            "--expires-at",
+            "--msg-id",
+            "--agent-id",
+            "--agent-name",
+            "--program",
+            "--project",
+            "--sender-ticket",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents read",
+          "aliases": [],
+          "summary": "Read targeted agent coordination messages.",
+          "synopsis": "filedo agents read [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--kind <k>] [--target-type agent|project|ticket] [--target-value <v>] [--include-confirmed] [--include-others] [--include-expired] [--sent-by-me] [--no-delivery-ack] [--stop-file <path>] [--json]",
+          "options": [
+            "--agent-id",
+            "--agent-name",
+            "--program",
+            "--project",
+            "--ticket",
+            "--kind",
+            "--target-type",
+            "--target-value",
+            "--include-confirmed",
+            "--include-others",
+            "--include-expired",
+            "--sent-by-me",
+            "--no-delivery-ack",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents confirm",
+          "aliases": [],
+          "summary": "Confirm a coordination message.",
+          "synopsis": "filedo agents confirm (--msg-id <id> | <msg-id>) [--note <text>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--msg-id",
+            "--note",
+            "--agent-id",
+            "--agent-name",
+            "--program",
+            "--project",
+            "--ticket",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents ask",
+          "aliases": [],
+          "summary": "Ask a question in a bounded agent Q&A exchange.",
+          "synopsis": "filedo agents ask (--to-agent <id> | --exchange <id>) --ticket <id> --text <question> [--max-rounds <n>] [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--sender-ticket <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--to-agent",
+            "--exchange",
+            "--ticket",
+            "--text",
+            "--max-rounds",
+            "--agent-id",
+            "--agent-name",
+            "--program",
+            "--project",
+            "--sender-ticket",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents answer",
+          "aliases": [],
+          "summary": "Answer a question in an open agent Q&A exchange.",
+          "synopsis": "filedo agents answer --exchange <id> --text <answer> [--agent-id <id>] [--agent-name <name>] [--program <prog>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--exchange",
+            "--text",
+            "--agent-id",
+            "--agent-name",
+            "--program",
+            "--project",
+            "--ticket",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "agents exchanges",
+          "aliases": [],
+          "summary": "List agent Q&A exchanges.",
+          "synopsis": "filedo agents exchanges [--id <id>] [--ticket <id>] [--status open|closed] [--project <key>] [--stop-file <path>] [--json]",
+          "options": [
+            "--id",
+            "--ticket",
+            "--status",
+            "--project",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "session start",
+          "aliases": [],
+          "summary": "Start a managed session from a named profile.",
+          "synopsis": "filedo session start --profile <name> [--cwd <dir>] [--prompt <text>] [--title <text>] [--model <name>] [--env K=V] [--slot <name>] [--wait <dur>] [--sender <id>] [--agent-id <id>] [--project <key>] [--ticket <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--profile",
+            "--cwd",
+            "--prompt",
+            "--title",
+            "--model",
+            "--env",
+            "--slot",
+            "--wait",
+            "--sender",
+            "--agent-id",
+            "--project",
+            "--ticket",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session list",
+          "aliases": [],
+          "summary": "List managed sessions.",
+          "synopsis": "filedo session list [--all] [--stop-file <path>] [--json]",
+          "options": [
+            "--all",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session status",
+          "aliases": [],
+          "summary": "Inspect status of one managed session.",
+          "synopsis": "filedo session status <id> [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session output",
+          "aliases": [],
+          "summary": "Read session output from a byte offset.",
+          "synopsis": "filedo session output <id> [--offset <bytes>] [--max-bytes <n>] [--follow <dur>] [--stop-file <path>] [--json]",
+          "options": [
+            "--offset",
+            "--max-bytes",
+            "--follow",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session message",
+          "aliases": [],
+          "summary": "Send a message to a running session.",
+          "synopsis": "filedo session message <id> --text <text> [--sender <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--text",
+            "--sender",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session interrupt",
+          "aliases": [],
+          "summary": "Interrupt a session turn.",
+          "synopsis": "filedo session interrupt <id> [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session stop",
+          "aliases": [],
+          "summary": "Stop a managed session.",
+          "synopsis": "filedo session stop <id> [--grace <dur>] [--stop-file <path>] [--json]",
+          "options": [
+            "--grace",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "session resources",
+          "aliases": [],
+          "summary": "Show live host resources, session slots, and devices.",
+          "synopsis": "filedo session resources [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "gateway status",
+          "aliases": [],
+          "summary": "Show the state of the shared MCP engine.",
+          "synopsis": "filedo gateway status [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "gateway stop",
+          "aliases": [],
+          "summary": "Stop the shared MCP engine.",
+          "synopsis": "filedo gateway stop [--force] [--stop-file <path>] [--json]",
+          "options": [
+            "--force",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "gateway enable",
+          "aliases": [],
+          "summary": "Enable the shared MCP gateway.",
+          "synopsis": "filedo gateway enable [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "gateway disable",
+          "aliases": [],
+          "summary": "Disable the shared MCP gateway.",
+          "synopsis": "filedo gateway disable [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            16
+          ]
+        },
+        {
+          "name": "devices",
+          "aliases": [
+            "devices list"
+          ],
+          "summary": "Show configured computers, Android devices, live reachability, and current lease holder.",
+          "synopsis": "filedo devices [list] [--fresh] [--kind <windows|android>] [--name <name-or-serial>] [--timeout <dur>] [--stop-file <path>] [--json]",
+          "options": [
+            "--fresh",
+            "--kind",
+            "--name",
+            "--timeout",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "devices claim",
+          "aliases": [],
+          "summary": "Claim device lease(s) exclusively for this session and holder.",
+          "synopsis": "filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]",
+          "options": [
+            "--any",
+            "--reason",
+            "--holder",
+            "--session",
+            "--project",
+            "--owner-pid",
+            "--transcript",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "devices release",
+          "aliases": [],
+          "summary": "Release one or more device leases after verifying ownership.",
+          "synopsis": "filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--all",
+            "--holder",
+            "--session",
+            "--owner-session",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "devices renew",
+          "aliases": [],
+          "summary": "Renew heartbeat timestamps on one or more owned device leases.",
+          "synopsis": "filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]",
+          "options": [
+            "--all",
+            "--holder",
+            "--session",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "devices sweep",
+          "aliases": [],
+          "summary": "Clean up expired or dead-owner lease files in the configured lease store.",
+          "synopsis": "filedo devices sweep [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            15,
+            16
+          ]
+        },
+        {
+          "name": "priv status",
+          "aliases": [],
+          "summary": "Show effective privileged operation switches for this account.",
+          "synopsis": "filedo priv status [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv service",
+          "aliases": [],
+          "summary": "Perform typed, audited Windows service actions through the background service.",
+          "synopsis": "filedo priv service start|stop|restart <name> | startup <name> <automatic|manual|disabled> | restore <snapshot-id> [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv env",
+          "aliases": [],
+          "summary": "Manage typed, reversible machine environment variables through the background service.",
+          "synopsis": "filedo priv env set <name> <value> [--expand] | remove <name> | restore <snapshot-id> [--stop-file <path>] [--json]",
+          "options": [
+            "--expand",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv firewall",
+          "aliases": [],
+          "summary": "Manage ownership-tagged Windows Firewall rules through the background service.",
+          "synopsis": "filedo priv firewall add <name> [--direction in|out] [--action allow|block] [--protocol tcp|udp|any] [--local-ports <ports>] [--remote-ports <ports>] [--program <path>] [--profile domain|private|public|any] | remove <name> | list [--stop-file <path>] [--json]",
+          "options": [
+            "--direction",
+            "--action",
+            "--protocol",
+            "--local-ports",
+            "--remote-ports",
+            "--program",
+            "--profile",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv hosts",
+          "aliases": [],
+          "summary": "Edit a managed, reversible hosts-file block through the background service.",
+          "synopsis": "filedo priv hosts set <block-id> --entry <ip=hosts> [--entry ...] | remove <block-id> | restore <snapshot-id> [--stop-file <path>] [--json]",
+          "options": [
+            "--entry",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv installer",
+          "aliases": [],
+          "summary": "Execute a local installer silently after mandatory SHA-256 verification.",
+          "synopsis": "filedo priv installer run <path> --sha256 <hex> [--timeout <sec|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]",
+          "options": [
+            "--sha256",
+            "--timeout",
+            "--arg",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            1,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv run",
+          "aliases": [],
+          "summary": "Execute an approved executable under the separate elevated-run switch.",
+          "synopsis": "filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]",
+          "options": [
+            "--cwd",
+            "--sha256",
+            "--timeout",
+            "--arg",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            1,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "priv rollback",
+          "aliases": [],
+          "summary": "List or restore reversal snapshots created by privileged service operations.",
+          "synopsis": "filedo priv rollback list | [restore] <snapshot-id> [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell open",
+          "aliases": [],
+          "summary": "Open a file, folder, or URL via Windows ShellExecuteExW without blocking.",
+          "synopsis": "filedo shell open <target> [--verb <v>] [--params <p>] [--working-dir <d>] [--show <normal|minimized|maximized|hidden>] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--verb",
+            "--params",
+            "--working-dir",
+            "--show",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell reveal",
+          "aliases": [],
+          "summary": "Reveal a file or folder in FileDO Commander (default when installed) or Windows File Explorer.",
+          "synopsis": "filedo shell reveal <path> [--app <auto|commander|explorer>] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--app",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell shortcut read",
+          "aliases": [],
+          "summary": "Read target, arguments, working folder, description, icon, and window style from a .lnk file.",
+          "synopsis": "filedo shell shortcut read <path> [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell shortcut create",
+          "aliases": [],
+          "summary": "Create a .lnk shortcut file with target, arguments, working folder, icon, and window style.",
+          "synopsis": "filedo shell shortcut create <path> --target <p> [--args <a>] [--working-dir <d>] [--description <desc>] [--icon <p>] [--icon-index <n>] [--window-style <normal|minimized|maximized|hidden>] [--overwrite] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--target",
+            "--args",
+            "--working-dir",
+            "--description",
+            "--icon",
+            "--icon-index",
+            "--window-style",
+            "--overwrite",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell shortcut update",
+          "aliases": [],
+          "summary": "Partially update target, arguments, working folder, description, icon, or window style of a .lnk file.",
+          "synopsis": "filedo shell shortcut update <path> [--target <p>] [--args <a>] [--working-dir <d>] [--description <desc>] [--icon <p>] [--icon-index <n>] [--window-style <normal|minimized|maximized|hidden>] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--target",
+            "--args",
+            "--working-dir",
+            "--description",
+            "--icon",
+            "--icon-index",
+            "--window-style",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell recycle list",
+          "aliases": [],
+          "summary": "List Recycle Bin items with original path, size, deletion time, and ID.",
+          "synopsis": "filedo shell recycle list [--drive <X:>] [--match <pat>] [--limit <n>] [--stop-file <path>] [--json]",
+          "options": [
+            "--drive",
+            "--match",
+            "--limit",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell recycle restore",
+          "aliases": [],
+          "summary": "Selectively restore one Recycle Bin item by ID or original path.",
+          "synopsis": "filedo shell recycle restore [--id <id>] [--original-path <path>] [--target-dir <dir>] [--drive <X:>] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--id",
+            "--original-path",
+            "--target-dir",
+            "--drive",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell recycle empty",
+          "aliases": [],
+          "summary": "Permanently empty the Recycle Bin; requires --confirm EMPTY.",
+          "synopsis": "filedo shell recycle empty [--drive <X:>] [--confirm <EMPTY>] [--force] [--yes] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--drive",
+            "--confirm",
+            "--force",
+            "--yes",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell handler",
+          "aliases": [],
+          "summary": "Read-only lookup of the Windows app associated with an extension, path, or URI scheme.",
+          "synopsis": "filedo shell handler <target> [--verb <v>] [--stop-file <path>] [--json]",
+          "options": [
+            "--verb",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell drive list",
+          "aliases": [],
+          "summary": "List current and saved Windows network drive mappings.",
+          "synopsis": "filedo shell drive list [--stop-file <path>] [--json]",
+          "options": [
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell drive connect",
+          "aliases": [],
+          "summary": "Connect a UNC share to a drive letter using --password-env or interactive --prompt.",
+          "synopsis": "filedo shell drive connect <remote> [--drive <X:|*>] [--username <u>] [--password-env <VAR>] [--persistent] [--prompt] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--drive",
+            "--username",
+            "--password-env",
+            "--persistent",
+            "--prompt",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell drive disconnect",
+          "aliases": [],
+          "summary": "Remove a mapped drive letter or every mapping for a UNC share.",
+          "synopsis": "filedo shell drive disconnect <target> [--update-profile] [--force] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--update-profile",
+            "--force",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell clipboard read",
+          "aliases": [],
+          "summary": "Read local clipboard text or CF_HDROP file list with size limits and secret detection.",
+          "synopsis": "filedo shell clipboard read [--format <auto|text|files>] [--max-bytes <size>] [--max-files <n>] [--secret-mode <warn|refuse|mask>] [--stop-file <path>] [--json]",
+          "options": [
+            "--format",
+            "--max-bytes",
+            "--max-files",
+            "--secret-mode",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell clipboard write",
+          "aliases": [],
+          "summary": "Write text or CF_HDROP file list with size cap, secret check, and optional privacy flags.",
+          "synopsis": "filedo shell clipboard write [--text <text>] [--file <path>] [--format <auto|text|files>] [--max-bytes <size>] [--max-files <n>] [--secret-mode <warn|refuse>] [--private] [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--text",
+            "--file",
+            "--format",
+            "--max-bytes",
+            "--max-files",
+            "--secret-mode",
+            "--private",
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            16
+          ]
+        },
+        {
+          "name": "shell clipboard clear",
+          "aliases": [],
+          "summary": "Empty the local Windows clipboard with bounded retry.",
+          "synopsis": "filedo shell clipboard clear [--dry-run] [--stop-file <path>] [--json]",
+          "options": [
+            "--dry-run",
+            "--stop-file",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
             16
           ]
         }

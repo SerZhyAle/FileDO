@@ -1,7 +1,8 @@
 // Package servwire is the local channel between "filedo" and the filedoserv
 // service: one request line, one answer line, over a named pipe that only one
 // account of this computer can open. It carries read requests and one change, the
-// state of a Hyper-V guest; no operation takes a command line.
+// state of a Hyper-V guest and the privileged operations of privops, each typed
+// and behind an owner's switch; no operation takes a shell command line.
 package servwire
 
 import (
@@ -14,6 +15,7 @@ import (
 	"filedo/fileholders"
 	"filedo/hvguests"
 	"filedo/inspectrule"
+	"filedo/privops"
 	"filedo/winevents"
 )
 
@@ -40,6 +42,7 @@ const (
 	OpStatus        = "status"
 	OpSizes         = "sizes"
 	OpList          = "list"
+	OpFileActivity  = "file-activity"
 	OpPastProcesses = "past-processes"
 	OpPastLoad      = "past-load"
 	OpPastFolders   = "past-folders"
@@ -70,13 +73,13 @@ func IsAdminOp(op string) bool {
 	case OpHealth, OpProcesses, OpHolders, OpEvents, OpLockedFile, OpVMs, OpVMChange:
 		return true
 	}
-	return false
+	return IsPrivOp(op)
 }
 
 // IsBaseOp reports whether op is one of the operations over the index and the
 // history, which are not noted.
 func IsBaseOp(op string) bool {
-	return op == OpStatus || op == OpSizes || op == OpList || IsPastOp(op)
+	return op == OpStatus || op == OpSizes || op == OpList || op == OpFileActivity || IsPastOp(op)
 }
 
 // IsPastOp reports whether op is one of the read-only history operations.
@@ -147,6 +150,18 @@ type Request struct {
 	Guest       string `json:"guest,omitempty"`
 	Change      string `json:"change,omitempty"`
 	WaitSeconds int    `json:"waitSeconds,omitempty"`
+
+	// "file-activity" only: cross-session volatile file activity hints.
+	FileActivity *FileActivityRequest `json:"fileActivity,omitempty"`
+
+	// Each of the privileged operations carries only its own member.
+	PrivService     *privops.ServiceRequest     `json:"privService,omitempty"`
+	PrivEnv         *privops.EnvRequest         `json:"privEnv,omitempty"`
+	PrivFirewall    *privops.FirewallRequest    `json:"privFirewall,omitempty"`
+	PrivHosts       *privops.HostsRequest       `json:"privHosts,omitempty"`
+	PrivInstaller   *privops.InstallerRequest   `json:"privInstaller,omitempty"`
+	PrivElevatedRun *privops.ElevatedRunRequest `json:"privElevatedRun,omitempty"`
+	PrivRollback    *privops.RollbackRequest    `json:"privRollback,omitempty"`
 }
 
 // LockedFile is the head of the answer of "locked-file". Size bytes follow the
@@ -264,7 +279,18 @@ func (r *Request) valid() bool {
 	if r.Op != OpVMChange && (r.Guest != "" || r.Change != "" || r.WaitSeconds != 0) {
 		return false
 	}
+	if r.Op != OpFileActivity && r.FileActivity != nil {
+		return false
+	}
+	if IsPrivOp(r.Op) {
+		return r.validPriv()
+	}
+	if r.hasPrivMember() {
+		return false
+	}
 	switch r.Op {
+	case OpFileActivity:
+		return !listOnly && !pastOnly && r.Path == "" && r.MaxDepth == 0 && r.FileActivity.valid()
 	case OpVMChange:
 		return !listOnly && !pastOnly && r.Path == "" && r.MaxDepth == 0 &&
 			r.Guest != "" && len(r.Guest) <= maxGuestName && hvguests.IsChange(r.Change) &&
@@ -326,7 +352,7 @@ func IsDriveName(s string) bool {
 }
 
 // Answer is the reply to one request. When OK is false only Protocol and
-// Refusal mean anything; otherwise the member named by the operation is set.
+// Refusal (and PrivRefusal) mean anything; otherwise the member named by the operation is set.
 type Answer struct {
 	Protocol int       `json:"protocol"`
 	OK       bool      `json:"ok"`
@@ -341,13 +367,26 @@ type Answer struct {
 	PastLoad      *PastLoad      `json:"pastLoad,omitempty"`
 	PastFolders   *PastFolders   `json:"pastFolders,omitempty"`
 
-	Health    *drivehealth.Counters `json:"health,omitempty"`
-	Processes []Process             `json:"processes,omitempty"`
-	Holders   []fileholders.Holder  `json:"holders,omitempty"`
-	Events    *Events               `json:"events,omitempty"`
-	File      *LockedFile           `json:"file,omitempty"`
-	VMs       *VMs                  `json:"vms,omitempty"`
-	VMChange  *hvguests.Outcome     `json:"vmChange,omitempty"`
+	Health       *drivehealth.Counters `json:"health,omitempty"`
+	Processes    []Process             `json:"processes,omitempty"`
+	Holders      []fileholders.Holder  `json:"holders,omitempty"`
+	Events       *Events               `json:"events,omitempty"`
+	File         *LockedFile           `json:"file,omitempty"`
+	VMs          *VMs                  `json:"vms,omitempty"`
+	VMChange     *hvguests.Outcome     `json:"vmChange,omitempty"`
+	FileActivity *FileActivityAnswer   `json:"fileActivity,omitempty"`
+
+	PrivStatus      *privops.StatusResult      `json:"privStatus,omitempty"`
+	PrivService     *privops.ServiceResult     `json:"privService,omitempty"`
+	PrivEnv         *privops.EnvResult         `json:"privEnv,omitempty"`
+	PrivFirewall    *privops.FirewallResult    `json:"privFirewall,omitempty"`
+	PrivHosts       *privops.HostsResult       `json:"privHosts,omitempty"`
+	PrivInstaller   *privops.InstallerResult   `json:"privInstaller,omitempty"`
+	PrivElevatedRun *privops.ElevatedRunResult `json:"privElevatedRun,omitempty"`
+	PrivRollback    *privops.RollbackResult    `json:"privRollback,omitempty"`
+	// PrivRefusal names the owner's switch or the reason of a refused
+	// privileged operation.
+	PrivRefusal *privops.RefusalError `json:"privRefusal,omitempty"`
 
 	// Body gives the File.Size bytes of a locked file. The server sends them
 	// after the answer line and closes it in every case.

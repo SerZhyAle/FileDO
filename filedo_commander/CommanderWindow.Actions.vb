@@ -882,7 +882,7 @@ Partial Public NotInheritable Class CommanderWindow
             grouped.Add(MenuGrouping.MakeGroup(placesTitle, MenuGrouping.PartitionItems(placeItems, LanguageCode, placesTitle, budget, placesIcon).Cast(Of Control)(), iconFactory:=placesIcon))
         End If
         If exchangeControls.Count > 0 Then
-            Dim devicesGroup = MenuGrouping.MakeGroup(ExchangeTexts.T("exch.devices", LanguageCode), Nothing, iconFactory:=MenuIconFactory(MenuGlyphs.ForRole("exch.devices")))
+            Dim devicesGroup = MenuGrouping.MakeGroup(ExchangeTexts.T("exch.button", LanguageCode), Nothing, iconFactory:=MenuIconFactory(MenuGlyphs.ForRole("exch.devices")))
             PopulateExchangeSubmenu(devicesGroup.Items, host, budget)
             grouped.Add(devicesGroup)
         End If

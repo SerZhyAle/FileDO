@@ -187,21 +187,29 @@ type copyRunStats struct {
 	// excludes counts directories and files omitted by --exclude-dir /
 	// --exclude-file rules for this run (FILEDO-0359).
 	excludes *copyExcludeTracker
+
+	// host routes global reads/writes and output; nil keeps CLI behavior.
+	host *copyHost
 }
 
 // maxCopyNotes is how many problems the summary repeats.
 const maxCopyNotes = 20
 
 func newCopyRunStats(verb string) *copyRunStats {
+	return newCopyRunStatsWithHost(verb, nil)
+}
+
+func newCopyRunStatsWithHost(verb string, host *copyHost) *copyRunStats {
 	return &copyRunStats{
 		verb:     verb,
-		excludes: newCopyExcludeTracker(copyExcludes),
+		excludes: newCopyExcludeTrackerWithHost(host.copyFlags().Excludes, host),
+		host:     host,
 	}
 }
 
 // note prints a problem at once and keeps the first few for the summary.
 func (s *copyRunStats) note(line string) {
-	fmt.Printf("\n%s\n", line)
+	s.host.printf("\n%s\n", line)
 	s.mu.Lock()
 	if len(s.notes) < maxCopyNotes {
 		s.notes = append(s.notes, line)
@@ -223,7 +231,7 @@ func (s *copyRunStats) recordFailure(path string, err error) {
 	s.keepDiskFull(err)
 	s.keepInUse(err)
 	s.causes.keep(err)
-	runItem("failed", path, err.Error())
+	s.host.recordItem("failed", path, err.Error())
 	s.note(fmt.Sprintf("FAILED: %s: %v", path, err))
 }
 
@@ -298,12 +306,12 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 		s.alreadyThere.Add(1)
 	case skipTargetDiffers:
 		s.kept.Add(1)
-		clashKeptCount.Add(1)
+		s.host.recordKeptClash()
 		why := "already exists with a different size or time"
 		if di, derr := os.Lstat(dst); derr == nil && di.IsDir() {
 			why = "is a folder where the source has a file"
 		}
-		runConflictItem("kept", dst, "", string(ConflictKeep), why)
+		s.host.recordConflictItem("kept", dst, "", string(ConflictKeep), why)
 		s.note(fmt.Sprintf("KEPT: %s %s and was not overwritten", dst, why))
 	default:
 		s.unverified.Add(1)
@@ -311,7 +319,7 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 		if err != nil {
 			reason = err.Error()
 		}
-		runItem("skipped", dst, reason)
+		s.host.recordItem("skipped", dst, reason)
 		s.note(fmt.Sprintf("NOT CHECKED: %s could not be looked at (%v) - skipped, not overwritten", dst, err))
 	}
 	return false
@@ -320,21 +328,21 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 // recordDamagedSkip counts a source the skip list names.
 func (s *copyRunStats) recordDamagedSkip(path, listPath string) {
 	s.damagedSkipped.Add(1)
-	runItem("skipped", path, "on damaged-file list")
+	s.host.recordItem("skipped", path, "on damaged-file list")
 	s.note(fmt.Sprintf("SKIPPED: %s is on the damaged-file list %s", path, listPath))
 }
 
 // recordCollision counts a source whose name folds onto another's.
 func (s *copyRunStats) recordCollision(path, winner string) {
 	s.collisions.Add(1)
-	runItem("skipped", path, "case-insensitive name collision")
+	s.host.recordItem("skipped", path, "case-insensitive name collision")
 	s.note(fmt.Sprintf("NAME COLLISION: %s and %s differ only in case and would land on one target name - only %s is copied", path, winner, winner))
 }
 
 // recordPartialSource counts a source that is an unfinished copy itself.
 func (s *copyRunStats) recordPartialSource(path string) {
 	s.partialsSkipped.Add(1)
-	runItem("skipped", path, "unfinished partial copy")
+	s.host.recordItem("skipped", path, "unfinished partial copy")
 	s.note(fmt.Sprintf("SKIPPED: %s is an unfinished copy (%s) and is not copied", path, partialSuffix))
 }
 
@@ -343,7 +351,7 @@ func (s *copyRunStats) recordPartialSource(path string) {
 // It is something left behind, so it counts toward incomplete() (AUD-07-F1).
 func (s *copyRunStats) recordSpecial(path string) {
 	s.specialSkipped.Add(1)
-	runItem("skipped", path, "not a regular file (link/junction)")
+	s.host.recordItem("skipped", path, "not a regular file (link/junction)")
 	s.note(fmt.Sprintf("SKIPPED: %s is not a regular file (a junction or link is not followed) - not copied", path))
 }
 
@@ -355,7 +363,7 @@ func (s *copyRunStats) incomplete() int64 {
 
 // wantsSafeRetry: the run failed files a damaged-disk pass could still get.
 func (s *copyRunStats) wantsSafeRetry() bool {
-	return s.retryable.Load() > 0 && !runStopRequested()
+	return s.retryable.Load() > 0 && !s.host.stopRequested()
 }
 
 // finish prints the summary, records the numbers and returns the run's
@@ -363,52 +371,57 @@ func (s *copyRunStats) wantsSafeRetry() bool {
 // counts when any is not. A stopped run returns nil - its verdict is
 // `Stopped`, and "Error: stopped" would be noise.
 func (s *copyRunStats) finish() error {
-	runNumber("copiedFiles", s.copied.Load())
-	runNumber("copiedBytes", s.copiedBytes.Load())
-	runNumber("alreadyThereFiles", s.alreadyThere.Load())
-	runNumber("keptFiles", s.kept.Load())
-	runNumber("uncheckedFiles", s.unverified.Load())
-	runNumber("failedFiles", s.failed.Load())
-	runNumber("damagedSkippedFiles", s.damagedSkipped.Load())
-	runNumber("nameCollisions", s.collisions.Load())
-	runNumber("notRegularFiles", s.specialSkipped.Load())
-	if copyConflictPolicy != ConflictDefault {
-		runData("conflictPolicy", string(copyConflictPolicy))
+	s.host.recordNumber("copiedFiles", s.copied.Load())
+	s.host.recordNumber("copiedBytes", s.copiedBytes.Load())
+	s.host.recordNumber("alreadyThereFiles", s.alreadyThere.Load())
+	s.host.recordNumber("keptFiles", s.kept.Load())
+	s.host.recordNumber("uncheckedFiles", s.unverified.Load())
+	s.host.recordNumber("failedFiles", s.failed.Load())
+	s.host.recordNumber("damagedSkippedFiles", s.damagedSkipped.Load())
+	s.host.recordNumber("nameCollisions", s.collisions.Load())
+	s.host.recordNumber("notRegularFiles", s.specialSkipped.Load())
+	policy := s.host.copyFlags().ConflictPolicy
+	if policy != ConflictDefault {
+		s.host.recordData("conflictPolicy", string(policy))
 	}
-	s.excludes.recordOutcome()
+	s.excludes.recordOutcomeTo(s.host)
 
-	fmt.Printf("\n%s summary: %d copied (%s), %d already at the target",
+	s.host.printf("\n%s summary: %d copied (%s), %d already at the target",
 		s.verb, s.copied.Load(), formatFileSize(s.copiedBytes.Load()), s.alreadyThere.Load())
 	if exText := s.excludes.summaryText(); exText != "" {
-		fmt.Printf(", %s", exText)
+		s.host.printf(", %s", exText)
 	}
 	if r := s.resumed.Load(); r > 0 {
-		runNumber("resumedFiles", r)
-		fmt.Printf(", %d resumed", r)
+		s.host.recordNumber("resumedFiles", r)
+		s.host.printf(", %d resumed", r)
 	}
-	if isVerifiedMode() || s.verified.Load() > 0 || s.verifyFailed.Load() > 0 {
+	if s.host.isVerified() || s.verified.Load() > 0 || s.verifyFailed.Load() > 0 {
 		v := s.verified.Load()
 		vf := s.verifyFailed.Load()
-		runNumber("verifiedFiles", v)
-		runNumber("verifyFailedFiles", vf)
-		fmt.Printf(", %d verified", v)
+		s.host.recordNumber("verifiedFiles", v)
+		s.host.recordNumber("verifyFailedFiles", vf)
+		s.host.printf(", %d verified", v)
 	}
 	parts := s.problemParts()
 	if len(parts) > 0 {
-		fmt.Printf(", %s", strings.Join(parts, ", "))
+		s.host.printf(", %s", strings.Join(parts, ", "))
 	}
-	fmt.Println()
+	s.host.println()
 	if n := s.partialsSkipped.Load(); n > 0 {
-		fmt.Printf("  %d unfinished copies (%s) in the source were not copied\n", n, partialSuffix)
+		s.host.printf("  %d unfinished copies (%s) in the source were not copied\n", n, partialSuffix)
 	}
 
-	if runStopRequested() {
-		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run with --resume to continue from the last checkpoint."})
-		fmt.Printf("Stopped before the end - the files copied so far are complete; nothing half-written is left under a final name.\n")
+	suggestedResume := ""
+	if !s.host.isIsolated() {
+		suggestedResume = buildResumeSuggestedCommand(activeRawDispatchArgs())
+	}
+	if s.host.stopRequested() {
+		s.host.recordNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: suggestedResume, Hint: "Re-run with --resume to continue from the last checkpoint."})
+		s.host.printf("Stopped before the end - the files copied so far are complete; nothing half-written is left under a final name.\n")
 		return nil
 	}
-	if guardTimeBudgetExpired() {
-		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run with --resume to continue from the last checkpoint."})
+	if s.host.timeBudgetExpired() {
+		s.host.recordNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: suggestedResume, Hint: "Re-run with --resume to continue from the last checkpoint."})
 		return guardBudgetErr(fmt.Sprintf("copied %d file(s) (%s)", s.copied.Load(), formatBytesInt64(s.copiedBytes.Load())))
 	}
 	if s.incomplete() == 0 {
@@ -420,21 +433,21 @@ func (s *copyRunStats) finish() error {
 	inUse := s.inUse
 	s.mu.Unlock()
 	if s.kept.Load() > 0 {
-		runNext(outcomeNext{AllowOption: "replace", Hint: "Pass replace to overwrite differing target files (previous versions go to the Recycle Bin)."})
+		s.host.recordNext(outcomeNext{AllowOption: "replace", Hint: "Pass replace to overwrite differing target files (previous versions go to the Recycle Bin)."})
 	}
 	if s.wantsSafeRetry() {
-		runNext(outcomeNext{Retryable: true, Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), SuggestedMode: "safecopy", Hint: "Retry with safecopy or --resume to recover remaining files."})
+		s.host.recordNext(outcomeNext{Retryable: true, Resumable: true, AllowOption: "--resume", SuggestedCommand: suggestedResume, SuggestedMode: "safecopy", Hint: "Retry with safecopy or --resume to recover remaining files."})
 	}
 	if inUse != 0 {
-		runNext(outcomeNext{Retryable: true, Hint: "Close the program holding the target file and retry."})
+		s.host.recordNext(outcomeNext{Retryable: true, Hint: "Close the program holding the target file and retry."})
 	}
 	if len(notes) > 0 {
-		fmt.Printf("Files that are not at the target:\n")
+		s.host.printf("Files that are not at the target:\n")
 		for _, n := range notes {
-			fmt.Printf("  %s\n", n)
+			s.host.printf("  %s\n", n)
 		}
 		if int64(len(notes)) < s.incomplete() {
-			fmt.Printf("  .. and %d more\n", s.incomplete()-int64(len(notes)))
+			s.host.printf("  .. and %d more\n", s.incomplete()-int64(len(notes)))
 		}
 	}
 	summary := fmt.Sprintf("%s incomplete: %s", s.verb, strings.Join(parts, ", "))

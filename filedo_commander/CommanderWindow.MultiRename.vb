@@ -6,9 +6,12 @@ Imports System.Globalization
 Imports System.Text.Json.Nodes
 Imports System.Threading
 Imports System.Windows.Automation
+Imports System.Windows.Threading
 
 ' FILEDO-0701: Ctrl+M - the multi-rename window over the selected files and folders.
 Partial Public Class CommanderWindow
+
+    Friend Const MultiRenameDebounceMs As Integer = 150
 
     ' Test seam: stands for the window; answers True for Start.
     Friend Property MultiRenamePromptForTest As Func(Of List(Of RenameRow), Boolean)
@@ -21,7 +24,7 @@ Partial Public Class CommanderWindow
     ' The optional CyrFlip step: it changes the preview only.
     Private Sub AddCyrFlipRow(owner As FoundProgram, role As Func(Of String, Brush), words As Func(Of String, String),
                               line As WrapPanel, layoutRoot As DockPanel, items As List(Of RenameItem),
-                              options As Func(Of RenameOptions), folder As String,
+                              disk As RenameDiskSnapshot, options As Func(Of RenameOptions), folder As String,
                               ByVal show As Action, ByVal setCorrection As Action(Of Dictionary(Of String, String)))
         If owner Is Nothing OrElse Not owner.Installed Then
             Dim note As New TextBlock() With {.Text = words("mren.noCyrFlip"), .TextWrapping = TextWrapping.Wrap,
@@ -48,7 +51,7 @@ Partial Public Class CommanderWindow
                     Dim o = options()
                     ' The correction is applied before the case change, so ask about the names without it.
                     o.CaseMode = RenameCase.Keep
-                    Dim stems = MultiRename.Preview(items, o, Nothing, ColumnRegistry).Select(Function(r) If(r.Item.IsFolder, r.NewName, IO.Path.GetFileNameWithoutExtension(r.NewName))).ToList()
+                    Dim stems = MultiRename.Preview(items, o, Nothing, ColumnRegistry, disk).Select(Function(r) If(r.Item.IsFolder, r.NewName, IO.Path.GetFileNameWithoutExtension(r.NewName))).ToList()
                     Dim pair = DirectCast(DirectCast(direction.SelectedItem, ComboBoxItem).Tag, Tuple(Of String, String))
                     Dim failure As ProgramCallReply = Nothing
                     layoutRoot.IsEnabled = False
@@ -81,8 +84,11 @@ Partial Public Class CommanderWindow
                 Dim rows = MultiRename.Preview(testItems, opts, Nothing, ColumnRegistry)
                 If MultiRenamePromptForTest.Invoke(rows) AndAlso MultiRename.Recheck(rows) Then plan = MultiRename.Plan(rows, folder)
             Else
-                Dim items = Await Task.Run(Function() MultiRename.ReadItems(paths))
-                plan = AskMultiRename(items, folder)
+                Dim loaded = Await Task.Run(Function()
+                                                Dim read = MultiRename.ReadItems(paths)
+                                                Return Tuple.Create(read, MultiRename.SnapshotDisk(read))
+                                            End Function)
+                plan = AskMultiRename(loaded.Item1, folder, loaded.Item2)
             End If
         Catch ex As Exception
             ShowNote(ActiveHost, TF("run.failed", "", ex.Message))
@@ -121,7 +127,9 @@ Partial Public Class CommanderWindow
         Return map
     End Function
 
-    Friend Function AskMultiRename(items As List(Of RenameItem), folder As String) As RunPlan
+    Friend Function AskMultiRename(items As List(Of RenameItem), folder As String,
+                                   Optional diskSnapshot As RenameDiskSnapshot = Nothing) As RunPlan
+        Dim disk = If(diskSnapshot, MultiRename.SnapshotDisk(items))
         Dim lang = LanguageCode
         Dim words = Function(key As String) CommanderText.T(key, lang)
         Dim title = ActionTexts.ActionName("files.multiRename", lang).TrimEnd("."c)
@@ -224,6 +232,9 @@ Partial Public Class CommanderWindow
         Dim loading = False
         Dim colCts As CancellationTokenSource = Nothing
         Dim dialogClosed = False
+        Dim debounceTimer As New DispatcherTimer(DispatcherPriority.Background, w.Dispatcher) With {
+            .Interval = TimeSpan.FromMilliseconds(MultiRenameDebounceMs)
+        }
         Dim cancelColResolve = Sub()
                                    Dim prev = Interlocked.Exchange(colCts, Nothing)
                                    If prev IsNot Nothing Then
@@ -236,6 +247,7 @@ Partial Public Class CommanderWindow
                                End Sub
         AddHandler w.Closed, Sub()
                                  dialogClosed = True
+                                 debounceTimer.Stop()
                                  cancelColResolve()
                              End Sub
 
@@ -250,21 +262,24 @@ Partial Public Class CommanderWindow
                           Return o
                       End Function
         Dim show = Sub()
-                       listView.Items.Clear()
-                       For Each r In rows
+                       Dim viewRows As New List(Of Object)(rows.Count)
+                       For i = 0 To rows.Count - 1
+                           Dim r = rows(i)
                            Dim key = If(r.Status = "missing" OrElse r.Status = "pending" OrElse r.Status = "stale" OrElse r.Status = "nested",
                                         "mren.status.", "prog.rename.status.") & r.Status
-                           listView.Items.Add(New With {.OldName = r.OldName, .NewName = r.NewName, .StateText = words(key)})
+                           viewRows.Add(New With {.OldName = r.OldName, .NewName = r.NewName, .StateText = words(key)})
                        Next
+                       listView.ItemsSource = viewRows
                        startBtn.IsEnabled = MultiRename.CanStart(rows)
                    End Sub
         ' An edit drops the correction: it belongs to the names it was made from.
         Dim refresh = Sub()
+                          debounceTimer.Stop()
                           If loading OrElse dialogClosed Then Return
                           correction = Nothing
                           Dim opts = options()
                           Dim reg = ColumnRegistry
-                          rows = MultiRename.Preview(items, opts, Nothing, reg)
+                          rows = MultiRename.Preview(items, opts, Nothing, reg, disk)
                           show()
                           Dim needed = MultiRename.ExtractColumnFields(opts).
                               Where(Function(spec) items.Any(Function(it) it.Exists AndAlso (it.ColumnValues Is Nothing OrElse Not it.ColumnValues.ContainsKey(spec)))).
@@ -287,14 +302,23 @@ Partial Public Class CommanderWindow
                                        w.Dispatcher.BeginInvoke(
                                            Sub()
                                                If token.IsCancellationRequested OrElse dialogClosed OrElse colCts IsNot cts Then Return
-                                               rows = MultiRename.Preview(items, options(), correction, reg)
+                                               rows = MultiRename.Preview(items, options(), correction, reg, disk)
                                                show()
                                            End Sub)
                                    End Sub, token)
                       End Sub
+        Dim scheduleRefresh = Sub()
+                                  If loading OrElse dialogClosed Then Return
+                                  debounceTimer.Stop()
+                                  debounceTimer.Start()
+                              End Sub
+        AddHandler debounceTimer.Tick, Sub()
+                                           debounceTimer.Stop()
+                                           refresh()
+                                       End Sub
 
         For Each field In {nameBox, extBox, findBox, replaceBox, startBox, stepBox, widthBox}
-            AddHandler field.TextChanged, Sub() refresh()
+            AddHandler field.TextChanged, Sub() scheduleRefresh()
         Next
         AddHandler regexBox.Click, Sub() refresh()
         AddHandler caseBox.SelectionChanged, Sub() refresh()
@@ -335,15 +359,21 @@ Partial Public Class CommanderWindow
         If MultiRenameShowsCyrFlip() Then
             newLine()
             Dim setCorr As Action(Of Dictionary(Of String, String)) = Sub(m)
+                                                                          debounceTimer.Stop()
                                                                           correction = m
-                                                                          rows = MultiRename.Preview(items, options(), correction, ColumnRegistry)
+                                                                          rows = MultiRename.Preview(items, options(), correction, ColumnRegistry, disk)
                                                                       End Sub
-            AddCyrFlipRow(FoundProgramByKey("cyrflip"), role, words, line, layoutRoot, items, options, folder, show, setCorr)
+            AddCyrFlipRow(FoundProgramByKey("cyrflip"), role, words, line, layoutRoot, items, disk, options, folder, show, setCorr)
         End If
 
         Dim confirmed = False
         AddHandler startBtn.Click,
             Sub()
+                If debounceTimer.IsEnabled Then
+                    debounceTimer.Stop()
+                    refresh()
+                End If
+                If Not MultiRename.CanStart(rows) Then Return
                 If Not MultiRename.Recheck(rows) Then
                     show()
                     Return

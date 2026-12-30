@@ -64,6 +64,8 @@ func TestSessionReplaceParity(t *testing.T) {
 		{"a.txt", []string{"replace-text", "a.txt", "--old", "a[a-z]+a", "--new", "omega", "--regex", "--no-undo"}},
 		{"a.txt", []string{"replace-text", "a.txt", "--old", "alpha", "--new", "alpha", "--no-undo"}},
 		{"a.txt", []string{"replace-text", "a.txt", "--old", "alpha", "--new", "omega", "--summary", "--no-undo"}},
+		{"a.txt", []string{"replace-text", "a.txt", "--line-endings", "lf", "--no-undo"}},
+		{"a.txt", []string{"replace-text", "a.txt", "--line-endings", "auto", "--no-undo"}},
 		{"bom.txt", []string{"replace-text", "bom.txt", "--old", "alpha", "--new", "omega", "--no-undo"}},
 		{`sub\doc.txt`, []string{"replace-text", `sub\doc.txt`, "--old", "alpha", "--new", "omega", "--no-undo"}},
 	}

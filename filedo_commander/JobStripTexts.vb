@@ -11,6 +11,8 @@ Public Module JobStripTexts
     Private ReadOnly Texts As New Dictionary(Of String, String())(StringComparer.Ordinal) From {
         {"strip.name", {"Jobs", "Задания", "Завдання", "Aufträge", "Tâches"}},
         {"strip.state.running", {"running", "идёт", "триває", "läuft", "en cours"}},
+        {"strip.phase.receiving", {"receiving", "приём", "отримання", "Empfang", "réception"}},
+        {"strip.phase.sending", {"sending", "отправка", "надсилання", "Senden", "envoi"}},
         {"strip.state.waiting", {"waiting", "ждёт", "чекає", "wartet", "en attente"}},
         {"strip.state.done", {"done", "готово", "готово", "fertig", "terminé"}},
         {"strip.state.problems", {"done with problems", "готово с проблемами", "готово з проблемами", "fertig mit Problemen", "terminé avec des problèmes"}},
@@ -54,6 +56,8 @@ Public Module JobStripTexts
         {"jobprog.noFiles", {"This job does not report progress for single files.", "Это задание не сообщает ход по отдельным файлам.", "Це завдання не повідомляє хід по окремих файлах.", "Dieser Auftrag meldet keinen Fortschritt für einzelne Dateien.", "Cette tâche ne signale pas la progression de chaque fichier."}},
         {"jobprog.notListed", {"Not listed: {0:N0}", "Не показано: {0:N0}", "Не показано: {0:N0}", "Nicht aufgeführt: {0:N0}", "Non affichés : {0:N0}"}},
         {"jobprog.state.copying", {"copying", "копируется", "копіюється", "wird kopiert", "en cours"}},
+        {"jobprog.state.receiving", {"receiving", "приём", "отримання", "Empfang", "réception"}},
+        {"jobprog.state.sending", {"sending", "отправка", "надсилання", "Senden", "envoi"}},
         {"jobprog.state.done", {"done", "готово", "готово", "fertig", "terminé"}},
         {"jobprog.state.failed", {"failed", "ошибка", "помилка", "fehlgeschlagen", "échec"}},
         {"jobprog.state.skipped", {"skipped", "пропущен", "пропущено", "übersprungen", "ignoré"}},

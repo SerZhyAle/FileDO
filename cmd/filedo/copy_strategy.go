@@ -217,9 +217,22 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 		notef("🔍 Performing advanced drive analysis...\n")
 	}
 
+	// Resolve relative non-UNC paths so drive extraction and kind detection match absolute paths.
+	resolveForDrive := func(p string) string {
+		if extractDriveLetter(p) != "" || strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, "//") {
+			return p
+		}
+		if abs, aerr := filepath.Abs(p); aerr == nil {
+			return abs
+		}
+		return p
+	}
+	srcForDrive := resolveForDrive(sourcePath)
+	dstForDrive := resolveForDrive(targetPath)
+
 	// Extract drive letters
-	sourceDrive := extractDriveLetter(sourcePath)
-	targetDrive := extractDriveLetter(targetPath)
+	sourceDrive := extractDriveLetter(srcForDrive)
+	targetDrive := extractDriveLetter(dstForDrive)
 
 	if sourceDrive == "" || targetDrive == "" {
 		// Fallback to basic analysis if drive letters can't be extracted
@@ -247,8 +260,8 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 		return AnalyzeCopyStrategy(sourcePath, targetPath)
 	}
 
-	sourceKind := detectOpDriveKind(sourcePath)
-	targetKind := detectOpDriveKind(targetPath)
+	sourceKind := detectOpDriveKind(srcForDrive)
+	targetKind := detectOpDriveKind(dstForDrive)
 	sourceInfo = applyCopyDriveKind(sourceInfo, sourceKind)
 	targetInfo = applyCopyDriveKind(targetInfo, targetKind)
 

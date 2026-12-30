@@ -45,13 +45,17 @@ Friend Module SelfTestFirstStart
 
         Dim store As New SettingsStore(Path.Combine(scratch, "first-corners"), "SELFTEST-PC")
         Dim owner As New CommanderWindow(store)
-        Dim screen As New FirstStartScreen(owner, Nothing)
-        Check("first-start:corners-basic-chosen", screen.Radio("corners", "basic").IsChecked.GetValueOrDefault())
+        Dim firstScreen As New FirstStartScreen(owner, Nothing, firstStart:=True)
+        Dim screen As New FirstStartScreen(owner, Nothing, firstStart:=False)
+        Check("first-start:corners-basic-chosen", firstScreen.Choices.Corners = "basic" AndAlso firstScreen.Radio("corners", "basic") Is Nothing AndAlso
+              Not FirstStartScreen.ShouldShowOnFirstStart(Nothing))
         Dim pictured = screen.PictureCorners()
         Dim target As SettingsStore = Nothing
-        owner.ApplyFirstStart(screen.Choices, Nothing, target)
+        owner.ApplyFirstStart(firstScreen.Choices, Nothing, target)
         Check("first-start:corners-bar-matches-picture", owner.Corners.Count > 0 AndAlso
-              Targets(owner.Corners.Left) = Targets(pictured.Left) AndAlso Targets(owner.Corners.Right) = Targets(pictured.Right))
+              Targets(owner.Corners.Left) = Targets(firstScreen.PictureCorners().Left) AndAlso
+              Targets(owner.Corners.Right) = Targets(firstScreen.PictureCorners().Right) AndAlso
+              pictured.Count = 0)
 
         owner.Corners.Right.Add(BarItem.Button(ButtonKind.Action, "view.hidden"))
         Dim reopened As New FirstStartScreen(owner, Nothing, firstStart:=False)
@@ -82,7 +86,7 @@ Friend Module SelfTestFirstStart
         Dim owner As New CommanderWindow(store)
         FirstStartScreen.MarkShown(store)
         Dim before = File.ReadAllText(store.SharedPart.FilePath)
-        Dim screen As New FirstStartScreen(owner, Nothing)
+        Dim screen As New FirstStartScreen(owner, Nothing, firstStart:=False)
 
         Dim later = {"language", "look", "keys", "take", "place"}.All(
             Function(q) screen.Radio(q, "") IsNot Nothing AndAlso screen.Radio(q, "").IsChecked.GetValueOrDefault())
@@ -120,7 +124,7 @@ Friend Module SelfTestFirstStart
         Dim placeHints As New List(Of String)()
         For Each lang In SharedPrefs.Languages
             SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = lang
-            Dim shown As New FirstStartScreen(owner, Nothing)
+            Dim shown As New FirstStartScreen(owner, Nothing, firstStart:=False)
             If shown.Window.Title = CommanderText.T("fs.title", lang) AndAlso shown.Window.Title <> "fs.title" Then titles.Add(lang)
             Dim notFound = CommanderText.T("fs.takeOver.notFound", lang)
             If notFound.Contains("->") AndAlso notFound.Contains("Total Commander") Then tcPaths.Add(lang)
@@ -183,7 +187,24 @@ Friend Module SelfTestFirstStart
         Dim store As New SettingsStore(Path.Combine(scratch, "first-answers"), "SELFTEST-PC")
         Dim owner As New CommanderWindow(store)
         FirstStartScreen.MarkShown(store)
-        Dim screen As New FirstStartScreen(owner, tc)
+        Dim screen As New FirstStartScreen(owner, tc, firstStart:=False)
+        Dim minimal As New FirstStartScreen(owner, tc, firstStart:=True)
+        Check("first-start:minimal-tc-only", FirstStartScreen.ShouldShowOnFirstStart(tc) AndAlso
+                                             minimal.Radio("take", "open") IsNot Nothing AndAlso
+                                             minimal.Radio("language", "") Is Nothing AndAlso
+                                             minimal.Radio("look", "") Is Nothing AndAlso
+                                             minimal.Radio("keys", "") Is Nothing AndAlso
+                                             minimal.Radio("place", "") Is Nothing AndAlso
+                                             minimal.Radio("corners", "basic") Is Nothing AndAlso
+                                             minimal.Choices.Corners = "basic")
+        Dim savedSchemes = owner.Schemes.Schemes.ToList()
+        owner.Schemes.Schemes.Clear()
+        Try
+            Dim noLooks As New FirstStartScreen(owner, Nothing, firstStart:=False)
+            Check("first-start:empty-look-omitted", noLooks.LookIds.Count = 0 AndAlso noLooks.Radio("look", "") Is Nothing AndAlso noLooks.Preview Is Nothing)
+        Finally
+            owner.Schemes.Schemes.AddRange(savedSchemes)
+        End Try
         Check("first-start:tc-look-first", tc IsNot Nothing AndAlso
                                            screen.LookIds.FirstOrDefault() = TcTakeover.SchemeId AndAlso
                                            screen.LookIds.Skip(1).FirstOrDefault() = SchemeLibrary.DefaultSchemeId,

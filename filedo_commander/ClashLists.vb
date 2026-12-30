@@ -103,21 +103,37 @@ Public Module ClashPlanner
     Public Function ClashingItems(plan As RunPlan) As List(Of String)
         Dim result As New List(Of String)()
         If plan Is Nothing OrElse String.IsNullOrEmpty(plan.Destination) Then Return result
+        RunPlanner.FindClashes(plan)
         Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        ' FILEDO-1986: looked up, not compared pair by pair: the clashes as a set, and under each folder above them.
+        Dim clashed As New HashSet(Of String)(plan.Clashes, StringComparer.OrdinalIgnoreCase)
+        Dim under As New Dictionary(Of String, List(Of String))(StringComparer.OrdinalIgnoreCase)
+        Dim top = plan.Destination.TrimEnd("\"c).Length
+        For Each c In plan.Clashes
+            Dim above = Path.GetDirectoryName(c)
+            While Not String.IsNullOrEmpty(above) AndAlso above.TrimEnd("\"c).Length >= top
+                Dim key = above.TrimEnd("\"c)
+                Dim held As List(Of String) = Nothing
+                If Not under.TryGetValue(key, held) Then
+                    held = New List(Of String)()
+                    under(key) = held
+                End If
+                held.Add(c)
+                above = Path.GetDirectoryName(above)
+            End While
+        Next
         For Each s In plan.Sources
             Dim normSrc = s.TrimEnd("\"c, "/"c)
             Dim target = RunPlanner.CopyTarget(plan, normSrc)
             If String.IsNullOrEmpty(target) Then Continue For
             Dim targetPrefix = target.TrimEnd("\"c) & "\"
-            If plan.Clashes.Any(Function(c) String.Equals(c, target, StringComparison.OrdinalIgnoreCase)) Then
+            Dim inside As List(Of String) = Nothing
+            If clashed.Contains(target) Then
                 If seen.Add(s) Then result.Add(s)
-            Else
-                For Each c In plan.Clashes
-                    If c.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase) Then
-                        Dim rel = c.Substring(targetPrefix.Length)
-                        Dim nested = Path.Combine(normSrc, rel)
-                        If seen.Add(nested) Then result.Add(nested)
-                    End If
+            ElseIf under.TryGetValue(target.TrimEnd("\"c), inside) Then
+                For Each c In inside
+                    Dim nested = Path.Combine(normSrc, c.Substring(targetPrefix.Length))
+                    If seen.Add(nested) Then result.Add(nested)
                 Next
             End If
         Next
@@ -389,7 +405,7 @@ Public Module ClashPlanner
         Dim items = If(record.Items <= 1 AndAlso Not String.IsNullOrEmpty(record.FirstItem),
                        LeafName(record.FirstItem),
                        If(record.Items > 0, FormatItemCount(record.Items, lang), CommanderText.T("undoList.items", lang)))
-        Dim dest = If(record.Destination, "")
+        Dim dest = DevicePlace.DisplayPath(If(record.Destination, ""), lang)
         Select Case record.Kind
             Case RunKind.Copy : Return FormatLocalized("run.copy", lang, items, dest)
             Case RunKind.Move : Return FormatLocalized("run.move", lang, items, dest)
@@ -529,29 +545,30 @@ Public Module ClashPlanner
             itemsText = CommanderText.T("undoList.items", lang)
         End If
 
+        Dim displayDest = DevicePlace.DisplayPath(destination, lang)
         Select Case verb
             Case "copy", "fastcopy", "synccopy", "balanced", "maxcopy", "smartcopy", "safecopy"
-                If destination <> "" Then Return FormatLocalized("run.copy", lang, itemsText, destination)
-                Return verb & " " & itemsText
+                If displayDest <> "" Then Return DevicePlace.SanitizeText(FormatLocalized("run.copy", lang, itemsText, displayDest), lang)
+                Return DevicePlace.SanitizeText(verb & " " & itemsText, lang)
             Case "move"
                 If sources.Count = 1 AndAlso destination <> "" AndAlso SameParentDir(sources(0), destination) Then
-                    Return FormatLocalized("run.rename", lang, itemsText, LeafName(destination))
+                    Return DevicePlace.SanitizeText(FormatLocalized("run.rename", lang, itemsText, LeafName(destination)), lang)
                 End If
-                If destination <> "" Then Return FormatLocalized("run.move", lang, itemsText, destination)
-                Return verb & " " & itemsText
+                If displayDest <> "" Then Return DevicePlace.SanitizeText(FormatLocalized("run.move", lang, itemsText, displayDest), lang)
+                Return DevicePlace.SanitizeText(verb & " " & itemsText, lang)
             Case "delete"
-                Return FormatLocalized(If(isPermanent, "run.deleteNow", "run.delete"), lang, itemsText)
+                Return DevicePlace.SanitizeText(FormatLocalized(If(isPermanent, "run.deleteNow", "run.delete"), lang, itemsText), lang)
             Case "mkdir"
-                Return FormatLocalized("run.newFolder", lang, If(destination <> "", destination, itemsText))
+                Return DevicePlace.SanitizeText(FormatLocalized("run.newFolder", lang, If(displayDest <> "", displayDest, itemsText)), lang)
             Case "attrib"
-                Return FormatLocalized("run.attributes", lang, itemsText)
+                Return DevicePlace.SanitizeText(FormatLocalized("run.attributes", lang, itemsText), lang)
             Case "touch"
-                Return FormatLocalized("run.dates", lang, itemsText)
+                Return DevicePlace.SanitizeText(FormatLocalized("run.dates", lang, itemsText), lang)
             Case Else
                 Dim head = If(verb <> "", verb, job.RunId)
-                If destination <> "" Then Return head & " " & itemsText & " -> " & destination
-                If sources.Count > 0 OrElse itemsFrom <> "" OrElse job.TotalItems > 0 Then Return head & " " & itemsText
-                Return head
+                If displayDest <> "" Then Return DevicePlace.SanitizeText(head & " " & itemsText & " -> " & displayDest, lang)
+                If sources.Count > 0 OrElse itemsFrom <> "" OrElse job.TotalItems > 0 Then Return DevicePlace.SanitizeText(head & " " & itemsText, lang)
+                Return DevicePlace.SanitizeText(head, lang)
         End Select
     End Function
 
@@ -612,10 +629,20 @@ Public NotInheritable Class ClashListWindow
     Public Shared Function Ask(owner As Window, items As IList(Of String), lang As String, role As Func(Of String, Brush),
                                Optional fallback As ClashDecision = ClashDecision.Skip,
                                Optional destination As String = "") As List(Of ClashItem)
+        Dim readResult As Func(Of List(Of ClashItem)) = Nothing
+        Dim w = Build(owner, items, lang, role, readResult, fallback, destination)
+        If w.ShowDialog() <> True Then Return Nothing
+        Return readResult()
+    End Function
+
+    Friend Shared Function Build(owner As Window, items As IList(Of String), lang As String, role As Func(Of String, Brush),
+                                 ByRef readResult As Func(Of List(Of ClashItem)),
+                                 Optional fallback As ClashDecision = ClashDecision.Skip,
+                                 Optional destination As String = "") As Window
         Dim T = Function(k As String) CommanderText.T(k, lang)
         Dim decisions = {ClashDecision.Replace, ClashDecision.Skip, ClashDecision.Rename, ClashDecision.Newer}
         Dim decisionLabels = decisions.Select(Function(d) T("clash." & ConflictWord(d))).ToArray()
-        Dim rows = items.Select(Function(i) New ClashRow(i, fallback, BuildDetail(i, destination), decisions, decisionLabels)).ToList()
+        Dim rows = items.Select(Function(i) New ClashRow(i, fallback, BuildDetail(i, destination), decisions, decisionLabels, lang)).ToList()
         Dim w = MakeWindow(T("clash.title"), role)
         w.Owner = owner
         If owner IsNot Nothing Then w.FontFamily = owner.FontFamily
@@ -633,6 +660,14 @@ Public NotInheritable Class ClashListWindow
         bottom.Children.Insert(0, CommanderHelp.DialogHelp(w, CommanderHelpContent.Clashes, lang, role))
         DockPanel.SetDock(bottom, Dock.Bottom)
         layout.Children.Add(bottom)
+        If Not String.IsNullOrEmpty(destination) Then
+            Dim destLine As New TextBlock() With {.Text = DevicePlace.DisplayPath(destination, lang),
+                                                  .Foreground = role("TextSecondary"),
+                                                  .Margin = New Thickness(0, 0, 0, 6),
+                                                  .TextTrimming = TextTrimming.CharacterEllipsis}
+            DockPanel.SetDock(destLine, Dock.Top)
+            layout.Children.Add(destLine)
+        End If
         Dim allRow As New StackPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 8)}
         allRow.Children.Add(New TextBlock() With {.Text = T("clash.forAll"), .VerticalAlignment = VerticalAlignment.Center, .Foreground = role("TextPrimary")})
         AutomationProperties.SetAutomationId(allRow, "help:clash-all")
@@ -654,8 +689,8 @@ Public NotInheritable Class ClashListWindow
         w.Content = layout
         AddHandler ok.Click, Sub() w.DialogResult = True
         AddHandler w.Loaded, Sub() If rows.Count > 0 Then list.Focus() Else ok.Focus()
-        If w.ShowDialog() <> True Then Return Nothing
-        Return rows.Select(Function(r) New ClashItem() With {.Item = r.Item, .Decision = r.Decision}).ToList()
+        readResult = Function() rows.Select(Function(r) New ClashItem() With {.Item = r.Item, .Decision = r.Decision}).ToList()
+        Return w
     End Function
 
     Friend Shared Function CreateListBox(itemsSource As IEnumerable, decisionLabels As String(), role As Func(Of String, Brush)) As ListBox
@@ -678,13 +713,13 @@ Public NotInheritable Class ClashListWindow
         comboFactory.SetValue(DockPanel.DockProperty, Dock.Right)
         comboFactory.SetValue(ItemsControl.ItemsSourceProperty, decisionLabels)
         comboFactory.SetBinding(Selector.SelectedIndexProperty, New Binding("DecisionIndex") With {.Mode = BindingMode.TwoWay})
-        comboFactory.SetBinding(AutomationProperties.NameProperty, New Binding("Item"))
+        comboFactory.SetBinding(AutomationProperties.NameProperty, New Binding("DisplayItem"))
         comboFactory.SetValue(AutomationProperties.AutomationIdProperty, "help:clash-each")
         rowFactory.AppendChild(comboFactory)
 
         Dim textStackFactory As New FrameworkElementFactory(GetType(StackPanel))
         Dim itemFactory As New FrameworkElementFactory(GetType(TextBlock))
-        itemFactory.SetBinding(TextBlock.TextProperty, New Binding("Item"))
+        itemFactory.SetBinding(TextBlock.TextProperty, New Binding("DisplayItem"))
         itemFactory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis)
         itemFactory.SetValue(TextBlock.ForegroundProperty, role("TextPrimary"))
         textStackFactory.AppendChild(itemFactory)
@@ -702,6 +737,7 @@ Public NotInheritable Class ClashListWindow
     End Function
 
     Friend Shared Function BuildDetail(srcPath As String, destination As String) As String
+        If DevicePlace.IsPlacePath(srcPath) OrElse DevicePlace.IsPlacePath(destination) Then Return ""
         Dim parts As New List(Of String)()
         Try
             If File.Exists(srcPath) Then
@@ -736,11 +772,12 @@ Public NotInheritable Class ClashListWindow
         Private _decisionIndex As Integer
 
         Public ReadOnly Property Item As String
+        Public ReadOnly Property DisplayItem As String
         Public ReadOnly Property Detail As String
 
         ' What a screen reader says for the row.
         Public Overrides Function ToString() As String
-            Return Item
+            Return DisplayItem
         End Function
 
         Public Property DecisionIndex As Integer
@@ -761,8 +798,10 @@ Public NotInheritable Class ClashListWindow
             End Get
         End Property
 
-        Public Sub New(item As String, fallback As ClashDecision, detail As String, decisions As ClashDecision(), labels As String())
+        Public Sub New(item As String, fallback As ClashDecision, detail As String, decisions As ClashDecision(), labels As String(),
+                       Optional lang As String = Nothing)
             Me.Item = item
+            Me.DisplayItem = DevicePlace.DisplayPath(item, lang)
             Me.Detail = detail
             _decisions = decisions
             _decisionIndex = Math.Max(0, Array.IndexOf(decisions, fallback))

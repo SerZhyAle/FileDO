@@ -741,3 +741,322 @@ func TestWaitTextScanner_LeavesAnUnchangedFileClosed(t *testing.T) {
 		t.Fatalf("an unchanged file was opened %d times in 20 looks", opened)
 	}
 }
+
+func setupWaitMessageTestConfig(t *testing.T, messagesDir string) string {
+	t.Helper()
+	stateDir := t.TempDir()
+	t.Setenv("FILEDO_STATE_DIR", stateDir)
+	raw, err := json.Marshal(map[string]interface{}{
+		"agents": map[string]interface{}{
+			"messagesDir": messagesDir,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, cliSettingsFileName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return stateDir
+}
+
+func TestWait_MessageParseArgs(t *testing.T) {
+	o, err := parseWaitArgs([]string{"--message", "--timeout", "5s"})
+	if err != nil || !o.waitMessage || o.timeout != 5*time.Second {
+		t.Fatalf("basic --message: got %+v, err=%v", o, err)
+	}
+	if o.conditionLabel() != "agent-message" || o.targetLabel() != "agent-message" {
+		t.Fatalf("labels: cond=%q target=%q", o.conditionLabel(), o.targetLabel())
+	}
+
+	o, err = parseWaitArgs([]string{"--message", "--kind", "stop,pause", "--kind", "Attention", "--kind", "stop", "--agent-id", "a1", "--project", "p1", "--ticket", "T-1", "--poll", "50ms", "--timeout", "5s"})
+	if err != nil || !o.waitMessage || !slices.Equal(o.msgKinds, []string{"stop", "pause", "attention"}) ||
+		o.agentID != "a1" || o.agentProject != "p1" || o.agentTicket != "T-1" || o.poll != 50*time.Millisecond {
+		t.Fatalf("full --message: got %+v, err=%v", o, err)
+	}
+
+	badCases := [][]string{
+		{"--message"},
+		{"--message=true", "--timeout", "5s"},
+		{"--message", "--kind", "invalid", "--timeout", "5s"},
+		{"--message", "--kind", "", "--timeout", "5s"},
+		{"--message", "--kind", "stop,", "--timeout", "5s"},
+		{"--kind", "stop", "--timeout", "5s"},
+		{"--agent-id", "a1", "--timeout", "5s"},
+		{"--project", "p1", "--timeout", "5s"},
+		{"--ticket", "T-1", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--exists", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--absent", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--stable", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--unlocked", "--timeout", "5s"},
+		{"--message", "somefile.txt", "--contains", "x", "--timeout", "5s"},
+		{"--message", "--pid", "42", "--timeout", "5s"},
+		{"--message", "--port", "80", "--timeout", "5s"},
+		{"--message", "--listen-pid", "42", "--timeout", "5s"},
+		{"--message", "--url", "http://127.0.0.1", "--timeout", "5s"},
+		{"--message", "--device", "usb", "--timeout", "5s"},
+		{"--message", "--name", "notepad.exe", "--timeout", "5s"},
+		{"--message", "--for", "1s"},
+		{"--message", "--agent-id", "   ", "--timeout", "5s"},
+		{"--message", "--project", "bad\nkey", "--timeout", "5s"},
+		{"--message", "--ticket", "", "--timeout", "5s"},
+	}
+	for _, args := range badCases {
+		if _, err := parseWaitArgs(args); failureExitCode(err) != 10 {
+			t.Errorf("parseWaitArgs(%v): want exit 10, got %v (code %d)", args, err, failureExitCode(err))
+		}
+	}
+}
+
+func TestWait_MessageNotConfiguredAndUnknown(t *testing.T) {
+	// 1. Unconfigured messagesDir -> exit 10, refused, not-configured.
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	ans, code := runWaitJSONForTest(t, []string{"--message", "--timeout", "500ms"})
+	if code != 10 || ans.Status != "refused" || ans.Reason != reasonNotConfigured || ans.Data["status"] != agentsStatusNotConfigured {
+		t.Fatalf("not-configured: code=%d ans=%+v", code, ans)
+	}
+
+	// 2. Nonexistent configured messagesDir -> exit 2, unreadable, unknown.
+	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+	setupWaitMessageTestConfig(t, missingDir)
+	ans, code = runWaitJSONForTest(t, []string{"--message", "--timeout", "500ms"})
+	if code != 2 || ans.Status != "not-proven" || ans.Reason != reasonUnreadable || ans.Data["status"] != agentsStatusUnknown {
+		t.Fatalf("missing messagesDir: code=%d ans=%+v", code, ans)
+	}
+
+	// 3. Configured messagesDir is a regular file -> exit 2, unreadable, unknown.
+	filePath := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(filePath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setupWaitMessageTestConfig(t, filePath)
+	ans, code = runWaitJSONForTest(t, []string{"--message", "--timeout", "500ms"})
+	if code != 2 || ans.Status != "not-proven" || ans.Reason != reasonUnreadable || ans.Data["status"] != agentsStatusUnknown {
+		t.Fatalf("file messagesDir: code=%d ans=%+v", code, ans)
+	}
+
+	// 4. Invalid JSON in cli-settings.json -> exit 2, unreadable, unknown.
+	badState := t.TempDir()
+	t.Setenv("FILEDO_STATE_DIR", badState)
+	if err := os.WriteFile(filepath.Join(badState, cliSettingsFileName), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ans, code = runWaitJSONForTest(t, []string{"--message", "--timeout", "500ms"})
+	if code != 2 || ans.Status != "not-proven" || ans.Reason != reasonUnreadable || ans.Data["status"] != agentsStatusUnknown {
+		t.Fatalf("invalid settings JSON: code=%d ans=%+v", code, ans)
+	}
+}
+
+func TestWait_MessageWakesPromptlyAndReadOnly(t *testing.T) {
+	messagesDir := t.TempDir() // messages/ does not exist yet (proves ancestor watching)
+	setupWaitMessageTestConfig(t, messagesDir)
+	cfg := agentsConfig{MessagesDir: messagesDir}
+
+	sentCh := make(chan string, 1)
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		res := SendAgentMessage(cfg, agentSendRequest{
+			Kind:    agentMsgKindAttention,
+			ToAgent: "receiver-1",
+			Sender:  agentIdentity{ID: "sender-1", Name: "SenderOne", Program: "cli-test"},
+			Text:    "do not leak this secret body",
+		})
+		if res.Status == agentsStatusOK && res.Sent != nil {
+			sentCh <- res.Sent.ID
+		} else {
+			sentCh <- ""
+		}
+	}()
+
+	start := time.Now()
+	ans, code := runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--timeout", "3s"})
+	elapsed := time.Since(start)
+	sentID := <-sentCh
+	if sentID == "" {
+		t.Fatal("failed to send test message")
+	}
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("wake: want exit 0 done, got code=%d ans=%+v", code, ans)
+	}
+	if elapsed > 1500*time.Millisecond {
+		t.Fatalf("wake took too long: %v", elapsed)
+	}
+	if ans.Data["condition"] != "agent-message" || ans.Data["satisfied"] != true || ans.Data["watchMode"] != "native" {
+		t.Fatalf("unexpected data: %+v", ans.Data)
+	}
+	msg, ok := ans.Data["message"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("missing data.message: %+v", ans.Data)
+	}
+	if msg["id"] != sentID || msg["kind"] != agentMsgKindAttention || msg["readWith"] != mcpAgentsToolName || msg["at"] == "" {
+		t.Fatalf("unexpected data.message: %+v", msg)
+	}
+	if _, hasText := msg["text"]; hasText {
+		t.Fatalf("data.message must not leak message text: %+v", msg)
+	}
+	sender, ok := msg["sender"].(map[string]interface{})
+	if !ok || sender["id"] != "sender-1" || sender["name"] != "SenderOne" {
+		t.Fatalf("unexpected data.message.sender: %+v", msg["sender"])
+	}
+	target, ok := msg["target"].(map[string]interface{})
+	if !ok || target["type"] != agentTargetAgent || target["value"] != "receiver-1" {
+		t.Fatalf("unexpected data.message.target: %+v", msg["target"])
+	}
+	if _, err := os.Stat(filepath.Join(messagesDir, "acks")); !os.IsNotExist(err) {
+		t.Fatalf("wait --message must be strictly read-only; acks/ should not exist, err=%v", err)
+	}
+}
+
+func TestWait_MessageTimeoutWhenNoneArrives(t *testing.T) {
+	messagesDir := t.TempDir()
+	setupWaitMessageTestConfig(t, messagesDir)
+
+	ans, code := runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--timeout", "200ms", "--poll", "50ms"})
+	if code != 2 || ans.Status != "not-proven" || ans.Reason != reasonTimeout {
+		t.Fatalf("timeout: want exit 2 not-proven timeout, got code=%d ans=%+v", code, ans)
+	}
+	if ans.Data["condition"] != "agent-message" || ans.Data["satisfied"] != false {
+		t.Fatalf("timeout data: %+v", ans.Data)
+	}
+}
+
+func TestWait_MessageKindFilterAndOtherAgentsIgnored(t *testing.T) {
+	messagesDir := t.TempDir()
+	setupWaitMessageTestConfig(t, messagesDir)
+	cfg := agentsConfig{MessagesDir: messagesDir}
+
+	wantCh := make(chan string, 1)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_ = SendAgentMessage(cfg, agentSendRequest{
+			Kind:    agentMsgKindInfo,
+			ToAgent: "receiver-1",
+			Sender:  agentIdentity{ID: "sender-a", Name: "SenderA"},
+			Text:    "filtered out by kind",
+		})
+		time.Sleep(40 * time.Millisecond)
+		_ = SendAgentMessage(cfg, agentSendRequest{
+			Kind:    agentMsgKindStop,
+			ToAgent: "other-agent",
+			Sender:  agentIdentity{ID: "sender-b", Name: "SenderB"},
+			Text:    "for someone else",
+		})
+		time.Sleep(50 * time.Millisecond)
+		res := SendAgentMessage(cfg, agentSendRequest{
+			Kind:      agentMsgKindStop,
+			ToProject: "proj-x",
+			Sender:    agentIdentity{ID: "sender-c", Name: "SenderC"},
+			Text:      "matching stop",
+		})
+		if res.Status == agentsStatusOK && res.Sent != nil {
+			wantCh <- res.Sent.ID
+		} else {
+			wantCh <- ""
+		}
+	}()
+
+	ans, code := runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--project", "proj-x", "--kind", "stop,pause", "--timeout", "3s"})
+	wantID := <-wantCh
+	if wantID == "" {
+		t.Fatal("failed to send matching stop message")
+	}
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("filtered wake: code=%d ans=%+v", code, ans)
+	}
+	msg := ans.Data["message"].(map[string]interface{})
+	if msg["id"] != wantID || msg["kind"] != agentMsgKindStop {
+		t.Fatalf("expected message %s (stop), got %+v", wantID, msg)
+	}
+	target := msg["target"].(map[string]interface{})
+	if target["type"] != agentTargetProject || target["value"] != "proj-x" {
+		t.Fatalf("unexpected target: %+v", target)
+	}
+}
+
+func TestWait_MessageIgnoresPreExistingUnconfirmedPauseAndNetworkPoll(t *testing.T) {
+	messagesDir := t.TempDir()
+	setupWaitMessageTestConfig(t, messagesDir)
+	cfg := agentsConfig{MessagesDir: messagesDir}
+
+	pauseRes := SendAgentMessage(cfg, agentSendRequest{
+		Kind:       agentMsgKindPause,
+		ToAgent:    "receiver-1",
+		Sender:     agentIdentity{ID: "sender-p", Name: "SenderPause"},
+		Text:       "pre-existing pause",
+		TTLMinutes: 10,
+	})
+	if pauseRes.Status != agentsStatusOK {
+		t.Fatalf("seed pause failed: %+v", pauseRes)
+	}
+
+	// Pre-existing unconfirmed pause must not wake wait --message.
+	ans, code := runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--timeout", "200ms", "--poll", "50ms"})
+	if code != 2 || ans.Status != "not-proven" || ans.Reason != reasonTimeout {
+		t.Fatalf("pre-existing pause should time out, got code=%d ans=%+v", code, ans)
+	}
+
+	// A new attention message arriving after start wakes even while old pause remains unconfirmed.
+	newCh := make(chan string, 1)
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		res := SendAgentMessage(cfg, agentSendRequest{
+			Kind:    agentMsgKindAttention,
+			ToAgent: "receiver-1",
+			Sender:  agentIdentity{ID: "sender-new", Name: "SenderNew"},
+			Text:    "new attention",
+		})
+		if res.Status == agentsStatusOK && res.Sent != nil {
+			newCh <- res.Sent.ID
+		} else {
+			newCh <- ""
+		}
+	}()
+
+	ans, code = runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--timeout", "3s"})
+	newID := <-newCh
+	if newID == "" {
+		t.Fatal("failed to send new attention message")
+	}
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("new attention wake: code=%d ans=%+v", code, ans)
+	}
+	msg := ans.Data["message"].(map[string]interface{})
+	if msg["id"] != newID || msg["kind"] != agentMsgKindAttention {
+		t.Fatalf("expected new attention %s, got %+v", newID, msg)
+	}
+
+	// Network path stub uses watchMode="poll" and wakes on a new message.
+	oldNet := waitIsNetworkPathFn
+	waitIsNetworkPathFn = func(string) bool { return true }
+	defer func() { waitIsNetworkPathFn = oldNet }()
+
+	netCh := make(chan string, 1)
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		res := SendAgentMessage(cfg, agentSendRequest{
+			Kind:    agentMsgKindInfo,
+			ToAgent: "receiver-1",
+			Sender:  agentIdentity{ID: "sender-net", Name: "SenderNet"},
+			Text:    "net poll info",
+		})
+		if res.Status == agentsStatusOK && res.Sent != nil {
+			netCh <- res.Sent.ID
+		} else {
+			netCh <- ""
+		}
+	}()
+
+	ans, code = runWaitJSONForTest(t, []string{"--message", "--agent-id", "receiver-1", "--poll", "40ms", "--timeout", "3s"})
+	netID := <-netCh
+	if netID == "" {
+		t.Fatal("failed to send network poll message")
+	}
+	if code != 0 || ans.Status != "done" || ans.Data["watchMode"] != "poll" {
+		t.Fatalf("network poll wake: code=%d ans=%+v", code, ans)
+	}
+	msg = ans.Data["message"].(map[string]interface{})
+	if msg["id"] != netID {
+		t.Fatalf("expected net message %s, got %+v", netID, msg)
+	}
+}

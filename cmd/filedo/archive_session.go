@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"filedo/backupzip"
 )
 
 // `archive extract <zip> --entry <name>` with --text or --base64, answered inside
@@ -57,6 +59,7 @@ func sessionArchiveRead(args []string, workDir string, cancelled func() bool) (a
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) { // as openZip
 		return machineAnswer{}, false, false
 	}
+	backupzip.UseInflater(zr)
 
 	files := make([]map[string]interface{}, 0, len(o.entries))
 	maxBytes := archiveTextMaxBytes(o)

@@ -60,9 +60,31 @@ type volumeSet struct {
 	// change in tests.
 	ownerSwitch func(windows.Token) bool
 	applyGuest  func(ctx context.Context, op, name string, wait time.Duration) hvguests.Outcome
+	activity    *fileActivityStore
+	priv        *privileged // nil: every privileged operation is refused
 
 	mu     sync.Mutex
 	byRoot map[byte]*followed
+}
+
+func (v *volumeSet) fileActivity() *fileActivityStore {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.activity == nil {
+		v.activity = newFileActivityStore(time.Now)
+	}
+	return v.activity
+}
+
+func (v *volumeSet) handleFileActivity(req *servwire.Request) *servwire.Answer {
+	if req.FileActivity == nil {
+		return servwire.Refuse(servwire.RefusalBadRequest)
+	}
+	return &servwire.Answer{
+		Protocol:     servwire.Protocol,
+		OK:           true,
+		FileActivity: v.fileActivity().apply(req.FileActivity),
+	}
 }
 
 // run keeps the set equal to the volumes that are there, until ctx ends; then
@@ -198,8 +220,14 @@ func (v *volumeSet) handle(ctx context.Context, req *servwire.Request, caller wi
 	if req.Op == servwire.OpStatus {
 		return &servwire.Answer{OK: true, Status: v.status()}
 	}
+	if req.Op == servwire.OpFileActivity {
+		return v.handleFileActivity(req)
+	}
 	if servwire.IsPastOp(req.Op) {
 		return v.handlePast(ctx, req, caller)
+	}
+	if servwire.IsPrivOp(req.Op) {
+		return v.privileged(ctx, req, caller) // noted in its own audit log
 	}
 	if servwire.IsAdminOp(req.Op) {
 		return v.question(ctx, req, caller)

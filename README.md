@@ -1028,6 +1028,42 @@ The six switches the build scripts call - `filedo_win.exe selftest run`, `help-p
 
 Development tools and agents can read `docs/CLI.md` and run `filedo commands --json` to see what FileDO can be asked to do; `filedo status`, `filedo job list` and `filedo vd status json` give the product’s state without a screenshot. Guide: [commands for scripts and agents](https://serzhyale.github.io/FileDO/guides/commands.html).
 
+### FileDO as an MCP Server for Agents
+
+`filedo mcp` runs FileDO as a Model Context Protocol (MCP) server, so an agent program can do file and system steps through FileDO. It talks JSON-RPC over stdin and stdout and runs on Windows only, with protocol versions 2026-07-28, 2025-11-25 and 2025-06-18. The client has to find `filedo`: the Microsoft Store package, the MSI and winget put it on `PATH`; with the ZIP, give the full path to `filedo.exe`.
+
+Connect it to Claude Code or Codex with one command:
+
+```
+claude mcp add --scope user filedo -- filedo mcp
+codex mcp add filedo -- filedo mcp
+```
+
+Other clients take the same command in their JSON settings:
+
+```json
+{ "mcpServers": { "filedo": { "command": "filedo", "args": ["mcp"] } } }
+```
+
+The agent gets functions for:
+
+- listings and folder sizes, checksums and comparing;
+- searching and reading text, also inside zip archives, and editing or writing text files;
+- copy, move and delete (single or in batches), undo, and waiting for a file, a process or a port;
+- file facts, running processes and the computer's history recorded by the FileDOServ service;
+- Android logs and packages, power actions, devices and leases;
+- background runs, managed sessions and messages between agents;
+- system queries, network checks, process control, data files, file tools, archives, scheduled tasks and virtual machines.
+
+Answers are JSON. With `host`, the functions that support it run on a configured Windows computer over SSH or on an Android device over adb.
+
+Before you connect it:
+
+- **Delete and move through MCP are permanent** - nothing goes to the Recycle Bin. The same is true for files that `copy` or `copy_batch` overwrite with `replace`, and for text changed by `replace_text` or `write_text`. `undo` reverts command-line runs.
+- `delete`, `move` and `move_batch` require `yes`, and the agent passes it itself: FileDO does not ask a person. The permission prompts of your agent program are where a human approves.
+- Running external programs is off until an administrator turns it on; registering a scheduled task follows the same rule.
+- Power actions and virtual machine changes need the Settings switch **Let other programs ask FileDO to work with my files, screen, clipboard or the network**, which is off by default.
+
 ---
 
 ## FileDO Commander

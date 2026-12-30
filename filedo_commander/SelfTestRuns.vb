@@ -116,6 +116,10 @@ Friend Module SelfTestRuns
         Dim inner = Directory.GetFiles(sub_)(0)
         File.WriteAllText(Path.Combine(dst, "sub", Path.GetFileName(inner)), "other")
         Dim clash = RunPlanner.Copy({files(0), files(1), sub_}, dst)
+        Check("runs:plan-does-not-look", Not clash.ClashesSearched AndAlso clash.Clashes.Count = 0 AndAlso clash.FoldersListed = 0)
+        RunPlanner.FindClashes(clash)
+        RunPlanner.FindClashes(clash)
+        Check("runs:plan-clash-folders-listed-once", clash.FoldersListed = 2, clash.FoldersListed.ToString(Globalization.CultureInfo.InvariantCulture))
         Check("runs:plan-clashes-listed", clash.Clashes.Count = 2 AndAlso clash.ClashesComplete AndAlso
               clash.Clashes.Contains(Path.Combine(dst, Path.GetFileName(files(0)))) AndAlso
               clash.Clashes.Contains(Path.Combine(dst, "sub", Path.GetFileName(inner))), String.Join("; ", clash.Clashes))
@@ -138,7 +142,7 @@ Friend Module SelfTestRuns
 
     ' ---- store ------------------------------------------------------------------------------------
 
-    Private Sub CheckStore(root As String)
+    Friend Sub CheckStore(root As String)
         Dim store As New RunStore(Path.Combine(root, "store-static"))
         Dim t0 = DateTime.UtcNow.AddMinutes(-10)
         Dim records = {
@@ -166,6 +170,100 @@ Friend Module SelfTestRuns
         Check("runs:store-ctrl-z-newest", settledLast IsNot Nothing AndAlso settledLast.Id = "c", If(settledLast?.Id, "none"))
         store.Prune(2)
         Check("runs:store-prune", store.All().Count = 2)
+
+        ' FILEDO-1989: default RunStore during self-tests is isolated away from the real profile.
+        Dim defaultRuns = Path.GetFullPath(RunStore.OpenDefault().Folder)
+        Dim realRuns = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO", "Commander", "runs"))
+        Dim tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+        Check("runs:store-selftest-isolated",
+              defaultRuns.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase) AndAlso
+              defaultRuns.Contains("filedo_commander_selftest_", StringComparison.OrdinalIgnoreCase) AndAlso
+              Not String.Equals(defaultRuns, realRuns, StringComparison.OrdinalIgnoreCase),
+              defaultRuns)
+
+        ' FILEDO-1989: dead hosted records (dead card process or aged cardless with dead host) are settled and pruned,
+        ' including .items.txt and .items.chain.json sidecars, while real completed runs remain untouched.
+        Dim deadCards = Path.Combine(root, "cards-dead")
+        Directory.CreateDirectory(deadCards)
+        File.WriteAllText(Path.Combine(deadCards, "dead-card.json"), "{""state"":""running"",""pid"":99999,""pidStart"":12345}")
+        Dim deadStore As New RunStore(Path.Combine(root, "store-hosted-dead")) With {
+            .CardsDir = deadCards,
+            .IsHostAlive = Function() False,
+            .IsProcessAlive = Function(pid, start) False
+        }
+        Dim oldTime = DateTime.UtcNow.AddDays(-2)
+        Dim recDeadCard As New RunRecord() With {.Id = "20261201-100000-000-1-1", .Kind = RunKind.Copy, .Started = oldTime, .State = "running", .HostRunId = "dead-card"}
+        Dim recOldNoCard As New RunRecord() With {.Id = "20261201-100000-000-1-2", .Kind = RunKind.Copy, .Started = oldTime, .State = "running", .HostRunId = "t1"}
+        Dim recRealDone As New RunRecord() With {.Id = "20261130-100000-000-1-1", .Kind = RunKind.Copy, .Started = DateTime.UtcNow.AddDays(-3), .State = "done", .FileDoRun = 50}
+        deadStore.Save(recDeadCard)
+        deadStore.Save(recOldNoCard)
+        deadStore.Save(recRealDone)
+        File.WriteAllText(deadStore.PathOf(recDeadCard.Id, ".items.txt"), "x")
+        File.WriteAllText(deadStore.PathOf(recDeadCard.Id, ".items.chain.json"), "{}")
+        Dim deadCut = deadStore.Settle()
+        Dim bothCut = deadCut.Count = 2 AndAlso deadStore.Load(recDeadCard.Id)?.State = "cut-off" AndAlso deadStore.Load(recOldNoCard.Id)?.State = "cut-off"
+        deadStore.Prune()
+        Dim deadGone = Not File.Exists(deadStore.PathOf(recDeadCard.Id, ".json")) AndAlso
+                       Not File.Exists(deadStore.PathOf(recDeadCard.Id, ".items.txt")) AndAlso
+                       Not File.Exists(deadStore.PathOf(recDeadCard.Id, ".items.chain.json")) AndAlso
+                       Not File.Exists(deadStore.PathOf(recOldNoCard.Id, ".json"))
+        Dim realAfter = deadStore.Load(recRealDone.Id)
+        Dim realKept = realAfter IsNot Nothing AndAlso realAfter.State = "done" AndAlso realAfter.FileDoRun = 50
+        Check("runs:store-hosted-dead-settled-and-pruned", bothCut AndAlso deadGone AndAlso realKept,
+              $"cut={deadCut.Count} deadGone={deadGone} realKept={realKept}")
+
+        ' FILEDO-1989: live hosted records (real live process card and old cardless with live host) stay untouched.
+        Dim liveCards = Path.Combine(root, "cards-live")
+        Directory.CreateDirectory(liveCards)
+        Dim selfProc = Process.GetCurrentProcess()
+        Dim selfStart = selfProc.StartTime.ToFileTimeUtc()
+        File.WriteAllText(Path.Combine(liveCards, "live-card.json"),
+                          "{""state"":""running"",""pid"":" & selfProc.Id.ToString(Globalization.CultureInfo.InvariantCulture) &
+                          ",""pidStart"":" & selfStart.ToString(Globalization.CultureInfo.InvariantCulture) & "}")
+        Dim liveStore As New RunStore(Path.Combine(root, "store-hosted-live")) With {
+            .CardsDir = liveCards,
+            .IsHostAlive = Function() True
+        }
+        Dim recLiveCard As New RunRecord() With {.Id = "20261201-110000-000-1-1", .Kind = RunKind.Copy, .Started = oldTime, .State = "running", .HostRunId = "live-card"}
+        Dim recLiveHost As New RunRecord() With {.Id = "20261201-110000-000-1-2", .Kind = RunKind.Copy, .Started = oldTime, .State = "running", .HostRunId = "t2"}
+        liveStore.Save(recLiveCard)
+        liveStore.Save(recLiveHost)
+        Dim liveCut = liveStore.Settle()
+        liveStore.Prune()
+        Check("runs:store-hosted-live-untouched",
+              liveCut.Count = 0 AndAlso liveStore.Load(recLiveCard.Id)?.State = "running" AndAlso liveStore.Load(recLiveHost.Id)?.State = "running",
+              $"cut={liveCut.Count}")
+
+        ' FILEDO-1989: with 1,000 records, LastUndoable reads newest first and completes in <= 5 ms without reading all files.
+        Dim perfStore As New RunStore(Path.Combine(root, "store-perf-1000"))
+        Dim firstId = ""
+        Dim perfBase = DateTime.UtcNow.AddHours(-2)
+        For i = 1 To 1000
+            Dim id = perfStore.NewId()
+            If i = 1 Then firstId = id
+            Dim rec As New RunRecord() With {
+                .Id = id,
+                .Kind = If(i >= 998, RunKind.Undo, RunKind.Copy),
+                .Started = perfBase.AddMilliseconds(i),
+                .State = If(i = 995, "done", If(i <= 994, "running", "done")),
+                .FileDoRun = If(i = 995, 995L, If(i >= 998, CLng(i), 0L))
+            }
+            perfStore.Save(rec)
+        Next
+        perfStore.Load(firstId)
+        Dim sw = Diagnostics.Stopwatch.StartNew()
+        Dim foundUndo = perfStore.LastUndoable()
+        sw.Stop()
+        Dim undoFilesRead = perfStore.LastFilesRead
+        Dim newestNonUndo = perfStore.FindLast(Function(r) r.Kind <> RunKind.Undo)
+        Dim nonUndoFilesRead = perfStore.LastFilesRead
+        Dim byRun = perfStore.FindUndoableByFileDoRun(995L)
+        Check("runs:store-last-undoable-1000-fast",
+              foundUndo IsNot Nothing AndAlso foundUndo.FileDoRun = 995L AndAlso
+              undoFilesRead <= 10 AndAlso sw.ElapsedMilliseconds <= 5 AndAlso
+              newestNonUndo IsNot Nothing AndAlso newestNonUndo.Kind <> RunKind.Undo AndAlso nonUndoFilesRead <= 5 AndAlso
+              byRun.Count = 1 AndAlso byRun(0).FileDoRun = 995L,
+              $"run={If(foundUndo?.FileDoRun, -1)} read={undoFilesRead} ms={sw.ElapsedMilliseconds} nonUndoRead={nonUndoFilesRead} byRun={byRun.Count}")
     End Sub
 
     Private Sub CheckQuestions(root As String)
@@ -309,8 +407,11 @@ Friend Module SelfTestRuns
         File.WriteAllText(keepCopy, "kept by the copy - a longer text")
         File.WriteAllText(keepMove, "kept by the move - a longer text")
         Dim cp = RunPlanner.Copy({fifty(1)}, clashDst)
+        RunPlanner.FindClashes(cp)
         Dim cr = RunNow(cp, store, exe)
-        Dim mr = RunNow(RunPlanner.Move({fifty(2)}, clashDst), store, exe)
+        Dim mp = RunPlanner.Move({fifty(2)}, clashDst)
+        RunPlanner.FindClashes(mp)
+        Dim mr = RunNow(mp, store, exe)
         Check("runs:clash-kept-listed", cr.State = "done" AndAlso cr.ClashCount = 1 AndAlso cr.Clashes.Contains(keepCopy) AndAlso
               File.ReadAllText(keepCopy) = "kept by the copy - a longer text" AndAlso mr.ClashCount = 1 AndAlso
               File.ReadAllText(keepMove) = "kept by the move - a longer text" AndAlso File.Exists(fifty(2)),

@@ -170,7 +170,11 @@ Friend Module SelfTestM5Settings
         Dim hidden = Tags(w)
         Dim menu = w.BuildDriveMenu(w.LeftHost, New List(Of DriveEntry)())
         Dim heading = ExchangeTexts.T("exch.devices", w.LanguageCode)
-        Dim noDevices = Not menu.Items.OfType(Of MenuItem)().Any(Function(m) TryCast(m.Header, String) = heading) AndAlso
+        Dim myDevicesHeading = PersonalTexts.T("my-devices", w.LanguageCode)
+        Dim noDevices = Not menu.Items.OfType(Of MenuItem)().Any(Function(m)
+                                                                     Dim h = TryCast(m.Header, String)
+                                                                     Return h = heading OrElse h = myDevicesHeading
+                                                                 End Function) AndAlso
                         w.LeftHost.ExtraDriveButton.Invoke() Is Nothing
         Check("places-hidden", Not hidden.Contains("place.devices") AndAlso Not hidden.Contains("place.received") AndAlso
               hidden.Contains("place.connect") AndAlso noDevices, String.Join(",", hidden) & " devices-gone=" & noDevices)

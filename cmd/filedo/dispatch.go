@@ -101,6 +101,12 @@ func verbOf(word string) string {
 		{"tempdir", list_of_flags_for_tempdir},
 		{"process", list_of_flags_for_process},
 		{"android", list_of_flags_for_android},
+		{"agents", list_of_flags_for_agents},
+		{"session", list_of_flags_for_session},
+		{"devices", list_of_flags_for_devices},
+		{"gateway", list_of_flags_for_gateway},
+		{"priv", list_of_flags_for_priv},
+		{"shell", list_of_flags_for_shell},
 	} {
 		if contains(v.aliases, w) {
 			return v.name
@@ -649,7 +655,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	}
 
 	if rOpts.Any() && verbOf(first) == "" {
-		if len(args) >= 2 && isFdsecOp(args[1]) {
+		if verbOf(first) != "shell" && len(args) >= 2 && isFdsecOp(args[1]) {
 			op := strings.ToLower(args[1])
 			if op == "reveal" || op == "rev" {
 				usageFailure(op, args, "%v", refuseUnsupportedResume("reveal", rOpts))
@@ -668,14 +674,17 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	}
 
 	// Target-first container verbs run ahead of any path probe: a mask target
-	// (`*.txt secure`) never passes os.Stat.
-	if handled, err := fdsecDispatchTarget(args, hl); handled {
-		if err != nil {
-			reportFdsecError(err, hl)
-			return err
+	// (`*.txt secure`) never passes os.Stat. `filedo shell reveal <path>` is
+	// the shell verb, never a target-first fdsec reveal.
+	if verbOf(first) != "shell" {
+		if handled, err := fdsecDispatchTarget(args, hl); handled {
+			if err != nil {
+				reportFdsecError(err, hl)
+				return err
+			}
+			hl.SetSuccess()
+			return nil
 		}
-		hl.SetSuccess()
-		return nil
 	}
 
 	if itemsFromRequested(args[1:]) {
@@ -826,6 +835,9 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		if verb == "fetch" && len(rest) >= 1 {
 			capVerb = "fetch " + strings.ToLower(rest[0])
+		}
+		if verb == "shell" && len(rest) >= 2 && strings.EqualFold(rest[0], "clipboard") {
+			capVerb = "shell clipboard " + strings.ToLower(rest[1])
 		}
 		if gErr := refuseUnsupportedGuardrails(capVerb, gCaps); gErr != nil {
 			usageFailure(capVerb, args, "%v", gErr)
@@ -1186,6 +1198,54 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		return finishVerb(handleLockCommand(rest, hl), hl)
 
+	case "agents":
+		if aErr := refuseAtomicOnReadOnly("agents", "agent coordination messages are not an atomic file transaction"); aErr != nil {
+			beginRun(runActs, "agents", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleAgentsCommand(rest, hl), hl)
+
+	case "session":
+		if aErr := refuseAtomicOnReadOnly("session", "managed process sessions are not an atomic file transaction"); aErr != nil {
+			beginRun(runActs, "session", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleSessionCommand(rest, hl), hl)
+
+	case "gateway":
+		if aErr := refuseAtomicOnReadOnly("gateway", "the resident engine is not an atomic file transaction"); aErr != nil {
+			beginRun(runActs, "gateway", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleGatewayCommand(rest, hl), hl)
+
+	case "priv":
+		if aErr := refuseAtomicOnReadOnly("priv", "privileged service operations use their own rollback snapshots, not --atomic"); aErr != nil {
+			beginRun(runActs, "priv", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handlePrivCommand(rest, hl), hl)
+
+	case "shell":
+		if aErr := refuseAtomicOnReadOnly("shell", "desktop shell operations are not an atomic file transaction"); aErr != nil {
+			beginRun(runActs, "shell", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleShellCommand(rest, hl), hl)
+
+	case "devices":
+		if aErr := refuseAtomicOnReadOnly("devices", "device operations are not an atomic file transaction"); aErr != nil {
+			beginRun(runActs, "devices", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleDevicesCommand(rest, hl), hl)
+
 	case "watch", "tail":
 		verb := verbOf(lower)
 		if aErr := refuseAtomicOnReadOnly(verb, "watching changes is read-only"); aErr != nil {
@@ -1432,8 +1492,31 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}},
 	}
 	if tp, ok := twoPath[verb]; ok {
+		targetMode := copyTargetAuto
 		if verb != "compare" {
+			filtered, mode, _, tErr := extractCopyTargetMode(verb, rest)
+			if tErr != nil {
+				beginRun(runActs, tp.op, "", args)
+				reportRunError(tErr, hl)
+				return tErr
+			}
+			rest = filtered
+			targetMode = mode
 			pos, extras := splitCopyPositionals(rest)
+			if targetMode == copyTargetExact {
+				if len(pos) < 2 {
+					usageFailure(lower, args, "%s requires source and target paths", verb)
+					return errLineFailed
+				}
+				if vErr := validateCopyExactTarget(verb, pos[:len(pos)-1], listUsed, pos[len(pos)-1]); vErr != nil {
+					beginRun(runActs, tp.op, pos[0], args)
+					reportRunError(vErr, hl)
+					return vErr
+				}
+			} else if targetMode == copyTargetInto && len(pos) < 2 {
+				usageFailure(lower, args, "%s requires source and target paths", verb)
+				return errLineFailed
+			}
 			expanded, used, err := expandCopyMasks(verb, pos)
 			if err != nil {
 				beginRun(runActs, tp.op, summarizeTargetList(pos), args)
@@ -1473,6 +1556,16 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			usageFailure(lower, args, "%s requires source and target paths", verb)
 			return errLineFailed
 		}
+		dstArg := rest[1]
+		if verb != "compare" && targetMode == copyTargetInto {
+			resolvedDst, rErr := resolveCopyIntoSingleTarget(verb, rest[0], dstArg)
+			if rErr != nil {
+				beginRun(runActs, tp.op, rest[0], args)
+				reportRunError(rErr, hl)
+				return rErr
+			}
+			dstArg = resolvedDst
+		}
 		hl.SetCommand(tp.op, rest[0], tp.op)
 		kind := runActs
 		if tp.judge != nil && tp.judge(rest[2:]) {
@@ -1482,7 +1575,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		if err := refuseRawDeviceOrAbs(rest[0]); err != nil {
 			return finishVerb(err, hl)
 		}
-		if err := refuseRawDeviceOrAbs(rest[1]); err != nil {
+		if err := refuseRawDeviceOrAbs(dstArg); err != nil {
 			return finishVerb(err, hl)
 		}
 		restoreModes, rmErr := applyPendingRunModes(tp.op)
@@ -1491,7 +1584,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			return rmErr
 		}
 		defer restoreModes()
-		return finishVerb(tp.run(rest[0], rest[1], rest[2:]), hl)
+		return finishVerb(tp.run(rest[0], dstArg, rest[2:]), hl)
 	}
 
 	usageFailure(lower, args, "Unknown command %q", first)
@@ -1571,7 +1664,7 @@ func canonicalBatchVerb(args []string) string {
 	if isHelpWord(first) {
 		return "help"
 	}
-	if len(args) >= 2 && isFdsecOp(args[1]) {
+	if verbOf(first) != "shell" && len(args) >= 2 && isFdsecOp(args[1]) {
 		switch strings.ToLower(args[1]) {
 		case "secure", "sec":
 			return "secure"
@@ -1588,6 +1681,37 @@ func canonicalBatchVerb(args []string) string {
 	}
 	if v := verbOf(first); v != "" {
 		switch v {
+		case "agents":
+			if len(args) >= 2 {
+				return "agents " + redactCredentialTarget(strings.ToLower(args[1]))
+			}
+			return "agents"
+		case "session":
+			if len(args) >= 2 {
+				return "session " + redactCredentialTarget(strings.ToLower(args[1]))
+			}
+			return "session"
+		case "gateway":
+			if len(args) >= 2 {
+				return "gateway " + redactCredentialTarget(strings.ToLower(args[1]))
+			}
+			return "gateway"
+		case "priv":
+			if len(args) >= 2 {
+				return "priv " + redactCredentialTarget(strings.ToLower(args[1]))
+			}
+			return "priv"
+		case "shell":
+			if len(args) >= 3 {
+				sub := strings.ToLower(args[1])
+				if sub == "shortcut" || sub == "recycle" || sub == "drive" || sub == "clipboard" {
+					return "shell " + sub + " " + redactCredentialTarget(strings.ToLower(args[2]))
+				}
+			}
+			if len(args) >= 2 {
+				return "shell " + redactCredentialTarget(strings.ToLower(args[1]))
+			}
+			return "shell"
 		case "from":
 			return "batch"
 		case "copy":

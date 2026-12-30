@@ -439,6 +439,28 @@ func TestRemoteCLIWrite_AllCommandsAndAliases(t *testing.T) {
 			},
 		},
 		{
+			name:       "replace_text_line_endings_only",
+			args:       []string{"replace-text", `Z:\Work\app.conf`, "--line-endings", "crlf", "--host", "Box1"},
+			wantTool:   "replace_text",
+			wantHistOp: "replace-text",
+			checkArg: func(t *testing.T, a map[string]interface{}) {
+				if _, has := a["pairs"]; has || a["line-endings"] != "crlf" {
+					t.Fatalf("expected line-endings alone: %+v", a)
+				}
+			},
+		},
+		{
+			name:       "write_text_line_endings",
+			args:       []string{"write-text", `Z:\Work\note.txt`, "--text", "hello\n", "--append", "--line-endings=auto", "--host", "Box1"},
+			wantTool:   "write_text",
+			wantHistOp: "write-text",
+			checkArg: func(t *testing.T, a map[string]interface{}) {
+				if a["line-endings"] != "auto" || a["mode"] != "append" {
+					t.Fatalf("expected line-endings=auto with append: %+v", a)
+				}
+			},
+		},
+		{
 			name:       "write_text_single",
 			args:       []string{"write-text", `Z:\Work\note.txt`, "--text", "hello", "--replace", "--create-parents", "--host", "Box1"},
 			wantTool:   "write_text",
@@ -471,6 +493,52 @@ func TestRemoteCLIWrite_AllCommandsAndAliases(t *testing.T) {
 				writes := a["writes"].([]interface{})
 				if len(writes) != 1 || writes[0].(map[string]interface{})["mode"] != "replace" {
 					t.Fatalf("unexpected writes manifest args: %+v", a)
+				}
+			},
+		},
+		{
+			name:       "write_text_expect_version_single",
+			args:       []string{"write-text", `Z:\Work\ver.txt`, "--text", "hi", "--replace", "--expect-version", "sha256:" + strings.Repeat("AB", 32), "--host", "Box1"},
+			wantTool:   "write_text",
+			wantHistOp: "write-text",
+			checkArg: func(t *testing.T, a map[string]interface{}) {
+				want := "sha256:" + strings.Repeat("ab", 32)
+				if a["expect-version"] != want {
+					t.Fatalf("expected expect-version=%q, got %+v", want, a)
+				}
+			},
+		},
+		{
+			name:       "write_text_expect_version_encoding",
+			args:       []string{"write-text", `Z:\Work\verenc.txt`, "--text", "hi", "--replace", "--encoding", "utf-8", "--expect-version", "missing", "--host", "Box1"},
+			wantTool:   "write_text",
+			wantHistOp: "write-text",
+			checkArg: func(t *testing.T, a map[string]interface{}) {
+				writes := a["writes"].([]interface{})
+				w0 := writes[0].(map[string]interface{})
+				if w0["expect-version"] != "missing" {
+					t.Fatalf("expected writes[0].expect-version=missing, got %+v", w0)
+				}
+			},
+		},
+		{
+			name: "write_text_expect_version_manifest",
+			args: func() []string {
+				m := filepath.Join(t.TempDir(), "ver-writes.jsonl")
+				line := `{"path":"Z:\\Work\\m.txt","text":"ok","mode":"replace","expectVersion":"sha256:` + strings.Repeat("CD", 32) + `"}` + "\n"
+				if err := os.WriteFile(m, []byte(line), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return []string{"write-text", "--writes-from", m, "--host", "Box1"}
+			}(),
+			wantTool:   "write_text",
+			wantHistOp: "write-text",
+			checkArg: func(t *testing.T, a map[string]interface{}) {
+				writes := a["writes"].([]interface{})
+				w0 := writes[0].(map[string]interface{})
+				want := "sha256:" + strings.Repeat("cd", 32)
+				if w0["expect-version"] != want {
+					t.Fatalf("expected manifest writes[0].expect-version=%q, got %+v", want, w0)
 				}
 			},
 		},
@@ -770,6 +838,8 @@ func TestRemoteCLIWrite_DisallowedFlagsAndUnsupportedCommands(t *testing.T) {
 	_, launches, _ := setupRemoteCLIWriteTestEnv(t, testRemoteHostsSettings, nil)
 	refused := [][]string{
 		{"write-text", `Z:\a.txt`, "--text", "x", "--dry-run", "--host", "Box1"},
+		{"write-text", `Z:\a.txt`, "--text", "x", "--expect-version", "bad", "--host", "Box1"},
+		{"write-text", "--writes-from", "m.jsonl", "--expect-version", "missing", "--host", "Box1"},
 		{"undo", "list", "--dry-run", "--host", "Box1"},
 		{"delete", `Z:\a.txt`, "--plan-out", filepath.Join(t.TempDir(), "p.json"), "--host", "Box1"},
 		{"delete", `Z:\a.txt`, "--receipt", filepath.Join(t.TempDir(), "r.json"), "--host", "Box1"},
@@ -809,5 +879,61 @@ func TestRemoteCLIWrite_UndoMissingAffectedPathsFailsClosed(t *testing.T) {
 	}
 	if entries := readRemoteCLIWriteHistory(t, stateDir); len(entries) != 1 || entries[0].Host != "Box1" || entries[0].ExitCode == 0 {
 		t.Fatalf("expected 1 failed undo history entry, got %+v", entries)
+	}
+}
+
+func TestRemoteCLIWrite_CopyIntoAndTo(t *testing.T) {
+	// --into sets MCP destination (folder), even without a trailing backslash.
+	spec, err := remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\src\a.txt`, `D:\dst`, "--into"})
+	if err != nil {
+		t.Fatalf("--into failed: %v", err)
+	}
+	if string(spec.toolArgs["destination"]) != `"D:\\dst"` || spec.toolArgs["to"] != nil {
+		t.Fatalf("--into args = %+v, want destination", spec.toolArgs)
+	}
+
+	// --into=<dir> supplies destination inline.
+	spec, err = remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\src\a.txt`, `--into=D:\dst2`})
+	if err != nil {
+		t.Fatalf("--into=<dir> failed: %v", err)
+	}
+	if string(spec.toolArgs["destination"]) != `"D:\\dst2"` || spec.toolArgs["to"] != nil {
+		t.Fatalf("--into=<dir> args = %+v, want destination", spec.toolArgs)
+	}
+
+	// --to sets MCP to (exact path).
+	spec, err = remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\src\a.txt`, `D:\dst\b.txt`, "--to"})
+	if err != nil {
+		t.Fatalf("--to failed: %v", err)
+	}
+	if string(spec.toolArgs["to"]) != `"D:\\dst\\b.txt"` || spec.toolArgs["destination"] != nil {
+		t.Fatalf("--to args = %+v, want to", spec.toolArgs)
+	}
+
+	// --to=<path> supplies exact destination inline.
+	spec, err = remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\src\a.txt`, `--to=D:\dst\c.txt`})
+	if err != nil {
+		t.Fatalf("--to=<path> failed: %v", err)
+	}
+	if string(spec.toolArgs["to"]) != `"D:\\dst\\c.txt"` || spec.toolArgs["destination"] != nil {
+		t.Fatalf("--to=<path> args = %+v, want to", spec.toolArgs)
+	}
+
+	// Conflict --into + --to refused.
+	if _, err := remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\a.txt`, `D:\b`, "--into", "--to"}); err == nil || !strings.Contains(err.Error(), "--to") {
+		t.Fatalf("expected --into+--to refusal, got %v", err)
+	}
+
+	// --to with trailing backslash refused naming --into.
+	if _, err := remoteBuildCopyMoveSpecFor(false, false, "BoxA", []string{`D:\a.txt`, `D:\dst\`, "--to"}); err == nil || !strings.Contains(err.Error(), "--into") {
+		t.Fatalf("expected --to trailing-slash refusal naming --into, got %v", err)
+	}
+
+	// --into / --to on move refused with replacement hints.
+	if _, err := remoteBuildCopyMoveSpecFor(true, false, "BoxA", []string{`D:\a.txt`, `D:\dst`, "--into"}); err == nil || !strings.Contains(err.Error(), "backslash") {
+		t.Fatalf("expected move --into refusal hint, got %v", err)
+	}
+	if _, err := remoteBuildCopyMoveSpecFor(true, false, "BoxA", []string{`D:\a.txt`, `D:\b.txt`, "--to"}); err == nil || !strings.Contains(err.Error(), "--exact") {
+		t.Fatalf("expected move --to refusal hint, got %v", err)
 	}
 }

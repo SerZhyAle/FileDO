@@ -63,6 +63,7 @@ Friend NotInheritable Class FirstStartScreen
 
     Private ReadOnly _owner As CommanderWindow
     Private ReadOnly _tc As TcSettings
+    Private ReadOnly _firstStart As Boolean
     Private ReadOnly _helpGlyph As Geometry
     Private ReadOnly _radios As New Dictionary(Of String, RadioButton)(StringComparer.Ordinal)
     Private ReadOnly _looks As New List(Of Tuple(Of String, String, PanelScheme))()
@@ -72,10 +73,16 @@ Friend NotInheritable Class FirstStartScreen
     Private _placeHint As TextBlock
     Private _cornerPicture As Border
 
+    ' True when the first-start screen actually has something to ask (Total Commander was found).
+    Public Shared Function ShouldShowOnFirstStart(tc As TcSettings) As Boolean
+        Return tc IsNot Nothing
+    End Function
+
     ' firstStart False (opened again from Settings): no set is chosen, so the corners stay as they are.
     Public Sub New(owner As CommanderWindow, tc As TcSettings, Optional firstStart As Boolean = True)
         _owner = owner
         _tc = tc
+        _firstStart = firstStart
         If firstStart Then Choices.Corners = "basic"
         Using host As New CommanderKitHost(owner.Store)
             _helpGlyph = New GlyphCatalog(host).Find("app.help")
@@ -193,6 +200,10 @@ Friend NotInheritable Class FirstStartScreen
     ' Builds the whole screen in the chosen language; choosing a language rebuilds it at once.
     Private Sub Render()
         _radios.Clear()
+        _preview = Nothing
+        _placeBox = Nothing
+        _placeHint = Nothing
+        _cornerPicture = Nothing
         Window.Title = T("fs.title")
         Window.Language = Markup.XmlLanguage.GetLanguage(Lang)
 
@@ -209,58 +220,66 @@ Friend NotInheritable Class FirstStartScreen
         heading.Children.Add(Note(T("fs.intro")))
         stack.Children.Add(heading)
 
-        Dim languages = Question(stack, "language", T("grp.general.language"))
-        Add(languages, "language", "", T("fs.later"), Choices.Language Is Nothing, Sub() SetLanguage(Nothing))
-        For i = 0 To SharedPrefs.Languages.Length - 1
-            Dim code = SharedPrefs.Languages(i)
-            Add(languages, "language", code, SettingsPageGeneral.LanguageNames(i), Choices.Language = code, Sub() SetLanguage(code))
-        Next
+        If Not _firstStart Then
+            Dim languages = Question(stack, "language", T("grp.general.language"))
+            Add(languages, "language", "", T("fs.later"), Choices.Language Is Nothing, Sub() SetLanguage(Nothing))
+            For i = 0 To SharedPrefs.Languages.Length - 1
+                Dim code = SharedPrefs.Languages(i)
+                Add(languages, "language", code, SettingsPageGeneral.LanguageNames(i), Choices.Language = code, Sub() SetLanguage(code))
+            Next
 
-        Dim looks = Question(stack, "look", T("sec.look"))
-        Add(looks, "look", "", T("fs.later"), Choices.Look Is Nothing, Sub() SetLook(Nothing))
-        For Each look In _looks
-            Dim id = look.Item1
-            Dim shown = SchemeLibrary.Effective(look.Item3, _owner.IsDark, SystemParameters.HighContrast)
-            Dim shownName = LookName(id, look.Item2, look.Item3.Origin, Lang)
-            Dim button = Add(looks, "look", id, SchemeChooser.Strip(shown, shownName), Choices.Look = id, Sub() SetLook(id))
-            AutomationProperties.SetName(button, shownName)
-        Next
-        _preview = New SchemePreview() With {.Width = Double.NaN, .HorizontalAlignment = HorizontalAlignment.Stretch,
-                                             .Margin = New Thickness(0, 4, 0, 0), .SampleLanguage = Lang}
-        AutomationProperties.SetName(_preview, T("look.preview"))
-        stack.Children.Add(_preview)
-        ShowPreview()
+            If _looks.Count > 0 Then
+                Dim looks = Question(stack, "look", T("sec.look"))
+                Add(looks, "look", "", T("fs.later"), Choices.Look Is Nothing, Sub() SetLook(Nothing))
+                For Each look In _looks
+                    Dim id = look.Item1
+                    Dim shown = SchemeLibrary.Effective(look.Item3, _owner.IsDark, SystemParameters.HighContrast)
+                    Dim shownName = LookName(id, look.Item2, look.Item3.Origin, Lang)
+                    Dim button = Add(looks, "look", id, SchemeChooser.Strip(shown, shownName), Choices.Look = id, Sub() SetLook(id))
+                    AutomationProperties.SetName(button, shownName)
+                Next
+                _preview = New SchemePreview() With {.Width = Double.NaN, .HorizontalAlignment = HorizontalAlignment.Stretch,
+                                                     .Margin = New Thickness(0, 4, 0, 0), .SampleLanguage = Lang}
+                AutomationProperties.SetName(_preview, T("look.preview"))
+                stack.Children.Add(_preview)
+                ShowPreview()
+            End If
 
-        Dim keys = Question(stack, "keys", T("row.keymap"))
-        Add(keys, "keys", "", T("fs.later"), Choices.Keys Is Nothing, Sub() Choices.Keys = Nothing)
-        Add(keys, "keys", "tc", ActionTexts.ActionName("scheme.tc", Lang), Choices.Keys = "tc", Sub() Choices.Keys = "tc")
-        Add(keys, "keys", "nc", ActionTexts.ActionName("scheme.nc", Lang), Choices.Keys = "nc", Sub() Choices.Keys = "nc")
+            Dim keys = Question(stack, "keys", T("row.keymap"))
+            Add(keys, "keys", "", T("fs.later"), Choices.Keys Is Nothing, Sub() Choices.Keys = Nothing)
+            Add(keys, "keys", "tc", ActionTexts.ActionName("scheme.tc", Lang), Choices.Keys = "tc", Sub() Choices.Keys = "tc")
+            Add(keys, "keys", "nc", ActionTexts.ActionName("scheme.nc", Lang), Choices.Keys = "nc", Sub() Choices.Keys = "nc")
+        End If
 
-        Dim take = Question(stack, "take", T("row.general.takeOver"))
-        stack.Children.Insert(stack.Children.IndexOf(take), Note(T(If(_tc Is Nothing, "fs.takeOver.notFound", "fs.takeOver.found"))))
-        Add(take, "take", "", T("fs.later"), Not Choices.TakeOver, Sub() Choices.TakeOver = False)
-        Dim openTake = Add(take, "take", "open", T("fs.takeOver.open"), Choices.TakeOver, Sub() Choices.TakeOver = True)
-        If _tc Is Nothing Then openTake.IsEnabled = False
+        If Not _firstStart OrElse _tc IsNot Nothing Then
+            Dim take = Question(stack, "take", T("row.general.takeOver"))
+            stack.Children.Insert(stack.Children.IndexOf(take), Note(T(If(_tc Is Nothing, "fs.takeOver.notFound", "fs.takeOver.found"))))
+            Add(take, "take", "", T("fs.later"), Not Choices.TakeOver, Sub() Choices.TakeOver = False)
+            Dim openTake = Add(take, "take", "open", T("fs.takeOver.open"), Choices.TakeOver, Sub() Choices.TakeOver = True)
+            If _tc Is Nothing Then openTake.IsEnabled = False
+        End If
 
-        Dim place = Question(stack, "place", T("fs.place"))
-        stack.Children.Insert(stack.Children.IndexOf(place), Note(String.Format(T("fs.place.now"), _owner.Store.Folder)))
-        BuildPlace(place)
+        If Not _firstStart Then
+            Dim place = Question(stack, "place", T("fs.place"))
+            stack.Children.Insert(stack.Children.IndexOf(place), Note(String.Format(T("fs.place.now"), _owner.Store.Folder)))
+            BuildPlace(place)
 
-        Dim corners = Question(stack, "corners", CommanderText.T("corner.title", Lang))
-        For Each entry In {"basic", "full", "none"}
-            Dim kind = entry
-            Add(corners, "corners", kind, CommanderText.T("corner.set." & kind, Lang), Choices.Corners = kind,
-                Sub()
-                    Choices.Corners = kind
-                    ShowCorners()
-                End Sub)
-        Next
-        _cornerPicture = New Border() With {.BorderThickness = New Thickness(1), .BorderBrush = _owner.Role("Border"),
-                                            .Background = _owner.Role("SurfaceRaised"), .Padding = New Thickness(2)}
-        AutomationProperties.SetName(_cornerPicture, CommanderText.T("corner.set.picture", Lang))
-        stack.Children.Add(_cornerPicture)
-        stack.Children.Add(Note(CommanderText.T("corner.set.faded", Lang)))
-        ShowCorners()
+            Dim corners = Question(stack, "corners", CommanderText.T("corner.title", Lang))
+            For Each entry In {"basic", "full", "none"}
+                Dim kind = entry
+                Add(corners, "corners", kind, CommanderText.T("corner.set." & kind, Lang), Choices.Corners = kind,
+                    Sub()
+                        Choices.Corners = kind
+                        ShowCorners()
+                    End Sub)
+            Next
+            _cornerPicture = New Border() With {.BorderThickness = New Thickness(1), .BorderBrush = _owner.Role("Border"),
+                                                .Background = _owner.Role("SurfaceRaised"), .Padding = New Thickness(2)}
+            AutomationProperties.SetName(_cornerPicture, CommanderText.T("corner.set.picture", Lang))
+            stack.Children.Add(_cornerPicture)
+            stack.Children.Add(Note(CommanderText.T("corner.set.faded", Lang)))
+            ShowCorners()
+        End If
 
         _problem = Note("")
         _problem.Visibility = Visibility.Collapsed
@@ -354,6 +373,7 @@ Friend NotInheritable Class FirstStartScreen
 
     ' The preview shows the picked look, or the one in force while the answer is Later.
     Private Sub ShowPreview()
+        If _preview Is Nothing Then Return
         Dim id = If(Choices.Look, _owner.ChosenSchemeId)
         Dim look = _looks.FirstOrDefault(Function(l) String.Equals(l.Item1, id, StringComparison.OrdinalIgnoreCase))
         _preview.Show(If(look Is Nothing, Nothing, SchemeLibrary.Effective(look.Item3, _owner.IsDark, SystemParameters.HighContrast)))
@@ -460,7 +480,12 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Sub ShowFirstStart(Optional firstTime As Boolean = False)
         CommanderSettings.CloseForGood()
         FirstStartScreen.MarkShown(_store)
-        Dim screen As New FirstStartScreen(Me, FirstStartScreen.ReadTc(_store), firstTime)
+        Dim tc = FirstStartScreen.ReadTc(_store)
+        If firstTime AndAlso Not FirstStartScreen.ShouldShowOnFirstStart(tc) Then
+            If Corners.Count = 0 Then TakeCornerSet("basic")
+            Return
+        End If
+        Dim screen As New FirstStartScreen(Me, tc, firstTime)
         screen.Window.Owner = Me
         ' The owner's programs are searched for in the background; the picture follows what is found.
         Dim found As EventHandler = Sub(s, e) screen.ShowCorners()

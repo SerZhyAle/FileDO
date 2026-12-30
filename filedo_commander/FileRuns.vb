@@ -47,6 +47,10 @@ Public NotInheritable Class RunPlan
     Public ReadOnly Property Clashes As New List(Of String)()
     ' False when the clash walk stopped at its bound: more may exist than are listed.
     Public Property ClashesComplete As Boolean = True
+    ' FILEDO-1986: the plan is made without looking at the destination; FindClashes fills Clashes only for
+    ' those who need them, once, and counts the target folders it listed.
+    Public Property ClashesSearched As Boolean
+    Public Property FoldersListed As Integer
     ' FILEDO-0698: an existing destination stays; no clash rule of the user applies and nothing is asked.
     Public Property KeepExisting As Boolean
     ' FILEDO-0751: keep each item's path relative to BaseRoot under the
@@ -217,7 +221,6 @@ Public Module RunPlanner
                 End If
             Next
         End If
-        FindClashes(plan)
         Return plan
     End Function
 
@@ -230,7 +233,6 @@ Public Module RunPlanner
         args.AddRange(plan.Sources)
         args.AddRange({"to", destination, "--yes", "--on-conflict", "keep"})
         plan.Steps.Add(args.ToArray())
-        FindClashes(plan)
         Return plan
     End Function
 
@@ -336,16 +338,21 @@ Public Module RunPlanner
     ' that is merged, each file that is there already. The walk skips reparse points and stops at its bound.
     ' With keep-tree on, targets are the tree targets (CopyTarget); an item
     ' the engine would refuse has no target and is skipped here.
+    ' FILEDO-1986: each target folder is listed once and names are matched in memory, never one probe per file.
     Friend Sub FindClashes(plan As RunPlan)
+        If plan.ClashesSearched Then Return
+        plan.ClashesSearched = True
         If String.IsNullOrEmpty(plan.Destination) OrElse Not Directory.Exists(plan.Destination) Then Return
+        Dim listed As New Dictionary(Of String, TargetFolder)(StringComparer.OrdinalIgnoreCase)
         Dim budget = ClashWalkBound
         For Each s In plan.Sources
             Dim target = CopyTarget(plan, s)
             If String.IsNullOrEmpty(target) Then Continue For
             If Directory.Exists(s) Then
-                If File.Exists(target) Then
+                Dim there = EntryAt(plan, listed, target)
+                If there = TargetEntry.File Then
                     plan.Clashes.Add(target)
-                ElseIf Directory.Exists(target) Then
+                ElseIf there = TargetEntry.Folder Then
                     Dim options As New EnumerationOptions() With {.RecurseSubdirectories = True, .IgnoreInaccessible = True,
                                                                   .AttributesToSkip = FileAttributes.ReparsePoint}
                     Try
@@ -356,13 +363,13 @@ Public Module RunPlanner
                                 Return
                             End If
                             Dim t = Path.Combine(target, Path.GetRelativePath(s, f))
-                            If File.Exists(t) Then plan.Clashes.Add(t)
+                            If EntryAt(plan, listed, t) = TargetEntry.File Then plan.Clashes.Add(t)
                         Next
                     Catch
                         plan.ClashesComplete = False
                     End Try
                 End If
-            ElseIf File.Exists(target) OrElse Directory.Exists(target) Then
+            ElseIf EntryAt(plan, listed, target) <> TargetEntry.None Then
                 plan.Clashes.Add(target)
             End If
             budget -= 1
@@ -372,6 +379,50 @@ Public Module RunPlanner
             End If
         Next
     End Sub
+
+    Private Enum TargetEntry
+        None
+        File
+        Folder
+    End Enum
+
+    Private NotInheritable Class TargetFolder
+        Public ReadOnly Files As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Public ReadOnly Folders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+    End Class
+
+    ' What the destination holds at this path, from the one listing of its folder.
+    Private Function EntryAt(plan As RunPlan, listed As Dictionary(Of String, TargetFolder), full As String) As TargetEntry
+        Dim trimmed = full.TrimEnd("\"c)
+        If String.Equals(trimmed, plan.Destination.TrimEnd("\"c), StringComparison.OrdinalIgnoreCase) Then Return TargetEntry.Folder
+        Dim parent = Path.GetDirectoryName(trimmed)
+        If String.IsNullOrEmpty(parent) Then Return If(Directory.Exists(full), TargetEntry.Folder, TargetEntry.None)
+        Dim folder As TargetFolder = Nothing
+        If Not listed.TryGetValue(parent, folder) Then
+            folder = ListTarget(plan, parent)
+            listed(parent) = folder
+        End If
+        Dim name = Path.GetFileName(trimmed)
+        If folder.Files.Contains(name) Then Return TargetEntry.File
+        Return If(folder.Folders.Contains(name), TargetEntry.Folder, TargetEntry.None)
+    End Function
+
+    ' A missing folder holds nothing; one that cannot be read leaves the answer incomplete.
+    Private Function ListTarget(plan As RunPlan, parent As String) As TargetFolder
+        Dim folder As New TargetFolder()
+        plan.FoldersListed += 1
+        Try
+            Dim options As New EnumerationOptions() With {.AttributesToSkip = CType(0, FileAttributes), .IgnoreInaccessible = False}
+            For Each entry In New DirectoryInfo(parent).EnumerateFileSystemInfos("*", options)
+                If (entry.Attributes And FileAttributes.Directory) <> 0 Then folder.Folders.Add(entry.Name) Else folder.Files.Add(entry.Name)
+            Next
+        Catch ex As DirectoryNotFoundException
+        Catch ex As IOException When File.Exists(parent)
+        Catch
+            plan.ClashesComplete = False
+        End Try
+        Return folder
+    End Function
 End Module
 
 ' One run as Commander keeps it on disk: what ran, its process, its end and its FileDO run id.
@@ -428,12 +479,39 @@ End Class
 Public NotInheritable Class RunStore
     Public Const FolderVariable As String = "FILEDO_COMMANDER_RUNS"
     Public Const Kept As Integer = 200
+    Public Shared ReadOnly StaleHostedAge As TimeSpan = TimeSpan.FromDays(1)
 
     Private Shared ReadOnly Options As New JsonSerializerOptions() With {.WriteIndented = True}
     Private Shared ReadOnly Gate As New Object()
+    Private Shared ReadOnly RecordSuffixes As String() = {
+        ".json", ".chain.json", ".items.chain.json", ".settled.chain.json", ".redo.chain.json",
+        ".events.jsonl", ".stop", ".items.txt", ".settled", ".tool.txt", ".redo"
+    }
     Private Shared _counter As Integer
 
     Public ReadOnly Property Folder As String
+    ' Resolved dynamically via JobFeed.DefaultCardsDir() when unset so FILEDO_STATE_DIR changes apply.
+    Public Property CardsDir As String = Nothing
+    Public Property IsProcessAlive As Func(Of Integer, Long, Boolean) = AddressOf JobFeed.ProcessAlive
+    Public Property IsHostAlive As Func(Of Boolean) = Function() PipeJobSink.PipeListens(PipeJobSink.PipeName())
+    Public Property Clock As Func(Of DateTime) = Function() DateTime.UtcNow
+    Friend Property LastFilesRead As Integer
+
+    Private Structure RecordFileKey
+        Public Path As String
+        Public Id As String
+        Public Bucket As Integer
+        Public Head As String
+        Public Seq As Long
+    End Structure
+
+    Private NotInheritable Class CardSnapshot
+        Public State As String = ""
+        Public Pid As Integer
+        Public PidStart As Long
+        Public Verdict As String = ""
+        Public ExitCode As Integer?
+    End Class
 
     Public Sub New(folder As String)
         Me.Folder = folder
@@ -479,13 +557,62 @@ Public NotInheritable Class RunStore
         End Try
     End Function
 
+    Private Shared Function MakeFileKey(fullPath As String) As RecordFileKey
+        Dim id = Path.GetFileNameWithoutExtension(fullPath)
+        If id.Length >= 23 AndAlso id(8) = "-"c AndAlso id(15) = "-"c AndAlso id(19) = "-"c AndAlso Char.IsDigit(id(0)) Then
+            Dim lastDash = id.LastIndexOf("-"c)
+            If lastDash > 19 AndAlso lastDash < id.Length - 1 Then
+                Dim seq As Long
+                If Long.TryParse(id.Substring(lastDash + 1), NumberStyles.None, CultureInfo.InvariantCulture, seq) Then
+                    Return New RecordFileKey() With {.Path = fullPath, .Id = id, .Bucket = 1, .Head = id.Substring(0, 19), .Seq = seq}
+                End If
+            End If
+        End If
+        Dim i = id.Length
+        While i > 0 AndAlso id(i - 1) >= "0"c AndAlso id(i - 1) <= "9"c
+            i -= 1
+        End While
+        If i < id.Length Then
+            Dim num As Long
+            If Long.TryParse(id.Substring(i), NumberStyles.None, CultureInfo.InvariantCulture, num) Then
+                Return New RecordFileKey() With {.Path = fullPath, .Id = id, .Bucket = 0, .Head = id.Substring(0, i), .Seq = num}
+            End If
+        End If
+        Return New RecordFileKey() With {.Path = fullPath, .Id = id, .Bucket = 0, .Head = id, .Seq = -1L}
+    End Function
+
+    Private Function RecordFilesNewestFirst() As List(Of String)
+        Dim result As New List(Of String)()
+        If Not Directory.Exists(Folder) Then Return result
+        Dim keys As New List(Of RecordFileKey)()
+        For Each f In Directory.EnumerateFiles(Folder, "*.json")
+            If f.EndsWith(".chain.json", StringComparison.OrdinalIgnoreCase) Then Continue For
+            keys.Add(MakeFileKey(f))
+        Next
+        keys.Sort(Function(a, b)
+                      Dim c = b.Bucket.CompareTo(a.Bucket)
+                      If c <> 0 Then Return c
+                      c = String.CompareOrdinal(b.Head, a.Head)
+                      If c <> 0 Then Return c
+                      c = b.Seq.CompareTo(a.Seq)
+                      If c <> 0 Then Return c
+                      Return String.CompareOrdinal(b.Id, a.Id)
+                  End Function)
+        For Each k In keys
+            result.Add(k.Path)
+        Next
+        Return result
+    End Function
+
     ' Every record, oldest first.
     Public Function All() As List(Of RunRecord)
+        LastFilesRead = 0
         Dim result As New List(Of RunRecord)()
         If Not Directory.Exists(Folder) Then Return result
         For Each f In Directory.EnumerateFiles(Folder, "*.json")
             If f.EndsWith(".chain.json", StringComparison.OrdinalIgnoreCase) Then Continue For
             Try
+                LastFilesRead += 1
                 Dim r = JsonSerializer.Deserialize(Of RunRecord)(File.ReadAllText(f))
                 If r IsNot Nothing AndAlso Not String.IsNullOrEmpty(r.Id) Then result.Add(r)
             Catch
@@ -495,50 +622,220 @@ Public NotInheritable Class RunStore
         Return result.OrderBy(Function(r) r.Started).ThenBy(Function(r) r.Id, StringComparer.Ordinal).ToList()
     End Function
 
-    ' The run Ctrl+Z takes back: the newest one of Commander's own that can still be undone.
-    Public Function LastUndoable() As RunRecord
-        Return All().LastOrDefault(Function(r) r.Undoable)
+    ' Reads records newest first and stops at the first hit; requiredText skips JSON parsing on misses.
+    Public Function FindLast(predicate As Func(Of RunRecord, Boolean), Optional requiredText As String = Nothing,
+                             Optional textComparison As StringComparison = StringComparison.Ordinal) As RunRecord
+        LastFilesRead = 0
+        If predicate Is Nothing Then Return Nothing
+        For Each f In RecordFilesNewestFirst()
+            Dim text As String
+            Try
+                LastFilesRead += 1
+                text = File.ReadAllText(f)
+            Catch
+                Continue For
+            End Try
+            If Not String.IsNullOrEmpty(requiredText) AndAlso Not text.Contains(requiredText, textComparison) Then Continue For
+            Try
+                Dim r = JsonSerializer.Deserialize(Of RunRecord)(text)
+                If r IsNot Nothing AndAlso Not String.IsNullOrEmpty(r.Id) AndAlso predicate(r) Then Return r
+            Catch
+                ' A record that cannot be read is skipped, never shown half.
+            End Try
+        Next
+        Return Nothing
     End Function
 
+    ' The run Ctrl+Z takes back: the newest one of Commander's own that can still be undone.
+    Public Function LastUndoable() As RunRecord
+        Return FindLast(Function(r) r.Undoable)
+    End Function
+
+    Public Function FindLastByFileDoRun(fileDoRun As Long) As RunRecord
+        If fileDoRun <= 0 Then Return Nothing
+        Return FindLast(Function(r) r.FileDoRun = fileDoRun AndAlso r.Kind <> RunKind.Undo,
+                        fileDoRun.ToString(CultureInfo.InvariantCulture))
+    End Function
+
+    Public Function FindLastByHostRunId(hostRunId As String) As RunRecord
+        If String.IsNullOrEmpty(hostRunId) Then Return Nothing
+        Return FindLast(Function(r) String.Equals(r.HostRunId, hostRunId, StringComparison.OrdinalIgnoreCase) AndAlso r.Kind <> RunKind.Undo,
+                        hostRunId, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Public Function FindUndoableByFileDoRun(fileDoRun As Long) As List(Of RunRecord)
+        LastFilesRead = 0
+        Dim result As New List(Of RunRecord)()
+        If fileDoRun <= 0 Then Return result
+        Dim needle = fileDoRun.ToString(CultureInfo.InvariantCulture)
+        For Each f In RecordFilesNewestFirst()
+            Dim text As String
+            Try
+                LastFilesRead += 1
+                text = File.ReadAllText(f)
+            Catch
+                Continue For
+            End Try
+            If Not text.Contains(needle, StringComparison.Ordinal) Then Continue For
+            Try
+                Dim r = JsonSerializer.Deserialize(Of RunRecord)(text)
+                If r IsNot Nothing AndAlso Not String.IsNullOrEmpty(r.Id) AndAlso r.FileDoRun = fileDoRun AndAlso r.Undoable Then
+                    result.Add(r)
+                End If
+            Catch
+            End Try
+        Next
+        Return result
+    End Function
+
+    Private Shared Function StateFromVerdict(verdict As String, Optional exitCode As Integer? = Nothing) As String
+        If String.Equals(verdict, "Stopped", StringComparison.OrdinalIgnoreCase) Then Return "stopped"
+        If String.Equals(verdict, "Failed", StringComparison.OrdinalIgnoreCase) Then Return "failed"
+        If String.Equals(verdict, "Passed", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(verdict, "Done", StringComparison.OrdinalIgnoreCase) Then Return "done"
+        If exitCode.HasValue AndAlso exitCode.Value <> 0 Then Return "failed"
+        Return "done"
+    End Function
+
+    Private Shared Function ReadCardInfo(cardPath As String) As CardSnapshot
+        Try
+            If Not File.Exists(cardPath) Then Return Nothing
+            Dim node As JsonNode
+            Using stream As New FileStream(cardPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                Using reader As New StreamReader(stream, Encoding.UTF8)
+                    node = JsonNode.Parse(reader.ReadToEnd())
+                End Using
+            End Using
+            If node Is Nothing Then Return Nothing
+            Dim snap As New CardSnapshot() With {
+                .State = If(CStr(node("state")), ""),
+                .Verdict = If(CStr(node("verdict")), ""),
+                .Pid = CInt(NumberIn(node, "pid")),
+                .PidStart = NumberIn(node, "pidStart")
+            }
+            Dim codeNode = TryCast(node("exitCode"), JsonValue)
+            Dim code As Integer
+            If codeNode IsNot Nothing AndAlso codeNode.TryGetValue(Of Integer)(code) Then snap.ExitCode = code
+            Return snap
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
+    Private Sub SaveSettled(r As RunRecord, now As DateTime)
+        r.Finished = If(r.Finished, now)
+        Try
+            Save(r)
+        Catch
+        End Try
+    End Sub
+
     ' Records left "running" by a Commander that closed: a run that ended meanwhile is settled from its
-    ' events file; one whose process is gone with no result is marked cut-off. Returns the cut-off ones.
+    ' events file or run card; one whose process and host are gone with no result is marked cut-off.
     Public Function Settle() As List(Of RunRecord)
         Dim cut As New List(Of RunRecord)()
+        Dim now = Clock.Invoke()
+        Dim cards = If(String.IsNullOrEmpty(CardsDir), JobFeed.DefaultCardsDir(), CardsDir)
+        Dim hostAliveChecked = False
+        Dim hostAlive = False
         For Each r In All().Where(Function(x) x.State = "running")
-            If ProcessAlive(r.Pid) Then Continue For
+            If r.Pid > 0 AndAlso ProcessAlive(r.Pid) Then Continue For
             Dim hosted = Not String.IsNullOrEmpty(r.HostRunId)
-            Dim result = ReadResult(If(hosted, r.EventsPath, PathOf(r.Id, ".events.jsonl")))
-            ' A job of the tray host with no result yet is still the host's: neither settled nor cut off.
-            If hosted AndAlso result Is Nothing Then Continue For
+            Dim eventsFile = If(hosted, r.EventsPath, PathOf(r.Id, ".events.jsonl"))
+            Dim result = ReadResult(eventsFile)
             If result IsNot Nothing Then
                 r.Verdict = result.Item1
                 r.FileDoRun = result.Item2
-                r.State = If(String.Equals(result.Item1, "Stopped", StringComparison.OrdinalIgnoreCase), "stopped",
-                             If(String.Equals(result.Item1, "Failed", StringComparison.OrdinalIgnoreCase), "failed", "done"))
-            Else
+                r.State = StateFromVerdict(result.Item1)
+                SaveSettled(r, now)
+                Continue For
+            End If
+            If Not hosted Then
                 r.State = "cut-off"
                 cut.Add(r)
+                SaveSettled(r, now)
+                Continue For
             End If
-            r.Finished = If(r.Finished, DateTime.UtcNow)
-            Try
-                Save(r)
-            Catch
-            End Try
+            Dim cardPath = If(Not String.IsNullOrEmpty(cards) AndAlso
+                              r.HostRunId.IndexOfAny({Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar}) < 0,
+                              Path.Combine(cards, r.HostRunId & ".json"), "")
+            Dim card = If(cardPath <> "", ReadCardInfo(cardPath), Nothing)
+            If card IsNot Nothing Then
+                If card.State <> "running" AndAlso card.State <> "queued" Then
+                    result = ReadResult(eventsFile)
+                    If result IsNot Nothing Then
+                        r.Verdict = result.Item1
+                        r.FileDoRun = result.Item2
+                        r.State = StateFromVerdict(result.Item1)
+                    Else
+                        r.Verdict = card.Verdict
+                        r.ExitCode = card.ExitCode
+                        r.State = StateFromVerdict(card.Verdict, card.ExitCode)
+                    End If
+                    SaveSettled(r, now)
+                    Continue For
+                ElseIf card.Pid > 0 Then
+                    If IsProcessAlive.Invoke(card.Pid, card.PidStart) Then Continue For
+                    result = ReadResult(eventsFile)
+                    If result IsNot Nothing Then
+                        r.Verdict = result.Item1
+                        r.FileDoRun = result.Item2
+                        r.State = StateFromVerdict(result.Item1)
+                        SaveSettled(r, now)
+                        Continue For
+                    End If
+                    card = ReadCardInfo(cardPath)
+                    If card IsNot Nothing AndAlso card.State <> "running" AndAlso card.State <> "queued" Then
+                        r.Verdict = card.Verdict
+                        r.ExitCode = card.ExitCode
+                        r.State = StateFromVerdict(card.Verdict, card.ExitCode)
+                        SaveSettled(r, now)
+                        Continue For
+                    End If
+                    r.State = "cut-off"
+                    cut.Add(r)
+                    SaveSettled(r, now)
+                    Continue For
+                End If
+            End If
+            ' No run card, or a card without a process id: settle only after a day when no host listens.
+            If (now - r.Started) <= StaleHostedAge Then Continue For
+            If Not hostAliveChecked Then
+                hostAlive = IsHostAlive.Invoke()
+                hostAliveChecked = True
+            End If
+            If hostAlive Then Continue For
+            r.State = "cut-off"
+            cut.Add(r)
+            SaveSettled(r, now)
         Next
         Return cut
     End Function
 
-    ' Keeps the newest records and drops the rest with their files.
+    Private Sub DeleteRecordFiles(id As String)
+        For Each suffix In RecordSuffixes
+            Try
+                File.Delete(PathOf(id, suffix))
+            Catch
+            End Try
+        Next
+    End Sub
+
+    ' Drops stale cut-off records first (so they never evict real completed runs), then keeps the newest records.
     Public Sub Prune(Optional keep As Integer = Kept)
         Dim records = All()
-        For Each r In records.Take(Math.Max(0, records.Count - keep))
+        Dim now = Clock.Invoke()
+        Dim remaining As New List(Of RunRecord)()
+        For Each r In records
+            If r.State = "cut-off" AndAlso (now - r.Started) > StaleHostedAge Then
+                DeleteRecordFiles(r.Id)
+            Else
+                remaining.Add(r)
+            End If
+        Next
+        For Each r In remaining.Take(Math.Max(0, remaining.Count - keep))
             If r.State = "running" Then Continue For
-            For Each suffix In {".json", ".chain.json", ".events.jsonl", ".stop", ".items.txt", ".settled", ".tool.txt", ".redo"}
-                Try
-                    File.Delete(PathOf(r.Id, suffix))
-                Catch
-                End Try
-            Next
+            DeleteRecordFiles(r.Id)
         Next
     End Sub
 
@@ -560,7 +857,9 @@ Public NotInheritable Class RunStore
     End Function
 
     ' Incremental read from a tracked byte offset so polling does not re-parse the whole log every tick.
-    Friend Shared Function ReadResult(eventsFile As String, ByRef offset As Long) As Tuple(Of String, Long)
+    ' kept: the files the run left alone because they were there already (FILEDO-1986). A line still being
+    ' written is read again next time.
+    Friend Shared Function ReadResult(eventsFile As String, ByRef offset As Long, Optional ByRef kept As Long = 0) As Tuple(Of String, Long)
         Try
             If Not File.Exists(eventsFile) Then Return Nothing
             Dim found As Tuple(Of String, Long) = Nothing
@@ -568,21 +867,22 @@ Public NotInheritable Class RunStore
                 If offset < 0 OrElse offset > stream.Length Then offset = 0
                 If offset = stream.Length Then Return Nothing
                 stream.Seek(offset, SeekOrigin.Begin)
-                Using reader As New StreamReader(stream)
-                    Dim line = reader.ReadLine()
-                    While line IsNot Nothing
-                        Try
-                            Dim node = JsonNode.Parse(line)
-                            If String.Equals(CStr(node?("kind")), "result", StringComparison.Ordinal) Then
-                                Dim data = node("data")
-                                found = Tuple.Create(If(CStr(data?("verdict")), ""), RunIdIn(data?("numbers")))
-                            End If
-                        Catch
-                        End Try
-                        line = reader.ReadLine()
-                    End While
-                    offset = stream.Position
-                End Using
+                Dim read As New MemoryStream()
+                stream.CopyTo(read)
+                Dim bytes = read.ToArray()
+                For Each line In Encoding.UTF8.GetString(bytes).Split(ChrW(10))
+                    If line.Trim().Length = 0 Then Continue For
+                    Try
+                        Dim node = JsonNode.Parse(line.TrimStart(ChrW(&HFEFF)))
+                        If String.Equals(CStr(node?("kind")), "result", StringComparison.Ordinal) Then
+                            Dim data = node("data")
+                            found = Tuple.Create(If(CStr(data?("verdict")), ""), RunIdIn(data?("numbers")))
+                            kept = NumberIn(data?("numbers"), "keptFiles") + NumberIn(data?("numbers"), "alreadyThereFiles")
+                        End If
+                    Catch
+                    End Try
+                Next
+                offset += Array.LastIndexOf(bytes, CByte(10)) + 1
             End Using
             Return found
         Catch
@@ -591,8 +891,12 @@ Public NotInheritable Class RunStore
     End Function
 
     Friend Shared Function RunIdIn(node As JsonNode) As Long
+        Return NumberIn(node, "runId")
+    End Function
+
+    Private Shared Function NumberIn(node As JsonNode, name As String) As Long
         Try
-            Dim v = node?("runId")
+            Dim v = node?(name)
             If v Is Nothing Then Return 0
             Return v.GetValue(Of Long)()
         Catch

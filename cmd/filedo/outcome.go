@@ -104,33 +104,34 @@ type runOutcome struct {
 	// containerNo records that a container line answered "no" - a wrong
 	// credential, tampering or damage (20 or 21) - so a batch keeps that
 	// answer after a later container line overwrote fdsecExitCode.
-	containerNo      bool
-	command          string
-	host             string
-	defectReason     string
-	failureReason    string
-	failureMessage   string
-	numbers          map[string]interface{}
-	items            []outcomeItem
-	moreItems        int
-	data             map[string]interface{}
-	filesLeft        []string
-	reports          []string
-	startedAt        time.Time
-	artifacts        map[string]string
-	historyArtifacts map[string]string
-	undo             *outcomeUndo
-	next             *outcomeNext
-	detailFile       string
-	summary          string
-	windowsOwn       []string // left out at a drive root, see leaveOutWindowsOwn
-	lockStats        lockRetryStats
-	receiptPath      string
-	receiptItems     []ProofReceiptItem
-	hiddenTargets    []string
-	rawArgs          []string
-	batchSteps       []batchStepResult
-	line             *lineOutcome
+	containerNo        bool
+	command            string
+	host               string
+	deviceLeaseWarning *deviceLeaseWarning
+	defectReason       string
+	failureReason      string
+	failureMessage     string
+	numbers            map[string]interface{}
+	items              []outcomeItem
+	moreItems          int
+	data               map[string]interface{}
+	filesLeft          []string
+	reports            []string
+	startedAt          time.Time
+	artifacts          map[string]string
+	historyArtifacts   map[string]string
+	undo               *outcomeUndo
+	next               *outcomeNext
+	detailFile         string
+	summary            string
+	windowsOwn         []string // left out at a drive root, see leaveOutWindowsOwn
+	lockStats          lockRetryStats
+	receiptPath        string
+	receiptItems       []ProofReceiptItem
+	hiddenTargets      []string
+	rawArgs            []string
+	batchSteps         []batchStepResult
+	line               *lineOutcome
 }
 
 // batchStepResult is the isolated outcome snapshot of one command line executed
@@ -1129,6 +1130,18 @@ func setRunHost(name string) {
 	currentRun.mu.Unlock()
 }
 
+// setRunDeviceLeaseWarning records an additive device lease warning for top-level JSON output.
+func setRunDeviceLeaseWarning(w *deviceLeaseWarning) {
+	currentRun.mu.Lock()
+	if w == nil {
+		currentRun.deviceLeaseWarning = nil
+	} else {
+		cp := *w
+		currentRun.deviceLeaseWarning = &cp
+	}
+	currentRun.mu.Unlock()
+}
+
 // setRunRawArgs records the outer command's unstripped arguments for proof
 // receipt attestation (redacted at receipt-write time).
 func setRunRawArgs(args []string) {
@@ -1490,6 +1503,10 @@ func (ro *runOutcome) snapshotExtrasLocked(now time.Time) machineAnswerExtras {
 	}
 	extras.detailFile = ro.detailFile
 	extras.host = ro.host
+	if ro.deviceLeaseWarning != nil {
+		cp := *ro.deviceLeaseWarning
+		extras.deviceLeaseWarning = &cp
+	}
 	return extras
 }
 
