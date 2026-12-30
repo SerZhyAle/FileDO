@@ -355,9 +355,15 @@ if ($Exe) {
         $env:FILEDO_HELP_ONLY = $null
         $env:FILEDO_HELP_SKIP = @($proven.Keys) -join ','
         $errLog = Join-Path $scratch 'build-help.err'
-        $run = Start-Process $copy -ArgumentList '--build-help', $out -Wait -PassThru -WindowStyle Hidden -RedirectStandardError $errLog
+        # Not -Wait: it also waits for every process the capture leaves behind, without an end.
+        $run = Start-Process $copy -ArgumentList '--build-help', $out -PassThru -WindowStyle Hidden -RedirectStandardError $errLog
+        $null = $run.Handle   # keeps the exit code readable after the end
+        $captureMinutes = 60
         # A failed capture still has its clean pages compared and recorded, then the run is unverified.
-        if ($run.ExitCode -ne 0) { $unverifiedReason = "--build-help exited $($run.ExitCode)" }
+        if (-not $run.WaitForExit($captureMinutes * 60000)) {
+            $run.Kill($true); $run.WaitForExit()
+            $unverifiedReason = "--build-help did not end in $captureMinutes min"
+        } elseif ($run.ExitCode -ne 0) { $unverifiedReason = "--build-help exited $($run.ExitCode)" }
         if (-not $unverifiedReason -or ($shared -and (Test-FileDoPath -Path (Join-Path $out $langs[0]) -PathType Container))) {
             $differs = [System.Collections.Generic.HashSet[string]]::new()
             # A failed capture can leave its picture behind (written before its data): never record that page.

@@ -204,6 +204,9 @@ Partial Friend NotInheritable Class HelpCaptureScene
                 _demo = CreateDemo()
                 CommanderPlace.PointerFileOverride = Path.Combine(_demo, "settings-folder.txt")
                 Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", Path.Combine(_demo, "state"))
+                ' The person's own exchange sign-in and published folders stay out of it: a picture must not connect
+                ' to the account or start the share worker, which would outlive the capture.
+                Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, Path.Combine(_demo, "appdata"))
 
                 Dim app As New Application() With {.ShutdownMode = ShutdownMode.OnExplicitShutdown}
                 AddHandler app.DispatcherUnhandledException,
@@ -351,7 +354,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
     ' ---- the surfaces ----------------------------------------------------------------------------
 
     Private Sub ResetGroupScratch()
-        For Each name In {"settings", "totalcmd", "run-cards", "Apps", "Thumbnails", "state"}
+        For Each name In {"settings", "totalcmd", "run-cards", "Apps", "Thumbnails", "state", "appdata"}
             DeleteDirectoryQuietly(Path.Combine(_demo, name))
         Next
         DeleteFileQuietly(Path.Combine(_demo, "Documents", "Documents 02.docx"))
