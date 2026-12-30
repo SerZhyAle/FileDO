@@ -274,6 +274,8 @@ What it does, in order:
    on a reused gate `build.ps1 -Test -ChecksOnly` runs them on the binaries already
    in `dist\bin`. govulncheck is reused on its day only (its database changes),
    `-OpsRebaseline` always runs the operations run, `-Fresh` ignores every record.
+   `-QuickGate` (the owner's word only) builds every package and runs the short checks
+   alone; the log names each long check it leaves out.
    The gate's inputs are every tracked file except `packaging\release-steps.ps1`'s
    list of paths no long gate step reads (`tests\`, `release.ps1`, this file, ..);
    the go tests read `docs\`, `msix\`, `winget\` and `release.yml`, so a change

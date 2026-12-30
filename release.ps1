@@ -102,6 +102,10 @@ param(
     [switch]$SkipOpsMount,
     # Leave the FileDO Commander STAGING load and regression suite out of the pre-tag gate.
     [switch]$SkipCommanderStage,
+    # The owner's word to release without the long checks: every package is built and the short checks run (docs,
+    # help pages, notices, govulncheck, speed budget, engine session, stage coverage). CI parity, the help capture,
+    # the go tests and GUI selftests, the full fdsec run, the operations run and the stage suite are left out.
+    [switch]$QuickGate,
     # The operations run compares itself with the last passing runs (function and speed); this
     # accepts what it shows as the new baseline instead of failing on an intended change.
     [switch]$OpsRebaseline,
@@ -625,7 +629,10 @@ try {
     # -- CI parity: release.yml's build and packaging steps on a clean clone of HEAD (the commit to be tagged).
     $ciFp = Get-StepFingerprint @('.') $script:ReleaseGateExcludes ([ordered]@{ step = 'ci-parity'; version = $Version; tools = $toolKey })
     $ciRec = Get-ReusedStep 'ci-parity' $ciFp
-    if ($ciRec) {
+    if ($QuickGate) {
+        $SkipCommanderStage = $true
+        Write-Host "  QUICK GATE (-QuickGate, the owner's word). NOT RUN: CI parity, help capture, go tests, GUI and Commander selftests, full fdsec run, operations run, stage suite." -ForegroundColor Yellow
+    } elseif ($ciRec) {
         Show-ReusedStep 'ci-parity' $ciRec
     } else {
         Write-Host "CI parity (packaging\check-ci-parity.ps1: release.yml's build steps on a clean clone) ..."
@@ -664,6 +671,16 @@ try {
         $gateArgs['HelpFreshness'] = $true
         if ($wixPresent) { $gateArgs['Msi'] = $true }
     }
+    if ($QuickGate) {
+        # build and package here, then only the cheap checks of the gate on what was built
+        $env:FILEDO_BUILD_KIND = 'release'
+        & "$root\build.ps1" -Version $Version -Msi:$wixPresent
+        $quickCode = $LASTEXITCODE
+        Remove-Item Env:FILEDO_BUILD_KIND -ErrorAction SilentlyContinue
+        if ($quickCode -ne 0) { Fail "build.ps1 -Version $Version did not build every package. Nothing tagged." $quickCode }
+        $gateArgs = @{ Test = $true; FailFast = $true; Version = $Version; ReleaseDocs = $true; ChecksOnly = $true }
+        $helpRan = $false
+    }
     if ($HelpProvenAt -and $helpRan) {
         $since = @(git diff --name-only $HelpProvenAt HEAD)
         if ($LASTEXITCODE -ne 0) { Fail "-HelpProvenAt ${HelpProvenAt}: no such commit. Nothing tagged." 2 }
@@ -693,14 +710,16 @@ try {
         Write-Host "        dotnet tool install --global wix --version 5.0.2" -ForegroundColor Yellow
     }
     $binsNow = Get-ReleaseBinHashes $binDir
-    if (-not $gateRec) { Save-ReleaseStep $root $Version 'gate' $gateFp $binsNow }
+    if (-not $gateRec -and -not $QuickGate) { Save-ReleaseStep $root $Version 'gate' $gateFp $binsNow }
     # help-freshness is saved (or reused) inside build.ps1 right after step 1i (FILEDO-1773).
 
     # The full round trip, as the architecture that ships (REL-04): build.ps1 puts its own
     # Go environment back when it ends, so this run sets windows/amd64 again.
     $fdsecFp = Get-StepFingerprint @('fdsec', 'go.mod', 'go.sum') @() ([ordered]@{ step = 'fdsec-full'; version = $Version; go = $goVersion })
     $fdsecRec = Get-ReusedStep 'fdsec-full' $fdsecFp
-    if ($fdsecRec) {
+    if ($QuickGate) {
+        Write-Host "go test ./fdsec/ (full release run) ... SKIPPED (-QuickGate)" -ForegroundColor Yellow
+    } elseif ($fdsecRec) {
         Show-ReusedStep 'fdsec-full' $fdsecRec
     } else {
         Write-Host "go test ./fdsec/ (full release run, windows/amd64) ..." -NoNewline
@@ -772,7 +791,9 @@ try {
     foreach ($e in (Get-ReleaseBinKeys $binsNow).GetEnumerator()) { $opsExtra[$e.Key] = $e.Value }
     $opsFp = Get-StepFingerprint @('tests') @() $opsExtra
     $opsRec = if ($OpsRebaseline) { $null } else { Get-ReusedStep 'operations' $opsFp }
-    if ($opsRec) {
+    if ($QuickGate) {
+        Write-Host "operations run ... SKIPPED (-QuickGate)" -ForegroundColor Yellow
+    } elseif ($opsRec) {
         Show-ReusedStep 'operations' $opsRec
     } else {
         $opsArgs = @('-Version', $Version)
