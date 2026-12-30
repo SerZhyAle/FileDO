@@ -520,8 +520,13 @@ func TestPipeOwnerIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if !PipeOwnerIs(conn, u.User.Sid) {
-		t.Error("PipeOwnerIs(conn, self) = false, want true")
+	// An elevated process makes the pipe in the name of the Administrators group.
+	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !PipeOwnerIs(conn, u.User.Sid, admins) {
+		t.Error("PipeOwnerIs(conn, self, admins) = false, want true")
 	}
 	if PipeOwnerIs(conn, other) {
 		t.Error("PipeOwnerIs(conn, other) = true, want false")
