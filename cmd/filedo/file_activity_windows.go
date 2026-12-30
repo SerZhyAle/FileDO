@@ -133,7 +133,29 @@ func sanitizeFileActivityVersion(raw string) string {
 }
 
 func resolveFileActivitySession() fileActivitySession {
-	return resolveFileActivitySessionWith(os.Getenv, os.Getpid(), nil)
+	return resolveFileActivitySessionWith(os.Getenv, os.Getpid(), ownAncestors)
+}
+
+var (
+	ownAncestorsMu    sync.Mutex
+	ownAncestorsKnown []agentAncestorProcess
+)
+
+// ownAncestors walks this process's ancestors once: they do not change, and the
+// walk lists every process, which `engine serve` would pay on each small read.
+// A walk that failed is tried again.
+func ownAncestors() ([]agentAncestorProcess, error) {
+	ownAncestorsMu.Lock()
+	defer ownAncestorsMu.Unlock()
+	if ownAncestorsKnown != nil {
+		return ownAncestorsKnown, nil
+	}
+	found, err := defaultAgentAncestors(os.Getpid())
+	if err != nil {
+		return nil, err
+	}
+	ownAncestorsKnown = found
+	return found, nil
 }
 
 func resolveFileActivitySessionWith(getenv func(string) string, selfPID int, ancestors func() ([]agentAncestorProcess, error)) fileActivitySession {
