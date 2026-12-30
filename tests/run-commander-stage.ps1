@@ -76,7 +76,8 @@ foreach ($extraExe in 'filedo_check.exe', 'filedo_fill.exe', 'filedo_test.exe') 
 $jobHostArg = ''
 foreach ($dir in 'filedo_wpf\bin\Release\net10.0-windows\win-x64', 'temp\compile-check\window\net10.0-windows') {
     if (Test-FileDoPath -Path (Join-Path $repo "$dir\filedo_win.dll")) {
-        $pushList += "$dir\filedo_win.dll", "$dir\Sza.UiKit.dll"
+        $pushList += "$dir\filedo_win.dll"
+        $pushList += @(Get-FileDoListing -Path (Join-Path $repo $dir) -Name 'Sza.*.dll' | ForEach-Object { "$dir\$([IO.Path]::GetFileName([string]$_))" })
         $jobHostArg = " -JobHostDll .\$dir\filedo_win.dll"
         break
     }

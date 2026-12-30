@@ -159,6 +159,11 @@ func (c *copyJobProgress) step(item copyJobCounts, known bool) {
 	if known && !c.list {
 		files, bytes, final = n.total, n.totalBytes, true
 	}
+	if !final {
+		// The count still grows: a percent of it would fall back as it does, so
+		// the total is unknown until the count ends (CLI-EVENT-STREAM rule 7).
+		files, bytes = 0, 0
+	}
 	c.job.SetTotals(files, bytes, final)
 	c.job.Step(n.done, n.doneBytes)
 }

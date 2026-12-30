@@ -333,6 +333,35 @@ func TestCopyJobProgress_CountAndStop(t *testing.T) {
 	}
 }
 
+// TestCopyJobProgress_NoTotalsWhileCounting: while the count of the source
+// still grows an event names no total, so no window shows a percent that falls
+// back when the count goes on; once it ends the whole total is there.
+func TestCopyJobProgress_NoTotalsWhileCounting(t *testing.T) {
+	read := withJobEvents(t)
+	c := &copyJobProgress{job: startJobProgress("copy", 0, 0)}
+	c.files.Store(4)
+	c.bytes.Store(400)
+	part := func() copyJobCounts { return copyJobCounts{done: 1, doneBytes: 100, total: 1, totalBytes: 100} }
+	c.Step(part, false)
+	c.files.Store(40)
+	c.bytes.Store(4000)
+	c.counted.Store(true)
+	c.Step(part, false)
+	events := read()
+	if len(events) != 3 {
+		t.Fatalf("want 3 events, got %+v", events)
+	}
+	for i, want := range []float64{0, 40} {
+		ev := events[i+1]
+		if total, _ := num(ev, "totalItems"); total != want {
+			t.Fatalf("event %d: totalItems %v, want %v: %+v", i+1, total, want, ev.Data)
+		}
+	}
+	if done, _ := num(events[1], "doneBytes"); done != 100 {
+		t.Fatalf("the done count must stay while counting: %+v", events[1].Data)
+	}
+}
+
 func TestJobProgress_DeleteAndMove(t *testing.T) {
 	t.Setenv("FILEDO_STATE_DIR", filepath.Join(t.TempDir(), "state"))
 	newFakeRecycleBackend(t)

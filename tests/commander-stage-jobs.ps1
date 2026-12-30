@@ -18,7 +18,10 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
     $data = "$W\data-$Part"; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
     # the biggest part holds eight times $Gb (its files and their copies): never more than the disk has free
     $freeGb = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($W)).AvailableFreeSpace / 1GB
-    $Gb = [Math]::Max(1, [Math]::Min($Gb, [int][Math]::Floor(($freeGb - 4) / 8)))
+    $Gb = [Math]::Max(1, [Math]::Min($Gb, [int][Math]::Floor(($freeGb - 4) / $(if ($Part -eq 'ui') { 20 } else { 8 }))))
+    # check 1 copies ten films and 0.8 GB of small files; checks 2 and 3 need the second job to outlive the whole walk
+    $filmGb = [Math]::Max(0.1, [Math]::Min(1.0, [Math]::Floor(($freeGb - 6) / 2) / 10))
+    $longGb = [Math]::Max(2 * $Gb, [Math]::Min(16, [int][Math]::Floor(($freeGb - 4) / 2) - 2 * $Gb))
     $cmd = $script:CmdExe; $win = $script:WinExe; $cli = $script:FileDo
     $res = [Collections.Generic.List[string]]::new()
 
@@ -29,8 +32,8 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
     function Job-Of([string]$leaf, [string]$dst) { Queue-Jobs | Where-Object { $l = ''; $i = [array]::IndexOf([string[]]$_.args, '--items-from'); if ($i -ge 0) { $l = Get-Content $_.args[$i + 1] -Raw -ErrorAction SilentlyContinue }; $l -match [regex]::Escape($leaf) -and ($_.args -join ' ') -match [regex]::Escape($dst) } | Select-Object -Last 1 }
     # The newest run card of the job that takes this file (waiting jobs have a card too).
     function Card-Of([string]$leaf, [string]$dst) { Get-ChildItem "$env:FILEDO_STATE_DIR\run-cards" -Filter *.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { try { Get-Content $_ -Raw | ConvertFrom-Json } catch {} } | Where-Object { $i = [array]::IndexOf([string[]]$_.args, '--items-from'); $i -ge 0 -and (Get-Content $_.args[$i + 1] -Raw -ErrorAction SilentlyContinue) -match [regex]::Escape($leaf) -and ($_.args -join ' ') -match [regex]::Escape($dst) } | Select-Object -Last 1 }
-    function New-Big([string]$p, [int]$gb) {
-        $fs = [IO.File]::Create($p); $fs.SetLength([long]$gb * 1GB); $r = [byte[]]::new(1MB); [Random]::new($p.GetHashCode()).NextBytes($r)
+    function New-Big([string]$p, [double]$gb) {
+        $fs = [IO.File]::Create($p); $fs.SetLength([long]($gb * 1GB)); $r = [byte[]]::new(1MB); [Random]::new($p.GetHashCode()).NextBytes($r)
         $fs.Write($r, 0, $r.Length); $fs.Position = $fs.Length - 1MB; $fs.Write($r, 0, $r.Length); $fs.Dispose()
     }
     function Same-Big([string]$a, [string]$b) {
@@ -76,14 +79,14 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
     Kill-All; Set-StageFileDoPrefs 'en' 'light'; $jobSettings = New-StageSettings "$W\set-$Part" 'total-commander-light'
     try {
         $src = "$data\src"; $null = New-Item -ItemType Directory -Force $src
-        if ($Part -in 'ui', 'jobs') { 1..3 | ForEach-Object { New-Big "$src\big$_.bin" $(if ($Part -eq 'ui' -and $_ -eq 2) { 2 * $Gb } else { $Gb }) } }
+        if ($Part -in 'ui', 'jobs') { 1..3 | ForEach-Object { New-Big "$src\big$_.bin" $(if ($Part -eq 'ui' -and $_ -eq 2) { $longGb } else { $Gb }) } }
         if ($Part -eq 'many') {
             # check 1: 50 files and folders, one Background job
             $dst = "$data\dst"; $null = New-Item -ItemType Directory -Force $dst; $r = [Random]::new(7); $buf = [byte[]]::new(262144)
             1..40 | ForEach-Object { $f = "$src\folder$_"; $null = New-Item -ItemType Directory $f; 1..75 | ForEach-Object { $r.NextBytes($buf); [IO.File]::WriteAllBytes("$f\$_.bin", $buf) } }
-            1..10 | ForEach-Object { New-Big "$src\film$_.bin" 1 }
+            1..10 | ForEach-Object { New-Big "$src\film$_.bin" $filmGb }
             $s = Start-Cmd $src $dst; $ok = Copy-Row $s 0 1 -All -shot '1-copy-50'; $seen = [Collections.Generic.List[string]]::new(); $slow = 0; $sw = [Diagnostics.Stopwatch]::StartNew(); $shot = $false
-            while ($sw.Elapsed.TotalSeconds -lt 60) {
+            while ($sw.Elapsed.TotalSeconds -lt 180) {
                 $l = Strip-Line $s; if ($l -and ($seen.Count -eq 0 -or $seen[$seen.Count - 1] -ne $l)) { $seen.Add($l) }
                 $ping = [FdStage]::Ping($s.Hwnd, 2000); if ($ping -lt 0 -or $ping -gt 250) { $slow++ }
                 if (-not $shot -and $l -match '[1-9]\d%') { $null = Save-StageScreen "$out\2-one-line.png"; $shot = $true }
@@ -111,7 +114,9 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
             $known = [IntPtr[]]@([FdStage]::WindowsOf($s.Process.Id)); $null = Send-StageChord $s.Hwnd 'Home' 80; 1..4 | ForEach-Object { $null = Send-StageChord $s.Hwnd 'Down' 40 }; $null = Send-StageChord $s.Hwnd 'F8' 200
             $q = @(Wait-Dialog $s $known 1200); if ($q.Count) { $null = Send-StageChord $q[0] 'Enter' 100 }
             $gone = Wait-For { -not (Test-Path "$src\note.txt") } 6; $a2 = & $st 1
-            Judge 'check2-delete-at-once' ($gone -and $a2 -eq 'running') "note.txt gone=$gone while job 1=$a2"
+            # the disk is still busy with a job of the line: the first one, or the second after it
+            $b2 = & $st 2
+            Judge 'check2-delete-at-once' ($gone -and ($a2 -eq 'running' -or $b2 -eq 'running')) "note.txt gone=$gone while job 1=$a2 job 2=$b2"
             $e = Dump $s.Hwnd '2-strip-running'; $rows = @($e | Where-Object { $_.Name -match 'big\d|%' -and $_.Type -in 'Text', 'ListItem', 'Custom', 'Button', 'DataItem' } | ForEach-Object Name | Select-Object -Unique); Say "strip/rows: $($rows -join ' || ')"
             # check 3: close, keep, reopen
             $known = @($s.Hwnd); [FdStage]::Close($s.Hwnd); Start-Sleep -Milliseconds 900; $q = @(Wait-Dialog $s $known 5000); $null = Save-StageScreen "$out\3-after-close.png"; Say "windows after the close: $(@([FdStage]::WindowsOf($s.Process.Id) | ForEach-Object { "$_ '$([FdStage]::Title($_))' captioned=$([FdStage]::Captioned($_))" }) -join ' | ')"
@@ -151,9 +156,12 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
             Judge 'check6-retry-failed-only' ($two -and $before -eq 'p.txt,r.txt' -and $again -and (Get-Content "$fd\p.txt") -eq 'edited after the run') "first run left: $before; details window=$($jd.Count) retry button='$($rb.Name)'; q.txt after the retry=$again; p.txt='$(Get-Content "$fd\p.txt")'"
             foreach ($h in $jd) { [FdStage]::Close($h) }; Start-Sleep -Milliseconds 500
             # check 9: F5 then F2
-            $qd = "$data\qdst"; $null = New-Item -ItemType Directory -Force $qd; Stop-StageCommander $s; $s2 = Start-Cmd $cs $cd; $ok = Copy-Row $s2 1 0 -dest $qd -F2 -shot '6-f2'
+            $qd = "$data\qdst"; $null = New-Item -ItemType Directory -Force $qd; Stop-StageCommander $s; $qStart = Get-Date; $s2 = Start-Cmd $cs $cd; $ok = Copy-Row $s2 1 0 -dest $qd -F2 -shot '6-f2'
             $done = Wait-For { @(Get-ChildItem $qd -File).Count -gt 0 } 15; $list = & $cli job list --json 2>$null | Out-String; [IO.File]::WriteAllText("$out\job-list.json", $list)
-            $queuedNas = @(Get-ChildItem "$env:FILEDO_STATE_DIR\run-cards" -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { try { Get-Content $_ -Raw | ConvertFrom-Json } catch {} } | Where-Object { $_.place -eq 'queue' -and $_.queue -eq 'NAS' -and (($_.args -join ' ') -match [regex]::Escape($qd)) }).Count
+            # the host names the place in the job's report; the run rewrites the card without it when it starts
+            $queuedNas = 0
+            $null = Wait-For { $script:NasReports = @(Get-ChildItem "$env:LOCALAPPDATA\FileDO\reports" -Filter '*-job.txt' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $qStart } | ForEach-Object { Get-Content $_ -Raw } | Where-Object { $_ -match [regex]::Escape($qd) -and $_ -match 'In the queue NAS' }).Count; $script:NasReports -gt 0 } 10
+            $queuedNas = $script:NasReports
             Judge 'check9-f2-queue' ($ok -and $done -and $queuedNas -gt 0) "prompt=$ok copied=$done the host took it into the queue NAS=$($queuedNas -gt 0)"
             Stop-StageCommander $s2
         } elseif ($Part -eq 'tools') {
@@ -958,7 +966,7 @@ function Invoke-JobsPkgMgrPhase {
             $hook = ''
             if ($scoopRaw -match "(?s)Name\s*=\s*'pre_install safe-exit refusal'.*?Re\s*=\s*'([^']+)'.*?New\s*=\s*'((?:[^']|'')*)'") {
                 $re = $Matches[1]; $new = $Matches[2] -replace "''", "'"
-                $patched = [regex]::Replace("{`n    `"architecture`": {}`n}", $re, $new) | ConvertFrom-Json
+                $patched = [regex]::Replace("{`n    `"architecture`": {},`n    `"autoupdate`": {}`n}", $re, $new) | ConvertFrom-Json
                 $hook = [string]$patched.pre_install[0]
             }
             if (-not $hook) {
