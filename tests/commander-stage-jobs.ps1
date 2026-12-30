@@ -114,9 +114,9 @@ function Invoke-JobsPart([ValidateSet('many', 'ui', 'lists', 'jobs', 'tools')][s
             $known = [IntPtr[]]@([FdStage]::WindowsOf($s.Process.Id)); $null = Send-StageChord $s.Hwnd 'Home' 80; 1..4 | ForEach-Object { $null = Send-StageChord $s.Hwnd 'Down' 40 }; $null = Send-StageChord $s.Hwnd 'F8' 200
             $q = @(Wait-Dialog $s $known 1200); if ($q.Count) { $null = Send-StageChord $q[0] 'Enter' 100 }
             $gone = Wait-For { -not (Test-Path "$src\note.txt") } 6; $a2 = & $st 1
-            # the disk is still busy with a job of the line: the first one, or the second after it
-            $b2 = & $st 2
-            Judge 'check2-delete-at-once' ($gone -and ($a2 -eq 'running' -or $b2 -eq 'running')) "note.txt gone=$gone while job 1=$a2 job 2=$b2"
+            # the disk is still busy: with a job of the line, or with the one started beside it
+            $b2 = & $st 2; $c2 = & $st 3
+            Judge 'check2-delete-at-once' ($gone -and 'running' -in $a2, $b2, $c2) "note.txt gone=$gone while job 1=$a2 job 2=$b2 job 3=$c2"
             $e = Dump $s.Hwnd '2-strip-running'; $rows = @($e | Where-Object { $_.Name -match 'big\d|%' -and $_.Type -in 'Text', 'ListItem', 'Custom', 'Button', 'DataItem' } | ForEach-Object Name | Select-Object -Unique); Say "strip/rows: $($rows -join ' || ')"
             # check 3: close, keep, reopen
             $known = @($s.Hwnd); [FdStage]::Close($s.Hwnd); Start-Sleep -Milliseconds 900; $q = @(Wait-Dialog $s $known 5000); $null = Save-StageScreen "$out\3-after-close.png"; Say "windows after the close: $(@([FdStage]::WindowsOf($s.Process.Id) | ForEach-Object { "$_ '$([FdStage]::Title($_))' captioned=$([FdStage]::Captioned($_))" }) -join ' | ')"

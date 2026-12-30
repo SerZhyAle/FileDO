@@ -821,7 +821,7 @@ try {
     } else {
         $stageExtra = [ordered]@{ step = 'commander-stage'; version = $Version }
         foreach ($e in (Get-ReleaseBinKeys $binsNow).GetEnumerator()) { $stageExtra[$e.Key] = $e.Value }
-        $stageFp = Get-StepFingerprint @('tests/commander-stage-inventory.json', 'tests/prove-commander-stage.ps1', 'tests/commander-stage-lib.ps1', 'tests/run-commander-stage.ps1', 'filedo_commander/schemes', 'filedo_commander/KeySchemes.vb', 'filedo_commander/CommanderActions.vb', 'filedo_commander/ActionTexts.vb', 'filedo_commander/CommanderText.vb') @() $stageExtra
+        $stageFp = Get-StepFingerprint @('tests/commander-stage-inventory.json', 'tests/commander-stage-jobs.ps1', 'tests/prove-commander-stage.ps1', 'tests/commander-stage-lib.ps1', 'tests/run-commander-stage.ps1', 'filedo_commander/schemes', 'filedo_commander/KeySchemes.vb', 'filedo_commander/CommanderActions.vb', 'filedo_commander/ActionTexts.vb', 'filedo_commander/CommanderText.vb') @() $stageExtra
         $stageRec = Get-ReusedStep 'commander-stage' $stageFp
         if ($stageRec) {
             Show-ReusedStep 'commander-stage' $stageRec
