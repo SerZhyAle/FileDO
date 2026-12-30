@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -653,6 +654,20 @@ func mcpSessRegisterCleanup(t *testing.T, stateDir string) {
 
 func mcpSessReadUntil(t *testing.T, stateDir, id, substr string, timeout time.Duration) string {
 	t.Helper()
+	return mcpSessReadUntilLine(t, stateDir, id, timeout, substr)
+}
+
+// mcpSessReadUntilLine reads the output of a session until one line contains every part.
+func mcpSessReadUntilLine(t *testing.T, stateDir, id string, timeout time.Duration, parts ...string) string {
+	t.Helper()
+	found := func(text string) bool {
+		for _, line := range strings.Split(text, "\n") {
+			if !slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(line, p) }) {
+				return true
+			}
+		}
+		return false
+	}
 	deadline := time.Now().Add(timeout)
 	var offset int64
 	var buf strings.Builder
@@ -672,11 +687,11 @@ func mcpSessReadUntil(t *testing.T, stateDir, id, substr string, timeout time.Du
 		if next, ok := data["nextOffset"].(float64); ok {
 			offset = int64(next)
 		}
-		if strings.Contains(buf.String(), substr) {
+		if found(buf.String()) {
 			return buf.String()
 		}
 	}
-	t.Fatalf("timed out waiting for %q in session %s output; got %q", substr, id, buf.String())
+	t.Fatalf("timed out waiting for %q in session %s output; got %q", parts, id, buf.String())
 	return ""
 }
 
@@ -1159,8 +1174,8 @@ func TestMcpSessionE2E_InterruptKeepsSessionAlive(t *testing.T) {
 			if isErr {
 				t.Fatalf("follow-up message failed")
 			}
-			out := mcpSessReadUntil(t, stateDir, id, "after-interrupt", 3*time.Second)
-			if !strings.Contains(out, "REPLY:") {
+			out := mcpSessReadUntil(t, stateDir, id, "REPLY:", 3*time.Second)
+			if !strings.Contains(out, "after-interrupt") {
 				t.Fatalf("expected follow-up REPLY after interrupt, got %q", out)
 			}
 		})

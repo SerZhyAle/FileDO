@@ -308,7 +308,8 @@ func TestMcpAgents_LiveSessionMessagesE2E(t *testing.T) {
 			t.Fatalf("unexpected delivery outcome: %v", d0)
 		}
 
-		out := mcpSessReadUntil(t, stateDir, sessID, "wake-up-turn-1960", 4*time.Second)
+		// The START line of the turn carries the text too, so wait for the reply itself.
+		out := mcpSessReadUntilLine(t, stateDir, sessID, 4*time.Second, "REPLY:", "wake-up-turn-1960")
 		var woke bool
 		for _, line := range strings.Split(out, "\n") {
 			if strings.Contains(line, "REPLY:") && strings.Contains(line, "wake-up-turn-1960") {
@@ -363,7 +364,7 @@ func TestMcpAgents_LiveSessionMessagesE2E(t *testing.T) {
 			t.Fatalf("expected paused=true and waiting_input, got %v", stSess)
 		}
 
-		out := mcpSessReadUntil(t, stateDir, pauseSessID, "[pause expired", 4*time.Second)
+		out := mcpSessReadUntilLine(t, stateDir, pauseSessID, 4*time.Second, "REPLY:", "[pause expired")
 		if !strings.Contains(out, "[agent-pause-expired]") || !strings.Contains(out, "REPLY:") {
 			t.Fatalf("expected [agent-pause-expired] and REPLY turn in output, got:\n%s", out)
 		}
