@@ -1464,7 +1464,7 @@ FileDO/
 
 ## Version History
 
-**v2612300330** (Current)
+**v2612300520** (Current)
 - **Your own devices in FileDO Commander**: link another Windows PC with a QR code, a one-time link file or a 6-digit code, with no server address or password to type (the exchange server has to support linking). Linked computers stand beside your drives with their names, letters and free space; **My devices** shows who is online and removes a device. Two linked computers copy straight to each other when both can, and a file copied from another device keeps its date.
 - **What a linked computer may do**: a linked PC starts in the **Personal** mode: while FileDO Commander is open and signed in, your own linked devices run commands on it without a question and see its fixed and removable drives, with password and key stores closed. The window of offered folders removes a drive or makes it read only, and **Strict** in **Settings** > **Drives and network** brings back the permission table and the questions.
 - **FileDO Commander is easier to use**: a long copy shows a progress window; menus have icons and group themselves when they do not fit; the right-click menu has every file command with its key; toolbar buttons are edited in place; `Ctrl` + mouse wheel changes the size of rows and icons; screen readers and the keyboard reach the drive buttons. The first start asks only about taking over Total Commander settings, and that import now lets you pick what to take and undoes fully.
@@ -1655,7 +1655,7 @@ Before the releases on GitHub:
 
 <div align="center">
 
-**FileDO v2612300330** - Advanced File & Storage Operations Tool
+**FileDO v2612300520** - Advanced File & Storage Operations Tool
 
 Created by **sza@ukr.net** | [MIT License](LICENSE) | [GitHub Repository](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

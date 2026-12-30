@@ -1422,7 +1422,7 @@ FileDO/
 
 ## Versionshistorie
 
-**v2612300330** (Aktuell)
+**v2612300520** (Aktuell)
 - **Eigene Geräte in FileDO Commander**: ein weiterer Windows-PC wird mit einem QR-Code, einer einmaligen Verknüpfungsdatei oder einem 6-stelligen Code verknüpft, ohne Serveradresse und Kennwort (der Austauschserver muss das Verknüpfen unterstützen). Verknüpfte Computer stehen neben Ihren Laufwerken, mit Namen, Buchstaben und freiem Platz; **Meine Geräte** zeigt, wer online ist, und entfernt ein Gerät. Zwei verknüpfte Computer kopieren direkt untereinander, wenn beide es können, und eine von einem anderen Gerät kopierte Datei behält ihr Datum.
 - **Was ein verknüpfter Computer darf**: ein verknüpfter PC beginnt im Modus **Persönlich**: solange FileDO Commander offen und angemeldet ist, führen Ihre eigenen verknüpften Geräte dort Befehle ohne Rückfrage aus und sehen die festen und austauschbaren Laufwerke; Kennwort- und Schlüsselspeicher bleiben verschlossen. Im Fenster der angebotenen Ordner lässt sich ein Laufwerk entfernen oder auf Nur-Lesen setzen, und **Streng** unter **Einstellungen** > **Laufwerke und Netzwerk** bringt die Berechtigungstabelle und die Rückfragen zurück.
 - **FileDO Commander ist bequemer**: langes Kopieren zeigt ein Fortschrittsfenster; Menüs haben Symbole und gruppieren sich, wenn sie nicht passen; das Rechtsklickmenü enthält alle Dateibefehle mit ihren Tasten; Schaltflächen der Leiste bearbeiten Sie an Ort und Stelle; `Strg` + Mausrad ändert die Größe von Zeilen und Symbolen; Tastatur und Bildschirmleser erreichen die Laufwerksschaltflächen. Der erste Start fragt nur, ob die Einstellungen von Total Commander übernommen werden sollen; bei der Übernahme wählen Sie jetzt aus, was mitkommt, und können sie vollständig rückgängig machen.
@@ -1613,7 +1613,7 @@ Vor den Veröffentlichungen auf GitHub:
 
 <div align="center">
 
-**FileDO v2612300330** - Erweiterte Datei- und Speicher-Tools
+**FileDO v2612300520** - Erweiterte Datei- und Speicher-Tools
 
 Erstellt von **sza@ukr.net** | [MIT-Lizenz](LICENSE) | [GitHub-Repository](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

@@ -1419,7 +1419,7 @@ FileDO/
 
 ## Historique des Versions
 
-**v2612300330** (Actuelle)
+**v2612300520** (Actuelle)
 - **Vos propres appareils dans FileDO Commander** : un autre PC Windows s'associe par un code QR, un fichier d'association à usage unique ou un code à 6 chiffres, sans adresse de serveur ni mot de passe (le serveur d'échange doit prendre en charge l'association). Les ordinateurs associés sont à côté de vos lecteurs, avec leur nom, leurs lettres et leur espace libre ; **Mes appareils** montre qui est en ligne et retire un appareil. Deux ordinateurs associés copient directement de l'un à l'autre quand les deux le peuvent, et un fichier copié depuis un autre appareil garde sa date.
 - **Ce que peut faire un ordinateur associé** : un PC associé commence en mode **Personnel** : tant que FileDO Commander est ouvert et connecté, vos propres appareils associés y exécutent des commandes sans question et voient ses lecteurs fixes et amovibles, les magasins de mots de passe et de clés restant fermés. La fenêtre des dossiers proposés retire un lecteur ou le met en lecture seule, et **Strict** dans **Paramètres** > **Lecteurs et réseau** ramène le tableau des autorisations et les questions.
 - **FileDO Commander plus pratique** : une longue copie affiche une fenêtre de progression ; les menus ont des icônes et se regroupent quand la place manque ; le menu du clic droit contient toutes les commandes de fichiers avec leurs touches ; les boutons de la barre se modifient sur place ; `Ctrl` + molette change la taille des lignes et des icônes ; le clavier et les lecteurs d'écran atteignent les boutons des lecteurs. Le premier démarrage demande seulement s'il faut reprendre les réglages de Total Commander, et cette reprise permet maintenant de choisir quoi prendre et s'annule entièrement.
@@ -1610,7 +1610,7 @@ Avant les publications sur GitHub :
 
 <div align="center">
 
-**FileDO v2612300330** - Outil Avancé pour Fichiers et Stockage
+**FileDO v2612300520** - Outil Avancé pour Fichiers et Stockage
 
 Créé par **sza@ukr.net** | [Licence MIT](LICENSE) | [Dépôt GitHub](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

@@ -122,12 +122,15 @@ func TestLightHelperProcess(t *testing.T) {
 	case "spawn-tree":
 		c1 := exec.Command(os.Args[0], "-test.run=^TestLightHelperProcess$", "--", "sleep-forever")
 		c1.Env = append(os.Environ(), "FILEDO_SANDBOX_HELPER=1")
+		// Without the three streams Go opens NUL, which Windows Server refuses to a container.
+		c1.Stdin, c1.Stdout, c1.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := c1.Start(); err != nil {
 			fmt.Fprintf(os.Stderr, "start gc1: %v\n", err)
 			os.Exit(44)
 		}
 		c2 := exec.Command(os.Args[0], "-test.run=^TestLightHelperProcess$", "--", "sleep-forever")
 		c2.Env = append(os.Environ(), "FILEDO_SANDBOX_HELPER=1")
+		c2.Stdin, c2.Stdout, c2.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := c2.Start(); err != nil {
 			fmt.Fprintf(os.Stderr, "start gc2: %v\n", err)
 			os.Exit(44)

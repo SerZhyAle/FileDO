@@ -579,6 +579,14 @@ func TestAnnotateSandboxOutcomeUnit(t *testing.T) {
 		}
 	})
 
+	t.Run("denied-message-wrapped-by-powershell", func(t *testing.T) {
+		res := Result{Status: StatusFailed, ExitCode: 1, Tail: []string{"     | \"Access to the path", "\x1b[36;1m     | \x1b[31;1m'C:\\a\\protected.txt' is\x1b[0m", "\x1b[31;1m\x1b[36;1m     | \x1b[31;1mdenied.\"\x1b[0m"}}
+		annotateSandboxOutcome(&res, sandbox.Config{Tier: sandbox.TierLight}, SandboxHintAPI)
+		if !res.SandboxDenied || !strings.Contains(res.SandboxNote, "access was denied") {
+			t.Fatalf("expected an access note: %+v", res)
+		}
+	})
+
 	t.Run("peak-memory-near-cap", func(t *testing.T) {
 		res := Result{Status: StatusFailed, ExitCode: 2, PeakMemoryBytes: 90 << 20}
 		annotateSandboxOutcome(&res, sandbox.Config{Tier: sandbox.TierLight, MaxMemoryBytes: 100 << 20}, SandboxHintAPI)

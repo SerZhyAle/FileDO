@@ -67,7 +67,8 @@ func init() {
 		}
 	case "tree": // arg is the file that takes the two process numbers
 		child := exec.Command(os.Args[0], "sleep", "30")
-		child.Stdout, child.Stderr = os.Stdout, os.Stderr
+		// Without Stdin Go opens NUL, which Windows Server refuses to a container.
+		child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := child.Start(); err != nil {
 			fail(err)
 		}

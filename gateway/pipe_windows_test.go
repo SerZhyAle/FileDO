@@ -80,7 +80,10 @@ func TestGatewayPipeNamingAndSDDL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PipeSDDL failed: %v", err)
 	}
-	wantSDDL := "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid + ")"
+	wantSDDL := "O:" + sid + "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid + ")"
+	if windows.GetCurrentProcessToken().IsElevated() {
+		wantSDDL += "S:(ML;;NWNR;;;HI)"
+	}
 	if sddl != wantSDDL {
 		t.Fatalf("SDDL=%q, want %q", sddl, wantSDDL)
 	}

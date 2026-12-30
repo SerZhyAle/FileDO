@@ -98,6 +98,7 @@ func assertSessionCopyEqualsChildWithDir(t *testing.T, argv []string, workDir st
 
 func TestSessionCopy_BasicSuccess(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	root := filepath.Join(work, "c")
 	src := filepath.Join(root, "src.txt")
 	payload := bytes.Repeat([]byte("FILEDO-2004-COPY-"), 128)
@@ -260,6 +261,7 @@ func TestSessionCopy_BasicSuccess(t *testing.T) {
 
 func TestSessionCopy_LinkSwapRefusal(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 
 	t.Run("parent_swapped_to_junction", func(t *testing.T) {
 		root := filepath.Join(work, "parent_swap")
@@ -360,6 +362,7 @@ func TestSessionCopy_LinkSwapRefusal(t *testing.T) {
 
 func TestSessionCopy_LeavesTheRestToTheChild(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	srcDir := filepath.Join(work, "src")
 	dstDir := filepath.Join(work, "dst")
 	if err := os.MkdirAll(srcDir, 0o755); err != nil {
@@ -533,6 +536,9 @@ func TestSessionCopy_LeavesTheRestToTheChild(t *testing.T) {
 
 		for i, tc := range fallbackCases {
 			t.Run(tc.name, func(t *testing.T) {
+				if tc.name == "protected_systemroot" && windows.GetCurrentProcessToken().IsElevated() {
+					t.Skip("an administrator may write there, so the copy would succeed")
+				}
 				// Use isolated copy destinations per run for cases that succeed in the child (mask, directory, >16, >maxBytes, replace).
 				argvForChild := append([]string{}, tc.argv...)
 				argvForSess := append([]string{}, tc.argv...)
@@ -580,6 +586,7 @@ func TestSessionCopy_EngineServeAndMCPWiring(t *testing.T) {
 	}
 
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	src := filepath.Join(work, "mcp-src.txt")
 	dstNoHist := filepath.Join(work, "mcp-dst-nohist.txt")
 	dstHistInproc := filepath.Join(work, "mcp-dst-hist-inproc.txt")
@@ -813,6 +820,7 @@ func normalizeHistoryEntryForParity(e HistoryEntry, dst string) HistoryEntry {
 
 func TestSessionCopy_ConcurrentCallerIsolation(t *testing.T) {
 	setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	savedPerm := copyAllowPermanent
 	savedPolicy := copyConflictPolicy
 	copyAllowPermanent = false
@@ -906,6 +914,9 @@ func TestSessionCopy_ConcurrentCallerIsolation(t *testing.T) {
 func TestSessionCopy_InterleavedLatencyProof(t *testing.T) {
 	if filedoExe == "" {
 		t.Fatal("filedoExe is not built")
+	}
+	if undoProcessElevated() {
+		t.Skip("an elevated session leaves every copy to a child, so there is no gain to measure")
 	}
 	stateDir := t.TempDir()
 	work := t.TempDir()

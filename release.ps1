@@ -932,6 +932,13 @@ try {
             $missingAssets = @($assetNames | Where-Object { $published -notcontains $_ })
             if ($missingAssets.Count -eq 0) { $ready = $true; break }
         }
+        # A failed build never publishes, so its newest run ends the wait at once. After the tag push only a run of
+        # that tag counts: GitHub still lists an older one for a moment. A re-dispatched run belongs to main.
+        $ciBranch = @(if (-not $Resume) { '--branch', $tag })
+        $ciRun = "$(gh run list --repo $repo --workflow release.yml @ciBranch --limit 1 --json 'databaseId,status,conclusion' --jq '.[0] | [.databaseId, .status, .conclusion] | join(" ")' 2>$null)" -split ' '
+        if ($LASTEXITCODE -eq 0 -and $ciRun.Count -ge 3 -and $ciRun[1] -eq 'completed' -and $ciRun[2] -ne 'success') {
+            Fail "The release build of $tag ended with '$($ciRun[2])'. Read it: gh run view $($ciRun[0]) --repo $repo --log-failed - then fix, run the workflow again for the tag, and re-run with -Resume -Version $Version."
+        }
         Write-Host "  ...waiting for $tag assets (CI ~10 min)"
         Wait-FileDoDelay -For '20s'
     }

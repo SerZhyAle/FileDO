@@ -184,12 +184,20 @@ func DefaultMutexName() (string, error) {
 // PipeSDDL builds the private named-pipe security descriptor denying Network
 // logon, granting SYSTEM full access, and granting read/write (GRGW, so the
 // same-user host process can accept multiple instances) solely to accountSID.
+// The owner is named, because Windows makes the Administrators group the owner
+// of what an elevated process creates and the client then refuses the pipe. An
+// elevated gateway also takes the High label, so that an ordinary process of the
+// same account cannot run commands through it.
 func PipeSDDL(accountSID string) (string, error) {
 	sid, err := windows.StringToSid(accountSID)
 	if err != nil {
 		return "", fmt.Errorf("invalid account SID %q: %w", accountSID, err)
 	}
-	return "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid.String() + ")", nil
+	sddl := "O:" + sid.String() + "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid.String() + ")"
+	if windows.GetCurrentProcessToken().IsElevated() {
+		sddl += "S:(ML;;NWNR;;;HI)"
+	}
+	return sddl, nil
 }
 
 // InstanceMutex holds ownership of the per-user, per-session, per-elevation

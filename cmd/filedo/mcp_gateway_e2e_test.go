@@ -367,7 +367,8 @@ func TestGatewayE2EMemoryAndAnswers(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if ping, err := client.Ping(ctx); err != nil || ping.HostPID != status.PID {
+	// An elevated engine leaves the sessions to a host of their own.
+	if ping, err := client.Ping(ctx); !gateway.CurrentElevated() && (err != nil || ping.HostPID != status.PID) {
 		t.Errorf("session host: %v, process %d, engine %d", err, ping.HostPID, status.PID)
 	}
 	proc, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(status.PID))

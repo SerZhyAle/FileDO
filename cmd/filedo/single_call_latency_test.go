@@ -204,7 +204,9 @@ func TestSingleCall_ProtectedFoldersKeepTheirIdentity(t *testing.T) {
 		if pp.resolved != want || pp.found != found || (pp.resolveErr == nil) != (err == nil) {
 			t.Errorf("%s: %+v found=%v, want %+v found=%v err=%v", pp.path, pp.resolved, pp.found, want, found, err)
 		}
-		if found && err == nil && want.Abs == want.Final && (len(pp.ancestors) == 0 || !pp.ancestors[0].first) {
+		// A folder that does not exist yet (a new account) has no identity of its own.
+		_, missing := os.Stat(pp.path)
+		if missing == nil && found && err == nil && want.Abs == want.Final && (len(pp.ancestors) == 0 || !pp.ancestors[0].first) {
 			t.Errorf("%s: its own identity is not the first of %d", pp.path, len(pp.ancestors))
 		}
 	}

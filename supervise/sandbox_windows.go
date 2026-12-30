@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -224,7 +225,7 @@ func annotateSandboxOutcome(res *Result, cfg sandbox.Config, hintStyle SandboxHi
 		b.WriteString(e.Text)
 		b.WriteByte('\n')
 	}
-	lower := strings.ToLower(b.String())
+	lower := strings.ToLower(colourCodes.ReplaceAllString(b.String(), ""))
 
 	// 1. Explicit memory-cap hit.
 	if cfg.MaxMemoryBytes > 0 && (isMemoryExitCode(res.ExitCode) || hasMemoryCapText(lower)) {
@@ -382,6 +383,9 @@ func hasVMNetworkFailureText(lower string) bool {
 	)
 }
 
+// colourCodes matches the terminal colour sequences that PowerShell writes between the words of an error.
+var colourCodes = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
 func hasAccessDeniedText(lower string) bool {
 	if containsAny(lower,
 		"access is denied",
@@ -398,7 +402,9 @@ func hasAccessDeniedText(lower string) bool {
 		return true
 	}
 	// .NET, and so PowerShell, puts the path between the words: "Access to the path '..' is denied."
-	if strings.Contains(lower, "access to the path") && strings.Contains(lower, "is denied") {
+	// PowerShell also breaks a long message anywhere and starts the next line with a bar.
+	unwrapped := strings.Join(strings.Fields(strings.ReplaceAll(lower, "|", " ")), " ")
+	if strings.Contains(unwrapped, "access to the path") && strings.Contains(unwrapped, "is denied") {
 		return true
 	}
 	return strings.Contains(lower, "privilege") && containsAny(lower, "not held", "required")

@@ -415,6 +415,10 @@ func TestAgentNote_ConcurrentOnceOnly(t *testing.T) {
 
 func TestAgentNote_NoMessageOverhead(t *testing.T) {
 	const iters = 2000
+	limit := 5000.0 // us per call
+	if os.Getenv("CI") != "" {
+		limit = 25000 // a shared GitHub runner lists a folder several times slower
+	}
 	base := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
 	env := map[string]string{"TEST_NOTE_AGENT_ID": "agent-bench"}
 	measure := func(label string, tr *mcpAgentsNoteTracker) {
@@ -438,8 +442,8 @@ func TestAgentNote_NoMessageOverhead(t *testing.T) {
 		if opens != 0 {
 			t.Fatalf("%s expected 0 JSON opens, got %d", label, opens)
 		}
-		if usPerCall > 5000 {
-			t.Fatalf("%s overhead too high: %.2f us/call (> 5000 us)", label, usPerCall)
+		if usPerCall > limit {
+			t.Fatalf("%s overhead too high: %.2f us/call (> %.0f us)", label, usPerCall, limit)
 		}
 	}
 

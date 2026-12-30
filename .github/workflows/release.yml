@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     # A healthy run is ~10 min plus the go test gate (AUD-68-F1); the default ceiling is 360 (6h)
     # per stuck job.
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: read
     env:

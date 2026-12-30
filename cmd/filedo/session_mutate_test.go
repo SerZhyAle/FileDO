@@ -82,6 +82,15 @@ func inprocFrame(t *testing.T, argv []string, workDir string) []byte {
 	return out.Bytes()
 }
 
+// asOrdinaryUser lets a test of the in-process path run in an elevated process
+// (the GitHub runner is one), where every change is left to a child on purpose.
+func asOrdinaryUser(t *testing.T) {
+	t.Helper()
+	saved := undoProcessElevated
+	undoProcessElevated = func() bool { return false }
+	t.Cleanup(func() { undoProcessElevated = saved })
+}
+
 // undoJournals is every undo journal of the state folder without ids and times.
 func undoJournals(t *testing.T) []string {
 	t.Helper()
@@ -127,6 +136,7 @@ func assertSessionEqualsChild(t *testing.T, argv []string, workDir string, reset
 
 func TestSessionMkdir_EqualsTheCommand(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	root := filepath.Join(work, "m")
 	reset := func() {
 		if err := os.RemoveAll(root); err != nil {
@@ -154,6 +164,7 @@ func TestSessionMkdir_EqualsTheCommand(t *testing.T) {
 
 func TestSessionDelete_EqualsTheCommand(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	file := filepath.Join(work, "d.txt")
 	reset := func() {
 		if err := os.WriteFile(file, []byte("0123456789"), 0o644); err != nil {
@@ -170,6 +181,7 @@ func TestSessionDelete_EqualsTheCommand(t *testing.T) {
 // the answer: refusals, a missing or protected target, a target in use.
 func TestSessionMkdirAndDelete_LeaveTheRestToTheChild(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	file := filepath.Join(work, "keep.txt")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
@@ -233,9 +245,12 @@ func junction(t *testing.T, link, target string) {
 // A folder replaced by a link between the check and the change is refused.
 func TestSessionMkdirAndDelete_RefuseATargetReplacedByALink(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	for name, argv := range map[string]func(dir string) []string{
-		"mkdir":  func(dir string) []string { return []string{"mkdir", filepath.Join(dir, "new")} },
-		"delete": func(dir string) []string { return []string{"delete", filepath.Join(dir, "f.txt"), "--yes", "--permanent"} },
+		"mkdir": func(dir string) []string { return []string{"mkdir", filepath.Join(dir, "new")} },
+		"delete": func(dir string) []string {
+			return []string{"delete", filepath.Join(dir, "f.txt"), "--yes", "--permanent"}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join(work, name, "dir")
@@ -274,6 +289,7 @@ func TestSessionMkdirAndDelete_RefuseATargetReplacedByALink(t *testing.T) {
 
 func TestSessionSizes_EqualsTheCommand(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	asOrdinaryUser(t)
 	root := filepath.Join(work, "s")
 	if err := os.MkdirAll(filepath.Join(root, "a", "b"), 0o755); err != nil {
 		t.Fatal(err)

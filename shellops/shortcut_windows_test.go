@@ -20,6 +20,10 @@ func i32Ptr(v int32) *int32   { return &v }
 func makeShortcutFixtures(t *testing.T) (target, workDir, iconPath string) {
 	t.Helper()
 	dir := t.TempDir()
+	// Windows stores the long path; TEMP may hold a short one (RUNNER~1).
+	if long, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = long
+	}
 	target = filepath.Join(dir, "sample app.exe")
 	iconPath = filepath.Join(dir, "sample icon.ico")
 	workDir = filepath.Join(dir, "work dir")

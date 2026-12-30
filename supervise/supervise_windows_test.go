@@ -150,7 +150,8 @@ func TestMain(m *testing.M) {
 func startGrandchild() {
 	c := exec.Command(os.Args[0])
 	c.Env = append(os.Environ(), helperEnv+"=sleep")
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	// Without Stdin Go opens NUL, which Windows Server refuses to a container.
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := c.Start(); err != nil {
 		panic(err)
 	}
