@@ -539,7 +539,7 @@
             <div class="safety-group-head">
               <span class="pill"><span data-l="en">Scripts &amp; agents</span><span data-l="ru">Скрипты и агенты</span><span data-l="ua">Скрипти й агенти</span></span>
               <strong><span data-l="en">Automate file, text and system tasks</span><span data-l="ru">Автоматизация задач с файлами, текстом и системой</span><span data-l="ua">Автоматизація завдань із файлами, текстом і системою</span></strong>
-              <p><span data-l="en">Deterministic CLI operations with one-line JSON answers, structured events, undoable file actions, exact text edits, waits, queries and window control.</span><span data-l="ru">Предсказуемые CLI-операции с однострочными JSON-ответами, структурированными событиями, отменяемыми действиями с файлами, точными правками текста, ожиданием, запросами и управлением окном.</span><span data-l="ua">Передбачувані CLI-операції з однорядковими JSON-відповідями, структуризованими подіями, скасовними діями з файлами, точними правками тексту, очікуванням, запитами та керуванням вікном.</span></p>
+              <p><span data-l="en">Deterministic CLI operations with one-line JSON answers, structured events, file actions, exact text edits, waits, queries and window control.</span><span data-l="ru">Предсказуемые CLI-операции с однострочными JSON-ответами, структурированными событиями, действиями с файлами, точными правками текста, ожиданием, запросами и управлением окном.</span><span data-l="ua">Передбачувані CLI-операції з однорядковими JSON-відповідями, структуризованими подіями, діями з файлами, точними правками тексту, очікуванням, запитами та керуванням вікном.</span></p>
             </div>
             <div class="grid guide-grid">
           <article class="card">
@@ -547,7 +547,7 @@
               <a class="card-title" id="gcard-commands" href="commands.html"><span data-l="en">Commands for scripts and agents</span><span data-l="ru">Команды для скриптов и агентов</span><span data-l="ua">Команди для скриптів і агентів</span></a>
             </h2>
             <p>
-              <span data-l="en">What a script, a scheduled task or an AI agent can run via FileDO - one-line JSON operations (list, sizes, hash, replace-text, undoable delete/move, wait, archive, query) plus window control - and how to read exit codes.</span><span data-l="ru">Что скрипт, задача планировщика или ИИ-агент могут запустить через FileDO - однострочные JSON-операции (list, sizes, hash, replace-text, отменяемые delete/move, wait, archive, query) и управление окном - и как читать коды завершения.</span><span data-l="ua">Що скрипт, завдання планувальника або ШІ-агент можуть запустити через FileDO - однорядкові JSON-операції (list, sizes, hash, replace-text, скасовні delete/move, wait, archive, query) і керування вікном - та як читати коди завершення.</span>
+              <span data-l="en">What a script, a scheduled task or an AI agent can run via FileDO - one-line JSON operations (list, sizes, hash, replace-text, delete/move, wait, archive, query) plus window control - and how to read exit codes.</span><span data-l="ru">Что скрипт, задача планировщика или ИИ-агент могут запустить через FileDO - однострочные JSON-операции (list, sizes, hash, replace-text, delete/move, wait, archive, query) и управление окном - и как читать коды завершения.</span><span data-l="ua">Що скрипт, завдання планувальника або ШІ-агент можуть запустити через FileDO - однорядкові JSON-операції (list, sizes, hash, replace-text, delete/move, wait, archive, query) і керування вікном - та як читати коди завершення.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" id="gopen-commands" aria-labelledby="gopen-commands gcard-commands" href="commands.html"
@@ -626,19 +626,25 @@
         <p class="intro">
           <span data-l="en"
             >FileDO works with local devices, folders, individual files, and
-            Windows network paths. It does not support SFTP, FTP, or SSH. SFTP
+            Windows network paths. With <code>--host</code> it can also work on
+            another Windows computer that has FileDO, over your own SSH sign-in,
+            or on an Android device over adb. It has no FTP or SFTP client. SFTP
             in Fast Media Sorter for Windows is a separate capability:
             publishing selected PC folders for Android.</span
           ><span data-l="ru"
             >FileDO работает с локальными устройствами, папками, отдельными
-            файлами и сетевыми путями Windows. Поддержки SFTP, FTP или SSH в
-            продукте нет. SFTP в Fast Media Sorter for Windows - другая,
+            файлами и сетевыми путями Windows. С <code>--host</code> он может
+            работать и на другом компьютере Windows, где есть FileDO, через ваш
+            собственный вход по SSH, или на устройстве Android через adb.
+            Клиента FTP и SFTP в нём нет. SFTP в Fast Media Sorter for Windows - другая,
             отдельная возможность: публикация выбранных папок ПК для
             Android.</span
           ><span data-l="ua"
             >FileDO працює з локальними пристроями, папками, окремими файлами й
-            мережевими шляхами Windows. Підтримки SFTP, FTP або SSH у продукті
-            немає. SFTP у Fast Media Sorter for Windows - окрема можливість:
+            мережевими шляхами Windows. З <code>--host</code> він може працювати
+            й на іншому комп'ютері Windows, де є FileDO, через ваш власний вхід
+            по SSH, або на пристрої Android через adb. Клієнта FTP і SFTP у
+            ньому немає. SFTP у Fast Media Sorter for Windows - окрема можливість:
             публікація вибраних папок ПК для Android.</span
           >
         </p>

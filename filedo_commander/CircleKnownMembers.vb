@@ -54,6 +54,10 @@ Public NotInheritable Class CircleKnownMembers
         If changed Then Save()
     End Sub
 
+    Public Sub Forget(entryId As String, circleId As String, deviceId As String)
+        If Members(entryId, circleId).Remove(deviceId) Then Save()
+    End Sub
+
     Private Shared Function IdOf(d As ExchangeCircleDeviceInfo) As String
         Return If(d?.DeviceId, "").Trim()
     End Function

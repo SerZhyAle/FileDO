@@ -1293,9 +1293,14 @@ function Invoke-LiveChecksPerCombo($Combo, $c, [bool]$First) {
     if ($s) {
         try {
             $null = Wait-LivePanels $s 8000
-            $els = @(Get-StageElements $s.Hwnd 12 6000)
+            # the rows can be there before the path bar is laid out: read again for up to 6 s
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                $els = @(Get-StageElements $s.Hwnd 12 6000)
+                $crumb = @($els | Where-Object { $_.Name -eq 'left_folder_a' }).Count -gt 0
+                if (-not $crumb) { Start-Sleep -Milliseconds 400 }
+            } while (-not $crumb -and $sw.ElapsedMilliseconds -lt 6000)
             $eaten = @(Find-StageEatenUnderscores $els)
-            $crumb = @($els | Where-Object { $_.Name -eq 'left_folder_a' }).Count -gt 0
             Add-StageResult 'live:underscores-kept' ($eaten.Count -eq 0 -and $crumb) "crumb 'left_folder_a' readable=$crumb; eaten: $(if ($eaten.Count) { $eaten -join '; ' } else { 'none' })"
         } finally { Stop-StageCommander $s }
     }
@@ -1404,13 +1409,23 @@ function Invoke-LiveOnce($Combo, $c) {
         $s = Start-Live $Combo @($c.Left) -FirstStart
         if ($s) {
             try {
-                Start-Sleep -Milliseconds 1500
-                $found = $null
-                foreach ($h in [FdStage]::WindowsOf($s.Process.Id)) {
-                    $hit = @(Get-StageElements $h 14 4000 | Where-Object { $_.Name -like 'Show what will be taken*' } | Select-Object -First 1)
-                    if ($hit.Count) { $found = $hit[0]; break }
+                # Without Total Commander the first start does not ask about it at all; a disabled choice is as good.
+                $found = $null; $welcome = [IntPtr]::Zero
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                while ($welcome -eq [IntPtr]::Zero -and $sw.ElapsedMilliseconds -lt 8000) {
+                    Start-Sleep -Milliseconds 500
+                    foreach ($h in [FdStage]::WindowsOf($s.Process.Id)) { if ([FdStage]::Title($h) -like 'Welcome to FileDO Commander*') { $welcome = $h } }
                 }
-                if ($found) {
+                $asked = @()
+                if ($welcome -ne [IntPtr]::Zero) {
+                    Start-Sleep -Milliseconds 500
+                    $asked = @(Get-StageElements $welcome 14 4000)
+                    $hit = @($asked | Where-Object { $_.Name -like 'Show what will be taken*' } | Select-Object -First 1)
+                    if ($hit.Count) { $found = $hit[0] }
+                }
+                if (-not $found -and @($asked | Where-Object { $_.Name -eq 'Done' }).Count) {
+                    Add-StageResult 'live:first-start-tc-button-disabled' $true 'the first start window has no take-over question without Total Commander'
+                } elseif ($found) {
                     $enabled = $found.Element.Current.IsEnabled
                     Add-StageResult 'live:first-start-tc-button-disabled' (-not $enabled) "take-over choice enabled=$enabled without Total Commander"
                 } else { Add-StageResult 'live:first-start-tc-button-disabled' -Status BLOCKED -Detail 'first start window or its take-over choice not found' }

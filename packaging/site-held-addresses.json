@@ -640,6 +640,36 @@
         "README.fr.md"
       ],
       "address": "fr/commander/"
+    },
+    {
+      "address": "guides/filedoserv.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "guides/filedoserv.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "guides/filedoserv.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "de/guides/filedoserv.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "fr/guides/filedoserv.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
     }
   ]
 }

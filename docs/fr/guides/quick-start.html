@@ -296,13 +296,13 @@
                 <td><span data-l="fr">Supprimer, déplacer ou remplacer des fichiers avec annulation Corbeille</span></td>
                 <td><span data-l="fr"><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - marquez les fichiers et utilisez <kbd>F6</kbd> pour déplacer (vérifiez la destination) ou <kbd>F8</kbd> pour supprimer vers la Corbeille si elle est activée. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule la dernière opération si l’annulation est disponible.</span></td>
                 <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
-                <td><span data-l="fr">Envoie les fichiers remplacés ou supprimés à la Corbeille Windows avec un numéro d’annulation ; s’arrête sans Corbeille sauf <code>--permanent</code>. <a href="files-and-copies.html#undoable">Doublons et copies</a></span></td>
+                <td><span data-l="fr">Envoie les fichiers remplacés ou supprimés à la Corbeille Windows avec un numéro d’annulation ; s’arrête sans Corbeille sauf <code>--permanent</code>. Dans une session d’agent IA, la suppression est définitive sauf avec <code>FILEDO_NO_RECYCLE=0</code>. <a href="files-and-copies.html#undoable">Doublons et copies</a></span></td>
               </tr>
               <tr>
                 <td><span data-l="fr">Remplacer du texte brut exact dans des fichiers</span></td>
                 <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
                 <td><code>filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run</code></td>
-                <td><span data-l="fr">Préserve encodage et fins de ligne ; refuse comptes inexacts, réduction, vidage et binaires ; atomique tout-ou-rien avec Corbeille. <a href="files-and-copies.html#text-tools">Doublons et copies</a></span></td>
+                <td><span data-l="fr">Préserve encodage et fins de ligne ; refuse comptes inexacts, réduction, vidage et binaires ; atomique tout-ou-rien, avec annulation via la Corbeille hors des sessions d’agent IA. <a href="files-and-copies.html#text-tools">Doublons et copies</a></span></td>
               </tr>
             </tbody>
           </table>

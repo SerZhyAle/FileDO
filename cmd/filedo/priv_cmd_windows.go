@@ -521,7 +521,7 @@ func parsePrivHostsEntry(raw string) (privops.HostsEntry, error) {
 }
 
 func parsePrivHostsArgs(args []string) (servwire.Request, string, error) {
-	usage := "Expected priv hosts set <block-id> --entry <ip>=<host1[,host2...]> [--entry ...], remove <block-id>, or restore <snapshot-id>"
+	usage := "Expected priv hosts set <block-id> (--entry <ip>=<host1[,host2]..>).., remove <block-id>, or restore <snapshot-id>"
 	if len(args) == 0 {
 		return servwire.Request{}, "", exitClassf(10, "%s", usage)
 	}
@@ -574,7 +574,7 @@ func parsePrivHostsArgs(args []string) (servwire.Request, string, error) {
 }
 
 func parsePrivInstallerArgs(args []string) (servwire.Request, string, error) {
-	usage := "Expected priv installer run <path> --sha256 <64-hex> [--timeout <sec|dur>] [--arg <value>...] [-- <args...>]"
+	usage := "Expected priv installer run <path> --sha256 <64-hex> [--timeout <sec|dur>] [--arg <value>].. [-- <arg>..]"
 	if len(args) == 0 || !strings.EqualFold(args[0], "run") {
 		return servwire.Request{}, "", exitClassf(10, "%s", usage)
 	}
@@ -624,7 +624,7 @@ func parsePrivInstallerArgs(args []string) (servwire.Request, string, error) {
 }
 
 func parsePrivRunArgs(args []string) (servwire.Request, string, error) {
-	usage := "Expected priv run <program> [--cwd <dir>] [--sha256 <64-hex>] [--timeout <sec|dur>] [--arg <value>...] [-- <args...>]"
+	usage := "Expected priv run <program> [--cwd <dir>] [--sha256 <64-hex>] [--timeout <sec|dur>] [--arg <value>].. [-- <arg>..]"
 	er := &privops.ElevatedRunRequest{}
 	endOpts := false
 	for i := 0; i < len(args); i++ {

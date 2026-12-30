@@ -159,7 +159,7 @@ Friend Module SelfTestAdvanced
                                                                seenConfirm = q
                                                                Return False
                                                            End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim declinedNoOp = calls.Count = 0 AndAlso
                                seenConfirm.Contains("C:\Program Files\FileDO", StringComparison.Ordinal) AndAlso
                                seenConfirm.Contains("filedo_commander.exe", StringComparison.Ordinal)
@@ -170,7 +170,7 @@ Friend Module SelfTestAdvanced
                                                          calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                          Return New AntivirusExecOutput With {.Cancelled = True}
                                                      End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim uacCancelledOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
                                  stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.unknown") AndAlso
                                  SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.cancelled")
@@ -181,7 +181,7 @@ Friend Module SelfTestAdvanced
                                                          calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                          Return New AntivirusExecOutput With {.ExitCode = 0}
                                                      End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim addedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
                           stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.excluded") AndAlso
                           SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.doneAdd")
@@ -193,7 +193,7 @@ Friend Module SelfTestAdvanced
                                                                seenRemoveConfirm = q
                                                                Return True
                                                            End Function
-            removeCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(removeCmd.Run(Nothing))
             Dim removedOk = calls.Count = 1 AndAlso calls(0) = "antivirus remove --json|elev=True" AndAlso
                             seenRemoveConfirm.Contains(CommanderText.T("adv.defender.confirmRemoveStale"), StringComparison.Ordinal) AndAlso
                             stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.notExcluded") AndAlso
@@ -202,7 +202,7 @@ Friend Module SelfTestAdvanced
             ' Read-back mismatch (exit 1): failure notice mentions Windows Security, open command stays present.
             calls.Clear()
             CommanderAntivirus.ActionRunnerForTest = Function(exe, args, elev) New AntivirusExecOutput With {.ExitCode = 1}
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim failFallbackOk = SettingsPageAdvanced.LastDefenderNoticeForTest = CommanderText.T("adv.defender.err.notVerified") AndAlso
                                  openCmd IsNot Nothing
 
@@ -213,7 +213,7 @@ Friend Module SelfTestAdvanced
                                                          calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                          Return New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson.Replace("""unknown""", """excluded""")}
                                                      End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim directElevatedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=False" AndAlso
                                    stateRow.Value.Invoke() = CommanderText.T("adv.defender.state.excluded")
 
@@ -233,6 +233,21 @@ Friend Module SelfTestAdvanced
             SettingsPageAdvanced.LastDefenderNoticeForTest = Nothing
             PackagingInfo.OverrideForTest = savedPackaged
         End Try
+    End Sub
+
+    ' The commands continue on the dispatcher (they Await on the UI thread), so a blocking wait on this thread would
+    ' never end: pump it until the task is done, at most 20 s.
+    Private Sub RunPumped(task As System.Threading.Tasks.Task)
+        Dim waited = System.Diagnostics.Stopwatch.StartNew()
+        While Not task.IsCompleted
+            If waited.ElapsedMilliseconds > 20000 Then Throw New TimeoutException("the command did not finish in 20 s")
+            Dim frame As New System.Windows.Threading.DispatcherFrame()
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, Sub() frame.Continue = False)
+            System.Windows.Threading.Dispatcher.PushFrame(frame)
+            If Not task.IsCompleted Then System.Threading.Thread.Sleep(5)
+        End While
+        task.GetAwaiter().GetResult()
     End Sub
 
     Private Sub CheckAdmin(scratch As String)

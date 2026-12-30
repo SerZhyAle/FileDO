@@ -3686,7 +3686,7 @@
           "name": "devices claim",
           "aliases": [],
           "summary": "Claim device lease(s) exclusively for this session and holder.",
-          "synopsis": "filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]",
+          "synopsis": "filedo devices claim <target>.. [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]",
           "options": [
             "--any",
             "--reason",
@@ -3712,7 +3712,7 @@
           "name": "devices release",
           "aliases": [],
           "summary": "Release one or more device leases after verifying ownership.",
-          "synopsis": "filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]",
+          "synopsis": "filedo devices release [<target>..] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]",
           "options": [
             "--all",
             "--holder",
@@ -3735,7 +3735,7 @@
           "name": "devices renew",
           "aliases": [],
           "summary": "Renew heartbeat timestamps on one or more owned device leases.",
-          "synopsis": "filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]",
+          "synopsis": "filedo devices renew [<target>..] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]",
           "options": [
             "--all",
             "--holder",
@@ -3864,7 +3864,7 @@
           "name": "priv hosts",
           "aliases": [],
           "summary": "Edit a managed, reversible hosts-file block through the background service.",
-          "synopsis": "filedo priv hosts set <block-id> --entry <ip=hosts> [--entry ...] | remove <block-id> | restore <snapshot-id> [--stop-file <path>] [--json]",
+          "synopsis": "filedo priv hosts set <block-id> (--entry <ip=hosts>).. | remove <block-id> | restore <snapshot-id> [--stop-file <path>] [--json]",
           "options": [
             "--entry",
             "--stop-file",
@@ -3885,7 +3885,7 @@
           "name": "priv installer",
           "aliases": [],
           "summary": "Execute a local installer silently after mandatory SHA-256 verification.",
-          "synopsis": "filedo priv installer run <path> --sha256 <hex> [--timeout <sec|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]",
+          "synopsis": "filedo priv installer run <path> --sha256 <hex> [--timeout <sec|dur>] [--arg <val>].. [-- <arg>..] [--stop-file <path>] [--json]",
           "options": [
             "--sha256",
             "--timeout",
@@ -3909,7 +3909,7 @@
           "name": "priv run",
           "aliases": [],
           "summary": "Execute an approved executable under the separate elevated-run switch.",
-          "synopsis": "filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]",
+          "synopsis": "filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec|dur>] [--arg <val>].. [-- <arg>..] [--stop-file <path>] [--json]",
           "options": [
             "--cwd",
             "--sha256",

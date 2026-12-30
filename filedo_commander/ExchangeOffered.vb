@@ -1965,11 +1965,13 @@ Public Module ExchangeOffered
         End Get
     End Property
 
+    ' Asked outside the lock: the answer takes CommanderExchange's lock, whose holder may be asking here.
     Public Function IsOfferingNow() As Boolean
+        Dim coordinator As ExchangeOfferedCoordinator
         SyncLock _gate
-            If _coordinator Is Nothing Then Return False
-            Return _coordinator.IsOfferingNow()
+            coordinator = _coordinator
         End SyncLock
+        Return coordinator IsNot Nothing AndAlso coordinator.IsOfferingNow()
     End Function
 
     Public Function Snapshot(Optional lang As String = Nothing) As OfferedSnapshot

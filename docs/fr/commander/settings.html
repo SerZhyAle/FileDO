@@ -283,7 +283,7 @@
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
               <tr id="font-list--panel-font"><td><span data-l="fr">Police des panneaux</span></td><td><span data-l="fr">Celle que propose le jeu</span></td></tr>
-              <tr id="font-list--panel-font-size"><td><span data-l="fr">Taille de la police des panneaux</span></td><td><span data-l="fr">Comme Windows</span></td></tr>
+              <tr id="font-list--panel-font-size"><td><span data-l="fr">Taille de la police des panneaux</span><br /><small><span data-l="fr">Les lignes et les icônes grandissent avec elle. Ctrl + molette sur un panneau la change aussi.</span></small></td><td><span data-l="fr">Comme Windows</span></td></tr>
               <tr id="font-list--panel-font-bold"><td><span data-l="fr">Police des panneaux en gras</span></td><td><span data-l="fr">Désactivé</span></td></tr>
               <tr id="font-list--command-line-font"><td><span data-l="fr">Police de la ligne de commande</span></td><td><span data-l="fr">Celle que propose le jeu</span></td></tr>
               <tr id="font-list--window-font"><td><span data-l="fr">Police de la fenêtre et des boîtes de dialogue</span></td><td><span data-l="fr">Comme Windows</span></td></tr>
@@ -381,6 +381,7 @@
               <tr id="layout--show-status"><td><span data-l="fr">Ligne d'état de chaque panneau</span></td><td><span data-l="fr">Activé</span></td></tr>
               <tr id="layout--show-command-line"><td><span data-l="fr">Ligne de commande</span></td><td><span data-l="fr">Activé</span></td></tr>
               <tr id="layout--show-fkeys"><td><span data-l="fr">Barre des touches F</span></td><td><span data-l="fr">Activé</span></td></tr>
+              <tr id="layout--jobs-strip-lines"><td><span data-l="fr">Hauteur de la barre des tâches</span><br /><small><span data-l="fr">Garder un nombre fixe de lignes en bas pour éviter que les panneaux ne bougent.</span></small></td><td><span data-l="fr">Auto (masquer quand vide)</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -531,11 +532,13 @@
           <table class="keytable">
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
-              <tr id="drives-network--watch-folders"><td><span data-l="fr">Actualiser un dossier quand il change</span></td><td><span data-l="fr">Sur les disques locaux</span></td></tr>
+              <tr id="drives-network--watch-folders"><td><span data-l="fr">Actualiser un dossier quand il change</span></td><td><span data-l="fr">Aussi sur le réseau</span></td></tr>
               <tr id="drives-network--never-watched"><td><span data-l="fr">Ne jamais surveiller ces lecteurs ou dossiers</span><br /><small><span data-l="fr">Par exemple D:; \\nas\share</span></small></td><td><span data-l="fr">vide</span></td></tr>
               <tr id="drives-network--waiting-after"><td><span data-l="fr">Afficher « attente » après, secondes</span></td><td><span data-l="fr">0.4 (au choix : 0.4, 1, 2, 5)</span></td></tr>
               <tr id="drives-network--give-up-after"><td><span data-l="fr">Abandonner un partage muet après, secondes</span></td><td><span data-l="fr">10 (au choix : 5, 10, 20, 30, 60)</span></td></tr>
               <tr id="drives-network--account-sign"><td><span data-l="fr">Connexion</span></td><td><span data-l="fr">non connecté</span></td></tr>
+              <tr id="drives-network--my-devices"><td><span data-l="fr">Mes appareils</span></td><td><span data-l="fr">bouton</span></td></tr>
+              <tr id="drives-network--offered-screen"><td><span data-l="fr">Ce qui est ouvert à mes appareils</span></td><td><span data-l="fr">bouton</span></td></tr>
               <tr id="drives-network--account-publish"><td><span data-l="fr">Publier des dossiers de ce PC pour vos appareils</span><br /><small><span data-l="fr">Seulement les dossiers que vous publiez vous-même. Désactiver les arrête tous aussitôt.</span></small></td><td><span data-l="fr">Désactivé</span></td></tr>
             </tbody>
           </table>
@@ -547,6 +550,15 @@
             <tbody>
               <tr id="drives-network--external-control-switch"><td><span data-l="fr">Accepter les commandes de mes autres appareils</span><br /><small><span data-l="fr">Éteint jusqu'à ce que vous l'activiez. Seulement les appareils que vous autorisez, et seulement ce que vous autorisez.</span></small></td><td><span data-l="fr">Désactivé</span></td></tr>
               <tr id="drives-network--external-control-open"><td><span data-l="fr">Ouvrir le contrôle externe</span></td><td><span data-l="fr">bouton</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="fr">Mode d'accès</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
+            <tbody>
+              <tr id="drives-network--access-mode"><td><span data-l="fr">Mode d'accès</span><br /><small><span data-l="fr">Le mode personnel permet à vos appareils associés d'ouvrir des fichiers et d'exécuter des commandes sans questions. Le mode strict demande et vérifie chaque autorisation.</span></small></td><td><span data-l="fr">Personnel</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -659,6 +671,15 @@
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
               <tr id="jobs-queues--disk-lines"><td><span data-l="fr">Les tâches en arrière-plan attendent leur disque</span><br /><small><span data-l="fr">Une seule tâche d'écriture par disque ou partage. Désactivé : une tâche en arrière-plan de Commander démarre aussitôt.</span></small></td><td><span data-l="fr">Activé</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="fr">Fenêtre de progression</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
+            <tbody>
+              <tr id="jobs-queues--progress-window"><td><span data-l="fr">Afficher la fenêtre de progression pendant la copie ou le déplacement</span><br /><small><span data-l="fr">Pour les tâches lancées avec Démarrer qui durent plus d'une seconde. La fenêtre se ferme après une fin sans erreur et reste ouverte après un problème.</span></small></td><td><span data-l="fr">Activé</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -1084,7 +1105,6 @@
       <section class="section" id="startup-windows">
         <h2><span data-l="fr">Démarrage et fenêtres</span></h2>
         <p><span data-l="fr">Droits d'administrateur et nombre de fenêtres</span>.</p>
-        <p><span data-l="fr">Chaque programme de FileDO a ici sa propre ligne avec son chemin et un bouton qui le copie.</span></p>
         <h3><span data-l="fr">Droits d'administrateur</span></h3>
         <div class="tablewrap">
           <table class="keytable">
@@ -1108,7 +1128,9 @@
           <table class="keytable">
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
-              <tr id="startup-windows--defender-open"><td><span data-l="fr">Ne pas analyser les programmes FileDO</span><br /><small><span data-l="fr">Le travail sur de nombreux fichiers est plus rapide, mais Defender n'analyse plus les fichiers ouverts par ces programmes. Vous seul pouvez ajouter une exclusion, dans la fenêtre de Windows : Exclusions - Ajouter une exclusion - Processus, puis collez un chemin ci-dessous. Répétez pour chaque programme.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
+              <tr id="startup-windows--defender-state"><td><span data-l="fr">État des exclusions</span></td><td><span data-l="fr">affichage seul</span></td></tr>
+              <tr id="startup-windows--defender-open"><td><span data-l="fr">Ne pas analyser les programmes FileDO</span><br /><small><span data-l="fr">Le travail sur de nombreux fichiers est plus rapide, mais Defender n'analyse plus les fichiers ouverts par ces programmes. Chaque action affiche les chemins et processus exacts à confirmer, puis demande à Windows les droits d'administrateur.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
+              <tr id="startup-windows--defender-store-note"><td><span data-l="fr">Mises à jour Microsoft Store</span></td><td><span data-l="fr">affichage seul</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -1146,7 +1168,9 @@
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
               <tr id="total-commander--tc-found"><td><span data-l="fr">Fichier de paramètres</span></td><td><span data-l="fr">affichage seul</span></td></tr>
+              <tr id="total-commander--tc-session"><td><span data-l="fr">Session détectée</span><br /><small><span data-l="fr">Choisissez une session Total Commander installée, en cours ou enregistrée, ou laissez Automatique.</span></small></td><td><span data-l="fr">Automatique</span></td></tr>
               <tr id="total-commander--tc-folder"><td><span data-l="fr">Dossier de Total Commander</span><br /><small><span data-l="fr">Vide : trouvé tout seul. Indiquez le dossier avec wincmd.ini s'il est ailleurs.</span></small></td><td><span data-l="fr">vide</span></td></tr>
+              <tr id="total-commander--tc-browse-ini"><td><span data-l="fr">Choisir wincmd.ini..</span></td><td><span data-l="fr">bouton</span></td></tr>
               <tr id="total-commander--tc-read-again"><td><span data-l="fr">Relire</span></td><td><span data-l="fr">bouton</span></td></tr>
             </tbody>
           </table>
@@ -1156,6 +1180,11 @@
           <table class="keytable">
             <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
             <tbody>
+              <tr id="total-commander--tc-cat-bars"><td><span data-l="fr">Barres et programmes</span></td><td><span data-l="fr">Activé</span></td></tr>
+              <tr id="total-commander--tc-cat-tabs"><td><span data-l="fr">Onglets, espaces, historique et recherches</span></td><td><span data-l="fr">Activé</span></td></tr>
+              <tr id="total-commander--tc-cat-hotlist"><td><span data-l="fr">Favoris</span></td><td><span data-l="fr">Activé</span></td></tr>
+              <tr id="total-commander--tc-cat-keys"><td><span data-l="fr">Touches</span></td><td><span data-l="fr">Activé</span></td></tr>
+              <tr id="total-commander--tc-cat-colours"><td><span data-l="fr">Couleurs, disposition et colonnes</span></td><td><span data-l="fr">Activé</span></td></tr>
               <tr id="total-commander--tc-full-preview"><td><span data-l="fr">Afficher l'aperçu complet</span><br /><small><span data-l="fr">Désactivé : affiche uniquement ce qui a changé depuis la dernière lecture. Activé : affiche tout ce que contient Total Commander.</span></small></td><td><span data-l="fr">Désactivé</span></td></tr>
               <tr id="total-commander--tc-preview"><td><span data-l="fr">Ce qui sera repris</span></td><td><span data-l="fr">affichage seul</span></td></tr>
               <tr id="total-commander--tc-take-over"><td><span data-l="fr">Reprendre</span><br /><small><span data-l="fr">Favoris, onglets, touches, couleurs, police, options, barres et commandes ; les fichiers de Total Commander sont seulement lus.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
@@ -1217,6 +1246,16 @@
             <tbody>
               <tr id="about--about-related-filedo"><td><span data-l="fr">FileDO</span><br /><small><span data-l="fr">Vérifie, copie, compare et nettoie disques et fichiers.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
               <tr id="about--about-related-fms"><td><span data-l="fr">Fast Media Sorter</span><br /><small><span data-l="fr">Trier photos et vidéos à la main, rapidement.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="fr">Récupération</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="fr">Paramètre</span></th><th><span data-l="fr">Par défaut</span></th></tr></thead>
+            <tbody>
+              <tr id="about--about-reset-settings"><td><span data-l="fr">Réinitialiser les paramètres par défaut</span><br /><small><span data-l="fr">Rétablit tous les paramètres de Commander, les touches, l'affichage, les barres et la position des fenêtres par défaut. La langue, les onglets ouverts, les favoris, les dossiers épinglés et les commandes utilisateur restent.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
+              <tr id="about--about-reset-interface"><td><span data-l="fr">Réinitialiser l'interface par défaut</span><br /><small><span data-l="fr">Rétablit les couleurs, polices, colonnes, affichage, barres, coins et positions des fenêtres par défaut. La langue, les onglets ouverts, les touches et les paramètres d'opérations restent.</span></small></td><td><span data-l="fr">bouton</span></td></tr>
             </tbody>
           </table>
         </div>

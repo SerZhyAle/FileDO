@@ -135,7 +135,7 @@
               <span data-l="fr">Faire une copie à emporter</span>
             </h3>
             <p>
-              <span data-l="fr">Copiez le dossier source vers un emplacement de sauvegarde ou un autre disque avec une progression visible. La copie démarre dès le premier fichier trouvé ; ajoutez <code>--precount</code> pour compter d’abord toute l’arborescence et voir un temps restant exact. Ajoutez <code>--resume</code> pour conserver 7 jours des points de reprise locaux sur les gros fichiers (16 Mo+) et reprendre après une coupure sans exposer de fichier partiel.</span>
+              <span data-l="fr">Copiez le dossier source vers un emplacement de sauvegarde ou un autre disque avec une progression visible. La copie démarre dès le premier fichier trouvé ; ajoutez <code>--precount</code> pour compter d’abord toute l’arborescence et voir un temps restant exact. Ajoutez <code>--resume</code> pour conserver 7 jours des points de reprise locaux sur les gros fichiers (16 Mo+) et reprendre après une coupure sans exposer de fichier partiel. Sur un Dev Drive ou un volume ReFS (Windows 11 24H2 ou plus récent), la copie d’un gros fichier à l’intérieur du même volume partage les données de l’original : gardez une sauvegarde sur un autre disque.</span>
             </p>
             <div class="copybox">
               filedo C:\Source copy D:\Backup<button
@@ -194,6 +194,9 @@
         <p>
           <span data-l="fr">Pour une vérification automatisée, utilisez <code>filedo compare D:\Data E:\Backup --strict</code> : des chemins relatifs, tailles et heures de modification identiques renvoient le code 0 (<code>Passed</code>), une différence renvoie le code 1 (<code>Failed</code>), et une comparaison incomplète renvoie le code 2 (<code>Not proven</code>). Avec <code>--by-hash</code>, les paires de même taille sont comparées par leur contenu plutôt que par l’heure. Un <code>compare</code> simple reste un rapport avec le code 0 (<code>Done</code>) ; <code>--strict</code> ne peut pas se combiner avec la suppression.</span>
         </p>
+        <p>
+          <span data-l="fr">Pour un dossier OneDrive ou un autre dossier cloud, ajoutez <code>--skip-online-only</code> à <code>compare --by-hash</code>, <code>check-duplicates</code>, <code>find-text</code> ou <code>hash</code> : les fichiers disponibles uniquement en ligne ne sont pas téléchargés, ils sont listés et l’exécution se termine comme incomplète.</span>
+        </p>
       </section>
       <section class="section" id="inspect">
         <h2>
@@ -223,7 +226,7 @@
           <span data-l="fr">Suppression, déplacement et remplacement annulables</span>
         </h2>
         <p class="intro">
-          <span data-l="fr"><code>copy .. replace</code> (ou <code>--replace</code>), <code>move</code> (avec option <code>--replace</code>) et <code>delete</code> envoient les fichiers remplacés ou supprimés à la Corbeille Windows et renvoient un numéro d’annulation avec journal résistant aux pannes. Lancez <code>filedo undo list</code> pour voir les opérations récentes ou <code>filedo undo &lt;run-id&gt;</code> pour restaurer sans écraser de fichiers plus récents, en signalant les éléments vidés de la Corbeille.</span>
+          <span data-l="fr"><code>copy .. replace</code> (ou <code>--replace</code>), <code>move</code> (avec option <code>--replace</code>) et <code>delete</code> envoient les fichiers remplacés ou supprimés à la Corbeille Windows et renvoient un numéro d’annulation avec journal résistant aux pannes. Dans une session d’agent IA détectée, ils agissent au contraire de manière définitive ; <code>FILEDO_NO_RECYCLE=0</code> ou <code>--origin owner</code> conserve l’annulation. Lancez <code>filedo undo list</code> pour voir les opérations récentes ou <code>filedo undo &lt;run-id&gt;</code> pour restaurer sans écraser de fichiers plus récents, en signalant les éléments vidés de la Corbeille.</span>
         </p>
         <div class="copybox">
           filedo copy D:\Src E:\Dst replace<button
@@ -240,13 +243,16 @@
         <p>
           <span data-l="fr">La durée et la taille suivent les réglages de la Corbeille Windows. Quand la Corbeille ne peut pas recevoir l’opération (partage réseau, Corbeille désactivée ou volume au-delà de la limite Windows), FileDO s’arrête avant toute modification sauf si <code>--permanent</code> est passé. Les racines de lecteur et de partage, Windows, Program Files et le profil utilisateur restent protégés ; <code>wipe</code> reste définitif (voir <a href="erase.html">Effacer et écraser</a>).</span>
         </p>
+        <p>
+          <span data-l="fr">Copiez ou déplacez une liste de fichiers, chacun vers son propre nouveau chemin, avec une seule annulation : <code>filedo copy --map-from list.jsonl --create-parents</code> ; ajoutez <code>--verify-sha256</code> pour vérifier chaque fichier écrit.</span>
+        </p>
       </section>
       <section class="section" id="text-tools">
         <h2>
           <span data-l="fr">Remplacement exact de texte et inspection d’encodage</span>
         </h2>
         <p class="intro">
-          <span data-l="fr"><code>text-info</code> inspecte fichiers ou dossiers en lecture seule pour encodage, BOM, fins de ligne, fins mixtes (<code>--only-mixed</code>) et caractères cassés (<code>--only-issues</code>). <code>replace-text</code> lit du texte exact depuis <code>--old-file</code>/<code>--new-file</code> ou <code>--pairs &lt;json&gt;</code>, préserve encodage, BOM, fins de ligne et saut de ligne final, exige un compte exact (<code>--expect 1</code> par défaut, ou <code>--expect &lt;N|all&gt;</code>) et prend en charge <code>--dry-run</code>.</span>
+          <span data-l="fr"><code>text-info</code> inspecte fichiers ou dossiers en lecture seule pour encodage, BOM, fins de ligne, fins mixtes (<code>--only-mixed</code>) et caractères cassés (<code>--only-issues</code>). <code>replace-text</code> lit du texte exact depuis <code>--old-file</code>/<code>--new-file</code> ou <code>--pairs &lt;json&gt;</code>, préserve encodage, BOM, fins de ligne et saut de ligne final, exige un compte exact (<code>--expect 1</code> par défaut, ou <code>--expect &lt;N|all&gt;</code>) et prend en charge <code>--dry-run</code>. <code>replace-text</code> accepte aussi les textes directement dans la commande avec <code>--old</code> et <code>--new</code>, et <code>--pairs</code> accepte du JSON en ligne.</span>
         </p>
         <div class="copybox">
           filedo text-info D:\Repo --only-mixed<button
@@ -261,7 +267,7 @@
           ><span data-l="fr">Copier</span></button>
         </div>
         <p>
-          <span data-l="fr">Les fichiers binaires, comptes inattendus, vidage d’un fichier non vide (sans <code>--allow-empty</code>) et réduction >50% sur les fichiers >= 32 o (sans <code>--allow-shrink</code>/<code>--max-shrink</code>) sont refusés proprement. Les modifications multi-fichiers sont validées de manière atomique tout-ou-rien avec annulation via la Corbeille sauf si <code>--no-undo</code> est passé.</span>
+          <span data-l="fr">Les fichiers binaires, comptes inattendus, vidage d’un fichier non vide (sans <code>--allow-empty</code>) et réduction >50% sur les fichiers >= 32 o (sans <code>--allow-shrink</code>/<code>--max-shrink</code>) sont refusés proprement. Les modifications multi-fichiers sont validées de manière atomique tout-ou-rien avec annulation via la Corbeille sauf si <code>--no-undo</code> est passé ou si la commande s’exécute dans une session d’agent IA. <code>--line-endings crlf|lf|auto</code> donne à toutes les lignes d’un fichier la même fin de ligne, seul ou après les modifications.</span>
         </p>
       </section>
       <section class="section" id="rehash">

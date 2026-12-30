@@ -34,10 +34,11 @@ VIRTUAL DISKS
 - A .fdd container holds a whole volume in one file. In this edition you can create one, read its facts, read it through for damage, export it as a raw image or a VHD that Windows opens by itself, grow or compact it, copy it, change its password or remove it - no administrator rights needed. Without a password a container is obfuscated, not encrypted: anyone with the file and FileDO can read it. Mounting a container as a drive letter is not available in this edition (see below).
 
 SCRIPTS AND AGENTS
-- Deterministic CLI operations for scripts and AI agents: one-line --json answers, structured --events, predictable exit codes, list and sizes, SHA-256 checksums, literal replace-text and text-info, undoable delete and move, wait, archive, and filedo query for system, drive, process and Git facts.
+- Deterministic CLI operations for scripts and AI agents: one-line --json answers, structured --events, predictable exit codes, list and sizes, SHA-256 checksums, literal replace-text and text-info, delete and move (undoable outside AI agent sessions), wait, archive, and filedo query for system, drive, process and Git facts.
+- An agent program can connect through filedo mcp and do file and system steps with JSON answers.
 
 PRIVATE BY DESIGN
-FileDO works on your device and has no telemetry and no ads. It uses the network only when you ask it to: to open a network folder, to check or download a web address you name in a command, or for the optional sign-in to your own devices or Google Drive in FileDO Commander, which is off until you sign in. It is open source: https://github.com/SerZhyAle/FileDO
+FileDO works on your device and has no telemetry and no ads. It uses the network only for what you ask or set up: to open a network folder, to check or download from an address you name in a command, to work with another computer or device you set up, and for your own linked devices or Google Drive in FileDO Commander, both optional. It is open source: https://github.com/SerZhyAle/FileDO
 
 GOOD TO KNOW
 - This is the Microsoft Store edition. On Windows 11 it includes the top-level Explorer menu with localized labels: "File DO.." on files and folders (Unsecure entries appear only for .fd-sec containers) and "Open in FileDO Commander" on folders, folder backgrounds and drives; on folders Windows 11 groups both entries under FileDO. It also claims the .fd-sec file type, so double-clicking a container opens FileDO. The same operations are available in the window and with the filedo command.
@@ -74,7 +75,7 @@ A window for every task and the filedo command for any terminal - one engine beh
 Interface in English, Russian, Ukrainian, German and French
 
 @@Feature10
-Open source, no telemetry, no ads, no account needed; it uses the network only when you ask
+Open source, no telemetry, no ads, no account needed; it uses the network only for what you ask or set up
 
 @@SearchTerm1
 fake usb test
@@ -98,4 +99,12 @@ wipe free space
 password protect file
 
 @@ReleaseNotes
-New program: FileDO Commander, a two-panel file manager with Total Commander or Norton Commander keys. It opens archives as folders, sorts, renames and compares files, shows a cabled Android phone and network computers, and runs copies as jobs with undo. New in the window: a check of a new drive with one verdict, backup sets, pruning of old files, a tree view of JSON, XML and INI. The Explorer menu speaks the language of Windows. New commands include run, find-text, write-text, data, exists, fetch, holders and more query topics. Copying over files, moving and deleting many files are several times faster, and very long paths now reach the Recycle Bin. Changed, check your scripts: a drive letter always means the whole drive, a mistyped copy option is refused, and [ ] in a pattern are ordinary characters.
+Your own devices in FileDO Commander: link another Windows PC with a QR code, a link file or a 6-digit code. Linked computers stand beside your drives, copy to each other directly when both can, and My devices shows who is online. You choose what a linked computer may do: Personal or Strict. Linking needs an exchange server that supports it.
+
+FileDO Commander starts sooner and works faster in large folders. Long copies show a progress window, menus have icons, Ctrl + mouse wheel changes the size of rows, and the first start asks only about taking over Total Commander settings.
+
+Command line: read 7z and rar archives without 7-Zip, work with another Windows computer over SSH or an Android device over adb, search inside zip files, and new commands power, shell, ping, antivirus and exchange. filedo mcp gives AI agents these commands as functions.
+
+Many fixes: a busy clipboard no longer freezes Commander, find-text says when it skipped a file as too large, windows fit small screens.
+
+Changed, check your scripts: in an AI agent or robot session deleted files skip the Recycle Bin and cannot be undone.

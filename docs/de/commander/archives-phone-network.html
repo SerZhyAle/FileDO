@@ -137,6 +137,14 @@
       <section class="section" id="your-devices">
         <h2><span data-l="de">Ihre anderen Geräte</span></h2>
         <p><span data-l="de">Wählen Sie <strong>Geräte</strong> in der Laufwerksleiste, dann <strong>Bei Ihren Geräten anmelden..</strong>. Öffnen Sie auf einem Ihrer Geräte Fast Media Sorter &amp; Sharing und kopieren Sie den Verbindungstext oder speichern Sie das QR-Bild oder die Einladungsdatei, dann geben Sie Anmeldename und Kennwort ein. Ihre Geräte stehen danach im Menü: Öffnen Sie deren Ordner in einem Dateifeld und kopieren Sie in beide Richtungen. Ein geschützter Ordner fragt nach seiner PIN; die PIN wird nicht gespeichert.</span></p>
+        <ol class="steps">
+          <li><span data-l="de"><strong>Verknüpfen.</strong> <strong>Gerät verknüpfen</strong> im Menü <strong>Geräte</strong> (später <strong>Gerät hinzufügen</strong>) verbindet Ihre eigenen PCs per QR-Code, einmaliger Verknüpfungsdatei oder 6-stelligem Code, ohne Serveradresse oder Kennwort. Ein Computer, der eine Änderung unter Ihren Geräten verpasst hat, fügt keine neuen mehr hinzu und bietet <strong>Erneut verknüpfen</strong> an.</span></li>
+          <li><span data-l="de"><strong>Sehen.</strong> <strong>Meine Geräte</strong> zeigt Ihre Computer und Telefone mit Namen und Online-Status; dort können Sie ein Gerät auch entfernen.</span></li>
+          <li><span data-l="de"><strong>Öffnen.</strong> Verknüpfte Computer, die Dateien anbieten, stehen in der Laufwerksleiste neben Ihren Laufwerken. Ein Computer mit aktueller Version zeigt seine Laufwerke mit Buchstabe, Bezeichnung und freiem Platz. In einem freigegebenen Ordner eines anderen Geräts benennt <kbd>Shift</kbd>+<kbd>F6</kbd> dort eine Datei oder einen Ordner um. Hat das Laufwerk eines verknüpften Geräts einen Papierkorb, verschiebt <kbd>F8</kbd> Elemente dorthin.</span></li>
+          <li><span data-l="de"><strong>Zwischen Computern kopieren.</strong> Sie können von einem Computer auf einen anderen kopieren oder verschieben. Unterstützen es beide, gehen die Dateien direkt zwischen ihnen. Schlagen einige Dateien fehl, nennt Commander sie und bietet <strong>Erneut versuchen</strong> nur für diese an.</span></li>
+          <li><span data-l="de"><strong>Persönlich und Streng.</strong> In den Einstellungen unter <strong>Laufwerke und Netzwerk</strong> wechselt ein verknüpfter PC zwischen <strong>Persönlich</strong> (Ihre eigenen Geräte handeln ohne Nachfragen) und <strong>Streng</strong> (wieder Schalter, Berechtigungen und Abfragen). Im persönlichen Modus zeigt <strong>Was für meine Geräte geöffnet ist</strong>, was sie erreichen: hinzufügen, entfernen oder schreibgeschützt setzen.</span></li>
+          <li><span data-l="de"><strong>Beenden.</strong> Wechseln Sie auf Streng, entfernen Sie Einträge aus dieser Liste, entfernen Sie das Gerät unter <strong>Meine Geräte</strong> oder schließen Sie Commander.</span></li>
+        </ol>
         <p><span data-l="de"><strong>Bei Google Drive anmelden..</strong> erreicht Ihre eigenen Geräte auch über Ihr Google Drive. Ein Gerät, das nur so erreichbar ist, trägt die Markierung <strong>via GD</strong>: Solange es an ist, können Sie ihm Dateien senden, und sie kommen verzögert an.</span></p>
         <p><span data-l="de">Die Anmeldung liegt außerhalb des Einstellungsordners, darum nimmt das Kopieren oder Exportieren der Einstellungen sie nicht mit. Abmelden entfernt diesen PC aus der Liste Ihrer Geräte.</span></p>
       </section>
@@ -144,13 +152,13 @@
       <section class="section" id="device-window">
         <h2><span data-l="de">Das Fenster eines Geräts</span></h2>
         <p><span data-l="de">Wählen Sie ein Gerät im Menü, um zu sehen, ob es online ist und welches Programm läuft. In seinem Fenster öffnen Sie seine Ordner, senden die ausgewählten Dateien (ist es aus, kommen sie an, sobald es an ist), senden die Zwischenablage an Ihre Geräte oder holen sie von ihnen und starten seine Befehle.</span></p>
-        <p><span data-l="de">Befehle Ihrer Geräte an diesen PC sind aus, bis Sie sie einschalten. Auch dann fragt Commander vor dem Öffnen eines Ordners und führt ein Protokoll.</span></p>
+        <p><span data-l="de">Auf einem PC, der nicht verknüpft ist oder im strengen Modus läuft, sind Befehle Ihrer Geräte aus, bis Sie sie einschalten, und Commander fragt vor dem Öffnen eines Ordners. Auf einem verknüpften PC im persönlichen Modus laufen die Befehle Ihrer eigenen Geräte sofort. Jede Anfrage wird protokolliert.</span></p>
       </section>
 
       <section class="section" id="publishing">
         <h2><span data-l="de">Einen Ordner für Ihre Geräte freigeben</span></h2>
-        <p><span data-l="de">Die Freigabe ist aus, bis Sie sie einschalten. Klicken Sie einen Ordner mit der rechten Maustaste an oder wählen Sie <strong>Dateien - Ordner für Ihre Geräte freigeben..</strong>. Beim ersten Mal erklärt Commander, dass dafür ein Port auf diesem PC geöffnet wird; <strong>Abbrechen</strong> ist vorgewählt.</span></p>
-        <p><span data-l="de">Geben Sie dem Ordner einen Namen und wenn gewünscht eine PIN. Geräte können nur lesen, nur lokale Ordner lassen sich freigeben, und nur solange Commander läuft. Beenden können Sie die Freigabe im Fenster dieses PCs.</span></p>
+        <p><span data-l="de">Auf einem PC, der nicht verknüpft ist oder im strengen Modus läuft, ist die Freigabe aus, bis Sie sie einschalten. Klicken Sie einen Ordner mit der rechten Maustaste an oder wählen Sie <strong>Dateien - Ordner für Ihre Geräte freigeben..</strong>. Beim ersten Mal erklärt Commander, dass dafür ein Port auf diesem PC geöffnet wird; <strong>Abbrechen</strong> ist vorgewählt.</span></p>
+        <p><span data-l="de">Geben Sie dem Ordner einen Namen und wenn gewünscht eine PIN. Geräte können nur lesen, nur lokale Ordner lassen sich freigeben, und nur solange Commander läuft. Beenden können Sie die Freigabe im Fenster dieses PCs. Ein verknüpfter PC im persönlichen Modus arbeitet anders: Ohne Share Manager bietet er Ihren Geräten alle bereiten festen und wechselbaren Laufwerke zum Lesen und Schreiben an, bis Sie die Liste unter „Meine Geräte“ ändern.</span></p>
       </section>
 
       <section class="section" id="temporary-copies">

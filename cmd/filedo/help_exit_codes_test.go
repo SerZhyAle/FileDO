@@ -82,7 +82,9 @@ func TestExitCodesHelpAndReference(t *testing.T) {
 	}
 	for _, f := range manifest.Families {
 		for _, op := range f.Operations {
-			_, rest, found := strings.Cut(doc, "\n| `"+op.Name+"` | ")
+			// The usage cell starts with a backtick; a row of an answer table with
+			// the same first cell (`devices` of `exchange devices`) names a kind there.
+			_, rest, found := strings.Cut(doc, "\n| `"+op.Name+"` | `")
 			if !found {
 				t.Errorf("docs/CLI.md has no row for %s", op.Name)
 				continue

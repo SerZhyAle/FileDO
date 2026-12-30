@@ -209,11 +209,13 @@ func (r *ProcessRunner) ExitStatus() (int, bool, error) {
 }
 
 // JobProcessIDs returns the process ids currently alive inside this runner's
-// Job Object.
+// Job Object. The lock is held over the query: Close, on another goroutine,
+// would otherwise close the handle in between, and the number could by then
+// name another object.
 func (r *ProcessRunner) JobProcessIDs() []uint32 {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	job := r.job
-	r.mu.Unlock()
 	if job == 0 {
 		return nil
 	}
@@ -248,12 +250,13 @@ func (r *ProcessRunner) TerminateTree(exitCode uint32, waitTimeout time.Duration
 		waitTimeout = defaultTerminateWait
 	}
 	r.mu.Lock()
-	job := r.job
-	r.mu.Unlock()
-	if job == 0 {
+	if r.job == 0 {
+		r.mu.Unlock()
 		return nil
 	}
-	err := windows.TerminateJobObject(job, exitCode)
+	// Under the lock, so that Close cannot retire the handle first.
+	err := windows.TerminateJobObject(r.job, exitCode)
+	r.mu.Unlock()
 	deadline := time.Now().Add(waitTimeout)
 	for len(r.JobProcessIDs()) > 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)

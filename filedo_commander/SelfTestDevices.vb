@@ -21,6 +21,20 @@ Friend Module SelfTestDevices
         SelfTest.Check(name, ok, detail)
     End Sub
 
+    ' In the program a click always comes from the message loop, so what follows an Await returns to the window's
+    ' thread. A check that clicks outside a loop needs the same context: without it the rest of the click runs on a
+    ' pool thread and the first touch of the window ends the process.
+    Private Sub OnWindowContext(work As Action)
+        Dim before = SynchronizationContext.Current
+        SynchronizationContext.SetSynchronizationContext(
+            New System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher))
+        Try
+            work()
+        Finally
+            SynchronizationContext.SetSynchronizationContext(before)
+        End Try
+    End Sub
+
     Friend Sub Run(root As String)
         Dim missing = ExchangeTexts.Missing()
         Dim failKeys = [Enum].GetValues(Of DeviceFailureKind)().Select(Function(k) DeviceFailure.TextKey(k)).
@@ -29,8 +43,8 @@ Friend Module SelfTestDevices
         CheckPure()
         CheckLinked()
         CheckRemoteDrives()
-        CheckDriveBarUia(root)
-        CheckLinkedDeviceConnect(root)
+        OnWindowContext(Sub() CheckDriveBarUia(root))
+        OnWindowContext(Sub() CheckLinkedDeviceConnect(root))
         Dim dlgDetail = ""
         Check("devices:dialogs-no-internal-address", VerifyRemoteDialogs(dlgDetail), dlgDetail)
         CheckRecycleDelete(root)
@@ -2198,14 +2212,15 @@ Friend Module SelfTestDevices
 
                 ' 4. Esc cancels, keeps prior folder, and late completion is ignored.
                 Dim escHandled = w.HandleWindowKey(Key.Escape, ModifierKeys.None)
+                ' This panel never listed a file, so Esc puts back the note of an empty folder.
                 If Not escHandled OrElse Not firstToken.IsCancellationRequested OrElse
-                   w.LeftHost.View.MessageState IsNot Nothing OrElse
+                   w.LeftHost.View.MessageState <> "empty" OrElse
                    w.LeftHost.View.Folder <> "C:\work" Then
                     issues.Add($"esc:handled={escHandled},cancelled={firstToken.IsCancellationRequested},state={w.LeftHost.View.MessageState},folder={w.LeftHost.View.Folder}")
                 End If
                 firstTcs.TrySetResult(multiFolders)
                 pumpUntil(Function() False, 80)
-                If w.LeftHost.View.Folder <> "C:\work" OrElse w.LeftHost.View.MessageState IsNot Nothing Then
+                If w.LeftHost.View.Folder <> "C:\work" OrElse w.LeftHost.View.MessageState <> "empty" Then
                     issues.Add($"late-after-esc:folder={w.LeftHost.View.Folder},state={w.LeftHost.View.MessageState}")
                 End If
 

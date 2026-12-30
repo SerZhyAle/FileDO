@@ -120,10 +120,13 @@
             <span data-l="de"><b>Indiziert die lokalen Datenträger.</b> Nur fest eingebaute NTFS- und ReFS-Volumes an einem internen Bus. Wechsel-, Netz- und Ersatzlaufwerke (<code>subst</code>) sowie eingebundene Datenträgerabbilder bleiben außen vor.</span>
           </li>
           <li>
-            <span data-l="de"><b>Beantwortet zwei Befehle.</b> <code>filedo list</code> und <code>filedo sizes</code> holen ihre Antwort aus dem Index; ohne Dienst durchlaufen sie den Datenträger. Ist die Verlaufsaufzeichnung eingeschaltet, kann <code>filedo past</code> außerdem sagen, was früher passiert ist. Die Befehle beschreibt die <a href="commands.html">Anleitung für Skripte und Agenten</a>.</span>
+            <span data-l="de"><b>Beantwortet die Anfragen von FileDO.</b> <code>filedo list</code> und <code>filedo sizes</code> holen ihre Antwort aus dem Index; ohne Dienst durchlaufen sie den Datenträger. Ist die Verlaufsaufzeichnung eingeschaltet, kann <code>filedo query past</code> außerdem sagen, was früher passiert ist. Solange er läuft, merkt er sich außerdem, nur im Arbeitsspeicher, welche FileDO-Sitzung eine Datei zuletzt gelesen oder geändert hat. Die Befehle beschreibt die <a href="commands.html">Anleitung für Skripte und Agenten</a>.</span>
           </li>
           <li>
             <span data-l="de"><b>Läuft als <code>LocalSystem</code></b> und startet mit Windows. Er öffnet keinen Netzwerkport und sendet keine Telemetrie; FileDO spricht über eine lokale Pipe auf diesem Computer mit ihm.</span>
+          </li>
+          <li>
+            <span data-l="de"><b>Administratoraufgaben - standardmäßig aus.</b> Ein Administrator kann Ihrem Konto bestimmte Arten erlauben (Dienste, systemweite Umgebungsvariablen, Firewall-Regeln, die hosts-Datei, Installationsprogramme, aufgelistete Programme). FileDO (<code>filedo priv</code>) bittet dann den Dienst, sie ohne Abfrage auszuführen; jede Aktion wird in ein Prüfprotokoll geschrieben, und Änderungen am Dienststart, an Variablen und an der hosts-Datei lassen sich rückgängig machen.</span>
           </li>
         </ul>
       </section>
@@ -195,6 +198,14 @@
             </h3>
             <p>
               <span data-l="de">Damit darf das eine zugelassene Konto fragen, wofür sonst Administratorrechte nötig sind: Zustand der Datenträger, Prozesse, wer eine Datei hält, Systemereignisse, das Lesen einer gesperrten Datei und Hyper-V-Gäste. Den Zustand eines Gasts zu ändern, verlangt zusätzlich Ihren Schalter in den Einstellungen des FileDO-Fensters: „Anderen Programmen erlauben, FileDO um Arbeit mit meinen Dateien, dem Bildschirm, der Zwischenablage oder dem Netzwerk zu bitten“. Jede Abfrage wird in einem Protokoll vermerkt, das 14 Tage bleibt und keine Pfade und Dateinamen enthält; <code>filedoserv questions</code>, von einem Administrator ausgeführt, zeigt es.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">Administratoraufgaben - standardmäßig aus</span>
+            </h3>
+            <p>
+              <span data-l="de">Ein Prüfprotokoll jeder Aktion (<code>priv-audit\</code>, 14 Tage aufbewahrt, höchstens 5 MB pro Tag) und die früheren Werte zum Zurücksetzen (<code>priv-snapshots\</code>). Getrennt davon und nur im Arbeitsspeicher: welche FileDO-Sitzung eine Datei kürzlich berührt hat, 30 Minuten lang, damit eine andere Sitzung davon erfahren kann.</span>
             </p>
           </article>
         </div>

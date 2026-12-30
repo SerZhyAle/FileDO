@@ -120,10 +120,13 @@
             <span data-l="fr"><b>Il indexe les disques locaux.</b> Uniquement les volumes NTFS et ReFS fixes sur un bus interne. Les lecteurs amovibles, réseau et substitués (<code>subst</code>) ainsi que les images de disque montées sont laissés de côté.</span>
           </li>
           <li>
-            <span data-l="fr"><b>Il répond à deux commandes.</b> <code>filedo list</code> et <code>filedo sizes</code> prennent leur réponse dans l’index ; sans le service, elles parcourent le disque. Quand l’enregistrement de l’historique est activé, <code>filedo past</code> peut en plus dire ce qui s’est passé auparavant. Les commandes sont décrites dans le <a href="commands.html">guide pour les scripts et les agents</a>.</span>
+            <span data-l="fr"><b>Il répond aux demandes de FileDO.</b> <code>filedo list</code> et <code>filedo sizes</code> prennent leur réponse dans l’index ; sans le service, elles parcourent le disque. Quand l’enregistrement de l’historique est activé, <code>filedo query past</code> peut en plus dire ce qui s’est passé auparavant. Tant qu’il fonctionne, il retient aussi, en mémoire seulement, quelle session FileDO a récemment lu ou modifié un fichier. Les commandes sont décrites dans le <a href="commands.html">guide pour les scripts et les agents</a>.</span>
           </li>
           <li>
             <span data-l="fr"><b>Il s’exécute en tant que <code>LocalSystem</code></b> et démarre avec Windows. Il n’ouvre aucun port réseau et n’envoie aucune télémétrie ; FileDO communique avec lui par un canal local sur cet ordinateur.</span>
+          </li>
+          <li>
+            <span data-l="fr"><b>Tâches d’administrateur - désactivées par défaut.</b> Un administrateur peut autoriser votre compte pour certaines catégories (services, variables d’environnement de la machine, règles de pare-feu, fichier hosts, programmes d’installation, programmes listés). FileDO (<code>filedo priv</code>) demande alors au service de les exécuter sans invite ; chaque action est écrite dans un journal d’audit, et les changements de démarrage de service, de variables et du fichier hosts peuvent être annulés.</span>
           </li>
         </ul>
       </section>
@@ -195,6 +198,14 @@
             </h3>
             <p>
               <span data-l="fr">Elles permettent au seul compte autorisé de demander ce qui exige sinon les droits d’administrateur : état des disques, processus, qui détient un fichier, événements système, lecture d’un fichier verrouillé et machines virtuelles Hyper-V. Changer l’état d’une machine virtuelle demande en plus votre interrupteur dans les Paramètres de la fenêtre FileDO : « Permettre à d’autres programmes de demander à FileDO de travailler avec mes fichiers, l’écran, le presse-papiers ou le réseau ». Chaque requête est notée dans un journal conservé 14 jours, sans chemins ni noms de fichiers ; <code>filedoserv questions</code>, exécuté par un administrateur, l’affiche.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="fr">Tâches d’administrateur - désactivées par défaut</span>
+            </h3>
+            <p>
+              <span data-l="fr">Un journal d’audit de chaque action (<code>priv-audit\</code>, conservé 14 jours, 5 Mo par jour au plus) et les valeurs précédentes nécessaires au retour en arrière (<code>priv-snapshots\</code>). À part, en mémoire seulement : quelle session FileDO a récemment touché un fichier, pendant 30 minutes, pour qu’une autre session puisse en être informée.</span>
             </p>
           </article>
         </div>

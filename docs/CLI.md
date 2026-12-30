@@ -1608,17 +1608,17 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `gateway enable` | `filedo gateway enable [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Enable the shared MCP gateway. | 0, 2, 10, 16 |
 | `gateway disable` | `filedo gateway disable [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Disable the shared MCP gateway. | 0, 2, 10, 16 |
 | `devices` | `filedo devices [list] [--fresh] [--kind <windows\|android>] [--name <name-or-serial>] [--timeout <dur>] [--stop-file <path>] [--json]` | `--fresh`, `--kind`, `--name`, `--timeout`, `--stop-file`, `--json`, `nohist` | Show configured computers, Android devices, live reachability, and current lease holder. | 0, 2, 10, 15, 16 |
-| `devices claim` | `filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]` | `--any`, `--reason`, `--holder`, `--session`, `--project`, `--owner-pid`, `--transcript`, `--stop-file`, `--json`, `nohist` | Claim device lease(s) exclusively for this session and holder. | 0, 2, 10, 15, 16 |
-| `devices release` | `filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--owner-session`, `--stop-file`, `--json`, `nohist` | Release one or more device leases after verifying ownership. | 0, 2, 10, 15, 16 |
-| `devices renew` | `filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--stop-file`, `--json`, `nohist` | Renew heartbeat timestamps on one or more owned device leases. | 0, 2, 10, 15, 16 |
+| `devices claim` | `filedo devices claim <target>.. [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--stop-file <path>] [--json]` | `--any`, `--reason`, `--holder`, `--session`, `--project`, `--owner-pid`, `--transcript`, `--stop-file`, `--json`, `nohist` | Claim device lease(s) exclusively for this session and holder. | 0, 2, 10, 15, 16 |
+| `devices release` | `filedo devices release [<target>..] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--owner-session`, `--stop-file`, `--json`, `nohist` | Release one or more device leases after verifying ownership. | 0, 2, 10, 15, 16 |
+| `devices renew` | `filedo devices renew [<target>..] [--all] [--holder <label>] [--session <id>] [--stop-file <path>] [--json]` | `--all`, `--holder`, `--session`, `--stop-file`, `--json`, `nohist` | Renew heartbeat timestamps on one or more owned device leases. | 0, 2, 10, 15, 16 |
 | `devices sweep` | `filedo devices sweep [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Clean up expired or dead-owner lease files in the configured lease store. | 0, 2, 10, 15, 16 |
 | `priv status` | `filedo priv status [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Show effective privileged operation switches for this account. | 0, 2, 10-12, 16 |
 | `priv service` | `filedo priv service start\|stop\|restart <name> \| startup <name> <automatic\|manual\|disabled> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | Perform typed, audited Windows service actions through the background service. | 0, 2, 10-12, 16 |
 | `priv env` | `filedo priv env set <name> <value> [--expand] \| remove <name> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--expand`, `--stop-file`, `--json`, `nohist` | Manage typed, reversible machine environment variables through the background service. | 0, 2, 10-12, 16 |
 | `priv firewall` | `filedo priv firewall add <name> [--direction in\|out] [--action allow\|block] [--protocol tcp\|udp\|any] [--local-ports <ports>] [--remote-ports <ports>] [--program <path>] [--profile domain\|private\|public\|any] \| remove <name> \| list [--stop-file <path>] [--json]` | `--direction`, `--action`, `--protocol`, `--local-ports`, `--remote-ports`, `--program`, `--profile`, `--stop-file`, `--json`, `nohist` | Manage ownership-tagged Windows Firewall rules through the background service. | 0, 2, 10-12, 16 |
-| `priv hosts` | `filedo priv hosts set <block-id> --entry <ip=hosts> [--entry ...] \| remove <block-id> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--entry`, `--stop-file`, `--json`, `nohist` | Edit a managed, reversible hosts-file block through the background service. | 0, 2, 10-12, 16 |
-| `priv installer` | `filedo priv installer run <path> --sha256 <hex> [--timeout <sec\|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]` | `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute a local installer silently after mandatory SHA-256 verification. | 0-2, 10-12, 16 |
-| `priv run` | `filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec\|dur>] [--arg <val>...] [-- <args...>] [--stop-file <path>] [--json]` | `--cwd`, `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute an approved executable under the separate elevated-run switch. | 0-2, 10-12, 16 |
+| `priv hosts` | `filedo priv hosts set <block-id> (--entry <ip=hosts>).. \| remove <block-id> \| restore <snapshot-id> [--stop-file <path>] [--json]` | `--entry`, `--stop-file`, `--json`, `nohist` | Edit a managed, reversible hosts-file block through the background service. | 0, 2, 10-12, 16 |
+| `priv installer` | `filedo priv installer run <path> --sha256 <hex> [--timeout <sec\|dur>] [--arg <val>].. [-- <arg>..] [--stop-file <path>] [--json]` | `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute a local installer silently after mandatory SHA-256 verification. | 0-2, 10-12, 16 |
+| `priv run` | `filedo priv run <program> [--cwd <dir>] [--sha256 <hex>] [--timeout <sec\|dur>] [--arg <val>].. [-- <arg>..] [--stop-file <path>] [--json]` | `--cwd`, `--sha256`, `--timeout`, `--arg`, `--stop-file`, `--json`, `nohist` | Execute an approved executable under the separate elevated-run switch. | 0-2, 10-12, 16 |
 | `priv rollback` | `filedo priv rollback list \| [restore] <snapshot-id> [--stop-file <path>] [--json]` | `--stop-file`, `--json`, `nohist` | List or restore reversal snapshots created by privileged service operations. | 0, 2, 10-12, 16 |
 | `shell open` | `filedo shell open <target> [--verb <v>] [--params <p>] [--working-dir <d>] [--show <normal\|minimized\|maximized\|hidden>] [--dry-run] [--stop-file <path>] [--json]` | `--verb`, `--params`, `--working-dir`, `--show`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Open a file, folder, or URL via Windows ShellExecuteExW without blocking. | 0, 2, 10-12, 16 |
 | `shell reveal` | `filedo shell reveal <path> [--app <auto\|commander\|explorer>] [--dry-run] [--stop-file <path>] [--json]` | `--app`, `--dry-run`, `--stop-file`, `--json`, `nohist` | Reveal a file or folder in FileDO Commander (default when installed) or Windows File Explorer. | 0, 2, 10-12, 16 |
@@ -1705,6 +1705,8 @@ What a code means for one operation. Every other code has the meaning of the tab
 | `engine serve` | 2 | the session could not start, or reading stdin failed |
 | `engine serve` | 10 | an argument or option passed to engine serve was refused |
 | `data validate` | 1 | The file is not valid in its format |
+| `priv installer` | 1 | The installer ended with a code other than 0 |
+| `priv run` | 1 | The program ended with a code other than 0 |
 
 ### `fdsec`
 
@@ -7763,6 +7765,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `already_exists` | An item of a plan was skipped because it already exists. |
 | `ambiguous` | More than one object answers to the given name, so none was chosen. |
 | `archive-missing` | The archive to extract from is not there. |
+| `audit-failed` | An administrator task was refused because its audit record could not be written. |
 | `backup-destination-refused` | The backup destination as named is not allowed, such as a place inside the packed folder or a name that already exists. |
 | `backup-incomplete` | The backup was published without files that stayed in use or kept changing. |
 | `backup-source-refused` | The source cannot be packed as named. |
@@ -7812,6 +7815,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `excluded-default` | A sensitive file was left out of the backup by the default rule. |
 | `exited` | The managed session process exited normally with code zero. |
 | `exited-nonzero` | The managed session process exited with a non-zero exit code. |
+| `failed` | An administrator task failed in the FileDO service, and no more specific token applies. |
 | `fake-capacity` | The drive holds less data than it reports. |
 | `file-changed` | A file kept changing while it was being read. |
 | `file-in-use` | A file is held open by another program. |
@@ -7860,10 +7864,13 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `non-ram-profile` | Saving was skipped because the disk profile is not a RAM disk. |
 | `nosave-requested` | Saving was skipped because the caller asked for no save. |
 | `nosave-rollback` | Verification was skipped because the changes were discarded on request. |
+| `not-allowed` | An administrator task names something protected or outside what its rules permit. |
 | `not-configured` | The required FileDO settings for this command are not configured. |
 | `not-dated` | The item is kept because no date can be read for it. |
+| `not-found` | The item, shortcut or drive that the command names was not found. |
 | `not-initialized` | The disk is not initialized. |
 | `not-listed` | The action is not on the list the owner approved. |
+| `not-owned` | The firewall rule was not created by FileDO, so it is left alone. |
 | `not-proven` | The command could not prove its result and no more specific token applies. |
 | `not-queueable` | The command cannot be run as a job and has to be run directly. |
 | `not-running` | The FileDO window program or the service the command needs is not running. |
@@ -7908,6 +7915,8 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `same_file` | The source and the destination are the same file. |
 | `sandbox-unavailable` | The sandbox asked for cannot be used, so the program was not started. |
 | `save-failed` | Verification was skipped because saving failed. |
+| `secret-detected` | The text looks like it holds a password or key, and the command was told to refuse it. |
+| `service-unavailable` | The FileDO service that does administrator tasks is not installed or does not answer. |
 | `service_manager` | The Windows service manager could not be asked about the iSCSI service. |
 | `session-limit` | A session start was refused because the configured maximum active session count is reached. |
 | `session-stale` | The session that held the device lease did not renew it for too long. |
@@ -7939,6 +7948,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `unknown-run` | No run is recorded with the given id. |
 | `unknown-slot` | A session start requested a named slot that is not defined in cli-settings.json. |
 | `unknown-verb` | The window program does not take this command. |
+| `unlisted` | The program is not on the list of programs the administrator allowed. |
 | `unmeasured-high-count` | Automatic tuning kept the defaults because this many files were never measured. |
 | `unmeasured-media` | Automatic tuning kept the defaults because this kind of drive was never measured. |
 | `unreadable` | The disk's partition table could not be read. |

@@ -1401,6 +1401,10 @@ Partial Public NotInheritable Class CommanderWindow
         ApplyNoticeDecision(_joinNoticeMonitor.Observe(read, currentEntryId, LanguageCode))
     End Sub
 
+    Friend Sub ForgetRemovedDevice(entryId As String, circleId As String, deviceId As String)
+        _joinNoticeMonitor.ForgetRemoved(entryId, circleId, deviceId)
+    End Sub
+
     Friend Sub DismissCircleNotice()
         Dim samePc = _shownSamePcNotice
         If samePc IsNot Nothing Then

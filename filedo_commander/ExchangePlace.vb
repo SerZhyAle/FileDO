@@ -130,9 +130,9 @@ Public NotInheritable Class CommanderExchange
     End Function
 
     ' The host values handed to the kit (pure: the self-test reads them). DriveConfig is the build's Google Drive
-    ' client pair (FILEDO-0570), Nothing in a build without one.
-    Public Shared Function HostValues() As ExchangeKitHost
-        Return New ExchangeKitHost With {.Product = Product, .Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn() OrElse ExchangeOffered.IsOfferingNow()), .RegistryKeyPath = RegistryKey(),
+    ' client pair (FILEDO-0570), Nothing in a build without one. offering replaces the question whether folders are open.
+    Public Shared Function HostValues(Optional offering As Boolean? = Nothing) As ExchangeKitHost
+        Return New ExchangeKitHost With {.Product = Product, .Roles = ExchangePublish.RolesFor(ExchangePublish.IsOn() OrElse If(offering, ExchangeOffered.IsOfferingNow())), .RegistryKeyPath = RegistryKey(),
                                          .SecretsDirectory = SecretsDirectory(), .DriveConfig = CommanderDrive.ClientConfig()}
     End Function
 
@@ -148,10 +148,13 @@ Public NotInheritable Class CommanderExchange
     Public Shared Function Client() As ExchangeKitClient
         SyncLock _gate
             If _client Is Nothing Then
-                _host = HostValues()
+                ' Whether folders are open depends on the sign-in, which this client answers: asked before the client
+                ' stands, it would call this function again without end (FILEDO-2063).
+                _host = HostValues(offering:=False)
                 _client = New ExchangeKitClient(_host)
                 AddHandler _client.ConnectionStateChanged, AddressOf OnConnectionState
                 AddHandler _client.FilesArriving, AddressOf OnFilesArriving
+                RefreshRoles()
             End If
             Return _client
         End SyncLock

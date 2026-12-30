@@ -32,10 +32,11 @@ DISQUES VIRTUELS
 - Un conteneur .fdd contient un volume entier dans un seul fichier. Dans cette édition, vous pouvez en créer un, lire ses informations, le relire entièrement à la recherche de dommages, l'exporter en image brute ou en VHD que Windows ouvre lui-même, l'agrandir ou le compacter, le copier, changer son mot de passe ou le supprimer - sans droits d'administrateur. Sans mot de passe, un conteneur est camouflé, pas chiffré : quiconque a le fichier et FileDO peut le lire. Monter un conteneur comme lettre de lecteur n'est pas possible dans cette édition (voir plus bas).
 
 SCRIPTS ET AGENTS
-- Opérations CLI déterministes pour scripts et agents IA : réponses --json sur une ligne, flux --events, codes de sortie fixes, list et sizes, sommes SHA-256, replace-text exact et text-info, delete et move annulables, wait, archive et filedo query pour les données système, lecteurs, processus et Git.
+- Opérations CLI déterministes pour scripts et agents IA : réponses --json sur une ligne, flux --events, codes de sortie fixes, list et sizes, sommes SHA-256, replace-text exact et text-info, delete et move (annulables hors des sessions d'agents IA), wait, archive et filedo query pour les données système, lecteurs, processus et Git.
+- Un programme agent peut se connecter via filedo mcp et exécuter des opérations sur les fichiers et le système, avec des réponses JSON.
 
 VIE PRIVÉE
-FileDO travaille sur votre appareil, sans télémétrie ni publicité. Il n'utilise le réseau que si vous le demandez : ouvrir un dossier réseau, vérifier ou télécharger une adresse web donnée dans une commande, ou vous connecter, si vous le voulez, à vos propres appareils ou à Google Drive dans FileDO Commander, ce qui reste désactivé tant que vous ne vous connectez pas. Le code source est ouvert : https://github.com/SerZhyAle/FileDO
+FileDO travaille sur votre appareil, sans télémétrie ni publicité. Il n'utilise le réseau que pour ce que vous demandez ou avez configuré : pour ouvrir un dossier réseau, pour vérifier une adresse donnée dans une commande ou télécharger depuis celle-ci, pour travailler avec un autre ordinateur ou appareil que vous avez configuré, et pour vos propres appareils associés ou Google Drive dans FileDO Commander, tous deux facultatifs. Le code source est ouvert : https://github.com/SerZhyAle/FileDO
 
 BON À SAVOIR
 - Voici l'édition Microsoft Store. Sous Windows 11, elle inclut le menu de premier niveau de l'Explorateur avec des libellés traduits : "File DO.." sur les fichiers et les dossiers (les entrées de restauration n'apparaissent que pour les conteneurs .fd-sec) et "Open in FileDO Commander" sur les dossiers, le fond d'un dossier et les lecteurs ; sur les dossiers, Windows 11 regroupe les deux entrées sous FileDO. Elle prend aussi en charge le type de fichier .fd-sec : un double-clic sur un conteneur ouvre FileDO. Les mêmes opérations sont disponibles dans la fenêtre et avec la commande filedo.
@@ -72,7 +73,7 @@ Une fenêtre pour chaque tâche et la commande filedo pour n'importe quel termin
 Interface en anglais, russe, ukrainien, allemand et français
 
 @@Feature10
-Code source ouvert, sans télémétrie, sans publicité, sans compte obligatoire ; réseau utilisé seulement à votre demande
+Code source ouvert, sans télémétrie, sans publicité, sans compte obligatoire ; réseau utilisé seulement pour ce que vous demandez ou configurez
 
 @@SearchTerm1
 fausse clé usb
@@ -96,4 +97,12 @@ effacer espace libre
 fichier mot de passe
 
 @@ReleaseNotes
-Nouveau programme : FileDO Commander, un gestionnaire de fichiers à deux volets avec les touches de Total Commander ou de Norton Commander. Il ouvre les archives comme des dossiers, trie, renomme et compare, montre un téléphone Android relié par câble et les ordinateurs du réseau, et copie par tâches avec annulation. Dans la fenêtre : vérification d'un nouveau lecteur avec un seul verdict, jeux de sauvegarde, suppression des fichiers anciens, vue en arbre de JSON, XML et INI. Le menu de l'Explorateur parle la langue de Windows. Nouvelles commandes : run, find-text, write-text, data, exists, fetch, holders et d'autres sujets de query. Copier par-dessus, déplacer et supprimer de nombreux fichiers est plusieurs fois plus rapide, et les chemins très longs vont à la Corbeille. Modifié, vérifiez vos scripts : une lettre de lecteur désigne tout le lecteur, une option de copy mal tapée est refusée et [ ] dans un motif sont des caractères ordinaires.
+Vos appareils dans FileDO Commander : un autre PC Windows s'associe par un code QR, un fichier d'association ou un code à 6 chiffres. Les ordinateurs associés sont à côté de vos lecteurs et copient directement entre eux quand les deux le peuvent ; Mes appareils montre qui est en ligne. Vous choisissez ce que peut faire un ordinateur associé : Personnel ou Strict. Il faut un serveur d'échange qui prend en charge l'association.
+
+FileDO Commander démarre plus tôt et travaille plus vite dans les grands dossiers. Une longue copie affiche sa progression, les menus ont des icônes, Ctrl + molette change la taille des lignes, et le premier démarrage ne demande que la reprise des réglages de Total Commander.
+
+Ligne de commande : lire 7z et rar sans 7-Zip, travailler avec un autre ordinateur par SSH ou un appareil Android par adb, chercher dans les zip, nouvelles commandes power, shell, ping, antivirus et exchange. filedo mcp donne ces commandes aux agents IA sous forme de fonctions.
+
+Nombreuses corrections : un presse-papiers occupé ne bloque plus Commander, find-text signale un fichier trop grand ignoré, les fenêtres tiennent sur les petits écrans.
+
+Modifié, vérifiez vos scripts : dans la session d'un agent IA ou d'un robot, les fichiers supprimés ne passent pas par la Corbeille et ne sont pas récupérables.

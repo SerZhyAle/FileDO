@@ -296,13 +296,13 @@
                 <td><span data-l="de">Dateien mit Papierkorb-Undo löschen, verschieben oder ersetzen</span></td>
                 <td><span data-l="de"><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - Dateien markieren, mit <kbd>F6</kbd> verschieben (Ziel prüfen) oder mit <kbd>F8</kbd> in den Papierkorb löschen, wenn er eingeschaltet ist. <kbd>Ctrl</kbd>+<kbd>Z</kbd> nimmt den letzten Lauf zurück, wenn Rückgängig verfügbar ist.</span></td>
                 <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
-                <td><span data-l="de">Verschiebt verdrängte Dateien mit nummerierter Undo-ID in den Windows-Papierkorb; bricht ohne Papierkorb ab, außer bei <code>--permanent</code>. <a href="files-and-copies.html#undoable">Dubletten &amp; Kopien</a></span></td>
+                <td><span data-l="de">Verschiebt verdrängte Dateien mit nummerierter Undo-ID in den Windows-Papierkorb; bricht ohne Papierkorb ab, außer bei <code>--permanent</code>. In einer KI-Agentensitzung wird endgültig gelöscht, außer bei <code>FILEDO_NO_RECYCLE=0</code>. <a href="files-and-copies.html#undoable">Dubletten &amp; Kopien</a></span></td>
               </tr>
               <tr>
                 <td><span data-l="de">Exakten Klartext in Dateien ersetzen</span></td>
                 <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
                 <td><code>filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run</code></td>
-                <td><span data-l="de">Bewahrt Kodierung und Zeilenenden; lehnt falsche Trefferzahlen, Schrumpfung, Leeren und Binärdateien ab; atomar mit Papierkorb-Undo. <a href="files-and-copies.html#text-tools">Dubletten &amp; Kopien</a></span></td>
+                <td><span data-l="de">Bewahrt Kodierung und Zeilenenden; lehnt falsche Trefferzahlen, Schrumpfung, Leeren und Binärdateien ab; atomar alles-oder-nichts, mit Papierkorb-Undo außerhalb von KI-Agentensitzungen. <a href="files-and-copies.html#text-tools">Dubletten &amp; Kopien</a></span></td>
               </tr>
             </tbody>
           </table>

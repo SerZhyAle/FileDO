@@ -132,7 +132,7 @@
               <span data-l="de">„Möchten Sie zulassen, dass durch diese App Änderungen an Ihrem Gerät vorgenommen werden?“</span>
             </h3>
             <p>
-              <span data-l="de">Die Administratorabfrage (UAC). Sie erscheint während des Setups und später nur, wenn Sie einen virtuellen Datenträger einbinden oder trennen, einen von zwei Laufwerksreparatur-Aufträgen starten oder die Dateitypen von FileDO für alle Konten registrieren. Die Programme kommen nach <code>C:\Program Files\FileDO</code>, und die Explorer-Einträge werden in die rechnerweite Registrierung geschrieben. Für den Alltagsbetrieb braucht FileDO keine Administratorrechte. Was genau damit geschieht, steht in Abschnitt 3.</span>
+              <span data-l="de">Die Administratorabfrage (UAC). Sie erscheint während des Setups und später nur, wenn Sie einen virtuellen Datenträger einbinden oder trennen, einen der beiden Aufträge zur Laufwerksprüfung und -wiederherstellung starten, die Microsoft Defender-Ausschlüsse von FileDO hinzufügen oder entfernen oder die Dateitypen von FileDO für alle Konten registrieren. Die Programme kommen nach <code>C:\Program Files\FileDO</code>, und die Explorer-Einträge werden in die rechnerweite Registrierung geschrieben. Für den Alltagsbetrieb braucht FileDO keine Administratorrechte. Was genau damit geschieht, steht in Abschnitt 3.</span>
             </p>
           </article>
           <article class="card">
@@ -224,6 +224,9 @@
           <li>
             <span data-l="de"><b>Virtuelle Datenträger</b>: <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code> und <code>vd auto</code> fragen bei jedem Lauf nach der Zustimmung des Administrators - für den Schritt, der den in Windows eingebauten iSCSI-Initiator konfiguriert, und für nichts sonst; das Passwort des Containers erreicht diesen Schritt nie. Der rechnerweite Typ <code>.fdd</code> wird mit <code>filedo vd register -all-users</code> aus einer erhöhten Konsole geschrieben und mit <code>filedo vd unregister -all-users</code> entfernt.</span>
           </li>
+          <li>
+            <span data-l="de"><b>Microsoft Defender-Ausschlüsse</b>: Sie werden nur hinzugefügt, wenn Sie es verlangen. Im Fenster oder in den Einstellungen von Commander sehen Sie zuerst jeden Pfad, und Windows fragt nach Administratorrechten; in einer Administratorkonsole ist es <code>filedo antivirus add --yes</code>. Entfernt werden sie auf dieselbe Weise oder mit <code>filedo antivirus remove</code>.</span>
+          </li>
         </ul>
         <div class="note">
           <p>
@@ -241,7 +244,7 @@
         </p>
         <ul class="steps">
           <li>
-            <span data-l="de"><b>Standardmäßig lokal.</b> FileDO CLI und GUI selbst verbinden sich nur dann mit dem Internet oder einem anderen Computer, wenn Sie die Adresse in einem Befehl nennen (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) oder einen Netzwerkordner angeben. Der eine lauschende Socket, den sie öffnen, stellt einen eingebundenen virtuellen Datenträger dem iSCSI-Initiator von Windows selbst bereit und lauscht nur auf 127.0.0.1: Aus eigener Initiative verlässt nichts diesen Computer. FileDO Commander nutzt das Netzwerk nur für optionale Funktionen, die Sie selbst einschalten (Netzwerkorte, Geräteaustausch, Google Drive, Ordnerfreigabe oder Fernbefehle). Das Microsoft-Store-Paket deklariert <code>runFullTrust</code> ohne separate Internet-Berechtigung.</span>
+            <span data-l="de"><b>Standardmäßig lokal.</b> FileDO CLI und GUI selbst verbinden sich nur dann mit dem Internet oder einem anderen Computer, wenn Sie die Adresse in einem Befehl nennen (<code>fetch</code>, <code>probe-port</code>, <code>ping</code>, <code>query dns</code>, <code>wait</code>), einen Netzwerkordner angeben oder einen Computer oder ein Android-Gerät verwenden, das Sie selbst eingerichtet haben (<code>--host</code>, <code>--from-host</code>, <code>--to-host</code>, <code>devices</code>, <code>power wake</code>). Der eine lauschende Socket, den sie öffnen, stellt einen eingebundenen virtuellen Datenträger dem iSCSI-Initiator von Windows selbst bereit und lauscht nur auf 127.0.0.1: Aus eigener Initiative verlässt nichts diesen Computer. FileDO Commander nutzt das Netzwerk nur für optionale Funktionen (Netzwerkorte, Geräteaustausch, Google Drive, Ordnerfreigabe oder Fernbefehle); Ihren Geräten tritt er nur dann von selbst bei, wenn auf diesem PC ein anderes Ihrer verknüpften Programme läuft, und zeigt dann einen Hinweis mit Rückgängig. Das Microsoft-Store-Paket deklariert <code>runFullTrust</code> ohne separate Internet-Berechtigung.</span>
           </li>
           <li>
             <span data-l="de"><b>Es sendet nichts.</b> Der Autor betreibt keine Server, führt keine Datenbank und hat keine Möglichkeit zu erfahren, was Sie in der App tun. Keine Telemetrie, kein Analysedienst, keine Werbung, keine Konten. FileDO Commander zählt Ihre Nutzung, nur auf Ihrem Computer, und Sie können das abschalten.</span>

@@ -476,6 +476,278 @@
               <div class="copybox"><code class="cb-text">filedo job hold --queue NAS</code><button class="copy" data-copy="filedo job hold --queue NAS">Copier</button></div>
             </div>
           </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-status">
+            <summary><code class="cmd-name">filedo exchange status</code><span class="cmd-short"><span data-l="fr">Indique si un compte d'échange est configuré dans FileDO Commander.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Exécute FileDO Commander sans fenêtre et sans requête réseau pour indiquer si un compte d'échange est configuré, son état (not-configured, stopped ou sign-in-again), l'adresse serveur host:port configurée et les fonctions actives telles que commands et clipboard. Ne renvoie jamais de nom de compte, identifiant, ID d'appareil, clé, jeton ou empreinte de certificat.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange status [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange status</code><button class="copy" data-copy="filedo exchange status">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-sign-in">
+            <summary><code class="cmd-name">filedo exchange sign-in</code><span class="cmd-short"><span data-l="fr">Connecte FileDO Commander à un compte d'échange depuis un fichier secret.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Exécute FileDO Commander sans fenêtre pour se connecter avec --server ou --connection-file et un secret lu une fois depuis --secret-file (ou s'inscrire via une invitation ou --invitation-word-file). Vérifie le certificat du serveur avant tout envoi d'identifiants et efface les tampons secrets aussitôt après usage.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange sign-in (--server &lt;host:port&gt; | --connection-file &lt;path&gt;) [--login &lt;name&gt;] --secret-file &lt;path&gt; [--code | --invitation-word-file &lt;path&gt;] [--fingerprint &lt;SHA256:..&gt;] [--device-name &lt;text&gt;] [--replace] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--server</code></td><td><code>string</code></td><td>Adresse du serveur d'échange au format host:port (requiert --login).</td></tr>
+                    <tr><td><code>--connection-file</code></td><td><code>path</code></td><td>Fichier UTF-8 contenant une chaîne de connexion d'échange.</td></tr>
+                    <tr><td><code>--login</code></td><td><code>string</code></td><td>Identifiant du compte d'échange.</td></tr>
+                    <tr><td><code>--secret-file</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Fichier UTF-8 contenant le mot de passe ou le code à usage unique.</td></tr>
+                    <tr><td><code>--code</code></td><td><code>bool</code></td><td>Traiter --secret-file comme un code d'appairage à usage unique.</td></tr>
+                    <tr><td><code>--invitation-word-file</code></td><td><code>path</code></td><td>Fichier UTF-8 contenant le mot d'invitation partagé.</td></tr>
+                    <tr><td><code>--fingerprint</code></td><td><code>string</code></td><td>Empreinte attendue du certificat serveur (SHA256:..).</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Nom affiché pour cet appareil dans le compte d'échange.</td></tr>
+                    <tr><td><code>--replace</code></td><td><code>bool</code></td><td>Déconnecter un autre compte configuré avant de se connecter.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt</code><button class="copy" data-copy="filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-sign-out">
+            <summary><code class="cmd-name">filedo exchange sign-out</code><span class="cmd-short"><span data-l="fr">Déconnecte FileDO Commander de son compte d'échange.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Exécute FileDO Commander sans fenêtre pour retirer les dossiers publiés, effacer les autorisations, arrêter la connexion d'échange et déconnecter le compte configuré. Requiert --yes. Renvoie outcome signed-out ou none ainsi que serverTold.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange sign-out --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(requis)</span></td><td><code>bool</code></td><td>Confirmation requise pour se déconnecter.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-out --yes</code><button class="copy" data-copy="filedo exchange sign-out --yes">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-link">
+            <summary><code class="cmd-name">filedo exchange link</code><span class="cmd-short"><span data-l="fr">Associe un appareil à votre compte d'échange par un fichier à usage unique.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Avec --out, FileDO Commander écrit un fichier de lien à usage unique lisible par vous seul et attend que l'autre appareil rejoigne ou que le lien expire ; le fichier est ensuite supprimé. Avec --from, il associe cet ordinateur à partir d'un tel fichier ou d'une image de son code QR.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange link (--out &lt;file&gt; [--overwrite] | --from &lt;file&gt; [--device-name &lt;text&gt;]) [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code></td><td><code>path</code></td><td>Écrire un fichier de lien à usage unique et attendre.</td></tr>
+                    <tr><td><code>--overwrite</code></td><td><code>bool</code></td><td>Remplacer un fichier --out existant.</td></tr>
+                    <tr><td><code>--from</code></td><td><code>path</code></td><td>Associer cet ordinateur à partir d'un fichier de lien.</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Nom affiché à vos autres appareils.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier JSON UTF-8.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange link --out device-link.fmslink</code><button class="copy" data-copy="filedo exchange link --out device-link.fmslink">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-devices">
+            <summary><code class="cmd-name">filedo exchange devices</code><span class="cmd-short"><span data-l="fr">Liste vos appareils et indique ceux qui sont associés.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à FileDO Commander les appareils du compte et renvoie pour chacun id, nom, catégorie et s'il est en ligne. La liste est vide si aucun compte n'est connecté.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange devices [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier JSON UTF-8.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange devices</code><button class="copy" data-copy="filedo exchange devices">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-device-remove">
+            <summary><code class="cmd-name">filedo exchange device-remove</code><span class="cmd-short"><span data-l="fr">Retire un appareil de vos appareils associés.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lance FileDO Commander sans fenêtre pour retirer un appareil des appareils associés. Nécessite --device et --yes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange device-remove --device &lt;id&gt; --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--device</code> <span class="cmd-req">(requis)</span></td><td><code>string</code></td><td>Appareil à retirer.</td></tr>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(requis)</span></td><td><code>bool</code></td><td>Confirmation obligatoire.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier JSON UTF-8.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange device-remove --device &lt;id&gt; --yes</code><button class="copy" data-copy="filedo exchange device-remove --device &lt;id&gt; --yes">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-mode">
+            <summary><code class="cmd-name">filedo exchange mode</code><span class="cmd-short"><span data-l="fr">Bascule le mode d'accès local entre Personnel et Strict.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lance FileDO Commander sans fenêtre pour basculer localement un PC associé entre le mode personnel et le mode strict. Le passage à personal exige --yes. Inscrit le changement et le PID appelant dans le journal des demandes récentes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo exchange mode personal|strict [--yes] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>personal|strict</code> <span class="cmd-req">(requis)</span></td><td><code>personal</code>, <code>strict</code></td><td>Mode d'accès cible : personal ou strict.</td></tr>
+                    <tr><td><code>--yes</code></td><td><code>bool</code></td><td>Obligatoire lors du passage à personal.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Écrire l'objet data renvoyé dans ce fichier JSON UTF-8.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange mode strict --yes</code><button class="copy" data-copy="filedo exchange mode strict --yes">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-status">
+            <summary><code class="cmd-name">filedo antivirus status</code><span class="cmd-short"><span data-l="fr">Indique si FileDO est exclu dans Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à Microsoft Defender sa liste d'exclusions et la compare aux fichiers binaires et aux exécutables propres à FileDO. Windows ne montre la liste qu'aux administrateurs : tout autre appelant reçoit l'état unknown.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo antivirus status [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus status</code><button class="copy" data-copy="filedo antivirus status">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-add">
+            <summary><code class="cmd-name">filedo antivirus add</code><span class="cmd-short"><span data-l="fr">Exclut les fichiers propres à FileDO dans Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Choisit les cibles dans la propre installation de FileDO, les ajoute aux exclusions de Microsoft Defender puis relit la liste. Requiert --yes et les droits d'administrateur ; aucune demande d'élévation n'est jamais affichée. Un dossier n'est exclu que si seuls les administrateurs peuvent y écrire.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo antivirus add --yes [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible · Droits administrateur requis</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(requis)</span></td><td><code>bool</code></td><td>Confirmation requise pour modifier les exclusions.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus add --yes</code><button class="copy" data-copy="filedo antivirus add --yes">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-remove">
+            <summary><code class="cmd-name">filedo antivirus remove</code><span class="cmd-short"><span data-l="fr">Retire les exclusions de FileDO de Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Retire exactement les exclusions que FileDO choisit dans sa propre installation, y compris les restes d'un choix antérieur, puis relit la liste. Requiert les droits d'administrateur ; aucune demande d'élévation n'est jamais affichée.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo antivirus remove [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible · Droits administrateur requis</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus remove</code><button class="copy" data-copy="filedo antivirus remove">Copier</button></div>
+            </div>
+          </details>
         </div>
         <!-- END GENERATED: commands-app -->
         <div class="copybox">
@@ -496,10 +768,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query system [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -514,10 +786,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query cpu [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -532,10 +804,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query firmware [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query firmware [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -550,10 +822,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -577,10 +849,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -613,10 +885,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -647,10 +919,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -667,6 +939,32 @@
               <div class="copybox"><code class="cb-text">filedo query adapters --json</code><button class="copy" data-copy="filedo query adapters --json">Copier</button></div>
             </div>
           </details>
+          <details class="sec cmd-card" id="cmd-query-neighbors">
+            <summary><code class="cmd-name">filedo query neighbors</code><span class="cmd-short"><span data-l="fr">Liste le cache de voisins IPv4 et IPv6 (ARP/ND) avec adresse, MAC, état et interface.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lit directement le cache local de voisins IPv4 et IPv6 sous Windows, sans envoyer de trafic réseau ni exiger de droits administrateur. Indiquez une ou plusieurs adresses IP pour ne garder que les entrées correspondantes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query neighbors [&lt;ip&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;ip&gt;</code> <span class="cmd-req">(répétable)</span></td><td><code>string</code></td><td>Une adresse IPv4 ou IPv6 comme 192.168.1.1 ou fe80::1.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query neighbors --json</code><button class="copy" data-copy="filedo query neighbors --json">Copier</button></div>
+            </div>
+          </details>
           <details class="sec cmd-card" id="cmd-query-dns">
             <summary><code class="cmd-name">filedo query dns</code><span class="cmd-short"><span data-l="fr">Recherche les enregistrements DNS d'un nom d'hôte ou d'une adresse IP.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
@@ -674,10 +972,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -702,10 +1000,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query drives [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -720,10 +1018,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -747,10 +1045,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query git [--limit &lt;N&gt;] [--stop-file &lt;path&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
                     <tr><th>S'applique à</th><td>Fichier</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -773,10 +1071,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query vm [--name &lt;guest&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -799,10 +1097,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -832,10 +1130,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query path [&lt;program&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query path [&lt;program&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -844,7 +1142,7 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
                   <tbody>
-                    <tr><td><code>&lt;program&gt;</code></td><td><code>string</code></td><td>Un nom comme git ou python.exe.</td></tr>
+                    <tr><td><code>&lt;program&gt;</code> <span class="cmd-req">(répétable)</span></td><td><code>string</code></td><td>Un nom comme git ou python.exe.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -858,10 +1156,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -886,10 +1184,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -915,10 +1213,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -943,10 +1241,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -973,10 +1271,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1000,10 +1298,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1027,10 +1325,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntaxe</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntaxe</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>S'applique à</th><td>Aucune cible</td></tr>
                     <tr><th>Sécurité</th><td>Lecture seule</td></tr>
-                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>

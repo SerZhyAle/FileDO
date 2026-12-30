@@ -198,7 +198,10 @@
                 add <code>--precount</code> to count the whole tree first and see
                 an exact time left. Add <code>--resume</code> to keep local
                 checkpoints for 7 days on large files (16 MB+) and continue after
-                an interruption without exposing a partial file.</span
+                an interruption without exposing a partial file. On a Dev Drive or
+                ReFS volume (Windows 11 24H2 or later), a large file copied within
+                the same volume shares the original's data: keep a backup on
+                another drive.</span
               ><span data-l="ru"
                 >Скопируйте исходную папку в резервную или на другой носитель с
                 видимым ходом операции. Копирование начинается с первого
@@ -206,7 +209,10 @@
                 сосчитать всё дерево и видеть точное оставшееся время. Добавьте
                 <code>--resume</code>, чтобы 7 дней хранить локальные контрольные
                 точки для крупных файлов (от 16 МБ) и продолжать передачу после
-                обрыва, не оставляя недописанный файл под конечным именем.</span
+                обрыва, не оставляя недописанный файл под конечным именем. На
+                Dev Drive или томе ReFS (Windows 11 24H2 и новее) копия большого
+                файла внутри того же тома использует данные оригинала: резервную копию
+                храните на другом диске.</span
               ><span data-l="ua"
                 >Скопіюйте вихідну папку до резервного місця або на інший носій
                 із видимим ходом операції. Копіювання починається з першого
@@ -214,7 +220,10 @@
                 порахувати все дерево й бачити точний час, що лишився. Додайте
                 <code>--resume</code>, щоб 7 днів зберігати локальні контрольні
                 точки для великих файлів (від 16 МБ) і продовжувати передачу
-                після обриву без неповного файлу під кінцевою назвою.</span
+                після обриву без неповного файлу під кінцевою назвою. На
+                Dev Drive або томі ReFS (Windows 11 24H2 і новіше) копія великого
+                файла всередині того самого тому використовує дані оригіналу: резервну
+                копію зберігайте на іншому диску.</span
               >
             </p>
             <div class="copybox">
@@ -350,6 +359,11 @@
           ><span data-l="ru">Для автоматической проверки используйте <code>filedo compare D:\Data E:\Backup --strict</code>: совпадение относительных путей, размеров и времени изменения даёт код 0 (<code>Passed</code>), различие - код 1 (<code>Failed</code>), неполное сравнение - код 2 (<code>Not proven</code>). С <code>--by-hash</code> пары одинакового размера сравниваются по содержимому вместо времени. Обычный <code>compare</code> остаётся отчётом с кодом 0 (<code>Done</code>); <code>--strict</code> нельзя совмещать с удалением.</span
           ><span data-l="ua">Для автоматичної перевірки використовуйте <code>filedo compare D:\Data E:\Backup --strict</code>: збіг відносних шляхів, розмірів і часу зміни дає код 0 (<code>Passed</code>), відмінність - код 1 (<code>Failed</code>), неповне порівняння - код 2 (<code>Not proven</code>). З <code>--by-hash</code> пари однакового розміру порівнюються за вмістом замість часу. Звичайний <code>compare</code> лишається звітом із кодом 0 (<code>Done</code>); <code>--strict</code> не можна поєднувати з видаленням.</span>
         </p>
+        <p>
+          <span data-l="en">Over a OneDrive or other cloud folder, add <code>--skip-online-only</code> to <code>compare --by-hash</code>, <code>check-duplicates</code>, <code>find-text</code> or <code>hash</code>: online-only files are not downloaded, they are listed, and the run ends incomplete.</span
+          ><span data-l="ru">Для OneDrive и других облачных папок добавьте <code>--skip-online-only</code> к <code>compare --by-hash</code>, <code>check-duplicates</code>, <code>find-text</code> или <code>hash</code>: файлы, которые есть только в облаке, не скачиваются, а перечисляются, и запуск завершается как неполный.</span
+          ><span data-l="ua">Для OneDrive та інших хмарних тек додайте <code>--skip-online-only</code> до <code>compare --by-hash</code>, <code>check-duplicates</code>, <code>find-text</code> або <code>hash</code>: файли, що є лише в хмарі, не завантажуються, а перелічуються, і запуск завершується як неповний.</span>
+        </p>
       </section>
       <section class="section" id="inspect">
         <h2>
@@ -387,9 +401,9 @@
           ><span data-l="ua">Видалення, переміщення та заміна з відкотом</span>
         </h2>
         <p class="intro">
-          <span data-l="en"><code>copy .. replace</code> (or <code>--replace</code>), <code>move</code> (with optional <code>--replace</code>) and <code>delete</code> move displaced files to the Windows Recycle Bin and return a numbered undo run backed by a crash-safe journal. Run <code>filedo undo list</code> to inspect recent runs or <code>filedo undo &lt;run-id&gt;</code> to restore files without overwriting newer conflicting files, reporting any items emptied from the Recycle Bin.</span
-          ><span data-l="ru"><code>copy .. replace</code> (или <code>--replace</code>), <code>move</code> (с необязательным <code>--replace</code>) и <code>delete</code> отправляют заменённые или удаляемые файлы в корзину Windows и возвращают номер запуска с журналом отката, устойчивым к сбоям. Команда <code>filedo undo list</code> показывает недавние запуски, а <code>filedo undo &lt;run-id&gt;</code> восстанавливает файлы без перезаписи более новых конфликтных файлов и называет элементы, удалённые из корзины.</span
-          ><span data-l="ua"><code>copy .. replace</code> (або <code>--replace</code>), <code>move</code> (із необов’язковим <code>--replace</code>) і <code>delete</code> відправляють замінені або видалені файли до Кошика Windows і повертають номер запуску з журналом відкоту, стійким до збоїв. Команда <code>filedo undo list</code> показує недавні запуски, а <code>filedo undo &lt;run-id&gt;</code> відновлює файли без перезапису новіших конфліктних файлів і називає елементи, вилучені з Кошика.</span>
+          <span data-l="en"><code>copy .. replace</code> (or <code>--replace</code>), <code>move</code> (with optional <code>--replace</code>) and <code>delete</code> move displaced files to the Windows Recycle Bin and return a numbered undo run backed by a crash-safe journal. Inside a detected AI agent session they act permanently instead; <code>FILEDO_NO_RECYCLE=0</code> or <code>--origin owner</code> keeps undo. Run <code>filedo undo list</code> to inspect recent runs or <code>filedo undo &lt;run-id&gt;</code> to restore files without overwriting newer conflicting files, reporting any items emptied from the Recycle Bin.</span
+          ><span data-l="ru"><code>copy .. replace</code> (или <code>--replace</code>), <code>move</code> (с необязательным <code>--replace</code>) и <code>delete</code> отправляют заменённые или удаляемые файлы в корзину Windows и возвращают номер запуска с журналом отката, устойчивым к сбоям. Внутри распознанной сессии ИИ-агента они действуют окончательно; <code>FILEDO_NO_RECYCLE=0</code> или <code>--origin owner</code> сохраняют откат. Команда <code>filedo undo list</code> показывает недавние запуски, а <code>filedo undo &lt;run-id&gt;</code> восстанавливает файлы без перезаписи более новых конфликтных файлов и называет элементы, удалённые из корзины.</span
+          ><span data-l="ua"><code>copy .. replace</code> (або <code>--replace</code>), <code>move</code> (із необов’язковим <code>--replace</code>) і <code>delete</code> відправляють замінені або видалені файли до Кошика Windows і повертають номер запуску з журналом відкоту, стійким до збоїв. Усередині розпізнаної сесії ШІ-агента вони діють остаточно; <code>FILEDO_NO_RECYCLE=0</code> або <code>--origin owner</code> зберігають відкіт. Команда <code>filedo undo list</code> показує недавні запуски, а <code>filedo undo &lt;run-id&gt;</code> відновлює файли без перезапису новіших конфліктних файлів і називає елементи, вилучені з Кошика.</span>
         </p>
         <div class="copybox">
           filedo copy D:\Src E:\Dst replace<button
@@ -408,6 +422,11 @@
           ><span data-l="ru">Срок и объём хранения задаются настройками корзины Windows. Если корзина не может принять запуск (сетевая папка, корзина отключена или объём выше лимита Windows), FileDO останавливается до изменений, пока не передан <code>--permanent</code>. Корни дисков и шар, Windows, Program Files и профиль пользователя защищены; <code>wipe</code> остаётся окончательным (см. <a href="erase.html">Стирание и затирание</a>).</span
           ><span data-l="ua">Строк і обсяг зберігання визначаються налаштуваннями Кошика Windows. Якщо Кошик не може прийняти запуск (мережева тека, Кошик вимкнений або розмір понад ліміт Windows), FileDO зупиняється до змін, доки не передано <code>--permanent</code>. Корені дисків і шар, Windows, Program Files і профіль користувача захищені; <code>wipe</code> лишається остаточним (див. <a href="erase.html">Стирання і затирання</a>).</span>
         </p>
+        <p>
+          <span data-l="en">Copy or move a list of files, each to its own new path, with one undo: <code>filedo copy --map-from list.jsonl --create-parents</code>; add <code>--verify-sha256</code> to check every written file.</span
+          ><span data-l="ru">Список файлов, каждый на свой новый путь, копируется или переносится с одним общим откатом: <code>filedo copy --map-from list.jsonl --create-parents</code>; добавьте <code>--verify-sha256</code>, чтобы проверить каждый записанный файл.</span
+          ><span data-l="ua">Список файлів, кожен на свій новий шлях, копіюється або переміщується з одним спільним відкотом: <code>filedo copy --map-from list.jsonl --create-parents</code>; додайте <code>--verify-sha256</code>, щоб перевірити кожен записаний файл.</span>
+        </p>
       </section>
       <section class="section" id="text-tools">
         <h2>
@@ -416,9 +435,9 @@
           ><span data-l="ua">Точна заміна тексту та перевірка кодування</span>
         </h2>
         <p class="intro">
-          <span data-l="en"><code>text-info</code> inspects files or folders read-only for encoding, BOM, line endings, mixed line endings (<code>--only-mixed</code>) and broken characters (<code>--only-issues</code>). <code>replace-text</code> reads exact plain text from <code>--old-file</code>/<code>--new-file</code> or <code>--pairs &lt;json&gt;</code>, keeps the file’s encoding, BOM, line endings and trailing newline intact, requires an exact match count (<code>--expect 1</code> by default, or <code>--expect &lt;N|all&gt;</code>) and supports <code>--dry-run</code>.</span
-          ><span data-l="ru"><code>text-info</code> без записи проверяет файлы или папки на кодировку, BOM, концы строк, смешанные концы строк (<code>--only-mixed</code>) и битые символы (<code>--only-issues</code>). <code>replace-text</code> читает точный текст из <code>--old-file</code>/<code>--new-file</code> или <code>--pairs &lt;json&gt;</code>, сохраняет кодировку, BOM, концы строк и завершающий перевод строки, требует точного числа совпадений (<code>--expect 1</code> по умолчанию, или <code>--expect &lt;N|all&gt;</code>) и поддерживает <code>--dry-run</code>.</span
-          ><span data-l="ua"><code>text-info</code> без запису перевіряє файли або теки на кодування, BOM, кінці рядків, змішані кінці рядків (<code>--only-mixed</code>) і пошкоджені символи (<code>--only-issues</code>). <code>replace-text</code> читає точний текст із <code>--old-file</code>/<code>--new-file</code> або <code>--pairs &lt;json&gt;</code>, зберігає кодування, BOM, кінці рядків і завершальний перевід рядка, вимагає точної кількості збігів (<code>--expect 1</code> типово, або <code>--expect &lt;N|all&gt;</code>) і підтримує <code>--dry-run</code>.</span>
+          <span data-l="en"><code>text-info</code> inspects files or folders read-only for encoding, BOM, line endings, mixed line endings (<code>--only-mixed</code>) and broken characters (<code>--only-issues</code>). <code>replace-text</code> reads exact plain text from <code>--old-file</code>/<code>--new-file</code> or <code>--pairs &lt;json&gt;</code>, keeps the file’s encoding, BOM, line endings and trailing newline intact, requires an exact match count (<code>--expect 1</code> by default, or <code>--expect &lt;N|all&gt;</code>) and supports <code>--dry-run</code>. <code>replace-text</code> also takes the texts inline with <code>--old</code> and <code>--new</code>, and <code>--pairs</code> takes inline JSON.</span
+          ><span data-l="ru"><code>text-info</code> без записи проверяет файлы или папки на кодировку, BOM, концы строк, смешанные концы строк (<code>--only-mixed</code>) и битые символы (<code>--only-issues</code>). <code>replace-text</code> читает точный текст из <code>--old-file</code>/<code>--new-file</code> или <code>--pairs &lt;json&gt;</code>, сохраняет кодировку, BOM, концы строк и завершающий перевод строки, требует точного числа совпадений (<code>--expect 1</code> по умолчанию, или <code>--expect &lt;N|all&gt;</code>) и поддерживает <code>--dry-run</code>. <code>replace-text</code> принимает тексты и прямо в команде: <code>--old</code> и <code>--new</code>, а в <code>--pairs</code> можно передать сам JSON.</span
+          ><span data-l="ua"><code>text-info</code> без запису перевіряє файли або теки на кодування, BOM, кінці рядків, змішані кінці рядків (<code>--only-mixed</code>) і пошкоджені символи (<code>--only-issues</code>). <code>replace-text</code> читає точний текст із <code>--old-file</code>/<code>--new-file</code> або <code>--pairs &lt;json&gt;</code>, зберігає кодування, BOM, кінці рядків і завершальний перевід рядка, вимагає точної кількості збігів (<code>--expect 1</code> типово, або <code>--expect &lt;N|all&gt;</code>) і підтримує <code>--dry-run</code>. <code>replace-text</code> приймає тексти й прямо в команді: <code>--old</code> і <code>--new</code>, а в <code>--pairs</code> можна передати сам JSON.</span>
         </p>
         <div class="copybox">
           filedo text-info D:\Repo --only-mixed<button
@@ -433,9 +452,9 @@
           ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
         </div>
         <p>
-          <span data-l="en">Binary files, wrong match counts, emptying a non-empty file (unless <code>--allow-empty</code>) and >50% shrink on files >= 32 B (unless <code>--allow-shrink</code>/<code>--max-shrink</code>) are refused cleanly. Multi-file edits commit atomically all-or-nothing with Recycle Bin undo unless <code>--no-undo</code> is passed.</span
-          ><span data-l="ru">Двоичные файлы, несовпавшее число вхождений, обнуление непустого файла (без <code>--allow-empty</code>) и сжатие >50% для файлов >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) отклоняются. Правка нескольких файлов фиксируется атомарно целиком с откатом через корзину, если не задан <code>--no-undo</code>.</span
-          ><span data-l="ua">Двійкові файли, невідповідна кількість збігів, спорожнення непорожнього файла (без <code>--allow-empty</code>) і скорочення >50% для файлів >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) відхиляються. Правка кількох файлів фіксується атомарно цілком із відкотом через Кошик, якщо не вказано <code>--no-undo</code>.</span>
+          <span data-l="en">Binary files, wrong match counts, emptying a non-empty file (unless <code>--allow-empty</code>) and >50% shrink on files >= 32 B (unless <code>--allow-shrink</code>/<code>--max-shrink</code>) are refused cleanly. Multi-file edits commit atomically all-or-nothing, with Recycle Bin undo unless <code>--no-undo</code> is passed or the command runs inside an AI agent session. <code>--line-endings crlf|lf|auto</code> gives all lines of a file one ending, on its own or after the edits.</span
+          ><span data-l="ru">Двоичные файлы, несовпавшее число вхождений, обнуление непустого файла (без <code>--allow-empty</code>) и сжатие >50% для файлов >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) отклоняются. Правка нескольких файлов фиксируется атомарно целиком с откатом через корзину, если не задан <code>--no-undo</code> и команда не запущена внутри сессии ИИ-агента. <code>--line-endings crlf|lf|auto</code> приводит все строки файла к одному виду концов строк - самостоятельно или после правок.</span
+          ><span data-l="ua">Двійкові файли, невідповідна кількість збігів, спорожнення непорожнього файла (без <code>--allow-empty</code>) і скорочення >50% для файлів >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) відхиляються. Правка кількох файлів фіксується атомарно цілком із відкотом через Кошик, якщо не вказано <code>--no-undo</code> і команда не запущена всередині сесії ШІ-агента. <code>--line-endings crlf|lf|auto</code> дає всім рядкам файла один вид кінців рядків - окремо або після правок.</span>
         </p>
       </section>
       <section class="section" id="rehash">

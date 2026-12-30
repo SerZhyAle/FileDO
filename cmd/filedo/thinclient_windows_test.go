@@ -271,6 +271,9 @@ var volatileJSONKeys = map[string]bool{
 	"finishedAt":      true,
 	"asOf":            true,
 	"filledAt":        true,
+	// Whether the index service or a walk answered depends on when it saw the new folder.
+	"answeredBy":      true,
+	"index":           true,
 	"requestId":       true,
 	"runId":           true,
 	"timestamp":       true,

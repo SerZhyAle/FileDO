@@ -231,8 +231,9 @@
               <span data-l="en"
                 >The administrator prompt (UAC). It appears during setup, and
                 later only when you mount or unmount a virtual disk, start one
-                of two drive-repair jobs or register FileDO's file types for
-                every account. The programs go to
+                of the two drive check and recovery jobs, add or remove FileDO's Microsoft
+                Defender exclusions, or register FileDO's file types for every
+                account. The programs go to
                 <code>C:\Program Files\FileDO</code> and the Explorer entries
                 are written to the machine-wide registry. Day-to-day use of
                 FileDO needs no administrator rights. Exactly what is done with
@@ -240,7 +241,8 @@
               ><span data-l="ru"
                 >Запрос прав администратора (UAC). Появляется во время установки,
                 а позже - только когда вы подключаете или отключаете виртуальный
-                диск, запускаете одно из двух заданий проверки диска или
+                диск, запускаете одно из двух заданий проверки и восстановления диска,
+                добавляете или убираете исключения FileDO в Защитнике Windows или
                 регистрируете типы файлов FileDO для всех учётных записей. Программы ставятся в
                 <code>C:\Program Files\FileDO</code>, а пункты Проводника
                 пишутся в реестр для всей машины. Повседневная работа FileDO
@@ -249,7 +251,8 @@
               ><span data-l="ua"
                 >Запит прав адміністратора (UAC). З'являється під час встановлення,
                 а пізніше - лише коли ви підключаєте або відключаєте віртуальний
-                диск, запускаєте одне з двох завдань перевірки диска чи
+                диск, запускаєте одне з двох завдань перевірки та відновлення диска, додаєте
+                або прибираєте винятки FileDO в Захиснику Windows чи
                 реєструєте типи файлів FileDO для всіх облікових записів. Програми ставляться в
                 <code>C:\Program Files\FileDO</code>, а пункти Провідника
                 пишуться в реєстр для всієї машини. Повсякденна робота FileDO
@@ -625,6 +628,28 @@
               <code>filedo vd unregister -all-users</code>.</span
             >
           </li>
+          <li>
+            <span data-l="en"
+              ><b>Microsoft Defender exclusions</b>: added only when you ask.
+              In the window or in Commander's settings you see every path first
+              and Windows asks for administrator rights; in an administrator
+              console it is <code>filedo antivirus add --yes</code>. Removed the
+              same way, or with <code>filedo antivirus remove</code>.</span
+            ><span data-l="ru"
+              ><b>Исключения в Защитнике Windows</b>: добавляются только по вашей
+              просьбе. В окне или в настройках Commander вы сначала видите каждый
+              путь, а Windows спрашивает права администратора; в консоли
+              администратора это команда <code>filedo antivirus add --yes</code>.
+              Убираются так же или командой
+              <code>filedo antivirus remove</code>.</span
+            ><span data-l="ua"
+              ><b>Винятки в Захиснику Windows</b>: додаються лише на ваше прохання.
+              У вікні чи в налаштуваннях Commander ви спершу бачите кожен шлях,
+              а Windows запитує права адміністратора; у консолі адміністратора це
+              команда <code>filedo antivirus add --yes</code>. Прибираються так
+              само або командою <code>filedo antivirus remove</code>.</span
+            >
+          </li>
         </ul>
         <div class="note">
           <p>
@@ -690,30 +715,36 @@
         <ul class="steps">
           <li>
             <span data-l="en"
-              ><b>Local by default.</b> Core FileDO CLI and GUI connect to the internet or to another computer only when you name the address in a command (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) or point them at a network folder. The one listening socket they open serves a mounted virtual disk to Windows' own iSCSI initiator
+              ><b>Local by default.</b> Core FileDO CLI and GUI connect to the internet or to another computer only when you name the address in a command (<code>fetch</code>, <code>probe-port</code>, <code>ping</code>, <code>query dns</code>, <code>wait</code>), point them at a network folder, or use a computer or an Android device you set up yourself (<code>--host</code>, <code>--from-host</code>, <code>--to-host</code>, <code>devices</code>, <code>power wake</code>). The one listening socket they open serves a mounted virtual disk to Windows' own iSCSI initiator
               and listens on 127.0.0.1 only: nothing leaves this computer on
               FileDO's own initiative. FileDO Commander uses the network only
-              for optional features you enable yourself (network places, device
-              exchange, Google Drive, folder publishing, or remote commands).
+              for optional features (network places, device exchange, Google
+              Drive, folder publishing, or remote commands); it joins your
+              devices by itself only when another of your linked programs runs
+              on this PC, and then shows a notice with Undo.
               The Microsoft Store package declares <code>runFullTrust</code>
               with no separate internet capability.</span
             ><span data-l="ru"
-              ><b>Локально по умолчанию.</b> Основные FileDO CLI и GUI подключаются к интернету или к другому компьютеру, только когда вы сами называете адрес в команде (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) или указываете сетевую папку. Единственный слушающий сокет, который они открывают, отдаёт подключённый виртуальный
+              ><b>Локально по умолчанию.</b> Основные FileDO CLI и GUI подключаются к интернету или к другому компьютеру, только когда вы сами называете адрес в команде (<code>fetch</code>, <code>probe-port</code>, <code>ping</code>, <code>query dns</code>, <code>wait</code>), указываете сетевую папку или пользуетесь компьютером или устройством Android, которые настроили сами (<code>--host</code>, <code>--from-host</code>, <code>--to-host</code>, <code>devices</code>, <code>power wake</code>). Единственный слушающий сокет, который они открывают, отдаёт подключённый виртуальный
               диск инициатору iSCSI самой Windows и слушает только адрес
               127.0.0.1: ничего не уходит с этого компьютера по инициативе
               FileDO. FileDO Commander использует сеть только для необязательных
-              возможностей, которые вы сами включите (сетевые места, обмен с
-              устройствами, Google Drive, публикация папок или удалённые
-              команды). Пакет для Microsoft Store объявляет
+              возможностей (сетевые места, обмен с устройствами, Google Drive,
+              публикация папок или удалённые команды); к вашим устройствам он
+              сам подключается только тогда, когда на этом компьютере работает
+              другая ваша связанная программа, и показывает уведомление с
+              кнопкой отмены. Пакет для Microsoft Store объявляет
               <code>runFullTrust</code> без отдельного разрешения на доступ в
               интернет.</span
             ><span data-l="ua"
-              ><b>Локально за замовчуванням.</b> Основні FileDO CLI та GUI під'єднуються до інтернету чи до іншого комп'ютера, лише коли ви самі називаєте адресу в команді (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) або вказуєте мережеву теку. Єдиний сокет для прослуховування, який вони відкривають, віддає підключений віртуальний
+              ><b>Локально за замовчуванням.</b> Основні FileDO CLI та GUI під'єднуються до інтернету чи до іншого комп'ютера, лише коли ви самі називаєте адресу в команді (<code>fetch</code>, <code>probe-port</code>, <code>ping</code>, <code>query dns</code>, <code>wait</code>), вказуєте мережеву теку або користуєтеся комп'ютером чи пристроєм Android, які самі налаштували (<code>--host</code>, <code>--from-host</code>, <code>--to-host</code>, <code>devices</code>, <code>power wake</code>). Єдиний сокет для прослуховування, який вони відкривають, віддає підключений віртуальний
               диск ініціатору iSCSI самої Windows і слухає лише адресу
               127.0.0.1: ніщо не залишає цей комп'ютер з ініціативи FileDO.
               FileDO Commander використовує мережу лише для необов'язкових
-              можливостей, які ви самі ввімкнете (мережеві місця, обмін із
-              пристроями, Google Drive, публікація тек або віддалені команди).
+              можливостей (мережеві місця, обмін із пристроями, Google Drive,
+              публікація тек або віддалені команди); до ваших пристроїв він сам
+              приєднується лише тоді, коли на цьому комп'ютері працює інша ваша
+              пов'язана програма, і показує сповіщення з кнопкою скасування.
               Пакет для Microsoft Store оголошує <code>runFullTrust</code> без
               окремого дозволу на доступ до інтернету.</span
             >

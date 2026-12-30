@@ -432,6 +432,23 @@ Friend Module SelfTestExchangeCircle
             Dim two = observe({share, cyrAgain, cyrSecond, mark, w25})
             Dim named = two.Notice?.Message = "Added to your devices: 2. MARK, W25." AndAlso two.Notice.WordId = "notice-devices-added"
 
+            ' A removed device is forgotten once a list comes without it; a late list that still holds it says nothing.
+            monitor.Dismiss()
+            monitor.ForgetRemoved("e1", "c1", "d-mark")
+            Dim late = quiet(observe({share, cyrAgain, cyrSecond, mark, w25}))
+            Dim gone = quiet(observe({share, cyrAgain, cyrSecond, w25}))
+            Dim relinked = observe({share, cyrAgain, cyrSecond, mark, w25}).Notice?.Message = "MARK was added to your devices."
+            Check("circle:removed-device-announced-again", late AndAlso gone AndAlso relinked, $"late={late} gone={gone} relinked={relinked}")
+
+            ' A member that is behind on the first list is no news when it catches up.
+            monitor = New CircleJoinNoticeMonitor()
+            Dim behind = Dev("d-mark", "MARK (FMS Share)", "online", ExchangeKitMyDeviceStatus.PendingSecretUpdate, False)
+            behind.Product = "fms-windows"
+            Dim behindFirst = quiet(observe({share, behind}))
+            Dim caughtUp = quiet(observe({share, mark}))
+            Dim newOne = observe({share, mark, w25}).Notice?.Message = "W25 was added to your devices."
+            Check("circle:behind-member-not-announced", behindFirst AndAlso caughtUp AndAlso newOne, $"first={behindFirst} caught={caughtUp} new={newOne}")
+
             Check("circle:known-members-not-announced", first AndAlso back AndAlso restarted AndAlso replaced AndAlso second AndAlso named,
                   $"first={first} back={back} restarted={restarted} replaced={replaced} second={secondOne.Notice?.Message} two={two.Notice?.Message}")
         Finally
@@ -533,7 +550,7 @@ Friend Module SelfTestExchangeCircle
                      PersonalTexts.T("access-mode.strict", "ru") = "Строгий" AndAlso
                      PersonalTexts.T("offered-screen", "uk") = "Що відкрито моїм пристроям"
 
-        Dim ok = missing.Count = 0 AndAlso allKeys.Count = 43 AndAlso
+        Dim ok = missing.Count = 0 AndAlso allKeys.Count = 47 AndAlso
                  badLookup.Count = 0 AndAlso badStyle.Count = 0 AndAlso
                  badPlaceholders.Count = 0 AndAlso spotOk
         Check("circle:words-complete-and-placeholders", ok,

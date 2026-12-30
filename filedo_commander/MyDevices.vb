@@ -99,9 +99,11 @@ Friend NotInheritable Class DefaultMyDevicesOperations
         End Try
     End Function
 
-    Public Function RemoveCircleMemberAsync(expectedEntryId As String, expectedCircleId As String, targetDeviceId As String,
-                                            timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IMyDevicesOperations.RemoveCircleMemberAsync
-        Return ExchangeCircle.RemoveCircleMemberForEntryAsync(targetDeviceId, expectedEntryId, expectedCircleId, timeoutMs, ct)
+    Public Async Function RemoveCircleMemberAsync(expectedEntryId As String, expectedCircleId As String, targetDeviceId As String,
+                                                  timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeCircleRotationReply) Implements IMyDevicesOperations.RemoveCircleMemberAsync
+        Dim reply = Await ExchangeCircle.RemoveCircleMemberForEntryAsync(targetDeviceId, expectedEntryId, expectedCircleId, timeoutMs, ct)
+        If reply IsNot Nothing AndAlso reply.Succeeded Then _owner.ForgetRemovedDevice(expectedEntryId, expectedCircleId, targetDeviceId)
+        Return reply
     End Function
 
     Public Function ReadRecentRequests(maxLines As Integer) As List(Of String) Implements IMyDevicesOperations.ReadRecentRequests
@@ -355,6 +357,7 @@ End Class
 ' Account- and circle-scoped join-notice state machine.
 ' - Silence on the first valid read for an account/circle.
 ' - A program seen before, or another program of this computer, is no addition (FILEDO-2059).
+' - A device the person removed is forgotten, so linking it again is an addition (FILEDO-2063).
 ' - Failed/unreachable reads never clear the baseline (prevents announcing everyone on reconnect).
 ' - Late/stale results from a replaced entry are dropped without mutating state.
 ' - Burst additions coalesce into one notice; sign-out or account change dismisses old notices.
@@ -365,6 +368,7 @@ Public NotInheritable Class CircleJoinNoticeMonitor
     Private _baselineCircleId As String = ""
     Private _knownLinkedIds As HashSet(Of String)
     Private _memory As New CircleKnownMembers()
+    Private ReadOnly _removed As New List(Of (EntryId As String, CircleId As String, DeviceId As String))()
     Private _activeNotice As CircleAddedNotice
     Private _activeEntryId As String = ""
     Private _activeCircleId As String = ""
@@ -379,6 +383,24 @@ Public NotInheritable Class CircleJoinNoticeMonitor
         SyncLock _gate
             _memory = memory
         End SyncLock
+    End Sub
+
+    ' Called after a confirmed removal. The device is dropped from the memory by the first list that comes without it, so
+    ' a late list that still holds it does not announce it.
+    Public Sub ForgetRemoved(entryId As String, circleId As String, deviceId As String)
+        Dim id = Normalize(deviceId)
+        If id.Length = 0 Then Return
+        SyncLock _gate
+            _removed.Add((Normalize(entryId), Normalize(circleId), id))
+        End SyncLock
+    End Sub
+
+    Private Sub DropRemoved(entryId As String, circleId As String, currentIds As HashSet(Of String))
+        For Each r In _removed.Where(Function(x) x.EntryId = entryId AndAlso x.CircleId = circleId AndAlso Not currentIds.Contains(x.DeviceId)).ToList()
+            _knownLinkedIds?.Remove(r.DeviceId)
+            _memory.Forget(entryId, circleId, r.DeviceId)
+            _removed.Remove(r)
+        Next
     End Sub
 
     Public ReadOnly Property ActiveNotice As CircleAddedNotice
@@ -423,15 +445,19 @@ Public NotInheritable Class CircleJoinNoticeMonitor
 
             Dim resCircle = Normalize(snap.CircleId)
             Dim currentIds = LinkedIdSet(snap.LinkedMembers)
+            DropRemoved(resEntry, resCircle, currentIds)
 
             If _knownLinkedIds Is Nothing OrElse
                Not String.Equals(resEntry, _baselineEntryId, StringComparison.Ordinal) OrElse
                Not String.Equals(resCircle, _baselineCircleId, StringComparison.Ordinal) Then
                 _baselineEntryId = resEntry
                 _baselineCircleId = resCircle
+                ' A member that is behind today has no proof yet; it is no news when it catches up.
+                Dim behind = snap.UnlinkedDevices.Where(Function(d) d IsNot Nothing AndAlso d.Status = ExchangeKitMyDeviceStatus.PendingSecretUpdate).ToList()
                 _knownLinkedIds = currentIds
+                _knownLinkedIds.UnionWith(LinkedIdSet(behind))
                 _knownLinkedIds.UnionWith(_memory.Ids(resEntry, resCircle))
-                _memory.Remember(resEntry, resCircle, OtherComputers(snap), currentIds)
+                _memory.Remember(resEntry, resCircle, OtherComputers(snap.LinkedMembers.Concat(behind)), currentIds)
                 If _activeNotice IsNot Nothing Then
                     _activeNotice = Nothing
                     _activeEntryId = ""
@@ -444,7 +470,7 @@ Public NotInheritable Class CircleJoinNoticeMonitor
 
             Dim added = ExchangeCircle.DetectAddedLinkedMembers(_knownLinkedIds, snap).
                 Where(Function(d) Not LinkedDevices.IsOwnComputer(d) AndAlso Not _memory.Knows(resEntry, resCircle, d, currentIds)).ToList()
-            _memory.Remember(resEntry, resCircle, OtherComputers(snap), currentIds)
+            _memory.Remember(resEntry, resCircle, OtherComputers(snap.LinkedMembers), currentIds)
             _knownLinkedIds.UnionWith(currentIds)
 
             If added.Count > 0 Then
@@ -525,8 +551,8 @@ Public NotInheritable Class CircleJoinNoticeMonitor
     End Function
 
     ' The members the memory holds: this computer's own programs are never news here.
-    Private Shared Function OtherComputers(snap As MyDevicesSnapshot) As IEnumerable(Of ExchangeCircleDeviceInfo)
-        Return snap.LinkedMembers.Where(Function(d) d IsNot Nothing AndAlso Not LinkedDevices.IsOwnComputer(d))
+    Private Shared Function OtherComputers(members As IEnumerable(Of ExchangeCircleDeviceInfo)) As IEnumerable(Of ExchangeCircleDeviceInfo)
+        Return members.Where(Function(d) d IsNot Nothing AndAlso Not LinkedDevices.IsOwnComputer(d))
     End Function
 
     Private Shared Function LinkedIdSet(members As IReadOnlyList(Of ExchangeCircleDeviceInfo)) As HashSet(Of String)

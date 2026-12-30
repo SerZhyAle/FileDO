@@ -987,6 +987,16 @@ if ($Test) {
     $gateUnverified = [System.Collections.Generic.List[string]]::new()
     $gateRan = 0
     $gateSkipped = 0
+    # A window self-test that never ends (a deadlock) must end the gate with a finding, not hold it for ever.
+    function Invoke-WindowSelfTest([string]$Exe, [int]$LimitMinutes, [string]$StdLog = "") {
+        $startArgs = @{ FilePath = $Exe; ArgumentList = '--selftest'; PassThru = $true; WindowStyle = 'Hidden' }
+        if ($StdLog) { $startArgs['RedirectStandardOutput'] = $StdLog }
+        $p = Start-Process @startArgs
+        $null = $p.Handle # without it ExitCode stays empty after the exit
+        $ended = $p.WaitForExit($LimitMinutes * 60000)
+        if (-not $ended) { $p.Kill($true); $null = $p.WaitForExit(10000) }
+        return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = -not $ended; LimitMinutes = $LimitMinutes }
+    }
     function Record-GateStep([string]$name, [int]$code, [string]$detail = "", [string]$childVerdict = "") {
         if ($code -eq 0) {
             $script:gateRan++
@@ -1510,8 +1520,10 @@ if ($Test) {
             Record-GateStep 'gui-selftest' 2 "could not verify: the previous selftest log could not be removed ($staleLog)"
         } else {
             $stdLog = Join-Path $guiEvidence 'filedo_win_selftest_stdout.txt'
-            $selfTest = Start-Process (Join-Path $guiEvidence 'filedo_win.exe') -ArgumentList "--selftest" -RedirectStandardOutput $stdLog -PassThru -Wait -WindowStyle Hidden
-            if (-not (Test-FileDoPath -Path $log)) {
+            $selfTest = Invoke-WindowSelfTest -Exe (Join-Path $guiEvidence 'filedo_win.exe') -LimitMinutes 15 -StdLog $stdLog
+            if ($selfTest.TimedOut) {
+                Record-GateStep 'gui-selftest' 1 "the self-test did not end in $($selfTest.LimitMinutes) minutes and was stopped (last rows: $stdLog)"
+            } elseif (-not (Test-FileDoPath -Path $log)) {
                 Record-GateStep 'gui-selftest' 2 "could not verify: no selftest log (exit $($selfTest.ExitCode))"
             } elseif ($selfTest.ExitCode -ne 0) {
                 $logLines = Get-Content $log
@@ -1555,11 +1567,13 @@ if ($Test) {
         $cmdCliBefore = $env:FILEDO_CLI
         $env:FILEDO_CLI = Join-Path $out 'filedo.exe'
         try {
-            $cmdTest = Start-Process (Join-Path $cmdEvidence 'filedo_commander.exe') -ArgumentList '--selftest' -PassThru -Wait -WindowStyle Hidden
+            $cmdTest = Invoke-WindowSelfTest -Exe (Join-Path $cmdEvidence 'filedo_commander.exe') -LimitMinutes 30
         } finally {
             $env:FILEDO_CLI = $cmdCliBefore
         }
-        if (-not (Test-FileDoPath -Path $cmdLog)) {
+        if ($cmdTest.TimedOut) {
+            Record-GateStep 'commander-selftest' 1 "the self-test did not end in $($cmdTest.LimitMinutes) minutes and was stopped"
+        } elseif (-not (Test-FileDoPath -Path $cmdLog)) {
             Record-GateStep 'commander-selftest' 2 "could not verify: no selftest log (exit $($cmdTest.ExitCode))"
         } elseif ($cmdTest.ExitCode -ne 0) {
             $cmdFail = @(Get-Content -LiteralPath $cmdLog | Where-Object { $_ -like 'FAIL *' -or $_ -like 'selftest:*' })

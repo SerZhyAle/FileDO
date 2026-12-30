@@ -402,7 +402,8 @@ try {
     # -Refresh ReleaseNotes: only that field moves
     $stale = Join-Path $tmp "stale.csv"
     $s = [System.IO.File]::ReadAllText($out1)
-    $s = ([regex]'(?m)^(ReleaseNotes,\d+,[^,\r\n]*,,)[^\r\n]*').Replace($s, '${1}old notes', 1)
+    # the en-us cell only; the notes can be a quoted cell with line breaks in it
+    $s = ([regex]'(?m)^(ReleaseNotes,\d+,[^,\r\n]*,,)(?:"(?:[^"]|"")*"|[^,\r\n]*)').Replace($s, '${1}old notes', 1)
     [System.IO.File]::WriteAllText($stale, $s, (New-Object System.Text.UTF8Encoding($true)))
     $o5 = Join-Path $tmp "o5\listingData.csv"
     [void](Run-Builder @('-Csv', $stale, '-Out', $o5))

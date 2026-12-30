@@ -17,9 +17,9 @@ import (
 // Device discovery, live connectivity, and durable lease CLI:
 //
 //	filedo devices [list] [--fresh] [--kind <windows|android>] [--name <name-or-serial>] [--timeout <dur>] [--json] [nohist]
-//	filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--json] [nohist]
-//	filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--json] [nohist]
-//	filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--json] [nohist]
+//	filedo devices claim <target>.. [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--json] [nohist]
+//	filedo devices release [<target>..] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--json] [nohist]
+//	filedo devices renew [<target>..] [--all] [--holder <label>] [--session <id>] [--json] [nohist]
 //	filedo devices sweep [--json] [nohist]
 //
 // Exit codes:
@@ -30,9 +30,9 @@ import (
 
 const (
 	devicesUsage        = "filedo devices [list] [--fresh] [--kind <windows|android>] [--name <name-or-serial>] [--timeout <dur>] [--json] [nohist]"
-	devicesClaimUsage   = "filedo devices claim <target...> [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--json] [nohist]"
-	devicesReleaseUsage = "filedo devices release [<target...>] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--json] [nohist]"
-	devicesRenewUsage   = "filedo devices renew [<target...>] [--all] [--holder <label>] [--session <id>] [--json] [nohist]"
+	devicesClaimUsage   = "filedo devices claim <target>.. [--any] [--reason <text>] [--holder <label>] [--session <id>] [--project <name>] [--owner-pid <pid>] [--transcript <path>] [--json] [nohist]"
+	devicesReleaseUsage = "filedo devices release [<target>..] [--all] [--holder <label>] [--session <id>] [--owner-session <id>] [--json] [nohist]"
+	devicesRenewUsage   = "filedo devices renew [<target>..] [--all] [--holder <label>] [--session <id>] [--json] [nohist]"
 	devicesSweepUsage   = "filedo devices sweep [--json] [nohist]"
 
 	minDevicesCLITimeout = time.Millisecond

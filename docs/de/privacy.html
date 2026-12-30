@@ -317,10 +317,10 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <span data-l="de">Datenschutzerklärung</span>
           </p>
           <h1>
-            <span data-l="de">FileDO läuft nur auf Ihrem Computer</span>
+            <span data-l="de">FileDO arbeitet standardmäßig lokal</span>
           </h1>
           <p class="lead">
-            <span data-l="de">FileDO CLI und GUI selbst senden von sich aus nichts: keine Telemetrie, kein Analysedienst, keine Werbung, keine Konten und keine Update-Prüfung. Alles, was sie lesen und schreiben, bleibt auf Ihrem eigenen Datenträger. FileDO Commander stellt eine Netzwerkverbindung nur für optionale Funktionen her, die Sie selbst einschalten (Netzwerkorte, Anmeldung bei Ihren Geräten oder Google Drive, Ordnerfreigabe), und zählt Ihre Nutzung nur auf Ihrem Computer; Abschnitt 03 sagt, was gespeichert wird und wie Sie es abschalten.</span>
+            <span data-l="de">FileDO CLI und GUI selbst senden von sich aus nichts: keine Telemetrie, kein Analysedienst, keine Werbung, keine Konten und keine Update-Prüfung. Was sie lesen und schreiben, bleibt auf Ihrem eigenen Datenträger, solange kein Befehl, den Sie ausführen, einen Netzwerkort, einen anderen Computer oder ein angeschlossenes Telefon nennt. FileDO Commander stellt eine Netzwerkverbindung nur für optionale Funktionen her: Netzwerkorte, Anmeldung bei Ihren Geräten oder deren Verknüpfung, Google Drive und Ordnerfreigabe. Von selbst tritt er Ihren Geräten nur bei, wenn ein anderes Ihrer bereits verknüpften Programme auf demselben PC läuft, und zeigt dann einen Hinweis mit <b>Rückgängig</b>. Er zählt Ihre Nutzung nur auf Ihrem Computer; Abschnitt 03 sagt, was gespeichert wird und wie Sie es abschalten.</span>
           </p>
           <div class="pills spaced">
             <span class="pill"
@@ -341,7 +341,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               ><b
                 ><span data-l="de">Gültig ab:</span></b
               >
-              2026-12-25</span
+              2026-12-30</span
             >
             <span
               ><b
@@ -365,7 +365,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <span data-l="de">Wir erheben nichts</span>
               </h3>
               <p>
-                <span data-l="de">Der Autor betreibt keine Telemetrie- oder Analyseserver, führt keine Nutzungsdatenbank und erhebt oder teilt keine personenbezogenen Daten. Daten verlassen diesen PC nur, wenn Sie selbst eine optionale Freigabe oder den Geräteaustausch einschalten oder Protokolle manuell senden.</span>
+                <span data-l="de">Der Autor betreibt keine Telemetrie- oder Analyseserver, führt keine Nutzungsdatenbank und erhebt oder teilt keine personenbezogenen Daten. Daten verlassen diesen PC nur, wenn Sie selbst eine optionale Freigabe oder den Geräteaustausch einschalten (oder Commander Ihren verknüpften Geräten selbst beitritt, siehe unten die Karte zu Commander), einen Befehl ausführen, der einen Netzwerkort, eine Webadresse, einen anderen Computer oder ein angeschlossenes Telefon nennt, ein anderes Programm wie einen KI-Agenten über FileDO lesen lassen oder Protokolle manuell senden.</span>
               </p>
             </div>
             <div class="card">
@@ -373,7 +373,15 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <span data-l="de">Standardmäßig lokal</span>
               </h3>
               <p>
-                <span data-l="de">FileDO CLI und GUI selbst verbinden sich nur dann mit dem Internet oder einem anderen Computer, wenn Sie die Adresse in einem Befehl nennen (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) oder einen Netzwerkordner angeben. Der einzige lauschende Socket, den sie öffnen, stellt einen eingebundenen virtuellen <code>.fdd</code>-Datenträger dem iSCSI-Initiator von Windows selbst bereit und lauscht ausschließlich auf 127.0.0.1: Aus eigener Initiative verlässt nichts diesen Computer, und der Container gelangt nur dann in ein Netzwerk, wenn Sie den Datenträger selbst freigeben (siehe die Karte unten). FileDO Commander verbindet sich nur für optionale Funktionen, die Sie selbst einschalten (Netzwerkorte, Geräteaustausch, Google Drive, Ordnerfreigabe oder Fernbefehle). Das Microsoft-Store-Paket deklariert nur <code>runFullTrust</code> und keine separate Internetfunktion.</span>
+                <span data-l="de">FileDO CLI und GUI selbst verbinden sich nur dann mit dem Internet oder einem anderen Computer, wenn Sie die Adresse in einem Befehl nennen (<code>fetch</code>, <code>probe-port</code>, <code>ping</code>, <code>query dns</code>, <code>wait</code>), einen Netzwerkordner angeben oder einen Computer oder ein Android-Gerät nutzen, das Sie selbst eingerichtet haben (<code>--host</code>, <code>--from-host</code>, <code>--to-host</code>, <code>devices</code>, <code>power wake</code>). Die Befehle <code>filedo exchange</code> verbinden sich mit dem Austauschserver, bei dem Sie Commander anmelden oder mit dem Sie ihn verknüpfen. Der einzige lauschende Socket, den CLI und GUI öffnen, stellt einen eingebundenen virtuellen <code>.fdd</code>-Datenträger dem iSCSI-Initiator von Windows selbst bereit und lauscht ausschließlich auf 127.0.0.1: Über ihn verlässt nichts diesen Computer, und der Container gelangt nur dann in ein Netzwerk, wenn Sie den Datenträger selbst freigeben (siehe unten die Karte zur Freigabe eines Datenträgers). FileDO Commander verbindet sich nur für optionale Funktionen (Netzwerkorte, Geräteaustausch, Google Drive, Ordnerfreigabe oder Fernbefehle); von selbst tritt er Ihren Geräten nur bei, wenn ein anderes Ihrer verknüpften Programme auf diesem PC läuft. Das Microsoft-Store-Paket deklariert nur <code>runFullTrust</code> und keine separate Internetfunktion.</span>
+              </p>
+            </div>
+            <div class="card">
+              <h3>
+                <span data-l="de">Ein Computer oder Telefon, das Sie nennen</span>
+              </h3>
+              <p>
+                <span data-l="de"><code>--host</code> führt einen Befehl über den <code>ssh</code>-Client von Windows auf einem anderen Computer oder über <code>adb</code> auf einem Android-Gerät aus; <code>--from-host</code> und <code>--to-host</code> kopieren, verschieben und vergleichen zwischen Computern. Gesendet wird nur, was der Befehl braucht, nur an die von Ihnen genannte Maschine, und nichts, solange Sie keinen Computer in <code>cli-settings.json</code> eintragen oder kein Telefon anschließen. Der andere Computer führt seinen eigenen FileDO-Verlauf; Ihrer vermerkt, auf welcher Maschine etwas geändert wurde. Was ein Befehl mit diesen Optionen löscht, wegverschiebt oder überschreibt, ist endgültig weg: kein Papierkorb, kein Rückgängig. FileDO speichert dafür kein Passwort.</span>
               </p>
             </div>
             <div class="card">
@@ -388,7 +396,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <span data-l="de">Optionaler Geräteaustausch und Google Drive in Commander</span>
               </h3>
               <p>
-                <span data-l="de">Geräteaustausch und Google Drive in FileDO Commander sind ausgeschaltet, bis Sie sich selbst anmelden. An den Austauschserver aus Ihrem Verbindungstext sendet Commander Ihre Anmeldedaten, den Gerätenamen dieses PCs, das Produkt (<code>filedo-windows</code>), die Version und die aktiven Rollen (<code>resource-consumer</code>, <code>file-inbox</code>, <code>clipboard</code>; <code>resource-producer</code> nur solange die Freigabe an ist) sowie Dateien, Zwischenablagetext, Ordneranfragen oder deklarierte Befehle, die Sie ausdrücklich an Ihre eigenen Geräte senden. Im Google-Drive-Kanal (OAuth mit PKCE und nur dem Bereich <code>drive.appdata</code>) schreibt Commander den Geräteeintrag dieses PCs und Dateiübertragungspakete in Ihren eigenen Drive-App-Datenordner. Sowohl die Ordnerfreigabe (öffnet einen lokalen Port und gibt gewählte lokale Ordner schreibgeschützt frei, solange Commander offen ist) als auch Fernbefehle von Ihren anderen Geräten (fragen vor dem Öffnen eines Ordners weiterhin nach und werden protokolliert) bleiben ausgeschaltet, bis Sie sie einschalten.</span>
+                <span data-l="de">Google Drive in FileDO Commander ist ausgeschaltet, bis Sie sich selbst anmelden. Der Geräteaustausch ist ausgeschaltet, bis Sie sich anmelden oder diesen PC verknüpfen, mit einer Ausnahme: Wenn auf diesem PC unter demselben Windows-Konto ein anderes Ihrer verknüpften Programme läuft (FileDO oder Fast Media Sorter), tritt Commander Ihren Geräten selbst bei und zeigt einen Hinweis mit <b>Rückgängig</b>. Ein solcher Beitritt verknüpft den PC, es gilt also, was Abschnitt 05 über den Modus „Persönlich“ sagt. An den Austauschserver, bei dem Sie sich anmelden oder mit dem Sie verknüpfen, sendet Commander Ihre Anmeldedaten, den Gerätenamen dieses PCs, das Produkt (<code>filedo-windows</code>), die Version und die aktiven Rollen (<code>resource-consumer</code>, <code>file-inbox</code>, <code>clipboard</code>; <code>resource-producer</code> nur solange die Freigabe an ist oder ein verknüpfter PC seine Laufwerke bereitstellt) sowie Dateien, Zwischenablagetext, Ordneranfragen oder deklarierte Befehle, die Sie ausdrücklich an Ihre eigenen Geräte senden. Für ein ganzes Laufwerk, das Ihren Geräten offensteht, sendet er auch Laufwerksbuchstaben, Bezeichnung, Typ, Größe und freien Speicher. Im Google-Drive-Kanal (OAuth mit PKCE und nur dem Bereich <code>drive.appdata</code>) schreibt Commander den Geräteeintrag dieses PCs und Dateiübertragungspakete in Ihren eigenen Drive-App-Datenordner. Die Ordnerfreigabe (ein lokaler Port, der die von Ihnen gewählten Ordner schreibgeschützt bereitstellt, solange Commander offen ist) und Fernbefehle von Ihren anderen Geräten bleiben ausgeschaltet, bis Sie sie einschalten, außer dieser PC ist verknüpft und im Modus „Persönlich“ (siehe Abschnitt 05).</span>
               </p>
             </div>            <div class="card">
               <h3>
@@ -409,17 +417,17 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <span data-l="de">Was FileDO auf Ihrem Rechner liest</span>
           </h2>
           <p>
-            <span data-l="de">Bei einem FileDO-Befehl nur das, worauf Sie ihn richten, und nur solange er läuft:</span>
+            <span data-l="de">Bei einem FileDO-Befehl nur das, worauf Sie ihn richten, und nur solange er läuft. Die einzige Ausnahme ist der optionale FileDO Service, der laufend die Datei- und Ordnernamen auf den internen Datenträgern dieses PCs liest; siehe <a href="#filedoserv">FileDO Service</a> in Abschnitt 03.</span>
           </p>
           <ul>
             <li>
               <span data-l="de"><b>Die Dateien und Ordner, die Sie angegeben haben.</b> Ihr Inhalt wird gelesen, um die Geschwindigkeit zu messen, auf Beschädigungen zu prüfen, Verzeichnisbäume zu vergleichen und bei der Suche nach Duplikaten SHA-256-Hashes zu berechnen. Diese Befehle durchsuchen Ihren Datenträger nie von sich aus und öffnen nichts außerhalb des Pfads, den Sie angegeben haben.</span>
             </li>
             <li>
-              <span data-l="de"><b>Technische Angaben zum Laufwerk.</b> Für den Befehl <code>info</code> fragt FileDO Windows über WMI nach Modell, Seriennummer und Schnittstellentyp des physischen Datenträgers sowie nach Größe und freiem Speicher. Sie werden auf dem Bildschirm ausgegeben, damit Sie sehen, mit welchem Gerät Sie arbeiten. Sie werden <b>nicht in das Vorgangsprotokoll geschrieben</b> und nirgendwohin gesendet.</span>
+              <span data-l="de"><b>Technische Angaben zum Laufwerk.</b> Für den Befehl <code>info</code> fragt FileDO Windows über dessen Speichergeräte-Abfragen nach Modell, Seriennummer und Schnittstellentyp des physischen Datenträgers sowie nach Größe und freiem Speicher. Sie werden auf dem Bildschirm ausgegeben, damit Sie sehen, mit welchem Gerät Sie arbeiten. Sie werden <b>nicht in das Vorgangsprotokoll geschrieben</b> und nirgendwohin gesendet.</span>
             </li>
             <li>
-              <span data-l="de"><b>„Netzwerk“ meint hier eine SMB-Freigabe, nicht das Internet.</b> Wenn FileDO mit einem Pfad wie <code>\\server\share</code> arbeitet, behandelt es ihn über Windows wie einen gewöhnlichen Dateisystempfad. Die App öffnet keine eigene Verbindung zu einem anderen Computer.</span>
+              <span data-l="de"><b>„Netzwerk“ meint hier eine SMB-Freigabe, nicht das Internet.</b> Wenn FileDO mit einem Pfad wie <code>\\server\share</code> arbeitet, behandelt es ihn über Windows wie einen gewöhnlichen Dateisystempfad. Für einen solchen Pfad öffnet FileDO keine eigene Verbindung: Das Netzwerk übernimmt Windows.</span>
             </li>
             <li><span data-l="de"><b><a href="commander/">FileDO Commander</a>.</b> Um Programme auf Ihrem PC zu finden, liest er PATH, registrierte Programmpfade, Deinstallationseinträge und installierte Microsoft-Store-Pakete. Bei der Übernahme von Total-Commander-Einstellungen liest er die Einstellungsdateien, ohne in sie zu schreiben. Commander speichert Pfade der Dateilisten und Tabs lokal in seinen eigenen Einstellungen. Archive und <code>.fd-sec</code>-Container werden erst gelesen, wenn Sie sie in einer Dateiliste öffnen; Container-Passwörter bleiben nur im Speicher, solange der Container offen ist, und werden nie gespeichert oder protokolliert, und PINs geschützter Ordner speichert Commander nicht. Der FileDO-Infobereich speichert auch die Auftragswarteschlange auf dem Laufwerk; das nächste Commander-Fenster zeigt die Aufträge wieder. Keine dieser Informationen wird von Ihrem PC gesendet.</span></li>
             <li><span data-l="de"><b>Erweiterung für ein Telefon per Kabel in FileDO Commander.</b> Sie läuft in einem eigenen Hilfsprozess (<code>filedo_commander.exe --addon-phone</code>) über Windows MTP/WPD. Sie liest und schreibt nur die Ordner und Dateien, die Sie in der Dateiliste auswählen (<code>F5</code> kopiert, <code>F8</code> löscht nach Rückfrage, weil das Telefon keinen Papierkorb hat), und durchsucht das Telefon nie von selbst.</span></li>
@@ -434,7 +442,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <span data-l="de">Was FileDO schreibt - und wohin</span>
           </h2>
           <p>
-            <span data-l="de">Verwaltungsdateien und Einstellungen, dazu Testdaten, wenn Sie danach fragen. Alle sind gewöhnliche Dateien oder Werte unter Ihrem eigenen Benutzerschlüssel auf Ihrem eigenen Computer: Sie können sie lesen, löschen oder gar nicht erst anlegen lassen.</span>
+            <span data-l="de">Verwaltungsdateien und Einstellungen, dazu Testdaten, wenn Sie danach fragen. Es sind gewöhnliche Dateien oder Registrierungswerte auf Ihrem eigenen Computer, unter Ihrem eigenen Benutzerschlüssel, außer dem, was das Installationsprogramm, Schalter eines Administrators und Läufe als Administrator unter <code>HKLM\Software\FileDO</code> ablegen: Sie können sie lesen und löschen (die rechnerweiten als Administrator). Die einzige Ausnahme ist der optionale FileDO Service, dessen Daten nur Administratoren öffnen oder löschen können; siehe <a href="#filedoserv">FileDO Service</a> am Ende dieses Abschnitts.</span>
           </p>
           <div class="tablewrap">
             <table class="filetable">
@@ -453,12 +461,12 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               </thead>
               <tbody>
                 <tr>
-                  <td><code>history.json</code></td>
+                  <td><code>history.json</code>, <code>history.pending.jsonl</code></td>
                   <td>
                     <span data-l="de">In Ihrem eigenen FileDO-Ordner <code>%LOCALAPPDATA%\FileDO\state\</code>, egal wo der Befehl gestartet wurde. In der Microsoft-Store-Version legt Windows diesen Ordner im eigenen Benutzerspeicher des Pakets unter <code>%LOCALAPPDATA%\Packages\</code> ab. Eine Datei, die eine frühere Version im aktuellen Verzeichnis hinterlassen hat, wird einmal dorthin kopiert und bleibt, wo sie war. Hilfe oder Verlauf anzuzeigen schreibt nichts.</span>
                   </td>
                   <td>
-                    <span data-l="de">Ein Vorgangsprotokoll: Zeit, Befehlsname, der Pfad, auf den Sie ihn angewendet haben, die vollständige Befehlszeile, Parameter, Ergebnisse (Geschwindigkeit, Dateianzahlen), Dauer und gegebenenfalls der Fehlertext. Die letzten 1000 Einträge werden aufbewahrt; ältere fallen heraus. Ein Passwort gelangt nie in diese Datei - es wird geschwärzt, bevor die Zeile geschrieben wird - und der versiegelte echte Name in einem <code>.fd-sec</code>-Container ebenso wenig: Beim Öffnen wird der Ordner vermerkt, in den die Kopie ging, aber nichts darüber, wie die Datei hieß.</span>
+                    <span data-l="de">Ein Vorgangsprotokoll: Zeit, Befehlsname, der Pfad, auf den Sie ihn angewendet haben, die vollständige Befehlszeile, Parameter, Ergebnisse (Geschwindigkeit, Dateianzahlen), Dauer und gegebenenfalls der Fehlertext. Die letzten 1000 Einträge werden aufbewahrt; ältere fallen heraus. Ein Passwort gelangt nie in diese Datei - es wird geschwärzt, bevor die Zeile geschrieben wird - und der versiegelte echte Name in einem <code>.fd-sec</code>-Container ebenso wenig: Beim Öffnen wird der Ordner vermerkt, in den die Kopie ging, aber nichts darüber, wie die Datei hieß. Ein Lauf, der sich nicht rückgängig machen lässt, schreibt seine Zeile zuerst in <code>history.pending.jsonl</code> im selben Ordner; ein späterer Lauf überträgt diese Zeilen in <code>history.json</code>. Eine Änderung auf einem anderen Computer oder Telefon vermerkt auch dessen Namen.</span>
                   </td>
                 </tr>
                 <tr>
@@ -528,7 +536,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                     <span data-l="de">In <code>%LOCALAPPDATA%\FileDO\</code>.</span>
                   </td>
                   <td>
-                    <span data-l="de">Fenster-Fehlerprotokolle, eine Datei pro Sitzung (der aktuelle WinForms-Build behält die 10 neuesten geschlossenen Sitzungen bis zu je 16 MB sowie laufende Sitzungen; das WPF-Fenster schreibt eine Datei pro Prozess-ID). Werden gepackt und bereinigt, wenn Sie auf „Protokolle an den Autor senden“ klicken.</span>
+                    <span data-l="de">Fenster-Fehlerprotokolle, eine Datei pro Sitzung: Die zehn neuesten Sitzungen werden aufbewahrt, je bis zu 16 MB, eine laufende wird nie entfernt. Werden gepackt und bereinigt, wenn Sie auf „Logs an den Autor senden“ klicken.</span>
                   </td>
                 </tr>
                 <tr>
@@ -573,7 +581,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                     <span data-l="de">In <code>%LOCALAPPDATA%\FileDO\state\undo\</code> (und ausgelagerte Dateien im Windows-Papierkorb auf dem Laufwerk der jeweiligen Datei).</span>
                   </td>
                   <td>
-                    <span data-l="de">Rückgängig-Protokolle für <code>delete</code>, <code>move</code> und <code>copy .. replace</code>: Laufnummern, Dateipfade, Größen, Änderungszeiten und Pfade der Papierkorb-Einträge - keine Dateiinhalte. Ausgelagerte Dateien liegen im Windows-Papierkorb gemäß Ihren Papierkorb-Einstellungen und bleiben für denselben Windows-Benutzer lesbar, bis der Papierkorb geleert wird.</span>
+                    <span data-l="de">Rückgängig-Protokolle für <code>delete</code>, <code>move</code>, <code>copy .. replace</code>, <code>touch</code> und <code>attrib</code>: Laufnummern, Dateipfade, Größen, Änderungszeiten (bei <code>touch</code> und <code>attrib</code> auch die alten und neuen Zeitstempel und Attribute) und Pfade der Papierkorb-Einträge - keine Dateiinhalte. Ausgelagerte Dateien liegen im Windows-Papierkorb gemäß Ihren Papierkorb-Einstellungen und bleiben für denselben Windows-Benutzer lesbar, bis der Papierkorb geleert wird.</span>
                   </td>
                 </tr>
                 <tr>
@@ -608,7 +616,37 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <tr>
                   <td><code>exchange\</code>, <code>HKCU\Software\FileDO\Commander\Exchange</code></td>
                   <td><span data-l="de">In <code>%LOCALAPPDATA%\FileDO\Commander\exchange\</code> und einem Benutzerschlüssel in der Registrierung - immer außerhalb des synchronisierten Einstellungsordners von Commander.</span></td>
-                  <td><span data-l="de">Wird nur geschrieben, wenn Sie den optionalen Geräteaustausch oder den Google-Drive-Kanal von Commander nutzen. Speichert Geräte-ID und Austausch-Token dieses PCs (per DPAPI für den aktuellen Windows-Benutzer geschützt), das Google-Drive-Refresh-Token (<code>drive-token.dat</code>, per DPAPI geschützt), die Drive-Geräte-ID (<code>drive-device-id.txt</code>) und die Liste verarbeiteter Pakete (<code>drive-handled.json</code>), die Liste der freigegebenen Ordner (<code>published.json</code>), das Protokoll eingehender Fernbefehle (<code>remote-commands.log</code>, ohne Argumentwerte) sowie die lokalen Schalter dieses PCs (<code>PublishFolders</code>, <code>TakeCommands</code>). Gelangt nie in den synchronisierten Einstellungsordner von Commander und nie in Protokolle. PINs geschützter Ordner speichert Commander nicht (eine PIN für einen freigegebenen Ordner geht einmal an den Freigabe-Worker und wird nie in Einstellungen oder Protokolle geschrieben).</span></td>
+                  <td><span data-l="de">Wird nur geschrieben, wenn der optionale Geräteaustausch oder der Google-Drive-Kanal von Commander genutzt wird, auch nach einem automatischen Beitritt. Speichert Geräte-ID und Austausch-Token dieses PCs (per DPAPI für den aktuellen Windows-Benutzer geschützt), das Google-Drive-Refresh-Token (<code>drive-token.dat</code>, per DPAPI geschützt), die Drive-Geräte-ID (<code>drive-device-id.txt</code>) und die Liste verarbeiteter Pakete (<code>drive-handled.json</code>), die Liste der freigegebenen Ordner (<code>published.json</code>), das Protokoll eingehender Fernbefehle (<code>remote-commands.log</code>, ohne Argumentwerte) sowie die Opt-in-Schalter dieses PCs (<code>PublishFolders</code>, <code>TakeCommands</code>). Gelangt nie in den synchronisierten Einstellungsordner von Commander und nie in Protokolle. PINs geschützter Ordner speichert Commander nicht (eine PIN für einen freigegebenen Ordner geht einmal an den Freigabe-Worker und wird nie in Einstellungen oder Protokolle geschrieben). Nach dem Verknüpfen stehen hier auch die Laufwerke und Ordner, deren Liste Sie für Ihre Geräte bearbeitet haben (<code>offered.json</code>), der Zugriffsmodus („Persönlich“ oder „Streng“), ein Vermerk, dass Sie einen automatischen Beitritt rückgängig gemacht haben (<code>local-handover-undo.json</code>), und in <code>remote-commands.log</code> Ihre eigenen Wechsel des Zugriffsmodus mit der Nummer des Prozesses, der sie vorgenommen hat. Eine einmalige Verknüpfungsdatei, die Sie speichern, wird dorthin geschrieben, wohin Sie wollen; mit ihr tritt ein Gerät Ihren Geräten bei, löschen Sie sie also nach Gebrauch.</span></td>
+                </tr>
+                <tr>
+                  <td><code>crash.log</code></td>
+                  <td><span data-l="de">Das FileDO-Fenster schreibt sie nach <code>%LOCALAPPDATA%\FileDO\</code>.</span></td>
+                  <td><span data-l="de">Eine Aufzeichnung eines Fehlers, den das Fenster nicht abgefangen hat, mit geschwärzten persönlichen Angaben. <b>Logs an den Autor senden</b> packt sie mit ein. Sie können die Datei jederzeit löschen.</span></td>
+                </tr>
+                <tr>
+                  <td><span data-l="de">Arbeitsdateien für Agenten</span></td>
+                  <td><span data-l="de">In <code>%LOCALAPPDATA%\FileDO\state\</code> (<code>sessions\</code>, <code>runs\</code>, <code>sandbox\</code>) und in den Ordnern, die Sie in <code>cli-settings.json</code> für Agentennachrichten und Gerätereservierungen nennen.</span></td>
+                  <td><span data-l="de">Nur wenn Sie diese Funktionen nutzen: die Ausgabe verwalteter Agentensitzungen und von Läufen im Hintergrund, Nachrichten zwischen Agenten, Gerätereservierungen und die Vermerke, mit denen nach einem Lauf in der Sandbox aufgeräumt wird. Erkannte Geheimnisse werden in Sitzungsausgaben und Nachrichten ersetzt. Laufeinträge werden 14 Tage aufbewahrt; Nachrichten verfallen standardmäßig nach 24 Stunden (spätestens nach 7 Tagen); Sitzungsprotokolle bleiben, bis Sie sie löschen.</span></td>
+                </tr>
+                <tr>
+                  <td><code>cli-settings.json</code>,<br /><code>devices-probe-cache.json</code></td>
+                  <td><span data-l="de">In <code>%LOCALAPPDATA%\FileDO\state\</code>.</span></td>
+                  <td><span data-l="de"><code>cli-settings.json</code> enthält, was Sie für andere Computer und Geräte festgelegt haben (Namen, SSH-Aliasse, Android-Seriennummern, Ordner, die unverändert bleiben sollen) und für Agentenfunktionen, nie ein Passwort. <code>devices-probe-cache.json</code> hält die letzte Antwort von <code>devices</code>: welche Computer und Telefone geantwortet haben, mit Seriennummern und Modellen. Sie können jede der Dateien jederzeit löschen; ohne <code>cli-settings.json</code> vergisst FileDO Ihre Computer.</span></td>
+                </tr>
+                <tr>
+                  <td><code>callstat\</code></td>
+                  <td><span data-l="de">In <code>%LOCALAPPDATA%\FileDO\callstat\</code>.</span></td>
+                  <td><span data-l="de">Aufrufstatistik zur Diagnose, aus, solange sie für diesen PC nicht eingeschaltet wird: Befehlsnamen und Optionen, Laufzeiten, Prozessor- und Datenträgerzähler, die Version und bei Agentenaufrufen die Funktion sowie Name und Version des Agentenprogramms. Keine Pfade, keine Dateinamen, keine Passwörter. Wird 14 Tage aufbewahrt und nirgendwohin gesendet.</span></td>
+                </tr>
+                <tr>
+                  <td><code>HKLM\Software\FileDO\ElevatedUndoTasks</code>,<br /><code>..\ElevatedUndoRuns</code></td>
+                  <td><span data-l="de">Keine Datei: Werte in der rechnerweiten Registrierung, die nur ein Administrator ändern oder löschen kann.</span></td>
+                  <td><span data-l="de">Wird nur von einem Lauf als Administrator geschrieben, der eine geplante Aufgabe geändert oder in einen geschützten Ordner geschrieben hat: Prüfsummen, Laufnummern, Art des Vorgangs und Zeit, keine Dateinamen. Damit kann ein späteres <code>undo</code> mit Administratorrechten seinem Protokoll vertrauen.</span></td>
+                </tr>
+                <tr>
+                  <td><code>circle-known-&lt;PC&gt;.json</code></td>
+                  <td><span data-l="de">Im Einstellungsordner von Commander; wenn Sie ihn synchronisieren, wandert die Datei mit.</span></td>
+                  <td><span data-l="de">Nur auf einem verknüpften PC: Computername, Programm und Geräte-ID Ihrer verknüpften Geräte, damit ein bekanntes Gerät nicht als neu gemeldet wird. <code>pc-&lt;PC&gt;.json</code> im selben Ordner hält außerdem fest, wann jedes verknüpfte Gerät zuletzt gesehen wurde. <code>circle-known-&lt;PC&gt;.json</code> können Sie jederzeit löschen.</span></td>
                 </tr>
               </tbody>
             </table>
@@ -618,7 +656,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               ><span data-l="de">Das Protokoll ausschalten</span></span
             >
             <p>
-              <span data-l="de">Fügen Sie dem Befehl <code>nohist</code> (oder <code>no_history</code>) hinzu, und der Lauf wird überhaupt nicht in <code>history.json</code> aufgezeichnet. Lässt sich die Datei nicht schreiben, führt FileDO einfach kein Protokoll und arbeitet weiter. Sie können die Datei jederzeit löschen.</span>
+              <span data-l="de">Fügen Sie dem Befehl <code>nohist</code> (oder <code>no_history</code>) hinzu, und der Lauf wird weder in <code>history.json</code> noch in <code>history.pending.jsonl</code> aufgezeichnet. Eine Ausnahme: Externe Programme, Programmketten und freigegebene Skripte, die ein Agent über FileDO ausführt (ausgeschaltet, bis ein Administrator sie aktiviert), werden immer aufgezeichnet, erkannte Geheimnisse werden dabei ersetzt. Lassen sich die Dateien nicht schreiben, führt FileDO einfach kein Protokoll und arbeitet weiter. Sie können beide Dateien jederzeit löschen.</span>
             </p>
           </div>
           <div class="note">
@@ -627,6 +665,41 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="de">Sie bleiben auf diesem Computer und werden nirgendwohin gesendet. Öffnen Sie in Commander <b>Befehle &gt; FileDO-Werkzeuge &gt; Statistik und Protokolle..</b>. Die Statistik ist standardmäßig an: Entfernen Sie das Häkchen bei <b>Statistik erfassen</b>, um sie anzuhalten, oder löschen Sie das Gezählte mit <b>Zurücksetzen..</b>. Das Protokoll ist standardmäßig aus: <b>Protokoll führen</b> schaltet es ein und aus, <b>Leeren..</b> löscht die Protokolldateien und die Absturzaufzeichnung.</span>
             </p>
           </div>
+          <h3 id="filedoserv">
+            <span data-l="de">Der optionale FileDO Service (<code>filedoserv</code>)</span>
+          </h3>
+          <p>
+            <span data-l="de">All das gilt nur, wenn Sie FileDO Service installiert haben, einen separaten Download von GitHub. Er läuft als <code>LocalSystem</code>, startet mit Windows, öffnet keinen Netzwerkport und sendet nichts; FileDO spricht über eine lokale Pipe mit ihm. Seine Daten liegen in <code>%ProgramData%\FileDO Service\</code>, das nur <code>SYSTEM</code> und Administratoren öffnen können.</span>
+          </p>
+          <ul>
+            <li>
+              <span data-l="de"><b>Immer gespeichert.</b> Seine Einstellungen; ein gespeicherter Index jedes internen NTFS- oder ReFS-Volumes mit den Namen aller Ordner und Dateien aller Benutzer, mit Größen, Daten, Attributen und Zugriffsrechten der Ordner, ohne Dateiinhalte; und <code>service.log</code>, höchstens 5 MB, ohne Programm-, Ordner- oder Dateinamen.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Verlaufsaufzeichnung, im Installationsprogramm standardmäßig aus.</b> Start und Ende der Programme aller Konten mit ihren Befehlszeilen (erkannte Passwörter, Tokens und Schlüssel durch <code>***</code> ersetzt), die Systemlast und die schwersten Prozesse und wie viel sich in jedem Ordner geändert hat. Wird 14 Tage aufbewahrt, höchstens 500 MB. Das Ausschalten der Aufzeichnung löscht den Verlauf nicht, das Aufgezeichnete verfällt aber weiterhin nach 14 Tagen, solange der Dienst läuft.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Administratorabfragen, im Installationsprogramm standardmäßig aus.</b> Ein Protokoll jeder Abfrage: Zeit, Art, das fragende Programm und seine Prozessnummer, das Ergebnis; keine Pfade, keine Dateinamen. Wird 14 Tage aufbewahrt. Um eine gesperrte Datei zu lesen, legt der Dienst eine temporäre Windows-Schattenkopie an und entfernt sie danach.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Administratoraufgaben von <code>filedo priv</code>, jede Art standardmäßig aus.</b> Anfragen werden in einem Audit-Protokoll (<code>priv-audit\</code>) vermerkt: Zeit, Konto und Programm, die Aufgabe, worauf sie angewendet wurde, und das Ergebnis; Aufbewahrung 14 Tage. Bevor eine Aufgabe den Starttyp eines Dienstes, eine Umgebungsvariable oder die hosts-Datei ändert, wird der frühere Wert in <code>priv-snapshots\</code> gespeichert, damit er wiederhergestellt werden kann.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Jüngste Dateizugriffe.</b> Nur im Arbeitsspeicher, 30 Minuten lang: welche FileDO-Sitzung eine Datei gelesen oder geändert hat, damit eine andere Sitzung darauf hingewiesen werden kann.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Zeitstatistiken</b> zur Diagnose sind aus, solange ein Administrator nicht die Schalterdatei <code>call-statistics.on</code> im Datenordner anlegt; sie enthalten keine Pfade.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Wer fragen darf.</b> Ein Konto (standardmäßig das, das den Dienst installiert hat) und <code>SYSTEM</code>; über das Netzwerk niemand. Ordnerantworten umfassen nur Ordner, die dieses Konto selbst auflisten darf; der Programm- und Lastverlauf umfasst alle Konten.</span>
+            </li>
+            <li>
+              <span data-l="de"><b>Löschen.</b> <code>filedoserv erase-history</code>, von einem Administrator ausgeführt, löscht den Verlauf sofort. Die Deinstallation von „FileDO Service“ entfernt den Dienst und seinen gesamten Datenordner; die Änderungsjournale der Datenträger bleiben, wie sie sind. Ein Update behält Einstellungen und Verlauf.</span>
+            </li>
+          </ul>
+          <p>
+            <span data-l="de">Einzelheiten: <a href="guides/filedoserv.html">die Anleitung zum FileDO Service</a>.</span>
+          </p>
         </div>
       </section>
 
@@ -637,7 +710,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <span data-l="de">Wenn Sie die Logs an den Autor senden</span>
           </h2>
           <p>
-            <span data-l="de">Das Fenster <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>„Über“ enthält die Schaltfläche <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>„Logs an den Autor senden“. In FileDO selbst ist sie die einzige Stelle im Programm, von der aus Daten Ihren Rechner verlassen können - und nur durch Ihre eigene Hand. Sie löst nie automatisch aus, nicht nach einem Zeitplan und nicht bei einem Fehler.</span>
+            <span data-l="de">Das Fenster <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>„Über“ enthält die Schaltfläche <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>„Logs an den Autor senden“. Sie selbst sendet nichts: Sie löst nie automatisch aus, nicht nach einem Zeitplan und nicht bei einem Fehler.</span>
           </p>
           <ul>
             <li>
@@ -667,28 +740,31 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </h2>
           <ul>
             <li>
-              <span data-l="de"><b>FileDO erhöht nie stillschweigend die Rechte.</b> Es läuft mit den Rechten, die Sie ohnehin haben. Zwei Laufwerk-Reparaturaufgaben im Fenster fragen Windows für diesen einen Lauf nach Administratorrechten, und Sie sehen die Abfrage. Terminal-Vorgänge, die erhöhte Rechte erfordern, starten Sie bewusst selbst als Administrator.</span>
+              <span data-l="de"><b>FileDO erhöht nie stillschweigend die Rechte.</b> Es läuft mit den Rechten, die Sie ohnehin haben. Einige Aufgaben fragen Windows für diesen einen Lauf nach Administratorrechten, und Sie sehen die Abfrage: zwei Laufwerk-Reparaturaufgaben im Fenster, die Schaltflächen, die die Ausnahmen für FileDO in Microsoft Defender hinzufügen oder entfernen, Schritte an virtuellen Datenträgern wie Einbinden und Trennen und das, was Sie in Commander als Administrator ausführen. Terminal-Vorgänge, die erhöhte Rechte erfordern, starten Sie bewusst selbst als Administrator. Ohne neue Abfrage läuft mit diesen Rechten nur, was vorher eingerichtet wurde: <code>filedo vd auto</code> und <code>filedo vd guard</code>, die Sie selbst einschalten, legen eine geplante Aufgabe an, die bei Ihrer Anmeldung mit Administratorrechten läuft; und ein Administrator kann Ihrem Konto benannte Arten von Administratoraufgaben erlauben, die dann der optionale FileDO Service ohne Abfrage ausführt und in ein Audit-Protokoll schreibt. Jede solche Art ist standardmäßig aus.</span>
             </li>
             <li>
-              <span data-l="de"><b>Vollvertrauenswürdiger Desktop-Zugriff (runFullTrust).</b> Die Microsoft-Store-Version deklariert genau diese eine Funktion, denn das Lesen und Schreiben des Laufwerks direkt ist das, was Geschwindigkeits- und Kapazitätstests ausmacht. Das Paket deklariert keine separate Internetfunktion; FileDO CLI und GUI selbst verbinden sich nur mit einer Adresse, die Sie in einem Befehl nennen, und FileDO Commander nutzt das Netzwerk nur für optionale Funktionen, die Sie selbst einschalten.</span>
+              <span data-l="de"><b>Vollvertrauenswürdiger Desktop-Zugriff (runFullTrust).</b> Die Microsoft-Store-Version deklariert genau diese eine Funktion, denn das Lesen und Schreiben des Laufwerks direkt ist das, was Geschwindigkeits- und Kapazitätstests ausmacht. Das Paket deklariert keine separate Internetfunktion; FileDO CLI und GUI selbst verbinden sich nur mit einer Adresse, die Sie in einem Befehl nennen, oder mit einem Computer oder Gerät, das Sie selbst eingerichtet haben (<code>filedo exchange</code>: mit Ihrem Austauschserver), und FileDO Commander nutzt das Netzwerk nur für optionale Funktionen, wie in Abschnitt 01 beschrieben.</span>
             </li>
             <li>
               <span data-l="de"><b>Freigabe von Datenträgern und Autostart-Schlüssel.</b> Die Freigabe ist standardmäßig aus. Wenn Sie einen Datenträger über Fast Media Sorter freigeben, können die damit gekoppelten Geräte ihn lesen, solange er geöffnet ist. Das Autostart-Passwort eines verschlüsselten Datenträgers wird nur dann auf diesem Computer gespeichert, wenn Sie den Autostart einschalten; es ist für dieses Programm geschützt.</span>
             </li>
             <li>
-              <span data-l="de"><b>Ordnerfreigabe und Fernbefehle in Commander.</b> Beide sind ausgeschaltet, bis Sie sie auf diesem PC einschalten (pro PC außerhalb der synchronisierten Einstellungen gespeichert). Die Ordnerfreigabe öffnet einen Port nur solange Commander offen ist und gibt nur von Ihnen gewählte lokale Ordner schreibgeschützt frei (die Windows-Firewall fragt beim ersten Mal gegebenenfalls nach). Fernbefehle von Ihren anderen angemeldeten Geräten sind bis zum Einschalten aus: <code>version</code>, <code>status</code> und <code>exchange status</code> lesen keine Benutzerdateien, <code>open-folder</code> fragt vor dem Öffnen eines Ordners nach, und jede eingehende Anfrage wird ohne Argumentwerte in <code>remote-commands.log</code> protokolliert.</span>
+              <span data-l="de"><b>Ordnerfreigabe und Fernbefehle in Commander.</b> Auf einem PC, der nicht mit Ihren Geräten verknüpft ist, oder im Modus „Streng“ sind beide ausgeschaltet, bis Sie sie auf diesem PC einschalten (die Schalter werden pro PC außerhalb der synchronisierten Einstellungen von Commander gespeichert). Die Freigabe stellt dann nur die von Ihnen gewählten lokalen Ordner schreibgeschützt bereit. Ihre anderen angemeldeten Geräte können nur wenige Befehle senden: <code>version</code>, <code>status</code> und <code>exchange status</code> lesen keine Benutzerdateien, und <code>open-folder</code> öffnet einen Ordner in der Dateiliste von Commander und fragt Sie vorher.<br /><b>Ein verknüpfter PC im Modus „Persönlich“ ist anders.</b> Wird dieser PC mit Ihren Geräten verknüpft, auch durch den automatischen Beitritt eines anderen Ihrer Programme, beginnt der Modus „Persönlich“: Ihre verknüpften Geräte öffnen hier Dateien und führen diese Befehle ohne Rückfrage aus. Hatten Sie zuvor keine Ordner zur Freigabe gewählt, stellt Commander ihnen alle bereiten festen und Wechsellaufwerke dieses PCs bereit, auch neu angeschlossene, <b>zum Lesen und Schreiben</b>. Hatten Sie bereits Ordner gewählt, gilt diese Liste, bis Sie sie ändern. Ist Share Manager (das Freigabeprogramm von Fast Media Sorter) installiert, stellt Commander selbst nichts bereit: Das übernimmt Share Manager. Immer gesperrt sind nur wenige Ordner: die eigenen Daten und Schlüssel von FileDO, Commander und Fast Media Sorter sowie die Schlüsselschutz-Ordner von Windows. Alles Übrige, was Ihr Windows-Konto lesen kann, steht diesen Geräten offen, auch Schlüsseldateien, die Sie aufbewahren, und Browserdaten.<br /><b>So beenden Sie das:</b> Entfernen Sie Einträge oder stellen Sie sie unter <b>Was für meine Geräte geöffnet ist</b> auf schreibgeschützt, schalten Sie diesen PC auf den Modus <b>Streng</b> (<code>filedo exchange mode strict --yes</code>), melden Sie Commander ab oder entfernen Sie ein Gerät unter <b>Meine Geräte</b>. Laufwerke werden nur bereitgestellt, solange Commander offen ist (die Windows-Firewall fragt gegebenenfalls nach). Jeder eingehende Befehl wird ohne Argumentwerte in <code>remote-commands.log</code> protokolliert.</span>
             </li>
             <li>
-              <span data-l="de"><b>Andere Programme können das laufende FileDO-Fenster um etwas bitten.</b> Ein Skript, eine geplante Aufgabe oder ein Entwicklerwerkzeug kann Befehle wie <code>filedo status</code>, <code>filedo show</code> oder <code>filedo job stop</code> tippen; das Fensterprogramm antwortet über eine lokale Pipe, die nur Ihr eigenes Windows-Konto in Ihrer eigenen Sitzung erreicht - nie über das Netzwerk. Jeder Befehl hat eine Risikoklasse: <code>safe</code> ändert nur die eigenen Fenster und Läufe von FileDO; <code>reads-user-data</code> legt Bildschirminhalt, die Zwischenablage oder Dateiinhalte und -namen in eine Antwort; <code>writes-user-data</code> erstellt, ändert oder löscht Ihre Dateien oder Einstellungen oder handelt innerhalb eines anderen Programms; <code>leaves-machine</code> sendet irgendetwas von diesem Computer fort. Jeder Befehl, den das laufende Fenster beantwortet, ist <code>safe</code>, außer den fünf <code>job</code>-Befehlen, die Arbeit an den Auftragshost übergeben (<code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> und <code>job hold</code>): Sie gehören zur Klasse <code>leaves-machine</code>. Die fünf Entwicklerschalter von <code>filedo_win.exe</code>, die in einen von Ihnen genannten Ordner schreiben (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), gehören zur Klasse <code>writes-user-data</code> und laufen in einem eigenen Prozess, wenn Sie sie starten. Ein Befehl jeder anderen Klasse als <code>safe</code> wird abgelehnt, bis Sie in den <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>„Einstellungen“ eine Einstellung einschalten: <b>Anderen Programmen erlauben, FileDO um Arbeit mit meinen Dateien, dem Bildschirm, der Zwischenablage oder dem Netzwerk zu bitten</b>; sie ist aus, bis Sie sie einschalten, und kein Befehl ändert sie.</span>
+              <span data-l="de"><b>Andere Programme können das laufende FileDO-Fenster um etwas bitten.</b> Ein Skript, eine geplante Aufgabe oder ein Entwicklerwerkzeug kann Befehle wie <code>filedo status</code>, <code>filedo show</code> oder <code>filedo job stop</code> tippen; das Fensterprogramm antwortet über eine lokale Pipe, die nur Ihr eigenes Windows-Konto in Ihrer eigenen Sitzung erreicht - nie über das Netzwerk. Jeder Befehl hat eine Risikoklasse: <code>safe</code> ändert nur die eigenen Fenster und Läufe von FileDO; <code>reads-user-data</code> legt Bildschirminhalt, die Zwischenablage oder Dateiinhalte und -namen in eine Antwort; <code>writes-user-data</code> erstellt, ändert oder löscht Ihre Dateien oder Einstellungen oder handelt innerhalb eines anderen Programms; <code>leaves-machine</code> sendet irgendetwas von diesem Computer fort. Jeder Befehl, den das laufende Fenster beantwortet, ist <code>safe</code>, außer den fünf <code>job</code>-Befehlen, die Arbeit an den Auftragshost übergeben (<code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> und <code>job hold</code>): Sie gehören zur Klasse <code>leaves-machine</code>. Die fünf Entwicklerschalter von <code>filedo_win.exe</code>, die in einen von Ihnen genannten Ordner schreiben (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), gehören zur Klasse <code>writes-user-data</code> und laufen in einem eigenen Prozess, wenn Sie sie starten. Eine Bitte an das laufende Fenster aus jeder anderen Klasse als <code>safe</code> wird abgelehnt, bis Sie in den <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>„Einstellungen“ eine Einstellung einschalten: <b>Anderen Programmen erlauben, FileDO um Arbeit mit meinen Dateien, dem Bildschirm, der Zwischenablage oder dem Netzwerk zu bitten</b>; sie ist aus, bis Sie sie einschalten, und kein Befehl ändert sie.</span>
             </li>
             <li>
-              <span data-l="de"><code>filedo query</code> gibt die abgefragten Windows-Daten oder den lokalen Git-Verlauf im Terminal aus. Auf Anfrage liest der Befehl Prozessnamen und -IDs, Gerätenamen und -klassen sowie Commit-Daten. Die Ergebnisse werden nicht weitergesendet.</span>
+              <span data-l="de"><b>Programme, die FileDO selbst ausführen, und KI-Agenten.</b> Diese Einstellung betrifft nur Bitten an das laufende Fenster. Ein Programm, das <code>filedo</code> selbst ausführt, handelt mit Ihren Rechten, und <code>filedo shell clipboard</code> liest und schreibt die Zwischenablage ohne diese Einstellung. Ein über <code>filedo mcp</code> angebundener Agent handelt ebenfalls mit Ihren Rechten und kann dasselbe mit seiner Funktion <code>desktop</code>. Was ein solcher Agent über FileDO löscht oder überschreibt, ist endgültig weg: kein Papierkorb, kein Rückgängig. FileDO speichert den Text der Zwischenablage nicht und schreibt ihn nicht in den Verlauf, das Agentenprogramm aber erhält ihn; darin erkannte Passwörter lösen nur eine Warnung aus, solange der Agent nicht verlangt, sie zu maskieren oder abzulehnen.</span>
+            </li>
+            <li>
+              <span data-l="de"><code>filedo query</code> gibt die abgefragten Windows-Daten oder den lokalen Git-Verlauf im Terminal aus. Auf Anfrage liest der Befehl Prozessnamen und -IDs, Gerätenamen und -klassen sowie Commit-Daten. Die Abfragen selbst senden diese Antworten nirgendwohin.</span>
             </li>
             <li>
               <span data-l="de"><b >Die Befehle <code>wipe</code> und <code>fill</code> vernichten Daten - das ist ihre Aufgabe.</b > Sie fragen immer nach einer Bestätigung und laufen nie stillschweigend gegen ein Laufwerks-Stammverzeichnis, einen Reparsepunkt (Junction, Symlink) oder den TEMP-Ordner des Systems. Schreibvorgänge, die auf <code>C:</code> zielen, werden standardmäßig nach <code>%TEMP%\FileDO_Operations</code> umgeleitet - auch das erst nach Ihrer Bestätigung.</span>
             </li>
             <li>
-              <span data-l="de"><b>Rückgängig machbare Befehle <code>delete</code>, <code>move</code> und <code>copy .. replace</code> nutzen den Windows-Papierkorb.</b> Ausgelagerte Dateien werden in den Windows-Papierkorb nach dessen eigenen Speicher- und Aufbewahrungseinstellungen verschoben und können mit <code>undo</code> wiederhergestellt werden, solange sie dort liegen. Ausgelagerte private Dateien bleiben für denselben Windows-Benutzer lesbar, bis der Papierkorb geleert wird; geschützte Orte (Laufwerks-Stammverzeichnisse, Windows, Program Files und der Benutzerprofilordner) werden abgelehnt, und <code>wipe</code> bleibt endgültig und behält nichts.</span>
+              <span data-l="de"><b>Rückgängig machbare Befehle <code>delete</code>, <code>move</code> und <code>copy .. replace</code> nutzen den Windows-Papierkorb.</b> Ausgelagerte Dateien werden in den Windows-Papierkorb nach dessen eigenen Speicher- und Aufbewahrungseinstellungen verschoben und können mit <code>undo</code> wiederhergestellt werden, solange sie dort liegen. Ausgelagerte private Dateien bleiben für denselben Windows-Benutzer lesbar, bis der Papierkorb geleert wird; geschützte Orte (Laufwerks-Stammverzeichnisse, Windows, Program Files und der Benutzerprofilordner) werden abgelehnt, und <code>wipe</code> bleibt endgültig und behält nichts. In einer erkannten Sitzung eines KI-Agenten oder Roboters, über <code>filedo mcp</code> und mit <code>--host</code>, <code>--from-host</code> oder <code>--to-host</code> umgehen Löschen, Verschieben und Ersetzen den Papierkorb und sind endgültig.</span>
             </li>
             <li>
               <span data-l="de"><b>FileDO startet manchmal integrierte Windows-Programme.</b> Bei der Wiederherstellung eines Laufwerks (<code>probe</code>) kann es <code>chkdsk</code>, <code>format</code> oder das <code>Format-Volume</code> von PowerShell gegen das von Ihnen genannte Laufwerk aufrufen. Und wenn Sie dem Befehl <code>from</code> eine Datei mit einer Liste von Befehlen übergeben, führt FileDO diese Zeilen aus - auch Zeilen, die andere Programme starten. Ausgeführt wird genau das, was Sie geschrieben haben. Im Fenster <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>„Über“ öffnen sich die Links in Ihrem Browser, und die Schaltfläche zum Senden der Logs öffnet den Explorer und Ihr Mailprogramm - erst, wenn Sie sie gedrückt haben.</span>

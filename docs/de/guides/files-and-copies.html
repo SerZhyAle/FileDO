@@ -135,7 +135,7 @@
               <span data-l="de">Eine Kopie anlegen, die Sie mitnehmen können</span>
             </h3>
             <p>
-              <span data-l="de">Kopieren Sie den Quellordner mit sichtbarem Fortschritt an einen Sicherungsort oder auf ein anderes Laufwerk. Das Kopieren beginnt mit der ersten gefundenen Datei; mit <code>--precount</code> wird zuerst der ganze Baum gezählt, damit Sie eine genaue Restzeit sehen. Mit <code>--resume</code> bleiben lokale Prüfpunkte für große Dateien (ab 16 MB) 7 Tage erhalten, sodass unterbrochene Übertragungen ohne halbfertige Zieldatei fortgesetzt werden.</span>
+              <span data-l="de">Kopieren Sie den Quellordner mit sichtbarem Fortschritt an einen Sicherungsort oder auf ein anderes Laufwerk. Das Kopieren beginnt mit der ersten gefundenen Datei; mit <code>--precount</code> wird zuerst der ganze Baum gezählt, damit Sie eine genaue Restzeit sehen. Mit <code>--resume</code> bleiben lokale Prüfpunkte für große Dateien (ab 16 MB) 7 Tage erhalten, sodass unterbrochene Übertragungen ohne halbfertige Zieldatei fortgesetzt werden. Auf einem Dev Drive oder ReFS-Volume (Windows 11 24H2 oder neuer) teilt sich die Kopie einer großen Datei innerhalb desselben Volumes die Daten mit dem Original: Bewahren Sie eine Sicherung auf einem anderen Laufwerk auf.</span>
             </p>
             <div class="copybox">
               filedo C:\Source copy D:\Backup<button
@@ -194,6 +194,9 @@
         <p>
           <span data-l="de">Für eine automatisierte Prüfung nutzen Sie <code>filedo compare D:\Data E:\Backup --strict</code>: Übereinstimmende relative Pfade, Größen und Änderungszeiten ergeben Exit 0 (<code>Passed</code>), ein Unterschied ergibt Exit 1 (<code>Failed</code>), und ein unvollständiger Vergleich ergibt Exit 2 (<code>Not proven</code>). Mit <code>--by-hash</code> werden gleich große Paare nach Inhalt statt nach Zeit verglichen. Ein einfaches <code>compare</code> bleibt ein Bericht mit Exit 0 (<code>Done</code>); <code>--strict</code> lässt sich nicht mit dem Löschen kombinieren.</span>
         </p>
+        <p>
+          <span data-l="de">Bei OneDrive- oder anderen Cloud-Ordnern fügen Sie <code>compare --by-hash</code>, <code>check-duplicates</code>, <code>find-text</code> oder <code>hash</code> die Option <code>--skip-online-only</code> hinzu: Nur online vorhandene Dateien werden nicht heruntergeladen, sondern aufgelistet, und der Lauf endet als unvollständig.</span>
+        </p>
       </section>
       <section class="section" id="inspect">
         <h2>
@@ -223,7 +226,7 @@
           <span data-l="de">Löschen, Verschieben und Ersetzen mit Rückgängigmachen</span>
         </h2>
         <p class="intro">
-          <span data-l="de"><code>copy .. replace</code> (oder <code>--replace</code>), <code>move</code> (mit optionalem <code>--replace</code>) und <code>delete</code> verschieben verdrängte Dateien in den Windows-Papierkorb und geben eine nummerierte Undo-ID mit absturzsicherem Journal zurück. Mit <code>filedo undo list</code> sehen Sie letzte Läufe, und <code>filedo undo &lt;run-id&gt;</code> stellt Dateien wieder her, ohne neuere Konfliktdateien zu überschreiben, und meldet aus dem Papierkorb geleerte Einträge.</span>
+          <span data-l="de"><code>copy .. replace</code> (oder <code>--replace</code>), <code>move</code> (mit optionalem <code>--replace</code>) und <code>delete</code> verschieben verdrängte Dateien in den Windows-Papierkorb und geben eine nummerierte Undo-ID mit absturzsicherem Journal zurück. In einer erkannten KI-Agentensitzung wirken sie dagegen endgültig; <code>FILEDO_NO_RECYCLE=0</code> oder <code>--origin owner</code> erhält das Rückgängigmachen. Mit <code>filedo undo list</code> sehen Sie letzte Läufe, und <code>filedo undo &lt;run-id&gt;</code> stellt Dateien wieder her, ohne neuere Konfliktdateien zu überschreiben, und meldet aus dem Papierkorb geleerte Einträge.</span>
         </p>
         <div class="copybox">
           filedo copy D:\Src E:\Dst replace<button
@@ -240,13 +243,16 @@
         <p>
           <span data-l="de">Aufbewahrung und Größe richten sich nach den Windows-Papierkorbeinstellungen. Kann der Papierkorb einen Lauf nicht aufnehmen (Netzwerkfreigabe, deaktivierter Papierkorb oder über dem Limit), bricht FileDO vor Änderungen ab, sofern nicht <code>--permanent</code> angegeben wird. Laufwerkswurzeln, Freigabewurzeln, Windows, Program Files und das Benutzerprofil bleiben geschützt; <code>wipe</code> bleibt endgültig (siehe <a href="erase.html">Löschen und Überschreiben</a>).</span>
         </p>
+        <p>
+          <span data-l="de">Eine Liste von Dateien, jede an ihren eigenen neuen Pfad, kopieren oder verschieben Sie mit einem gemeinsamen Rückgängigmachen: <code>filedo copy --map-from list.jsonl --create-parents</code>; mit <code>--verify-sha256</code> wird jede geschriebene Datei geprüft.</span>
+        </p>
       </section>
       <section class="section" id="text-tools">
         <h2>
           <span data-l="de">Exakte Textersetzung und Textprüfung</span>
         </h2>
         <p class="intro">
-          <span data-l="de"><code>text-info</code> prüft Dateien oder Ordner nur lesend auf Kodierung, BOM, Zeilenenden, gemischte Zeilenenden (<code>--only-mixed</code>) und defekte Zeichen (<code>--only-issues</code>). <code>replace-text</code> liest exakten Klartext aus <code>--old-file</code>/<code>--new-file</code> oder <code>--pairs &lt;json&gt;</code>, bewahrt Kodierung, BOM, Zeilenenden und abschließenden Zeilenumbruch, verlangt eine genaue Trefferzahl (<code>--expect 1</code> als Standard, oder <code>--expect &lt;N|all&gt;</code>) und unterstützt <code>--dry-run</code>.</span>
+          <span data-l="de"><code>text-info</code> prüft Dateien oder Ordner nur lesend auf Kodierung, BOM, Zeilenenden, gemischte Zeilenenden (<code>--only-mixed</code>) und defekte Zeichen (<code>--only-issues</code>). <code>replace-text</code> liest exakten Klartext aus <code>--old-file</code>/<code>--new-file</code> oder <code>--pairs &lt;json&gt;</code>, bewahrt Kodierung, BOM, Zeilenenden und abschließenden Zeilenumbruch, verlangt eine genaue Trefferzahl (<code>--expect 1</code> als Standard, oder <code>--expect &lt;N|all&gt;</code>) und unterstützt <code>--dry-run</code>. <code>replace-text</code> nimmt die Texte auch direkt im Befehl mit <code>--old</code> und <code>--new</code> an, und <code>--pairs</code> akzeptiert JSON direkt im Befehl.</span>
         </p>
         <div class="copybox">
           filedo text-info D:\Repo --only-mixed<button
@@ -261,7 +267,7 @@
           ><span data-l="de">Kopieren</span></button>
         </div>
         <p>
-          <span data-l="de">Binärdateien, abweichende Trefferzahlen, das Leeren nichtleerer Dateien (ohne <code>--allow-empty</code>) und >50% Verkleinerung bei Dateien >= 32 B (ohne <code>--allow-shrink</code>/<code>--max-shrink</code>) werden abgelehnt. Mehrdatei-Änderungen werden atomar alles-oder-nichts mit Papierkorb-Undo geschrieben, sofern nicht <code>--no-undo</code> gesetzt ist.</span>
+          <span data-l="de">Binärdateien, abweichende Trefferzahlen, das Leeren nichtleerer Dateien (ohne <code>--allow-empty</code>) und >50% Verkleinerung bei Dateien >= 32 B (ohne <code>--allow-shrink</code>/<code>--max-shrink</code>) werden abgelehnt. Mehrdatei-Änderungen werden atomar alles-oder-nichts mit Papierkorb-Undo geschrieben, sofern nicht <code>--no-undo</code> gesetzt ist oder der Befehl in einer KI-Agentensitzung läuft. <code>--line-endings crlf|lf|auto</code> gibt allen Zeilen einer Datei dasselbe Zeilenende - für sich allein oder nach den Änderungen.</span>
         </p>
       </section>
       <section class="section" id="rehash">

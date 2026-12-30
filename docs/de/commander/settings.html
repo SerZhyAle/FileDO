@@ -283,7 +283,7 @@
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
               <tr id="font-list--panel-font"><td><span data-l="de">Schrift der Felder</span></td><td><span data-l="de">Wie vom Schema vorgeschlagen</span></td></tr>
-              <tr id="font-list--panel-font-size"><td><span data-l="de">Schriftgröße der Felder</span></td><td><span data-l="de">Wie in Windows</span></td></tr>
+              <tr id="font-list--panel-font-size"><td><span data-l="de">Schriftgröße der Felder</span><br /><small><span data-l="de">Zeilen und Symbole wachsen mit. Strg + Mausrad über einem Feld ändert sie auch.</span></small></td><td><span data-l="de">Wie in Windows</span></td></tr>
               <tr id="font-list--panel-font-bold"><td><span data-l="de">Fette Schrift in den Feldern</span></td><td><span data-l="de">Aus</span></td></tr>
               <tr id="font-list--command-line-font"><td><span data-l="de">Schrift der Befehlszeile</span></td><td><span data-l="de">Wie vom Schema vorgeschlagen</span></td></tr>
               <tr id="font-list--window-font"><td><span data-l="de">Schrift für Fenster und Dialoge</span></td><td><span data-l="de">Wie in Windows</span></td></tr>
@@ -381,6 +381,7 @@
               <tr id="layout--show-status"><td><span data-l="de">Statuszeile jedes Felds</span></td><td><span data-l="de">Ein</span></td></tr>
               <tr id="layout--show-command-line"><td><span data-l="de">Befehlszeile</span></td><td><span data-l="de">Ein</span></td></tr>
               <tr id="layout--show-fkeys"><td><span data-l="de">F-Tastenleiste</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--jobs-strip-lines"><td><span data-l="de">Höhe der Auftragsleiste</span><br /><small><span data-l="de">Unten eine feste Zeilenzahl halten, damit die Felder nicht vertikal springen.</span></small></td><td><span data-l="de">Automatisch (ausblenden, wenn leer)</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -531,11 +532,13 @@
           <table class="keytable">
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
-              <tr id="drives-network--watch-folders"><td><span data-l="de">Ordner bei Änderungen aktualisieren</span></td><td><span data-l="de">Auf lokalen Datenträgern</span></td></tr>
+              <tr id="drives-network--watch-folders"><td><span data-l="de">Ordner bei Änderungen aktualisieren</span></td><td><span data-l="de">Auch im Netzwerk</span></td></tr>
               <tr id="drives-network--never-watched"><td><span data-l="de">Diese Laufwerke oder Ordner nie überwachen</span><br /><small><span data-l="de">Zum Beispiel D:; \\nas\share</span></small></td><td><span data-l="de">leer</span></td></tr>
               <tr id="drives-network--waiting-after"><td><span data-l="de">"Warten" anzeigen nach, Sekunden</span></td><td><span data-l="de">0.4 (zur Wahl: 0.4, 1, 2, 5)</span></td></tr>
               <tr id="drives-network--give-up-after"><td><span data-l="de">Stumme Freigabe aufgeben nach, Sekunden</span></td><td><span data-l="de">10 (zur Wahl: 5, 10, 20, 30, 60)</span></td></tr>
               <tr id="drives-network--account-sign"><td><span data-l="de">Anmeldung</span></td><td><span data-l="de">nicht angemeldet</span></td></tr>
+              <tr id="drives-network--my-devices"><td><span data-l="de">Meine Geräte</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="drives-network--offered-screen"><td><span data-l="de">Was für meine Geräte geöffnet ist</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
               <tr id="drives-network--account-publish"><td><span data-l="de">Ordner dieses PCs für Ihre Geräte freigeben</span><br /><small><span data-l="de">Nur Ordner, die Sie selbst freigeben. Ausschalten beendet alle sofort.</span></small></td><td><span data-l="de">Aus</span></td></tr>
             </tbody>
           </table>
@@ -547,6 +550,15 @@
             <tbody>
               <tr id="drives-network--external-control-switch"><td><span data-l="de">Befehle meiner anderen Geräte annehmen</span><br /><small><span data-l="de">Aus, bis Sie es einschalten. Nur die Geräte, die Sie zulassen, und nur das, was Sie zulassen.</span></small></td><td><span data-l="de">Aus</span></td></tr>
               <tr id="drives-network--external-control-open"><td><span data-l="de">Externe Steuerung öffnen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Zugriffsmodus</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="drives-network--access-mode"><td><span data-l="de">Zugriffsmodus</span><br /><small><span data-l="de">Im persönlichen Modus können Ihre verknüpften Geräte Dateien öffnen und Befehle ohne Nachfragen ausführen. Im strengen Modus wird jede Berechtigung einzeln abgefragt und geprüft.</span></small></td><td><span data-l="de">Persönlich</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -659,6 +671,15 @@
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
               <tr id="jobs-queues--disk-lines"><td><span data-l="de">Hintergrundaufträge warten auf ihren Datenträger</span><br /><small><span data-l="de">Je Datenträger oder Freigabe nur ein schreibender Auftrag. Aus: Ein Hintergrundauftrag aus Commander beginnt sofort.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Fortschrittsfenster</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="jobs-queues--progress-window"><td><span data-l="de">Fortschrittsfenster beim Kopieren oder Verschieben zeigen</span><br /><small><span data-l="de">Für mit „Start““ begonnene Aufträge, die länger als eine Sekunde laufen. Nach fehlerfreiem Ende schließt sich das Fenster, nach einem Problem bleibt es offen.</span></small></td><td><span data-l="de">Ein</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -1084,7 +1105,6 @@
       <section class="section" id="startup-windows">
         <h2><span data-l="de">Start und Fenster</span></h2>
         <p><span data-l="de">Administratorrechte und wie viele Fenster</span>.</p>
-        <p><span data-l="de">Jedes Programm von FileDO hat hier eine eigene Zeile mit seinem Pfad und einer Schaltfläche, die ihn kopiert.</span></p>
         <h3><span data-l="de">Administratorrechte</span></h3>
         <div class="tablewrap">
           <table class="keytable">
@@ -1108,7 +1128,9 @@
           <table class="keytable">
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
-              <tr id="startup-windows--defender-open"><td><span data-l="de">FileDO-Programme nicht prüfen</span><br /><small><span data-l="de">Die Arbeit mit vielen Dateien wird schneller, aber Defender prüft die von diesen Programmen geöffneten Dateien nicht mehr. Einen Ausschluss können nur Sie hinzufügen, im Fenster von Windows: Ausschlüsse - Ausschluss hinzufügen - Prozess, dann einen Pfad von unten einfügen. Für jedes Programm wiederholen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="startup-windows--defender-state"><td><span data-l="de">Ausschlussstatus</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="startup-windows--defender-open"><td><span data-l="de">FileDO-Programme nicht prüfen</span><br /><small><span data-l="de">Die Arbeit mit vielen Dateien wird schneller, aber Defender prüft die von diesen Programmen geöffneten Dateien nicht mehr. Jede Aktion zeigt die genauen Pfade und Prozesse zur Bestätigung und fragt Windows dann nach Administratorrechten.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="startup-windows--defender-store-note"><td><span data-l="de">Microsoft Store-Updates</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -1146,7 +1168,9 @@
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
               <tr id="total-commander--tc-found"><td><span data-l="de">Einstellungsdatei</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="total-commander--tc-session"><td><span data-l="de">Erkannte Sitzung</span><br /><small><span data-l="de">Wählen Sie eine installierte, laufende oder registrierte Total-Commander-Sitzung oder lassen Sie Automatisch.</span></small></td><td><span data-l="de">Automatisch</span></td></tr>
               <tr id="total-commander--tc-folder"><td><span data-l="de">Ordner von Total Commander</span><br /><small><span data-l="de">Leer: wird selbst gefunden. Zeigen Sie auf den Ordner mit wincmd.ini, wenn er woanders liegt.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="total-commander--tc-browse-ini"><td><span data-l="de">wincmd.ini wählen..</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
               <tr id="total-commander--tc-read-again"><td><span data-l="de">Erneut lesen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
             </tbody>
           </table>
@@ -1156,6 +1180,11 @@
           <table class="keytable">
             <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
             <tbody>
+              <tr id="total-commander--tc-cat-bars"><td><span data-l="de">Leisten und Programme</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="total-commander--tc-cat-tabs"><td><span data-l="de">Tabs, Arbeitsbereiche, Verlauf und Suchen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="total-commander--tc-cat-hotlist"><td><span data-l="de">Hotlist</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="total-commander--tc-cat-keys"><td><span data-l="de">Tasten</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="total-commander--tc-cat-colours"><td><span data-l="de">Farben, Layout und Spalten</span></td><td><span data-l="de">Ein</span></td></tr>
               <tr id="total-commander--tc-full-preview"><td><span data-l="de">Vollständige Vorschau zeigen</span><br /><small><span data-l="de">Aus: zeigt nur Änderungen seit dem letzten Lesen. Ein: zeigt alles aus Total Commander.</span></small></td><td><span data-l="de">Aus</span></td></tr>
               <tr id="total-commander--tc-preview"><td><span data-l="de">Was übernommen wird</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
               <tr id="total-commander--tc-take-over"><td><span data-l="de">Übernehmen</span><br /><small><span data-l="de">Hotlist, Tabs, Tasten, Farben, Schrift, Optionen, Leisten und Benutzerbefehle; die Dateien von Total Commander werden nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
@@ -1217,6 +1246,16 @@
             <tbody>
               <tr id="about--about-related-filedo"><td><span data-l="de">FileDO</span><br /><small><span data-l="de">Prüft, kopiert, vergleicht und bereinigt Laufwerke und Dateien.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
               <tr id="about--about-related-fms"><td><span data-l="de">Fast Media Sorter</span><br /><small><span data-l="de">Fotos und Videos schnell von Hand sortieren.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Wiederherstellung</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="about--about-reset-settings"><td><span data-l="de">Einstellungen auf Standard zurücksetzen</span><br /><small><span data-l="de">Setzt alle Commander-Einstellungen, Tasten, Ansicht, Leisten und Fensterpositionen auf Standard zurück. Sprache, offene Tabs, Hotlist, angeheftete Ordner und Benutzerbefehle bleiben.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-reset-interface"><td><span data-l="de">Oberfläche auf Standard zurücksetzen</span><br /><small><span data-l="de">Setzt Farben, Schriften, Spalten, Ansicht, Leisten, Ecken und Fensterpositionen auf Standard zurück. Sprache, offene Tabs, Tasten und Operations-Einstellungen bleiben.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
             </tbody>
           </table>
         </div>

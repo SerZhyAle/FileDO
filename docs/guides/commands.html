@@ -1140,6 +1140,762 @@
               <div class="copybox"><code class="cb-text">filedo job hold --queue NAS</code><button class="copy" data-copy="filedo job hold --queue NAS">Копіювати</button></div>
             </div>
           </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-status">
+            <summary><code class="cmd-name">filedo exchange status</code><span class="cmd-short"><span data-l="en">Reports whether FileDO Commander has an exchange account configured.</span><span data-l="ru">Показывает, настроена ли учётная запись обмена в FileDO Commander.</span><span data-l="ua">Показує, чи налаштовано обліковий запис обміну в FileDO Commander.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs FileDO Commander in headless mode with no network call and reports whether an exchange account is configured, its state (not-configured, stopped or sign-in-again), the configured host:port server address, and active functions such as commands and clipboard. Never returns an account name, login, device id, key, token or certificate fingerprint.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange status [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange status</code><button class="copy" data-copy="filedo exchange status">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает FileDO Commander в консольном режиме без сетевых запросов и сообщает, настроена ли учётная запись обмена, её состояние (not-configured, stopped или sign-in-again), настроенный адрес сервера host:port и активные функции, такие как commands и clipboard. Никогда не возвращает имя учётной записи, логин, идентификатор устройства, ключ, токен или отпечаток сертификата.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange status [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange status</code><button class="copy" data-copy="filedo exchange status">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає FileDO Commander у консольному режимі без мережевих запитів і повідомляє, чи налаштовано обліковий запис обміну, його стан (not-configured, stopped або sign-in-again), налаштовану адресу сервера host:port та активні функції, як-от commands і clipboard. Ніколи не повертає назву облікового запису, логін, ідентифікатор пристрою, ключ, токен чи відбиток сертифіката.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange status [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернутий об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange status</code><button class="copy" data-copy="filedo exchange status">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-sign-in">
+            <summary><code class="cmd-name">filedo exchange sign-in</code><span class="cmd-short"><span data-l="en">Signs FileDO Commander in to an exchange account from a secret file.</span><span data-l="ru">Выполняет вход FileDO Commander в учётную запись обмена из файла секрета.</span><span data-l="ua">Виконує вхід FileDO Commander в обліковий запис обміну з файла секрету.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs FileDO Commander in headless mode to sign in with --server or --connection-file and a secret read once from --secret-file (or register when the connection string holds an invitation or --invitation-word-file is given). Verifies the server certificate before any credential leaves this PC and clears secret buffers immediately after use.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange sign-in (--server &lt;host:port&gt; | --connection-file &lt;path&gt;) [--login &lt;name&gt;] --secret-file &lt;path&gt; [--code | --invitation-word-file &lt;path&gt;] [--fingerprint &lt;SHA256:..&gt;] [--device-name &lt;text&gt;] [--replace] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--server</code></td><td><code>string</code></td><td>Exchange server endpoint as host:port (requires --login).</td></tr>
+                    <tr><td><code>--connection-file</code></td><td><code>path</code></td><td>UTF-8 file with one exchange connection string.</td></tr>
+                    <tr><td><code>--login</code></td><td><code>string</code></td><td>Exchange account login name.</td></tr>
+                    <tr><td><code>--secret-file</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>UTF-8 file holding the password or pairing code.</td></tr>
+                    <tr><td><code>--code</code></td><td><code>bool</code></td><td>Treat --secret-file as a one-time pairing code.</td></tr>
+                    <tr><td><code>--invitation-word-file</code></td><td><code>path</code></td><td>UTF-8 file holding the shared invitation word.</td></tr>
+                    <tr><td><code>--fingerprint</code></td><td><code>string</code></td><td>Expected server certificate fingerprint (SHA256:..).</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Name of this device in the exchange account.</td></tr>
+                    <tr><td><code>--replace</code></td><td><code>bool</code></td><td>Sign out of a different configured account before signing in.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt</code><button class="copy" data-copy="filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает FileDO Commander в консольном режиме для входа с --server или --connection-file и секретом, прочитанным один раз из --secret-file (или регистрации новой учётной записи по строке приглашения или --invitation-word-file). Проверяет сертификат сервера до отправки учётных данных и сразу очищает буферы секретов.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange sign-in (--server &lt;host:port&gt; | --connection-file &lt;path&gt;) [--login &lt;name&gt;] --secret-file &lt;path&gt; [--code | --invitation-word-file &lt;path&gt;] [--fingerprint &lt;SHA256:..&gt;] [--device-name &lt;text&gt;] [--replace] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--server</code></td><td><code>string</code></td><td>Адрес сервера обмена в формате host:port (нужен --login).</td></tr>
+                    <tr><td><code>--connection-file</code></td><td><code>path</code></td><td>Файл UTF-8 с одной строкой подключения обмена.</td></tr>
+                    <tr><td><code>--login</code></td><td><code>string</code></td><td>Логин учётной записи обмена.</td></tr>
+                    <tr><td><code>--secret-file</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Файл UTF-8 с паролем или одноразовым кодом.</td></tr>
+                    <tr><td><code>--code</code></td><td><code>bool</code></td><td>Считать содержимое --secret-file одноразовым кодом сопряжения.</td></tr>
+                    <tr><td><code>--invitation-word-file</code></td><td><code>path</code></td><td>Файл UTF-8 с общим словом-приглашением.</td></tr>
+                    <tr><td><code>--fingerprint</code></td><td><code>string</code></td><td>Ожидаемый отпечаток сертификата сервера (SHA256:..).</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Имя этого устройства в учётной записи обмена.</td></tr>
+                    <tr><td><code>--replace</code></td><td><code>bool</code></td><td>Выйти из другой настроенной учётной записи перед входом.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt</code><button class="copy" data-copy="filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає FileDO Commander у консольному режимі для входу з --server або --connection-file і секретом, прочитаним один раз із --secret-file (або реєстрації нового облікового запису за рядком запрошення чи --invitation-word-file). Перевіряє сертифікат сервера до надсилання облікових даних і відразу очищує буфери секретів.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange sign-in (--server &lt;host:port&gt; | --connection-file &lt;path&gt;) [--login &lt;name&gt;] --secret-file &lt;path&gt; [--code | --invitation-word-file &lt;path&gt;] [--fingerprint &lt;SHA256:..&gt;] [--device-name &lt;text&gt;] [--replace] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--server</code></td><td><code>string</code></td><td>Адреса сервера обміну у форматі host:port (потрібен --login).</td></tr>
+                    <tr><td><code>--connection-file</code></td><td><code>path</code></td><td>Файл UTF-8 з одним рядком підключення обміну.</td></tr>
+                    <tr><td><code>--login</code></td><td><code>string</code></td><td>Логін облікового запису обміну.</td></tr>
+                    <tr><td><code>--secret-file</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Файл UTF-8 із паролем або одноразовим кодом.</td></tr>
+                    <tr><td><code>--code</code></td><td><code>bool</code></td><td>Трактувати вміст --secret-file як одноразовий код сполучення.</td></tr>
+                    <tr><td><code>--invitation-word-file</code></td><td><code>path</code></td><td>Файл UTF-8 зі спільним словом-запрошенням.</td></tr>
+                    <tr><td><code>--fingerprint</code></td><td><code>string</code></td><td>Очікуваний відбиток сертифіката сервера (SHA256:..).</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Назва цього пристрою в обліковому записі обміну.</td></tr>
+                    <tr><td><code>--replace</code></td><td><code>bool</code></td><td>Вийти з іншого налаштованого облікового запису перед входом.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернутий об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt</code><button class="copy" data-copy="filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-sign-out">
+            <summary><code class="cmd-name">filedo exchange sign-out</code><span class="cmd-short"><span data-l="en">Signs FileDO Commander out of its exchange account.</span><span data-l="ru">Выходит из учётной записи обмена в FileDO Commander.</span><span data-l="ua">Виходить з облікового запису обміну в FileDO Commander.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs FileDO Commander in headless mode to unpublish shared folders, clear carrier grants, stop the exchange connection and sign out of the configured account. Requires --yes. Returns outcome signed-out or none with serverTold indicating whether the server acknowledged revocation.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange sign-out --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(required)</span></td><td><code>bool</code></td><td>Required confirmation to sign out.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-out --yes</code><button class="copy" data-copy="filedo exchange sign-out --yes">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает FileDO Commander в консольном режиме, чтобы снять публикации папок, очистить выданные разрешения, остановить подключение и выйти из настроенной учётной записи обмена. Требует --yes. Возвращает outcome signed-out или none и флаг serverTold.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange sign-out --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обязательный)</span></td><td><code>bool</code></td><td>Обязательное подтверждение выхода.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-out --yes</code><button class="copy" data-copy="filedo exchange sign-out --yes">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає FileDO Commander у консольному режимі, щоб зняти публікації тек, очистити надані дозволи, зупинити підключення та вийти з налаштованого облікового запису обміну. Потребує --yes. Повертає outcome signed-out або none та прапорець serverTold.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange sign-out --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>bool</code></td><td>Обов'язкове підтвердження виходу.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернутий об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange sign-out --yes</code><button class="copy" data-copy="filedo exchange sign-out --yes">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-link">
+            <summary><code class="cmd-name">filedo exchange link</code><span class="cmd-short"><span data-l="en">Links a device to your exchange account by a one-time file.</span><span data-l="ru">Связывает устройство с учётной записью обмена по одноразовому файлу.</span><span data-l="ua">Зв'язує пристрій з обліковим записом обміну одноразовим файлом.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">With --out, FileDO Commander writes a one-time link file readable by you only and waits until the other device joins or the link expires; the file is removed afterwards. With --from, it links this computer using such a file or a picture of its QR code.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange link (--out &lt;file&gt; [--overwrite] | --from &lt;file&gt; [--device-name &lt;text&gt;]) [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code></td><td><code>path</code></td><td>Write a one-time link file and wait.</td></tr>
+                    <tr><td><code>--overwrite</code></td><td><code>bool</code></td><td>Replace an existing --out file.</td></tr>
+                    <tr><td><code>--from</code></td><td><code>path</code></td><td>Link this computer from a link file.</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Name shown to your other devices.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange link --out device-link.fmslink</code><button class="copy" data-copy="filedo exchange link --out device-link.fmslink">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">С --out FileDO Commander создаёт одноразовый файл ссылки, доступный только вам, и ждёт, пока другое устройство присоединится или ссылка истечёт; затем файл удаляется. С --from этот компьютер связывается по такому файлу или по картинке с QR-кодом.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange link (--out &lt;file&gt; [--overwrite] | --from &lt;file&gt; [--device-name &lt;text&gt;]) [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code></td><td><code>path</code></td><td>Записать одноразовый файл ссылки и ждать.</td></tr>
+                    <tr><td><code>--overwrite</code></td><td><code>bool</code></td><td>Заменить существующий файл --out.</td></tr>
+                    <tr><td><code>--from</code></td><td><code>path</code></td><td>Связать этот компьютер по файлу ссылки.</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Имя, видимое другим вашим устройствам.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange link --out device-link.fmslink</code><button class="copy" data-copy="filedo exchange link --out device-link.fmslink">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">З --out FileDO Commander створює одноразовий файл посилання, доступний лише вам, і чекає, доки інший пристрій приєднається або посилання спливе; потім файл видаляється. З --from цей комп'ютер зв'язується за таким файлом або за зображенням з QR-кодом.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange link (--out &lt;file&gt; [--overwrite] | --from &lt;file&gt; [--device-name &lt;text&gt;]) [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code></td><td><code>path</code></td><td>Записати одноразовий файл посилання й чекати.</td></tr>
+                    <tr><td><code>--overwrite</code></td><td><code>bool</code></td><td>Замінити наявний файл --out.</td></tr>
+                    <tr><td><code>--from</code></td><td><code>path</code></td><td>Зв'язати цей комп'ютер за файлом посилання.</td></tr>
+                    <tr><td><code>--device-name</code></td><td><code>string</code></td><td>Назва, яку бачать інші ваші пристрої.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернений об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange link --out device-link.fmslink</code><button class="copy" data-copy="filedo exchange link --out device-link.fmslink">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-devices">
+            <summary><code class="cmd-name">filedo exchange devices</code><span class="cmd-short"><span data-l="en">Lists your devices and which of them are linked.</span><span data-l="ru">Показывает ваши устройства и какие из них связаны.</span><span data-l="ua">Показує ваші пристрої та які з них зв'язані.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks FileDO Commander for the account's devices and returns each one's id, name, category and whether it is online. Returns an empty list when no account is signed in.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange devices [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange devices</code><button class="copy" data-copy="filedo exchange devices">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запрашивает у FileDO Commander устройства учётной записи и возвращает для каждого id, имя, категорию и признак «в сети». Без входа в учётную запись список пуст.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange devices [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange devices</code><button class="copy" data-copy="filedo exchange devices">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запитує у FileDO Commander пристрої облікового запису й повертає для кожного id, назву, категорію та ознаку «в мережі». Без входу в обліковий запис список порожній.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange devices [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернений об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange devices</code><button class="copy" data-copy="filedo exchange devices">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-device-remove">
+            <summary><code class="cmd-name">filedo exchange device-remove</code><span class="cmd-short"><span data-l="en">Removes a device from your linked devices.</span><span data-l="ru">Убирает устройство из связанных.</span><span data-l="ua">Прибирає пристрій зі зв'язаних.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs FileDO Commander without a window to take a device out of the linked devices. Requires --device and --yes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange device-remove --device &lt;id&gt; --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--device</code> <span class="cmd-req">(required)</span></td><td><code>string</code></td><td>Which device to remove.</td></tr>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(required)</span></td><td><code>bool</code></td><td>Required confirmation.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange device-remove --device &lt;id&gt; --yes</code><button class="copy" data-copy="filedo exchange device-remove --device &lt;id&gt; --yes">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает FileDO Commander без окна и убирает устройство из связанных. Требует --device и --yes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange device-remove --device &lt;id&gt; --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--device</code> <span class="cmd-req">(обязательный)</span></td><td><code>string</code></td><td>Какое устройство убрать.</td></tr>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обязательный)</span></td><td><code>bool</code></td><td>Обязательное подтверждение.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange device-remove --device &lt;id&gt; --yes</code><button class="copy" data-copy="filedo exchange device-remove --device &lt;id&gt; --yes">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає FileDO Commander без вікна й прибирає пристрій зі зв'язаних. Потребує --device та --yes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange device-remove --device &lt;id&gt; --yes [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>15</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--device</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>string</code></td><td>Який пристрій прибрати.</td></tr>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>bool</code></td><td>Обов'язкове підтвердження.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернений об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange device-remove --device &lt;id&gt; --yes</code><button class="copy" data-copy="filedo exchange device-remove --device &lt;id&gt; --yes">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-exchange-mode">
+            <summary><code class="cmd-name">filedo exchange mode</code><span class="cmd-short"><span data-l="en">Switches the local access mode between Personal and Strict.</span><span data-l="ru">Переключает локальный режим доступа между личным и строгим.</span><span data-l="ua">Перемикає локальний режим доступу між особистим і суворим.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs FileDO Commander without a window to switch a linked PC between Personal mode and Strict mode locally. Widening to personal requires --yes. Records the change and caller PID in the recent requests log.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo exchange mode personal|strict [--yes] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>personal|strict</code> <span class="cmd-req">(required)</span></td><td><code>personal</code>, <code>strict</code></td><td>Target access mode: personal or strict.</td></tr>
+                    <tr><td><code>--yes</code></td><td><code>bool</code></td><td>Required when widening to personal.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Write the returned data object to this UTF-8 JSON file.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange mode strict --yes</code><button class="copy" data-copy="filedo exchange mode strict --yes">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает FileDO Commander без окна и локально переключает связанный ПК между личным и строгим режимами. Переход в personal требует --yes. Записывает изменение и PID вызывающего процесса в журнал последних запросов.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange mode personal|strict [--yes] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>personal|strict</code> <span class="cmd-req">(обязательный)</span></td><td><code>personal</code>, <code>strict</code></td><td>Целевой режим доступа: personal или strict.</td></tr>
+                    <tr><td><code>--yes</code></td><td><code>bool</code></td><td>Обязательно при переходе в personal.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записать возвращённый объект data в этот файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange mode strict --yes</code><button class="copy" data-copy="filedo exchange mode strict --yes">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає FileDO Commander без вікна й локально перемикає зв'язаний ПК між особистим і суворим режимами. Перехід у personal потребує --yes. Записує зміну й PID процесу-викликача у журнал останніх запитів.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo exchange mode personal|strict [--yes] [--json] [--result &lt;path&gt;]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>personal|strict</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>personal</code>, <code>strict</code></td><td>Цільовий режим доступу: personal або strict.</td></tr>
+                    <tr><td><code>--yes</code></td><td><code>bool</code></td><td>Обов'язково під час переходу в personal.</td></tr>
+                    <tr><td><code>--result</code></td><td><code>path</code></td><td>Записати повернений об'єкт data у цей файл UTF-8 JSON.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo exchange mode strict --yes</code><button class="copy" data-copy="filedo exchange mode strict --yes">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-status">
+            <summary><code class="cmd-name">filedo antivirus status</code><span class="cmd-short"><span data-l="en">Says whether FileDO is excluded in Microsoft Defender.</span><span data-l="ru">Сообщает, исключён ли FileDO в Microsoft Defender.</span><span data-l="ua">Повідомляє, чи виключено FileDO в Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks Microsoft Defender for its exclusion list and compares it with FileDO's own binary files and executables. Windows shows the list to administrators only, so any other caller gets the state unknown.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo antivirus status [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus status</code><button class="copy" data-copy="filedo antivirus status">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запрашивает у Microsoft Defender список исключений и сравнивает его с собственными двоичными файлами и программами FileDO. Windows показывает список только администраторам, поэтому любой другой вызывающий получает состояние unknown.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus status [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus status</code><button class="copy" data-copy="filedo antivirus status">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запитує в Microsoft Defender список винятків і порівнює його з власними двійковими файлами та програмами FileDO. Windows показує список лише адміністраторам, тому будь-який інший викликач отримує стан unknown.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus status [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus status</code><button class="copy" data-copy="filedo antivirus status">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-add">
+            <summary><code class="cmd-name">filedo antivirus add</code><span class="cmd-short"><span data-l="en">Excludes FileDO's own files in Microsoft Defender.</span><span data-l="ru">Добавляет собственные файлы FileDO в исключения Microsoft Defender.</span><span data-l="ua">Додає власні файли FileDO у винятки Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Chooses the targets from FileDO's own installation, adds them to the Microsoft Defender exclusions and reads the list back. Needs --yes and administrator rights; it never raises an elevation prompt. A folder is excluded only when administrators alone can write to it.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo antivirus add --yes [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe · Requires Administrator</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(required)</span></td><td><code>bool</code></td><td>Required confirmation to change the exclusions.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus add --yes</code><button class="copy" data-copy="filedo antivirus add --yes">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Выбирает цели из собственной установки FileDO, добавляет их в исключения Microsoft Defender и перечитывает список. Требует --yes и прав администратора; запрос на повышение прав не показывается никогда. Папка исключается только тогда, когда писать в неё могут одни администраторы.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus add --yes [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо · Нужны права администратора</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обязательный)</span></td><td><code>bool</code></td><td>Обязательное подтверждение изменения исключений.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus add --yes</code><button class="copy" data-copy="filedo antivirus add --yes">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Обирає цілі з власного встановлення FileDO, додає їх у винятки Microsoft Defender і перечитує список. Потребує --yes і прав адміністратора; запит на підвищення прав не показується ніколи. Тека виключається лише тоді, коли писати в неї можуть тільки адміністратори.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus add --yes [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно · Потрібні права адміністратора</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--yes</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>bool</code></td><td>Обов'язкове підтвердження зміни винятків.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus add --yes</code><button class="copy" data-copy="filedo antivirus add --yes">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-antivirus-remove">
+            <summary><code class="cmd-name">filedo antivirus remove</code><span class="cmd-short"><span data-l="en">Removes FileDO's exclusions from Microsoft Defender.</span><span data-l="ru">Убирает исключения FileDO из Microsoft Defender.</span><span data-l="ua">Прибирає винятки FileDO з Microsoft Defender.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Removes exactly the exclusions FileDO chooses from its own installation, including leftovers of an earlier choice, and reads the list back. Needs administrator rights and never raises an elevation prompt.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo antivirus remove [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe · Requires Administrator</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus remove</code><button class="copy" data-copy="filedo antivirus remove">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Убирает ровно те исключения, которые FileDO выбирает из собственной установки, включая остатки прежнего выбора, и перечитывает список. Требует прав администратора; запрос на повышение прав не показывается никогда.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus remove [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо · Нужны права администратора</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus remove</code><button class="copy" data-copy="filedo antivirus remove">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Прибирає саме ті винятки, які FileDO обирає з власного встановлення, разом із залишками попереднього вибору, і перечитує список. Потребує прав адміністратора; запит на підвищення прав не показується ніколи.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo antivirus remove [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно · Потрібні права адміністратора</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo antivirus remove</code><button class="copy" data-copy="filedo antivirus remove">Копіювати</button></div>
+            </div>
+          </details>
         </div>
         <!-- END GENERATED: commands-app -->
         <div class="copybox">
@@ -1160,10 +1916,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query system [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1175,10 +1931,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query system [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1190,10 +1946,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query system [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1208,10 +1964,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query cpu [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1223,10 +1979,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1238,10 +1994,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1256,10 +2012,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query firmware [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query firmware [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1271,10 +2027,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query firmware [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query firmware [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1286,10 +2042,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query firmware [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query firmware [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1304,10 +2060,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1328,10 +2084,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1352,10 +2108,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1379,10 +2135,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1412,10 +2168,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1445,10 +2201,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1481,10 +2237,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1512,10 +2268,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1543,10 +2299,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1577,10 +2333,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1601,10 +2357,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1625,10 +2381,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1645,6 +2401,78 @@
               <div class="copybox"><code class="cb-text">filedo query adapters --json</code><button class="copy" data-copy="filedo query adapters --json">Копіювати</button></div>
             </div>
           </details>
+          <details class="sec cmd-card" id="cmd-query-neighbors">
+            <summary><code class="cmd-name">filedo query neighbors</code><span class="cmd-short"><span data-l="en">Lists the IPv4 and IPv6 neighbor (ARP/ND) cache with address, MAC, state and interface.</span><span data-l="ru">Показывает кэш соседей IPv4 и IPv6 (ARP/ND): адрес, MAC, состояние и интерфейс.</span><span data-l="ua">Показує кеш сусідів IPv4 і IPv6 (ARP/ND): адреса, MAC, стан і інтерфейс.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Reads the local IPv4 and IPv6 neighbor cache directly from Windows without sending network traffic or requiring administrator rights. Pass one or more IP addresses to return only matching entries.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query neighbors [&lt;ip&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;ip&gt;</code> <span class="cmd-req">(repeatable)</span></td><td><code>string</code></td><td>An IPv4 or IPv6 address such as 192.168.1.1 or fe80::1.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query neighbors --json</code><button class="copy" data-copy="filedo query neighbors --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Читает локальный кэш соседей IPv4 и IPv6 напрямую из Windows без отправки сетевого трафика и без прав администратора. Передайте один или несколько IP-адресов, чтобы оставить только совпадающие записи.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query neighbors [&lt;ip&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;ip&gt;</code> <span class="cmd-req">(повторяемый)</span></td><td><code>string</code></td><td>Адрес IPv4 или IPv6, например 192.168.1.1 или fe80::1.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query neighbors --json</code><button class="copy" data-copy="filedo query neighbors --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Читає локальний кеш сусідів IPv4 і IPv6 напряму з Windows без надсилання мережевого трафіку й без прав адміністратора. Передайте одну або кілька IP-адрес, щоб залишити лише записи, що збігаються.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query neighbors [&lt;ip&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;ip&gt;</code> <span class="cmd-req">(повторюваний)</span></td><td><code>string</code></td><td>Адреса IPv4 або IPv6, наприклад 192.168.1.1 або fe80::1.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query neighbors --json</code><button class="copy" data-copy="filedo query neighbors --json">Копіювати</button></div>
+            </div>
+          </details>
           <details class="sec cmd-card" id="cmd-query-dns">
             <summary><code class="cmd-name">filedo query dns</code><span class="cmd-short"><span data-l="en">Looks up the DNS records of a host name or IP address.</span><span data-l="ru">Находит DNS-записи имени узла или IP-адреса.</span><span data-l="ua">Знаходить DNS-записи імені вузла або IP-адреси.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
@@ -1652,10 +2480,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1677,10 +2505,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1702,10 +2530,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1730,10 +2558,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query drives [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1745,10 +2573,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query drives [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1760,10 +2588,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query drives [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1778,10 +2606,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1802,10 +2630,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1826,10 +2654,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1853,10 +2681,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query git [--limit &lt;N&gt;] [--stop-file &lt;path&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
                     <tr><th>Applies to</th><td>File</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1876,10 +2704,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--stop-file &lt;path&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
                     <tr><th>К чему применяется</th><td>Файл</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1899,10 +2727,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--stop-file &lt;path&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Файл</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1925,10 +2753,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query vm [--name &lt;guest&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1948,10 +2776,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1971,10 +2799,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -1997,10 +2825,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2027,10 +2855,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2057,10 +2885,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--host</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2090,10 +2918,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query path [&lt;program&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query path [&lt;program&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2102,7 +2930,7 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
                   <tbody>
-                    <tr><td><code>&lt;program&gt;</code></td><td><code>string</code></td><td>A name such as git or python.exe.</td></tr>
+                    <tr><td><code>&lt;program&gt;</code> <span class="cmd-req">(repeatable)</span></td><td><code>string</code></td><td>A name such as git or python.exe.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -2113,10 +2941,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query path [&lt;program&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query path [&lt;program&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2125,7 +2953,7 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
                   <tbody>
-                    <tr><td><code>&lt;program&gt;</code></td><td><code>string</code></td><td>Имя вроде git или python.exe.</td></tr>
+                    <tr><td><code>&lt;program&gt;</code> <span class="cmd-req">(повторяемый)</span></td><td><code>string</code></td><td>Имя вроде git или python.exe.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -2136,10 +2964,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query path [&lt;program&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query path [&lt;program&gt;..] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2148,7 +2976,7 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
                   <tbody>
-                    <tr><td><code>&lt;program&gt;</code></td><td><code>string</code></td><td>Ім'я на кшталт git або python.exe.</td></tr>
+                    <tr><td><code>&lt;program&gt;</code> <span class="cmd-req">(повторюваний)</span></td><td><code>string</code></td><td>Ім'я на кшталт git або python.exe.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -2162,10 +2990,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2187,10 +3015,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2212,10 +3040,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2240,10 +3068,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2266,10 +3094,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2292,10 +3120,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2321,10 +3149,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2346,10 +3174,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2371,10 +3199,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2399,10 +3227,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2426,10 +3254,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2453,10 +3281,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2483,10 +3311,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2507,10 +3335,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2531,10 +3359,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2558,10 +3386,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2582,10 +3410,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2606,10 +3434,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2633,10 +3461,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Synopsis</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Synopsis</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>Applies to</th><td>No target</td></tr>
                     <tr><th>Safety</th><td>Read-only</td></tr>
-                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2663,10 +3491,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>К чему применяется</th><td>Без цели</td></tr>
                     <tr><th>Безопасность</th><td>Только чтение</td></tr>
-                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -2693,10 +3521,10 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Синтаксис</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Синтаксис</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--stop-file &lt;path&gt;] [--json]</code></td></tr>
                     <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
                     <tr><th>Безпека</th><td>Лише читання</td></tr>
-                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code>, <code>--stop-file</code></td></tr>
                     <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>

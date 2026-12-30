@@ -513,6 +513,21 @@ Public Module SelfTest
     ' previews exact CLI targets before elevation, runs add (--yes) and remove without touching Defender
     ' when declined, reports verified results, explains scanning loss and Store updates, and keeps
     ' Windows Security fallback.
+    ' The commands continue on the dispatcher (they Await on the UI thread), so a blocking wait on this thread would
+    ' never end: pump it until the task is done, at most 20 s.
+    Private Sub RunPumped(task As System.Threading.Tasks.Task)
+        Dim waited = System.Diagnostics.Stopwatch.StartNew()
+        While Not task.IsCompleted
+            If waited.ElapsedMilliseconds > 20000 Then Throw New TimeoutException("the command did not finish in 20 s")
+            Dim frame As New System.Windows.Threading.DispatcherFrame()
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, Sub() frame.Continue = False)
+            System.Windows.Threading.Dispatcher.PushFrame(frame)
+            If Not task.IsCompleted Then System.Threading.Thread.Sleep(5)
+        End While
+        task.GetAwaiter().GetResult()
+    End Sub
+
     Private Sub CheckDefenderSettings(check As Action(Of String, Boolean, String), host As FileDoKitHost)
         Dim savedStatusRunner = WindowAntivirus.StatusRunnerForTest
         Dim savedActionRunner = WindowAntivirus.ActionRunnerForTest
@@ -566,7 +581,7 @@ Public Module SelfTest
                                                            seenConfirm = q
                                                            Return False
                                                        End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim declinedNoOp = calls.Count = 0 AndAlso
                                seenConfirm.Contains("C:\Program Files\FileDO", StringComparison.Ordinal) AndAlso
                                seenConfirm.Contains("filedo_win.exe", StringComparison.Ordinal)
@@ -576,7 +591,7 @@ Public Module SelfTest
                                                       calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                       Return New AntivirusExecOutput With {.Cancelled = True}
                                                   End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim uacCancelledOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
                                  stateRow.Value.Invoke() = Localization.T("settings_defender_state_unknown") AndAlso
                                  SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_cancelled")
@@ -586,7 +601,7 @@ Public Module SelfTest
                                                       calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                       Return New AntivirusExecOutput With {.ExitCode = 0}
                                                   End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim addedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=True" AndAlso
                           stateRow.Value.Invoke() = Localization.T("settings_defender_state_excluded") AndAlso
                           SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_done_add")
@@ -597,7 +612,7 @@ Public Module SelfTest
                                                            seenRemoveConfirm = q
                                                            Return True
                                                        End Function
-            removeCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(removeCmd.Run(Nothing))
             Dim removedOk = calls.Count = 1 AndAlso calls(0) = "antivirus remove --json|elev=True" AndAlso
                             seenRemoveConfirm.Contains(Localization.T("settings_defender_confirm_remove_stale"), StringComparison.Ordinal) AndAlso
                             stateRow.Value.Invoke() = Localization.T("settings_defender_state_not_excluded") AndAlso
@@ -605,7 +620,7 @@ Public Module SelfTest
 
             calls.Clear()
             WindowAntivirus.ActionRunnerForTest = Function(exe, args, elev) New AntivirusExecOutput With {.ExitCode = 1}
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim failFallbackOk = SettingsPageSpec.LastDefenderNoticeForTest = Localization.T("settings_defender_err_not_verified") AndAlso
                                  openCmd IsNot Nothing
 
@@ -615,7 +630,7 @@ Public Module SelfTest
                                                       calls.Add(String.Join(" ", args) & "|elev=" & elev.ToString())
                                                       Return New AntivirusExecOutput With {.ExitCode = 0, .StdoutText = statusJson.Replace("""unknown""", """excluded""")}
                                                   End Function
-            addCmd.Run(Nothing).GetAwaiter().GetResult()
+            RunPumped(addCmd.Run(Nothing))
             Dim directElevatedOk = calls.Count = 1 AndAlso calls(0) = "antivirus add --yes --json|elev=False" AndAlso
                                    stateRow.Value.Invoke() = Localization.T("settings_defender_state_excluded")
 

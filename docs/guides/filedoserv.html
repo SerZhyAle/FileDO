@@ -185,25 +185,31 @@
           </li>
           <li>
             <span data-l="en"
-              ><b>Answers two commands.</b> <code>filedo list</code> and
+              ><b>Answers FileDO's requests.</b> <code>filedo list</code> and
               <code>filedo sizes</code> take their answer from the index; with no
               service they walk the disk. With history recording on,
-              <code>filedo past</code> can also say what happened earlier. The
-              commands are described in the
+              <code>filedo query past</code> can also say what happened earlier.
+              While it runs it also remembers, in memory only, which FileDO
+              session lately read or changed a file. The commands are described
+              in the
               <a href="commands.html">guide for scripts and agents</a>.</span
             ><span data-l="ru"
-              ><b>Отвечает двум командам.</b> <code>filedo list</code> и
+              ><b>Отвечает на запросы FileDO.</b> <code>filedo list</code> и
               <code>filedo sizes</code> берут ответ из индекса; без службы они
               обходят диск. Если включена запись истории,
-              <code>filedo past</code> может ещё сказать, что происходило раньше.
-              Команды описаны в
+              <code>filedo query past</code> может ещё сказать, что происходило
+              раньше. Пока служба работает, она также помнит (только в памяти),
+              какая сессия FileDO недавно читала или меняла файл. Команды
+              описаны в
               <a href="commands.html">руководстве для скриптов и агентов</a>.</span
             ><span data-l="ua"
-              ><b>Відповідає двом командам.</b> <code>filedo list</code> і
+              ><b>Відповідає на запити FileDO.</b> <code>filedo list</code> і
               <code>filedo sizes</code> беруть відповідь з індексу; без служби
               вони обходять диск. Якщо ввімкнено запис історії,
-              <code>filedo past</code> може ще сказати, що відбувалося раніше.
-              Команди описано в
+              <code>filedo query past</code> може ще сказати, що відбувалося
+              раніше. Поки служба працює, вона також пам'ятає (лише в пам'яті),
+              яка сесія FileDO нещодавно читала чи змінювала файл. Команди
+              описано в
               <a href="commands.html">посібнику для скриптів і агентів</a>.</span
             >
           </li>
@@ -222,6 +228,33 @@
               разом із Windows. Мережевих портів не відкриває і телеметрію не
               надсилає; FileDO говорить із нею через локальний канал на цьому
               комп'ютері.</span
+            >
+          </li>
+          <li>
+            <span data-l="en"
+              ><b>Administrator tasks - off by default.</b> An administrator can
+              allow your account named categories (services, machine
+              environment variables, firewall rules, the hosts file,
+              installers, listed programs). FileDO (<code>filedo priv</code>)
+              then asks the service to do them without a prompt; each one is
+              written to an audit log, and changes of service startup,
+              variables and the hosts file can be rolled back.</span
+            ><span data-l="ru"
+              ><b>Задачи администратора - по умолчанию выключены.</b>
+              Администратор может разрешить вашей учётной записи отдельные виды
+              задач (службы, системные переменные среды, правила брандмауэра,
+              файл hosts, установщики, программы из списка). Тогда FileDO
+              (<code>filedo priv</code>) просит службу выполнить их без запроса;
+              каждое действие записывается в журнал аудита, а изменения запуска
+              служб, переменных и файла hosts можно откатить.</span
+            ><span data-l="ua"
+              ><b>Завдання адміністратора - типово вимкнені.</b> Адміністратор
+              може дозволити вашому обліковому запису окремі види завдань
+              (служби, системні змінні середовища, правила брандмауера, файл
+              hosts, інсталятори, програми зі списку). Тоді FileDO
+              (<code>filedo priv</code>) просить службу виконати їх без запиту;
+              кожна дія записується в журнал аудиту, а зміни запуску служб,
+              змінних і файлу hosts можна відкотити.</span
             >
           </li>
         </ul>
@@ -491,6 +524,34 @@
                 який зберігається 14 днів і не містить шляхів та назв файлів;
                 показує його <code>filedoserv questions</code> від
                 адміністратора.</span
+              >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">Administrator tasks - off by default</span
+              ><span data-l="ru">Задачи администратора - по умолчанию выключены</span
+              ><span data-l="ua">Завдання адміністратора - типово вимкнені</span>
+            </h3>
+            <p>
+              <span data-l="en"
+                >An audit log of every action (<code>priv-audit\</code>, kept 14
+                days, at most 5 MB a day) and the earlier values needed for
+                rollback (<code>priv-snapshots\</code>). Separately, in memory
+                only: which FileDO session recently touched a file, for 30
+                minutes, so that another session can be told.</span
+              ><span data-l="ru"
+                >Журнал аудита по каждому действию (<code>priv-audit\</code>,
+                хранится 14 дней, не больше 5 МБ в день) и прежние значения для
+                отката (<code>priv-snapshots\</code>). Отдельно и только в
+                памяти: какая сессия FileDO недавно обращалась к файлу, 30
+                минут, чтобы об этом можно было сказать другой сессии.</span
+              ><span data-l="ua"
+                >Журнал аудиту кожної дії (<code>priv-audit\</code>, зберігається
+                14 днів, щонайбільше 5 МБ на день) і попередні значення для
+                відкоту (<code>priv-snapshots\</code>). Окремо й лише в
+                пам'яті: яка сесія FileDO нещодавно зверталася до файлу, 30
+                хвилин, щоб про це можна було сказати іншій сесії.</span
               >
             </p>
           </article>
